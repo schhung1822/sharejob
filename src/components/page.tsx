@@ -126,9 +126,9 @@ export function KpiCard({
   className?: string;
 }) {
   return (
-    <div className={cn("glass flex min-w-0 flex-col gap-1.5 rounded-3xl px-5 py-4", className)}>
-      <span className="text-[13px] font-semibold text-muted-foreground">{label}</span>
-      <span className="font-mono text-[26px] leading-tight font-semibold tabular">{value}</span>
+    <div className={cn("glass flex min-w-0 flex-col gap-1 rounded-3xl px-4 py-3.5 md:gap-1.5 md:px-5 md:py-4", className)}>
+      <span className="truncate text-xs font-semibold text-muted-foreground md:text-[13px]">{label}</span>
+      <span className="truncate font-mono text-xl leading-tight font-semibold tabular md:text-[26px]">{value}</span>
       {hint ? (
         <span
           className={cn(
@@ -147,7 +147,7 @@ export function KpiCard({
 }
 
 export function KpiGrid({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{children}</div>;
+  return <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">{children}</div>;
 }
 
 /** Card đặc cho bảng/form. */
@@ -189,7 +189,7 @@ export function PageSkeleton({ rows = 6 }: { rows?: number }) {
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-4 w-96 max-w-full" />
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-24 rounded-3xl" />
         ))}

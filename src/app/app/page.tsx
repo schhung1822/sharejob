@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight01Icon, File01Icon, SecurityCheckIcon, UserIcon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, CheckmarkCircle02Icon, File01Icon, SecurityCheckIcon, UserIcon } from "@hugeicons/core-free-icons";
 import { PageHeader, Panel, EmptyState, PrimaryLink } from "@/components/page";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,25 @@ export default async function CandidateHome() {
     getSetting("ai"),
   ]);
   const firstName = viewer.name?.trim().split(/\s+/).pop();
+  const readyCv = cvs.find((c) => c.status === "READY");
+  const steps = [
+    {
+      done: Boolean(profile?.isComplete),
+      title: "Hoàn tất hồ sơ",
+      text: "Nhập một lần, dùng cho mọi CV.",
+      href: "/app/ho-so?lan-dau=1",
+      cta: "Nhập hồ sơ",
+    },
+    { done: cvs.length > 0, title: "Tạo CV đầu tiên", text: "Dán JD vị trí bạn muốn ứng tuyển.", href: "/app/tao-cv", cta: "Tạo CV" },
+    {
+      done: Boolean(readyCv),
+      title: "Xem trước & tải PDF",
+      text: "Kiểm tra nội dung rồi tải CV chuẩn ATS.",
+      href: readyCv ? `/app/cv/${readyCv.id}` : cvs[0] ? cvHref(cvs[0]) : "/app/tao-cv",
+      cta: "Mở CV",
+    },
+  ];
+  const doneCount = steps.filter((x) => x.done).length;
   return (
     <>
       <PageHeader
@@ -44,6 +63,54 @@ export default async function CandidateHome() {
           </PrimaryLink>
         }
       />
+      {doneCount < steps.length ? (
+        <section aria-labelledby="getting-started" className="flex flex-col gap-4 rounded-2xl border bg-card p-5 md:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <h2 id="getting-started" className="text-base font-semibold">
+                Bắt đầu
+              </h2>
+              <p className="text-sm text-muted-foreground">Ba bước để có CV đầu tiên phù hợp JD.</p>
+            </div>
+            <span className="font-mono text-sm font-semibold tabular">
+              {doneCount}/{steps.length}
+            </span>
+          </div>
+          <Progress value={(doneCount / steps.length) * 100} className="h-1.5" aria-label="Tiến độ bắt đầu" />
+          <ol className="grid gap-3 md:grid-cols-3">
+            {steps.map((st, i) => {
+              const current = !st.done && steps.slice(0, i).every((x) => x.done);
+              return (
+                <li
+                  key={st.title}
+                  className={`flex flex-col gap-3 rounded-2xl border p-4 ${current ? "border-primary/40 bg-primary/5" : ""}`}
+                >
+                  <div className="flex items-center gap-3">
+                    {st.done ? (
+                      <Icon icon={CheckmarkCircle02Icon} size={22} className="text-success-foreground" />
+                    ) : (
+                      <span
+                        className={`flex size-[22px] items-center justify-center rounded-full text-xs font-bold ${current ? "bg-brand-gradient text-white" : "bg-muted text-muted-foreground"}`}
+                      >
+                        {i + 1}
+                      </span>
+                    )}
+                    <span className={`font-semibold ${st.done ? "text-muted-foreground line-through" : ""}`}>{st.title}</span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">{st.text}</p>
+                  {current ? (
+                    <Button asChild variant="brand" size="sm" className="self-start">
+                      <Link href={st.href}>
+                        {st.cta} <Icon icon={ArrowRight01Icon} />
+                      </Link>
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ) : null}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Panel title="Tạo CV từ JD" description="Bước đầu tiên: dán mô tả công việc.">
           <JdForm compact maxChars={ai.maxJdChars} />

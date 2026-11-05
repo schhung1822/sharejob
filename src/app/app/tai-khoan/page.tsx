@@ -195,7 +195,7 @@ export default async function AccountPage() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <KpiCard label="CV đã tạo" value={formatNumber(cvTotal)} hint={`${formatNumber(cvWeek)} CV trong 7 ngày`} />
         <KpiCard
           label="Độ khớp JD trung bình"
