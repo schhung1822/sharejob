@@ -20,10 +20,20 @@
       "Bash(git log*)",
       "Bash(git add*)",
       "Bash(git commit*)",
-      "Bash(git branch*)"
+      "Bash(git branch*)",
+      "Bash(git push origin claude/*)",
+      "Bash(git push -u origin claude/*)",
+      "Bash(git fetch*)",
+      "Bash(git pull*)",
+      "Bash(git checkout*)",
+      "Bash(git show*)",
+      "Bash(pnpm*)",
+      "Bash(npx tsc*)",
+      "Bash(node *)",
+      "Bash(curl -s*http://localhost*)",
+      "Bash(redis-cli*)"
     ],
     "ask": [
-      "Bash(git push*)",
       "Bash(pnpm prisma migrate reset*)",
       "Bash(pnpm prisma db push*)"
     ],
