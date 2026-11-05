@@ -75,6 +75,13 @@ import { cn } from "@/lib/utils";
 export type ShellUser = { name: string | null; email: string; imageUrl: string | null; isAdmin: boolean };
 export type ShellAnnouncement = { id: string; message: string; level: string };
 
+/** Chỉ đọc theme sau khi mount để HTML server và client giống nhau (tránh lỗi hydration). */
+function useMounted() {
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
+  return mounted;
+}
+
 function isActive(pathname: string, item: { href: string; exact?: boolean }) {
   if (item.exact) return pathname === item.href;
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -242,6 +249,7 @@ function AppSidebar({
 
 function UserMenu({ user, area }: { user: ShellUser; area: "candidate" | "admin" }) {
   const { resolvedTheme, setTheme } = useTheme();
+  const isDark = useMounted() && resolvedTheme === "dark";
   const [reduce, setReduce] = React.useState(false);
   React.useEffect(() => setReduce(document.documentElement.dataset.reduceTransparency === "true"), []);
   return (
@@ -295,9 +303,9 @@ function UserMenu({ user, area }: { user: ShellUser; area: "candidate" | "admin"
                 </Link>
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
-              <Icon icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon} />
-              {resolvedTheme === "dark" ? "Giao diện sáng" : "Giao diện tối"}
+            <DropdownMenuItem onSelect={() => setTheme(isDark ? "light" : "dark")}>
+              <Icon icon={isDark ? Sun03Icon : Moon02Icon} />
+              {isDark ? "Giao diện sáng" : "Giao diện tối"}
               <kbd className="ml-auto font-mono text-xs text-muted-foreground">D</kbd>
             </DropdownMenuItem>
             <DropdownMenuCheckboxItem
@@ -334,6 +342,7 @@ function Topbar({
   onCommand: () => void;
 }) {
   const { resolvedTheme, setTheme } = useTheme();
+  const isDark = useMounted() && resolvedTheme === "dark";
   const pathname = usePathname();
   const deeper = current && pathname !== current.href;
   return (
@@ -392,10 +401,10 @@ function Topbar({
           variant="ghost"
           size="icon"
           className="size-10 rounded-full"
-          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+          onClick={() => setTheme(isDark ? "light" : "dark")}
           aria-label="Đổi giao diện sáng/tối (phím D)"
         >
-          <Icon icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon} size={18} />
+          <Icon icon={isDark ? Sun03Icon : Moon02Icon} size={18} />
         </Button>
       </div>
     </header>
@@ -516,6 +525,7 @@ function CommandMenu({
 }) {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
+  const isDark = useMounted() && resolvedTheme === "dark";
   const go = (href: string) => {
     onOpenChange(false);
     router.push(href);
@@ -547,11 +557,11 @@ function CommandMenu({
           ) : null}
           <CommandItem
             onSelect={() => {
-              setTheme(resolvedTheme === "dark" ? "light" : "dark");
+              setTheme(isDark ? "light" : "dark");
               onOpenChange(false);
             }}
           >
-            <Icon icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon} /> Đổi giao diện sáng/tối
+            <Icon icon={isDark ? Sun03Icon : Moon02Icon} /> Đổi giao diện sáng/tối
           </CommandItem>
         </CommandGroup>
       </CommandList>

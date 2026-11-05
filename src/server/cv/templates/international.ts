@@ -33,7 +33,7 @@ const europass: TemplateSeedInput = {
     sections: standardSections(
       ["summary", "experience", "education", "languages", "skills", "certificates", "projects", "activities"],
       {
-        experience: { maxItems: 6, maxBullets: 5 },
+        experience: { maxItems: 4, maxBullets: 4 },
         education: { maxItems: 4 },
       },
     ),
@@ -100,6 +100,7 @@ const harvard: TemplateSeedInput = {
       },
     ),
     summaryMaxChars: 280,
+    leadSections: ["summary", "education"],
     supportsPhoto: false,
     atsFriendly: true,
     tags: ["US", "1 trang", "serif", "sinh viên", "du học"],
@@ -128,7 +129,7 @@ body{font-size:10.5pt;line-height:1.4;font-family:var(--font-heading)}
 .headline{font-style:italic;color:#333;margin-top:2px}
 .contacts{margin-top:4px;font-size:9.5pt;color:#222}
 .stack{display:flex;flex-direction:column}
-.sec-summary{order:-2}.sec-education{order:-1}
+
 .sec{margin-bottom:calc(10px*var(--density))}
 h2{margin:0 0 calc(6px*var(--density));font-size:10.5pt;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);border-bottom:1px solid #000;padding-bottom:2px;text-align:center}
 .item-title{font-weight:700;color:#000;font-family:var(--font-heading)}
@@ -204,7 +205,7 @@ const ukCv: TemplateSeedInput = {
     sections: standardSections(
       ["summary", "experience", "education", "skills", "certificates", "languages", "projects", "activities"],
       {
-        experience: { maxItems: 6, maxBullets: 5 },
+        experience: { maxItems: 5, maxBullets: 4 },
       },
     ),
     summaryMaxChars: 460,
@@ -259,6 +260,7 @@ const auResume: TemplateSeedInput = {
       },
     ),
     summaryMaxChars: 400,
+    leadSections: ["summary", "skills"],
     supportsPhoto: false,
     atsFriendly: true,
     tags: ["AU", "key skills", "2-3 trang"],
@@ -288,7 +290,7 @@ body{font-size:10.5pt;line-height:1.5}
 .headline{margin-top:3px;font-weight:600;color:var(--accent)}
 .contacts{margin-top:5px;font-size:9.5pt;color:#374151}
 .stack{display:flex;flex-direction:column}
-.sec-summary{order:-2}.sec-skills{order:-1}
+
 .sec{margin-bottom:calc(12px*var(--density))}
 h2{margin:0 0 calc(7px*var(--density));font-size:11pt;color:var(--accent);text-transform:uppercase;letter-spacing:.08em}
 .cols-list{columns:3}`,
@@ -312,6 +314,7 @@ const caResume: TemplateSeedInput = {
       },
     ),
     summaryMaxChars: 380,
+    leadSections: ["summary", "skills"],
     supportsPhoto: false,
     atsFriendly: true,
     tags: ["CA", "summary of qualifications", "không ảnh"],
@@ -342,7 +345,7 @@ body{font-size:10.5pt;line-height:1.5}
 .headline{margin-top:6px;font-weight:600;color:#1f2937}
 .contacts{margin-top:4px;font-size:9.5pt;color:#4b5563}
 .stack{display:flex;flex-direction:column}
-.sec-summary{order:-2}.sec-skills{order:-1}
+
 .sec-summary,.sec-skills{background:var(--accent-soft);border-radius:6px;padding:10px 14px}
 .sec-summary{border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0!important}
 .sec-skills{border-top-left-radius:0;border-top-right-radius:0}
@@ -364,7 +367,7 @@ const deLebenslauf: TemplateSeedInput = {
     sections: standardSections(
       ["summary", "experience", "education", "skills", "languages", "certificates", "projects", "activities"],
       {
-        experience: { maxItems: 6, maxBullets: 4 },
+        experience: { maxItems: 5, maxBullets: 3 },
         education: { maxItems: 4 },
       },
     ),
@@ -425,7 +428,7 @@ const jpShokumu: TemplateSeedInput = {
     sections: standardSections(
       ["summary", "experience", "skills", "certificates", "languages", "education", "projects", "activities"],
       {
-        experience: { maxItems: 6, maxBullets: 5 },
+        experience: { maxItems: 5, maxBullets: 4 },
       },
     ),
     summaryMaxChars: 420,

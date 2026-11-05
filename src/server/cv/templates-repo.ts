@@ -93,7 +93,7 @@ export function clampDesign(t: ParsedTemplate, d: Partial<CvDesignState>): CvDes
 }
 
 export function renderWithTemplate(
-  t: Pick<ParsedTemplate, "html" | "css">,
+  t: Pick<ParsedTemplate, "html" | "css"> & { manifest?: { leadSections?: readonly string[] } },
   content: CvContent,
   design: CvDesignState,
   summaryIndex: number,
@@ -101,7 +101,7 @@ export function renderWithTemplate(
 ): string {
   const fonts = PAIRINGS[design.fontPairing] ?? PAIRINGS.inter;
   return renderCvHtml({
-    template: t,
+    template: { html: t.html, css: t.css, leadSections: t.manifest?.leadSections },
     content,
     design,
     summaryIndex,

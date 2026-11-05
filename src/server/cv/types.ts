@@ -25,6 +25,8 @@ export const templateManifestSchema = z.object({
     )
     .min(1),
   summaryMaxChars: z.number().int().min(80).max(800).default(360),
+  /** Mục luôn đặt lên đầu theo chuẩn của mẫu (VD Harvard: Học vấn trước) - sắp ngay trong HTML để ATS đọc đúng thứ tự. */
+  leadSections: z.array(z.enum(SECTION_KEYS)).max(8).default([]),
   supportsPhoto: z.boolean().default(false),
   atsFriendly: z.boolean().default(true),
   // Phân loại thư viện mẫu (không đổi schema DB - lưu trong manifest JSON)

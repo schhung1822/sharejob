@@ -36,6 +36,7 @@ const softwareEngineer: TemplateSeedInput = {
       },
     ),
     summaryMaxChars: 260,
+    leadSections: ["summary", "skills"],
     supportsPhoto: false,
     atsFriendly: true,
     tags: ["IT", "developer", "dự án", "ATS"],
@@ -67,7 +68,7 @@ body{font-size:9.8pt;line-height:1.42;--when:30mm}
 .headline{color:var(--accent);font-weight:500;margin-top:2px}
 .contact-list{list-style:none;margin:0;padding:0;text-align:right;font-size:9pt;color:#374151}
 .stack{display:flex;flex-direction:column}
-.sec-summary{order:-2}.sec-skills{order:-1}
+
 .sec{margin-bottom:calc(9px*var(--density))}
 h2{margin:0 0 calc(5px*var(--density));font-size:10pt;text-transform:uppercase;letter-spacing:.12em;color:var(--accent)}
 .row .when{font-weight:600;color:#111827}
@@ -94,6 +95,7 @@ const academic: TemplateSeedInput = {
       },
     ),
     summaryMaxChars: 400,
+    leadSections: ["summary", "education"],
     supportsPhoto: false,
     atsFriendly: true,
     tags: ["học thuật", "nghiên cứu", "học bổng", "giảng dạy"],
@@ -122,7 +124,7 @@ body{font-size:10pt;line-height:1.5;--when:28mm}
 .headline{font-style:italic;margin-top:3px;color:#374151}
 .contacts{margin-top:5px;font-size:9.5pt;color:#4b5563}
 .stack{display:flex;flex-direction:column}
-.sec-summary{order:-2}.sec-education{order:-1}
+
 .sec{margin-bottom:calc(14px*var(--density))}
 h2{margin:0 0 calc(8px*var(--density));font-size:11pt;font-variant:small-caps;letter-spacing:.06em;color:var(--accent);border-bottom:.5px solid var(--accent-mid);padding-bottom:2px}
 .item-title{font-family:var(--font-heading)}
@@ -147,6 +149,7 @@ const fresher: TemplateSeedInput = {
       },
     ),
     summaryMaxChars: 300,
+    leadSections: ["summary", "education", "projects", "activities"],
     supportsPhoto: true,
     atsFriendly: true,
     tags: ["sinh viên", "thực tập", "fresher", "ít kinh nghiệm"],
@@ -178,7 +181,7 @@ body{font-size:10pt;line-height:1.45}
 .headline{font-weight:600;margin-top:2px}
 .contacts{font-size:9.5pt;margin-top:4px;opacity:.95}
 .stack{display:flex;flex-direction:column}
-.sec-summary{order:-4}.sec-education{order:-3}.sec-projects{order:-2}.sec-activities{order:-1}
+
 .sec{margin-bottom:calc(12px*var(--density))}
 h2{margin:0 0 calc(7px*var(--density));font-size:11.5pt;color:var(--accent);display:flex;align-items:center;gap:8px}
 h2::after{content:"";flex:1;height:2px;border-radius:2px;background:var(--accent-soft)}
@@ -203,6 +206,7 @@ const executive: TemplateSeedInput = {
       },
     ),
     summaryMaxChars: 480,
+    leadSections: ["summary", "skills"],
     supportsPhoto: false,
     atsFriendly: true,
     tags: ["quản lý", "giám đốc", "senior", "trang trọng"],
@@ -233,7 +237,7 @@ body{font-size:10pt;line-height:1.5}
 .headline{margin-top:6px;font-size:10.5pt;text-transform:uppercase;letter-spacing:.18em;color:var(--accent);font-weight:600}
 .contacts{margin-top:8px;font-size:9.5pt;color:#4b5563}
 .stack{display:flex;flex-direction:column}
-.sec-summary{order:-2}.sec-skills{order:-1}
+
 .sec-summary .summary{font-size:11pt;line-height:1.55;color:#1f2937;font-style:italic}
 .sec{margin-bottom:calc(11px*var(--density))}
 h2{margin:0 0 calc(8px*var(--density));font-size:11.5pt;font-weight:700;color:#111;letter-spacing:.04em;text-transform:uppercase}
@@ -435,7 +439,7 @@ const minimal: TemplateSeedInput = {
       "certificates",
       "languages",
       "activities",
-    ]),
+    ], { experience: { maxItems: 4, maxBullets: 4 }, projects: { maxItems: 2 } }),
     summaryMaxChars: 340,
     supportsPhoto: false,
     atsFriendly: true,

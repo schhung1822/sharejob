@@ -64,7 +64,7 @@ function soften(hex: string, alpha: number) {
 }
 
 export type RenderInput = {
-  template: { html: string; css: string };
+  template: { html: string; css: string; leadSections?: readonly string[] };
   content: CvContent;
   design: CvDesignState;
   summaryIndex: number;
@@ -108,8 +108,17 @@ export function buildContext(content: CvContent, design: CvDesignState, summaryI
   };
 }
 
+/** Đưa các mục `lead` lên đầu (giữ thứ tự của chúng), phần còn lại giữ thứ tự gốc. */
+export function applyLeadSections<T extends string>(order: T[], lead: readonly string[] = []): T[] {
+  const first = lead.filter((k): k is T => order.includes(k as T));
+  return [...first, ...order.filter((k) => !first.includes(k))];
+}
+
 export function renderCvHtml(input: RenderInput): string {
-  const ctx = buildContext(input.content, input.design, input.summaryIndex);
+  const content = input.template.leadSections?.length
+    ? { ...input.content, sectionOrder: applyLeadSections(input.content.sectionOrder, input.template.leadSections) }
+    : input.content;
+  const ctx = buildContext(content, input.design, input.summaryIndex);
   const body = compile(input.template.html)(ctx);
   const d = input.design;
   const vars = `:root{--accent:${d.accentColor};--accent-soft:${soften(d.accentColor, 0.1)};--accent-mid:${soften(
