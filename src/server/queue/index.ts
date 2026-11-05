@@ -1,0 +1,70 @@
+import "server-only";
+import { Queue, type JobsOptions } from "bullmq";
+import IORedis from "ioredis";
+
+/**
+ * Hàng đợi BullMQ. Tên job và payload khai báo trong JobMap.
+ * - Có REDIS_URL: đẩy vào Redis, `pnpm worker` xử lý.
+ * - Không có REDIS_URL hoặc QUEUE_INLINE=true: chạy ngay trong tiến trình web (dev/test).
+ * Payload chỉ chứa id - không đưa PII vào Redis.
+ */
+export type JobMap = {
+  "cv.analyze": { cvId: string };
+  "cv.build": { cvId: string };
+  "message.send": { logId: string };
+  "campaign.dispatch": { campaignId: string };
+  "privacy.erase": { userId: string; requestId?: string };
+  "maintenance.daily": Record<string, never>;
+};
+export type JobName = keyof JobMap;
+export type JobHandler<N extends JobName> = (data: JobMap[N]) => Promise<void>;
+
+export const QUEUE_NAME = "ai-cv";
+
+const g = globalThis as unknown as { __aicvQueue?: Queue; __aicvRedis?: IORedis };
+
+export function redisConnection(): IORedis | null {
+  if (!process.env.REDIS_URL || process.env.QUEUE_INLINE === "true") return null;
+  if (!g.__aicvRedis) g.__aicvRedis = new IORedis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
+  return g.__aicvRedis;
+}
+
+function queue(): Queue | null {
+  const connection = redisConnection();
+  if (!connection) return null;
+  if (!g.__aicvQueue) g.__aicvQueue = new Queue(QUEUE_NAME, { connection });
+  return g.__aicvQueue;
+}
+
+export async function enqueue<N extends JobName>(name: N, data: JobMap[N], opts: JobsOptions = {}) {
+  const q = queue();
+  if (q) {
+    await q.add(name, data, {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 5000 },
+      removeOnComplete: 1000,
+      removeOnFail: 5000,
+      ...opts,
+    });
+    return;
+  }
+  // Chế độ inline
+  const delay = typeof opts.delay === "number" ? opts.delay : 0;
+  setTimeout(() => {
+    void (async () => {
+      try {
+        const { runJob } = await import("@/server/jobs");
+        await runJob(name, data);
+      } catch (e) {
+        console.error(`[queue:inline] ${name} lỗi:`, e instanceof Error ? e.message : e);
+      }
+    })();
+  }, delay);
+}
+
+export async function queueStats() {
+  const q = queue();
+  if (!q) return { mode: "inline" as const };
+  const counts = await q.getJobCounts("waiting", "active", "delayed", "failed", "completed");
+  return { mode: "redis" as const, ...counts };
+}

@@ -1,0 +1,65 @@
+import type { AdminRole } from "@prisma/client";
+
+export const PERMISSIONS = [
+  "dashboard.view",
+  "candidates.view",
+  "candidates.viewPii",
+  "candidates.edit",
+  "candidates.delete",
+  "candidates.export",
+  "cv.view",
+  "feedback.manage",
+  "dsr.manage",
+  "campaigns.send",
+  "messaging.config",
+  "ai.config",
+  "templates.manage",
+  "catalog.manage",
+  "legal.manage",
+  "content.manage",
+  "admins.manage",
+  "settings.manage",
+  "audit.view",
+] as const;
+
+export type Permission = (typeof PERMISSIONS)[number];
+
+const ALL = new Set<Permission>(PERMISSIONS);
+
+export const ROLE_PERMISSIONS: Record<AdminRole, Set<Permission>> = {
+  OWNER: ALL,
+  ADMIN: new Set(PERMISSIONS.filter((p) => p !== "admins.manage" && p !== "legal.manage")),
+  SUPPORT: new Set<Permission>([
+    "dashboard.view",
+    "candidates.view",
+    "candidates.viewPii",
+    "candidates.edit",
+    "cv.view",
+    "feedback.manage",
+    "dsr.manage",
+    "catalog.manage",
+  ]),
+  VIEWER: new Set<Permission>(["dashboard.view", "candidates.view", "cv.view"]),
+};
+
+export const ROLE_LABELS: Record<AdminRole, string> = {
+  OWNER: "Chủ sở hữu",
+  ADMIN: "Quản trị",
+  SUPPORT: "Hỗ trợ",
+  VIEWER: "Chỉ xem",
+};
+
+export function can(role: AdminRole | null | undefined, permission: Permission): boolean {
+  if (!role) return false;
+  return ROLE_PERMISSIONS[role].has(permission);
+}
+
+/** Các thao tác bắt buộc nhập mã 2FA (xác thực lại). */
+export const SENSITIVE_ACTIONS = [
+  "candidates.delete",
+  "candidates.export",
+  "campaigns.send",
+  "ai.config",
+  "messaging.config",
+  "admins.manage",
+] as const;

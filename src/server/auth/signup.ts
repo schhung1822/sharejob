@@ -1,0 +1,95 @@
+"use server";
+
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { emailHash, encrypt, encryptOptional } from "@/lib/crypto";
+import { ActionError, runAction } from "@/lib/action";
+import { signIn, unstable_update } from "@/auth";
+import { getAuthState, getViewer } from "@/server/auth/session";
+import { getPublishedDoc, needsReconsent, recordConsent } from "@/server/legal";
+import { audit } from "@/server/audit";
+import { getSetting } from "@/server/settings";
+import { ensureAdminBootstrap } from "@/server/auth/login";
+
+const signupSchema = z.object({
+  acceptTerms: z.literal(true, { error: "Bạn cần đồng ý Điều khoản dịch vụ và Chính sách bảo mật." }),
+  confirmAge: z.literal(true, { error: "Bạn cần xác nhận đủ 16 tuổi." }),
+  marketingEmail: z.boolean().default(false),
+  marketingZns: z.boolean().default(false),
+});
+
+export async function completeSignup(input: z.input<typeof signupSchema>) {
+  return runAction(async () => {
+    const st = await getAuthState();
+    if (st.state !== "pending") throw new ActionError("Phiên đăng ký không hợp lệ. Bạn đăng nhập lại nhé.");
+    const features = await getSetting("features");
+    if (!features.allowSignup) throw new ActionError("Hệ thống đang tạm dừng nhận đăng ký mới.");
+    const data = signupSchema.parse(input);
+    const [terms, privacy] = await Promise.all([getPublishedDoc("TERMS"), getPublishedDoc("PRIVACY")]);
+    if (!terms || !privacy) throw new ActionError("Hệ thống chưa công bố điều khoản. Bạn thử lại sau nhé.");
+
+    const hash = emailHash(st.email);
+    const exists = await db.user.findUnique({ where: { emailHash: hash } });
+    if (exists && exists.status !== "DELETED")
+      throw new ActionError("Email này đã có tài khoản. Bạn đăng nhập lại nhé.");
+    if (exists?.status === "DELETED") await db.user.delete({ where: { id: exists.id } });
+
+    const user = await db.$transaction(async (tx) => {
+      const u = await tx.user.create({
+        data: {
+          googleSub: st.authSub || null,
+          emailHash: hash,
+          emailEnc: encrypt(st.email.toLowerCase()),
+          nameEnc: encryptOptional(st.name),
+          imageUrl: st.image,
+          marketingEmail: data.marketingEmail,
+          marketingZns: data.marketingZns,
+          lastLoginAt: new Date(),
+        },
+      });
+      await recordConsent(u.id, "TERMS", true, terms, tx);
+      await recordConsent(u.id, "PRIVACY", true, privacy, tx);
+      await recordConsent(u.id, "AGE_16", true, null, tx);
+      const marketingDoc = await tx.legalDocument.findFirst({
+        where: { type: "MARKETING", status: "PUBLISHED" },
+        orderBy: { publishedAt: "desc" },
+      });
+      await recordConsent(u.id, "MARKETING_EMAIL", data.marketingEmail, marketingDoc, tx);
+      await recordConsent(u.id, "MARKETING_ZNS", data.marketingZns, marketingDoc, tx);
+      return u;
+    });
+    await ensureAdminBootstrap(user.id, st.email);
+    await audit({ actorId: user.id, action: "user.signup", targetType: "user", targetId: user.id });
+    await unstable_update({});
+    return { redirectTo: "/app/ho-so?lan-dau=1" };
+  });
+}
+
+const reconsentSchema = z.object({ accept: z.literal(true, { error: "Bạn cần đồng ý để tiếp tục sử dụng dịch vụ." }) });
+
+export async function acceptReconsent(input: { accept: boolean }) {
+  return runAction(async () => {
+    const viewer = await getViewer();
+    if (!viewer) throw new ActionError("Phiên đăng nhập đã hết hạn.");
+    reconsentSchema.parse(input);
+    const pending = await needsReconsent(viewer.id);
+    for (const p of pending) {
+      const doc = await getPublishedDoc(p.type);
+      if (doc) await recordConsent(viewer.id, p.type, true, doc);
+    }
+    await audit({ actorId: viewer.id, action: "user.reconsent", targetType: "user", targetId: viewer.id });
+    return { redirectTo: viewer.admin ? "/admin" : "/app" };
+  });
+}
+
+export async function googleSignIn() {
+  await signIn("google", { redirectTo: "/bat-dau" });
+}
+
+export async function devSignIn(formData: FormData) {
+  await signIn("dev", {
+    email: String(formData.get("email") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    redirectTo: "/bat-dau",
+  });
+}

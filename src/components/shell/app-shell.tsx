@@ -1,0 +1,553 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import {
+  ArrowRight01Icon,
+  HelpCircleIcon,
+  Logout01Icon,
+  Moon02Icon,
+  Notification01Icon,
+  Search01Icon,
+  Sun03Icon,
+  UnfoldMoreIcon,
+  ViewIcon,
+  UserIcon,
+  DashboardSquare01Icon,
+  Alert02Icon,
+} from "@hugeicons/core-free-icons";
+import { signOut } from "next-auth/react";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Icon } from "@/components/icon";
+import { Logo, LogoMark } from "@/components/brand/logo";
+import { Markdown } from "@/components/markdown";
+import { setReduceTransparency } from "@/components/providers";
+import {
+  ADMIN_NAV,
+  ADMIN_TABS,
+  CANDIDATE_NAV,
+  CANDIDATE_TABS,
+  MENU_ICON,
+  type NavGroup,
+  type NavItem,
+} from "@/config/nav";
+import { getHelpArticle } from "@/server/content/actions";
+import { cn } from "@/lib/utils";
+
+export type ShellUser = { name: string | null; email: string; imageUrl: string | null; isAdmin: boolean };
+export type ShellAnnouncement = { id: string; message: string; level: string };
+
+function isActive(pathname: string, item: { href: string; exact?: boolean }) {
+  if (item.exact) return pathname === item.href;
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
+
+function bestMatch(pathname: string, groups: NavGroup[]): NavItem | undefined {
+  let best: NavItem | undefined;
+  for (const g of groups)
+    for (const it of g.items) if (isActive(pathname, it) && (!best || it.href.length > best.href.length)) best = it;
+  return best;
+}
+
+function initials(name: string | null, email: string) {
+  const src = (name || email).trim();
+  const parts = src.split(/\s+/);
+  return (
+    (parts.length > 1 ? parts[parts.length - 2][0] + parts[parts.length - 1][0] : src.slice(0, 2)) || "?"
+  ).toUpperCase();
+}
+
+/** Sidebar mở ≥1280px, chỉ icon 768-1279px (shadcn tự chuyển Sheet dưới 768px). */
+function useResponsiveSidebar() {
+  const [open, setOpen] = React.useState(true);
+  React.useEffect(() => {
+    const mql = window.matchMedia("(min-width: 1280px)");
+    const apply = () => setOpen(mql.matches);
+    apply();
+    mql.addEventListener("change", apply);
+    return () => mql.removeEventListener("change", apply);
+  }, []);
+  return [open, setOpen] as const;
+}
+
+export function AppShell({
+  area,
+  user,
+  permissions,
+  badges = {},
+  announcements = [],
+  children,
+}: {
+  area: "candidate" | "admin";
+  user: ShellUser;
+  permissions: string[];
+  badges?: Record<string, number>;
+  announcements?: ShellAnnouncement[];
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useResponsiveSidebar();
+  const [helpOpen, setHelpOpen] = React.useState(false);
+  const [cmdOpen, setCmdOpen] = React.useState(false);
+  const pathname = usePathname();
+
+  const groups = React.useMemo(() => {
+    const source = area === "admin" ? ADMIN_NAV : CANDIDATE_NAV;
+    return source
+      .map((g) => ({ ...g, items: g.items.filter((it) => !it.permission || permissions.includes(it.permission)) }))
+      .filter((g) => g.items.length > 0);
+  }, [area, permissions]);
+  const current = bestMatch(pathname, groups);
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setCmdOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <SidebarProvider open={open} onOpenChange={setOpen} className="app-bg">
+      <AppSidebar area={area} groups={groups} pathname={pathname} user={user} badges={badges} />
+      <div className="flex min-h-svh min-w-0 flex-1 flex-col gap-4 p-2 pb-28 md:p-3 md:pb-6 md:pl-0">
+        <Topbar
+          area={area}
+          current={current}
+          announcements={announcements}
+          onHelp={() => setHelpOpen(true)}
+          onCommand={() => setCmdOpen(true)}
+        />
+        <main className="flex min-w-0 flex-1 flex-col gap-6 px-1 md:px-2">{children}</main>
+      </div>
+      <BottomTabs area={area} pathname={pathname} />
+      <HelpPanel open={helpOpen} onOpenChange={setHelpOpen} helpKey={current?.helpKey ?? `${area}.default`} />
+      <CommandMenu open={cmdOpen} onOpenChange={setCmdOpen} groups={groups} area={area} isAdmin={user.isAdmin} />
+    </SidebarProvider>
+  );
+}
+
+function AppSidebar({
+  area,
+  groups,
+  pathname,
+  user,
+  badges,
+}: {
+  area: "candidate" | "admin";
+  groups: NavGroup[];
+  pathname: string;
+  user: ShellUser;
+  badges: Record<string, number>;
+}) {
+  const { setOpenMobile, isMobile } = useSidebar();
+  return (
+    <Sidebar
+      variant="floating"
+      collapsible="icon"
+      aria-label={area === "admin" ? "Điều hướng quản trị" : "Điều hướng chính"}
+    >
+      <SidebarHeader className="px-3 pt-4 pb-2 group-data-[collapsible=icon]:px-2">
+        <Link href={area === "admin" ? "/admin" : "/app"} className="flex items-center gap-2" aria-label="Về trang chủ">
+          <LogoMark size={30} className="hidden group-data-[collapsible=icon]:block" />
+          <span className="flex flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
+            <Logo height={24} />
+            <span className="text-xs font-medium text-muted-foreground">
+              {area === "admin" ? "AI-CV · Quản trị" : "AI-CV · Tạo CV theo JD"}
+            </span>
+          </span>
+        </Link>
+      </SidebarHeader>
+      <SidebarContent>
+        {groups.map((g, i) => (
+          <SidebarGroup key={g.label ?? i}>
+            {g.label ? <SidebarGroupLabel>{g.label}</SidebarGroupLabel> : null}
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {g.items.map((it) => {
+                  const active = isActive(pathname, it) && bestMatch(pathname, groups)?.href === it.href;
+                  const badge = it.badgeKey ? badges[it.badgeKey] : undefined;
+                  return (
+                    <SidebarMenuItem key={it.href}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={active}
+                        tooltip={it.title}
+                        className="rounded-4xl data-[active=true]:bg-sidebar-accent data-[active=true]:shadow-sm data-[active=true]:[&_svg]:text-primary"
+                      >
+                        <Link
+                          href={it.href}
+                          onClick={() => isMobile && setOpenMobile(false)}
+                          aria-current={active ? "page" : undefined}
+                        >
+                          <Icon icon={it.icon} size={18} />
+                          <span>{it.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                      {badge ? <SidebarMenuBadge className="tabular">{badge}</SidebarMenuBadge> : null}
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
+      <SidebarFooter className="p-2">
+        <UserMenu user={user} area={area} />
+      </SidebarFooter>
+    </Sidebar>
+  );
+}
+
+function UserMenu({ user, area }: { user: ShellUser; area: "candidate" | "admin" }) {
+  const { resolvedTheme, setTheme } = useTheme();
+  const [reduce, setReduce] = React.useState(false);
+  React.useEffect(() => setReduce(document.documentElement.dataset.reduceTransparency === "true"), []);
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton size="lg" className="rounded-3xl" aria-label="Menu tài khoản">
+              <Avatar className="size-8">
+                {user.imageUrl ? <AvatarImage src={user.imageUrl} alt="" referrerPolicy="no-referrer" /> : null}
+                <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
+                  {initials(user.name, user.email)}
+                </AvatarFallback>
+              </Avatar>
+              <span className="flex min-w-0 flex-col text-left leading-tight">
+                <span className="truncate text-sm font-semibold">{user.name ?? "Tài khoản"}</span>
+                <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+              </span>
+              <Icon icon={UnfoldMoreIcon} className="ml-auto" />
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="w-64">
+            <DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {user.isAdmin ? (
+              area === "admin" ? (
+                <DropdownMenuItem asChild>
+                  <Link href="/app">
+                    <Icon icon={UserIcon} /> Giao diện ứng viên
+                  </Link>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem asChild>
+                  <Link href="/admin">
+                    <Icon icon={DashboardSquare01Icon} /> Trang quản trị
+                  </Link>
+                </DropdownMenuItem>
+              )
+            ) : null}
+            {area === "admin" ? (
+              <DropdownMenuItem asChild>
+                <Link href="/admin/tai-khoan">
+                  <Icon icon={UserIcon} /> Tài khoản của tôi · 2FA
+                </Link>
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+              <Icon icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon} />
+              {resolvedTheme === "dark" ? "Giao diện sáng" : "Giao diện tối"}
+              <kbd className="ml-auto font-mono text-xs text-muted-foreground">D</kbd>
+            </DropdownMenuItem>
+            <DropdownMenuCheckboxItem
+              checked={reduce}
+              onCheckedChange={(v) => {
+                setReduce(Boolean(v));
+                setReduceTransparency(Boolean(v));
+              }}
+            >
+              <Icon icon={ViewIcon} /> Giảm trong suốt
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => signOut({ callbackUrl: "/" })}>
+              <Icon icon={Logout01Icon} /> Đăng xuất
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+function Topbar({
+  area,
+  current,
+  announcements,
+  onHelp,
+  onCommand,
+}: {
+  area: "candidate" | "admin";
+  current?: NavItem;
+  announcements: ShellAnnouncement[];
+  onHelp: () => void;
+  onCommand: () => void;
+}) {
+  const { resolvedTheme, setTheme } = useTheme();
+  const pathname = usePathname();
+  const deeper = current && pathname !== current.href;
+  return (
+    <header className="glass sticky top-2 z-20 flex min-h-14 flex-wrap items-center gap-1 rounded-3xl px-2 py-1.5 md:top-3">
+      <SidebarTrigger className="hidden size-10 rounded-full md:inline-flex" aria-label="Thu gọn hoặc mở thanh bên" />
+      <Link href={area === "admin" ? "/admin" : "/app"} className="px-1 md:hidden" aria-label="Trang chủ">
+        <LogoMark size={28} />
+      </Link>
+      <nav aria-label="Đường dẫn" className="min-w-0">
+        <ol className="flex items-center gap-1.5 truncate text-sm">
+          <li className="hidden text-muted-foreground sm:block">{area === "admin" ? "Quản trị" : "AI-CV"}</li>
+          {current ? (
+            <>
+              <li aria-hidden className="hidden text-muted-foreground sm:block">
+                /
+              </li>
+              <li className={cn("truncate", deeper ? "text-muted-foreground" : "font-semibold")}>
+                {deeper ? <Link href={current.href}>{current.title}</Link> : current.title}
+              </li>
+              {deeper ? (
+                <>
+                  <li aria-hidden className="text-muted-foreground">
+                    /
+                  </li>
+                  <li className="truncate font-semibold">Chi tiết</li>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </ol>
+      </nav>
+      <Ticker items={announcements} />
+      <div className="ml-auto flex items-center gap-1">
+        <Button variant="ghost" className="hidden h-10 rounded-full px-3 sm:inline-flex" onClick={onHelp}>
+          <Icon icon={HelpCircleIcon} size={18} /> Hướng dẫn
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-10 rounded-full sm:hidden"
+          onClick={onHelp}
+          aria-label="Hướng dẫn"
+        >
+          <Icon icon={HelpCircleIcon} size={18} />
+        </Button>
+        <Button
+          variant="outline"
+          className="hidden h-10 gap-2 rounded-full px-3 text-muted-foreground md:inline-flex"
+          onClick={onCommand}
+          aria-label="Mở bảng lệnh"
+        >
+          <Icon icon={Search01Icon} /> Tìm nhanh
+          <kbd className="rounded-md border bg-background px-1.5 font-mono text-[11px]">⌘K</kbd>
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-10 rounded-full"
+          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+          aria-label="Đổi giao diện sáng/tối (phím D)"
+        >
+          <Icon icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon} size={18} />
+        </Button>
+      </div>
+    </header>
+  );
+}
+
+function Ticker({ items }: { items: ShellAnnouncement[] }) {
+  if (!items.length) return <div className="flex-1" />;
+  const hasWarning = items.some((i) => i.level === "warning");
+  return (
+    <div
+      className="order-last mx-0 flex h-8 w-full min-w-0 items-center gap-2 overflow-hidden rounded-full bg-background/50 px-3 md:order-none md:mx-3 md:w-auto md:flex-1"
+      role="status"
+      aria-live="polite"
+    >
+      <Icon
+        icon={hasWarning ? Alert02Icon : Notification01Icon}
+        className={hasWarning ? "text-warning" : "text-brand-orange"}
+      />
+      <div className="relative min-w-0 flex-1 overflow-hidden">
+        <p className="truncate text-[13px] text-muted-foreground">{items.map((i) => i.message).join(" · ")}</p>
+      </div>
+    </div>
+  );
+}
+
+function BottomTabs({ area, pathname }: { area: "candidate" | "admin"; pathname: string }) {
+  const { setOpenMobile } = useSidebar();
+  const tabs = area === "admin" ? ADMIN_TABS : CANDIDATE_TABS;
+  return (
+    <nav
+      aria-label="Điều hướng nhanh"
+      className="glass fixed inset-x-3 bottom-3 z-30 flex gap-0.5 rounded-3xl p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden"
+    >
+      {tabs.map((t) => {
+        const active = isActive(pathname, t);
+        return (
+          <Link
+            key={t.href}
+            href={t.href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-semibold text-muted-foreground",
+              active && "bg-background/80 text-primary",
+            )}
+          >
+            <Icon icon={t.icon} size={22} />
+            <span className="truncate">{t.title}</span>
+          </Link>
+        );
+      })}
+      <button
+        type="button"
+        onClick={() => setOpenMobile(true)}
+        className="flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-semibold text-muted-foreground"
+      >
+        <Icon icon={MENU_ICON} size={22} />
+        Menu
+      </button>
+    </nav>
+  );
+}
+
+function HelpPanel({
+  open,
+  onOpenChange,
+  helpKey,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  helpKey: string;
+}) {
+  const [data, setData] = React.useState<{ title: string; content: string } | null | undefined>(undefined);
+  React.useEffect(() => {
+    if (!open) return;
+    setData(undefined);
+    getHelpArticle(helpKey)
+      .then((d) => setData(d))
+      .catch(() => setData(null));
+  }, [open, helpKey]);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>{data?.title ?? "Hướng dẫn"}</SheetTitle>
+          <SheetDescription>Mẹo sử dụng cho trang bạn đang xem.</SheetDescription>
+        </SheetHeader>
+        <div className="overflow-y-auto px-4 pb-6">
+          {data === undefined ? (
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-5/6" />
+            </div>
+          ) : data ? (
+            <Markdown content={data.content} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Trang này chưa có hướng dẫn.</p>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function CommandMenu({
+  open,
+  onOpenChange,
+  groups,
+  area,
+  isAdmin,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  groups: NavGroup[];
+  area: "candidate" | "admin";
+  isAdmin: boolean;
+}) {
+  const router = useRouter();
+  const { resolvedTheme, setTheme } = useTheme();
+  const go = (href: string) => {
+    onOpenChange(false);
+    router.push(href);
+  };
+  return (
+    <CommandDialog open={open} onOpenChange={onOpenChange} title="Tìm nhanh" description="Đi tới trang hoặc chạy lệnh">
+      <CommandInput placeholder="Gõ tên trang hoặc lệnh..." />
+      <CommandList>
+        <CommandEmpty>Không tìm thấy kết quả.</CommandEmpty>
+        {groups.map((g, i) => (
+          <CommandGroup key={g.label ?? i} heading={g.label ?? "Trang"}>
+            {g.items.map((it) => (
+              <CommandItem key={it.href} value={`${it.title} ${it.href}`} onSelect={() => go(it.href)}>
+                <Icon icon={it.icon} /> {it.title}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ))}
+        <CommandGroup heading="Lệnh">
+          {area === "candidate" ? (
+            <CommandItem onSelect={() => go("/app/tao-cv")}>
+              <Icon icon={ArrowRight01Icon} /> Tạo CV mới
+            </CommandItem>
+          ) : null}
+          {isAdmin ? (
+            <CommandItem onSelect={() => go(area === "admin" ? "/app" : "/admin")}>
+              <Icon icon={ArrowRight01Icon} /> {area === "admin" ? "Mở giao diện ứng viên" : "Mở trang quản trị"}
+            </CommandItem>
+          ) : null}
+          <CommandItem
+            onSelect={() => {
+              setTheme(resolvedTheme === "dark" ? "light" : "dark");
+              onOpenChange(false);
+            }}
+          >
+            <Icon icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon} /> Đổi giao diện sáng/tối
+          </CommandItem>
+        </CommandGroup>
+      </CommandList>
+    </CommandDialog>
+  );
+}

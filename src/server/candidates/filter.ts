@@ -1,0 +1,74 @@
+import "server-only";
+import { z } from "zod";
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { emailHash, nameTokenQuery, phoneHash } from "@/lib/crypto";
+import { VN_PHONE } from "@/server/profile/schema";
+
+/**
+ * Bộ lọc ứng viên dùng chung: danh sách admin, phân khúc chiến dịch, xuất CSV.
+ * Tìm kiếm theo tên/email/SĐT dùng HMAC (không giải mã hàng loạt).
+ */
+export const candidateFilterSchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  fieldIds: z.array(z.string()).optional(),
+  schoolIds: z.array(z.string()).optional(),
+  tagIds: z.array(z.string()).optional(),
+  status: z.array(z.enum(["ACTIVE", "LOCKED"])).optional(),
+  marketingEmail: z.boolean().optional(),
+  marketingZns: z.boolean().optional(),
+  hasProfile: z.boolean().optional(),
+  city: z.string().trim().max(60).optional(),
+  createdFrom: z.string().optional(), // ISO date
+  createdTo: z.string().optional(),
+  minCv: z.number().int().min(0).optional(),
+  minYears: z.number().int().min(0).optional(),
+  isAdmin: z.boolean().optional(),
+});
+export type CandidateFilter = z.infer<typeof candidateFilterSchema>;
+
+export async function buildCandidateWhere(input: CandidateFilter): Promise<Prisma.UserWhereInput> {
+  const f = candidateFilterSchema.parse(input);
+  const and: Prisma.UserWhereInput[] = [{ status: { in: f.status?.length ? f.status : ["ACTIVE", "LOCKED"] } }];
+
+  if (f.q) {
+    const q = f.q.trim();
+    if (q.includes("@")) {
+      const h = emailHash(q);
+      and.push({ OR: [{ emailHash: h }, { profile: { workEmailHash: h } }] });
+    } else if (VN_PHONE.test(q.replace(/[\s.-]/g, ""))) {
+      and.push({ profile: { phoneHash: phoneHash(q) } });
+    } else if (/^c[a-z0-9]{20,}$/.test(q)) {
+      and.push({ id: q });
+    } else {
+      const tokens = nameTokenQuery(q);
+      if (tokens.length) and.push({ profile: { nameTokens: { hasEvery: tokens } } });
+    }
+  }
+  if (f.fieldIds?.length) and.push({ profile: { fields: { some: { fieldId: { in: f.fieldIds } } } } });
+  if (f.schoolIds?.length) and.push({ profile: { schools: { some: { schoolId: { in: f.schoolIds } } } } });
+  if (f.tagIds?.length) and.push({ tags: { some: { tagId: { in: f.tagIds } } } });
+  if (f.marketingEmail !== undefined) and.push({ marketingEmail: f.marketingEmail });
+  if (f.marketingZns !== undefined) and.push({ marketingZns: f.marketingZns });
+  if (f.hasProfile === true) and.push({ profile: { isComplete: true } });
+  if (f.hasProfile === false) and.push({ OR: [{ profile: null }, { profile: { isComplete: false } }] });
+  if (f.city) and.push({ profile: { city: { contains: f.city, mode: "insensitive" } } });
+  if (f.createdFrom) and.push({ createdAt: { gte: new Date(f.createdFrom) } });
+  if (f.createdTo) and.push({ createdAt: { lte: new Date(`${f.createdTo.slice(0, 10)}T23:59:59.999+07:00`) } });
+  if (f.minYears) and.push({ profile: { yearsExperience: { gte: f.minYears } } });
+  if (f.isAdmin === true) and.push({ admin: { isNot: null } });
+  if (f.isAdmin === false) and.push({ admin: null });
+  if (f.minCv && f.minCv > 0) {
+    const rows = await db.cvDocument.groupBy({
+      by: ["userId"],
+      _count: { _all: true },
+      having: { userId: { _count: { gte: f.minCv } } },
+    });
+    and.push({ id: { in: rows.map((r) => r.userId) } });
+  }
+  return { AND: and };
+}
+
+export async function countCandidates(filter: CandidateFilter) {
+  return db.user.count({ where: await buildCandidateWhere(filter) });
+}

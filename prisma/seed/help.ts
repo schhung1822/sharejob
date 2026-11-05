@@ -1,0 +1,105 @@
+import type { PrismaClient } from "@prisma/client";
+
+/** Nội dung panel "Hướng dẫn" mặc định. Admin sửa trong Admin › Thông báo & hướng dẫn. */
+export const HELP: Array<{ routeKey: string; title: string; content: string }> = [
+  {
+    routeKey: "candidate.default",
+    title: "Hướng dẫn sử dụng",
+    content: `- **Hồ sơ**: nhập một lần, hệ thống dùng lại cho mọi CV.
+- **Tạo CV**: dán JD, chọn mẫu, kiểm tra hồ sơ, xem trước và tải PDF.
+- **Quyền riêng tư**: AI chỉ đọc JD, không nhận dữ liệu cá nhân của bạn.
+
+Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
+  },
+  {
+    routeKey: "candidate.home",
+    title: "Trang chủ",
+    content:
+      "Bắt đầu bằng cách dán JD vào ô **Mô tả công việc** rồi bấm **Phân tích JD**. Các CV gần đây hiển thị bên dưới.",
+  },
+  {
+    routeKey: "candidate.create",
+    title: "Tạo CV theo JD",
+    content: `1. **Gửi JD**: dán nội dung hoặc tải file PDF/DOCX. Thông tin liên hệ trong JD được che tự động.
+2. **Phân tích & chọn mẫu**: xem tiêu chí AI đề xuất, chọn mẫu CV và màu.
+3. **Kiểm tra hồ sơ**: hệ thống cho biết JD cần gì mà hồ sơ chưa có. Bạn chỉ bổ sung điều **bạn thực sự có**.
+4. **Xem trước & tải về**: chọn câu tóm tắt, chỉnh sửa trực tiếp, tải PDF.`,
+  },
+  {
+    routeKey: "candidate.profile",
+    title: "Hồ sơ của bạn",
+    content: `- Mỗi dòng mô tả kinh nghiệm nên là một kết quả cụ thể bạn đã làm.
+- Chỉ những gì bạn viết mới xuất hiện trong CV. Hệ thống **không viết thêm**.
+- Không nhập số CCCD, thông tin sức khoẻ hay tài khoản ngân hàng.
+- Không thấy trường học? Chọn "Thêm trường khác" để admin duyệt.`,
+  },
+  {
+    routeKey: "candidate.cvs",
+    title: "CV của tôi",
+    content:
+      "Danh sách CV đã tạo. Mở một CV để xem trước, chỉnh sửa hoặc tải lại PDF. Bạn có thể xoá CV bất cứ lúc nào.",
+  },
+  {
+    routeKey: "candidate.privacy",
+    title: "Quyền dữ liệu",
+    content: `Bạn có quyền xem, tải về, sửa, rút đồng ý và xoá dữ liệu.
+Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ liệu trong tối đa **20 ngày** (thường ngay lập tức).`,
+  },
+  {
+    routeKey: "candidate.notifications",
+    title: "Thông báo",
+    content:
+      "Bật hoặc tắt việc nhận email và tin Zalo (ZNS) giới thiệu. Tin giao dịch như CV đã sẵn sàng vẫn được gửi.",
+  },
+  {
+    routeKey: "admin.default",
+    title: "Hướng dẫn quản trị",
+    content: `- Mọi thao tác quản trị được ghi vào **Nhật ký kiểm toán**.
+- Thao tác nhạy cảm (xoá ứng viên, gửi chiến dịch, sửa khoá API) cần **mã xác thực 2 bước**. Bật tại menu tài khoản › Tài khoản của tôi.
+- Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
+  },
+  {
+    routeKey: "admin.candidates",
+    title: "Quản lý ứng viên",
+    content: `- Tìm theo tên, email hoặc số điện thoại (tìm chính xác theo từ, vì dữ liệu được mã hoá).
+- Lọc theo lĩnh vực, trường, thẻ, đồng ý nhận tin rồi **Lưu thành phân khúc** để gửi chiến dịch.
+- Xoá ứng viên là **vĩnh viễn**, cần mã 2FA.`,
+  },
+  {
+    routeKey: "admin.campaigns",
+    title: "Chiến dịch Email/ZNS",
+    content: `- Tin **marketing** chỉ gửi người đã đồng ý, có link huỷ, trong khung giờ cho phép (Cài đặt › Gửi tin).
+- Tin **giao dịch** không dùng cho quảng cáo.
+- Hệ thống tự loại người đã huỷ đăng ký và vượt giới hạn tần suất.`,
+  },
+  {
+    routeKey: "admin.ai",
+    title: "Nhà cung cấp AI",
+    content: `- Thứ tự: **Chính** chạy trước, lỗi thì chuyển lần lượt các **Backup** theo độ ưu tiên.
+- DeepSeek, OpenAI, 9router, OpenRouter dùng loại "Tương thích OpenAI"; Claude dùng loại "Anthropic".
+- Bấm **Kiểm tra** để thử kết nối. Lỗi xác thực sẽ tự tắt nhà cung cấp.`,
+  },
+  {
+    routeKey: "admin.catalog",
+    title: "Danh mục",
+    content: 'Thêm, sửa, xoá lĩnh vực, trường học, kỹ năng. Mục ứng viên đề xuất ("Khác") nằm ở tab **Chờ duyệt**.',
+  },
+  {
+    routeKey: "admin.dsr",
+    title: "Yêu cầu dữ liệu",
+    content:
+      "Theo NĐ 356/2025: phản hồi trong **2 ngày làm việc**; xem/sửa ≤ 10 ngày, rút đồng ý/hạn chế ≤ 15 ngày, xoá ≤ 20 ngày. Gia hạn 1 lần và ghi lý do.",
+  },
+  {
+    routeKey: "admin.legal",
+    title: "Chính sách pháp lý",
+    content:
+      "Tạo phiên bản mới, xem trước rồi công bố. Đánh dấu **thay đổi trọng yếu** để bắt người dùng đồng ý lại khi đăng nhập.",
+  },
+];
+
+export async function seedHelp(db: PrismaClient) {
+  for (const h of HELP) {
+    await db.helpArticle.upsert({ where: { routeKey: h.routeKey }, create: h, update: {} });
+  }
+}

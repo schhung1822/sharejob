@@ -2,6 +2,7 @@ node_modules/
 .next/
 out/
 dist/
+build/
 coverage/
 playwright-report/
 test-results/
@@ -13,3 +14,7 @@ secrets/
 .DS_Store
 .claude/settings.local.json
 *.log
+*.tsbuildinfo
+next-env.d.ts
+storage/
+.vercel

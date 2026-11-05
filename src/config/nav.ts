@@ -1,0 +1,244 @@
+import {
+  Activity01Icon,
+  AiBrain01Icon,
+  BubbleChatIcon,
+  DashboardSquare01Icon,
+  File01Icon,
+  Files01Icon,
+  FilterIcon,
+  Home01Icon,
+  Key01Icon,
+  LicenseIcon,
+  ListViewIcon,
+  Mail01Icon,
+  Megaphone01Icon,
+  Menu01Icon,
+  Notification01Icon,
+  PaintBoardIcon,
+  PlugSocketIcon,
+  SecurityCheckIcon,
+  SentIcon,
+  Settings01Icon,
+  ShieldUserIcon,
+  SparklesIcon,
+  Tag01Icon,
+  UserIcon,
+  UserMultipleIcon,
+  Layers01Icon,
+  NoteEditIcon,
+  Comment01Icon,
+} from "@hugeicons/core-free-icons";
+import type { IconSvgElement } from "@hugeicons/react";
+import type { Permission } from "@/server/auth/rbac";
+
+export type NavItem = {
+  title: string;
+  href: string;
+  icon: IconSvgElement;
+  permission?: Permission;
+  /** khoá trang hướng dẫn (HelpArticle.routeKey) */
+  helpKey?: string;
+  exact?: boolean;
+  badgeKey?: string;
+};
+
+export type NavGroup = { label?: string; items: NavItem[] };
+
+export const CANDIDATE_NAV: NavGroup[] = [
+  {
+    items: [
+      { title: "Trang chủ", href: "/app", icon: Home01Icon, exact: true, helpKey: "candidate.home" },
+      { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon, helpKey: "candidate.create" },
+      { title: "CV của tôi", href: "/app/cv", icon: File01Icon, helpKey: "candidate.cvs", badgeKey: "cvCount" },
+      { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon, helpKey: "candidate.profile" },
+    ],
+  },
+  {
+    label: "Tài khoản",
+    items: [
+      { title: "Thông báo", href: "/app/thong-bao", icon: Notification01Icon, helpKey: "candidate.notifications" },
+      { title: "Quyền dữ liệu", href: "/app/quyen-du-lieu", icon: SecurityCheckIcon, helpKey: "candidate.privacy" },
+    ],
+  },
+];
+
+/** 4 tab đáy trên điện thoại + "Menu" */
+export const CANDIDATE_TABS = [
+  { title: "Trang chủ", href: "/app", icon: Home01Icon, exact: true },
+  { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon },
+  { title: "CV của tôi", href: "/app/cv", icon: File01Icon },
+  { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon },
+];
+
+export const ADMIN_NAV: NavGroup[] = [
+  {
+    items: [
+      {
+        title: "Tổng quan",
+        href: "/admin",
+        icon: DashboardSquare01Icon,
+        exact: true,
+        permission: "dashboard.view",
+        helpKey: "admin.dashboard",
+      },
+    ],
+  },
+  {
+    label: "Ứng viên",
+    items: [
+      {
+        title: "Ứng viên",
+        href: "/admin/ung-vien",
+        icon: UserMultipleIcon,
+        permission: "candidates.view",
+        helpKey: "admin.candidates",
+      },
+      { title: "CV & JD", href: "/admin/cv", icon: Files01Icon, permission: "cv.view", helpKey: "admin.cvs" },
+      {
+        title: "Yêu cầu dữ liệu",
+        href: "/admin/yeu-cau-du-lieu",
+        icon: ShieldUserIcon,
+        permission: "dsr.manage",
+        helpKey: "admin.dsr",
+        badgeKey: "dsrOpen",
+      },
+      {
+        title: "Phản hồi nội dung",
+        href: "/admin/phan-hoi",
+        icon: Comment01Icon,
+        permission: "feedback.manage",
+        helpKey: "admin.feedback",
+      },
+    ],
+  },
+  {
+    label: "Gửi tin",
+    items: [
+      {
+        title: "Chiến dịch",
+        href: "/admin/chien-dich",
+        icon: SentIcon,
+        permission: "campaigns.send",
+        helpKey: "admin.campaigns",
+      },
+      {
+        title: "Phân khúc",
+        href: "/admin/phan-khuc",
+        icon: FilterIcon,
+        permission: "campaigns.send",
+        helpKey: "admin.segments",
+      },
+      {
+        title: "Mẫu tin",
+        href: "/admin/mau-tin",
+        icon: Mail01Icon,
+        permission: "messaging.config",
+        helpKey: "admin.templates",
+      },
+      {
+        title: "Kênh gửi",
+        href: "/admin/kenh-gui",
+        icon: PlugSocketIcon,
+        permission: "messaging.config",
+        helpKey: "admin.channels",
+      },
+    ],
+  },
+  {
+    label: "Nội dung",
+    items: [
+      {
+        title: "Nhà cung cấp AI",
+        href: "/admin/ai",
+        icon: AiBrain01Icon,
+        permission: "ai.config",
+        helpKey: "admin.ai",
+      },
+      {
+        title: "Prompt AI",
+        href: "/admin/ai/prompt",
+        icon: NoteEditIcon,
+        permission: "ai.config",
+        helpKey: "admin.prompts",
+      },
+      {
+        title: "Nhật ký AI",
+        href: "/admin/ai/nhat-ky",
+        icon: Activity01Icon,
+        permission: "ai.config",
+        helpKey: "admin.ailogs",
+      },
+      {
+        title: "Mẫu CV",
+        href: "/admin/mau-cv",
+        icon: PaintBoardIcon,
+        permission: "templates.manage",
+        helpKey: "admin.cvtemplates",
+      },
+      {
+        title: "Danh mục",
+        href: "/admin/danh-muc",
+        icon: Layers01Icon,
+        permission: "catalog.manage",
+        helpKey: "admin.catalog",
+      },
+      {
+        title: "Thẻ ứng viên",
+        href: "/admin/the",
+        icon: Tag01Icon,
+        permission: "candidates.edit",
+        helpKey: "admin.tags",
+      },
+      {
+        title: "Thông báo & hướng dẫn",
+        href: "/admin/noi-dung",
+        icon: Megaphone01Icon,
+        permission: "content.manage",
+        helpKey: "admin.content",
+      },
+    ],
+  },
+  {
+    label: "Hệ thống",
+    items: [
+      {
+        title: "Chính sách",
+        href: "/admin/chinh-sach",
+        icon: LicenseIcon,
+        permission: "legal.manage",
+        helpKey: "admin.legal",
+      },
+      {
+        title: "Quản trị viên",
+        href: "/admin/quan-tri-vien",
+        icon: Key01Icon,
+        permission: "admins.manage",
+        helpKey: "admin.admins",
+      },
+      {
+        title: "Nhật ký kiểm toán",
+        href: "/admin/nhat-ky",
+        icon: ListViewIcon,
+        permission: "audit.view",
+        helpKey: "admin.audit",
+      },
+      {
+        title: "Cài đặt",
+        href: "/admin/cai-dat",
+        icon: Settings01Icon,
+        permission: "settings.manage",
+        helpKey: "admin.settings",
+      },
+    ],
+  },
+];
+
+export const ADMIN_TABS = [
+  { title: "Tổng quan", href: "/admin", icon: DashboardSquare01Icon, exact: true },
+  { title: "Ứng viên", href: "/admin/ung-vien", icon: UserMultipleIcon },
+  { title: "Chiến dịch", href: "/admin/chien-dich", icon: SentIcon },
+  { title: "AI", href: "/admin/ai", icon: AiBrain01Icon },
+];
+
+export const MENU_ICON = Menu01Icon;
+export const FEEDBACK_ICON = BubbleChatIcon;

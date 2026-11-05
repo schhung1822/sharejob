@@ -1,0 +1,664 @@
+// AI-CV v2 - schema dữ liệu.
+// Quy ước: trường hậu tố `Enc` là chuỗi mã hoá AES-256-GCM (src/lib/crypto.ts),
+// hậu tố `Hash` là HMAC-SHA256 dùng để tra cứu. Không lưu PII dạng rõ.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Người dùng & hồ sơ ----------
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  DELETED
+}
+
+model User {
+  id               String     @id @default(cuid())
+  googleSub        String?    @unique
+  emailHash        String     @unique
+  emailEnc         String
+  nameEnc          String?
+  imageUrl         String?
+  status           UserStatus @default(ACTIVE)
+  marketingEmail   Boolean    @default(false)
+  marketingZns     Boolean    @default(false)
+  createdAt        DateTime   @default(now())
+  lastLoginAt      DateTime?
+  deletedAt        DateTime?
+  needsReconsentAt DateTime?
+
+  profile       CandidateProfile?
+  admin         AdminMember?
+  tags          CandidateTag[]
+  jobs          JobDescription[]
+  cvs           CvDocument[]
+  consents      ConsentRecord[]
+  requests      DataSubjectRequest[] @relation("RequestSubject")
+  handled       DataSubjectRequest[] @relation("RequestHandler")
+  messageLogs   MessageLog[]
+  feedbacks     ContentFeedback[]
+  auditLogs     AuditLog[]
+
+  @@index([createdAt])
+  @@index([status])
+}
+
+model CandidateProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullNameEnc    String?
+  nameTokens     String[] // HMAC từng từ trong tên (đã bỏ dấu, lowercase) để admin tìm kiếm
+  workEmailEnc   String?
+  workEmailHash  String?
+  phoneEnc       String?
+  phoneHash      String?
+  city           String?
+  birthYear      Int?
+  dataEnc        String? // JSON hồ sơ chi tiết (học vấn, kinh nghiệm, kỹ năng...) đã mã hoá
+  avatarEnc      String? // ảnh đại diện (data URL) đã mã hoá, tuỳ chọn
+  completeness   Int      @default(0)
+  isComplete     Boolean  @default(false)
+  yearsExperience Int     @default(0)
+  keyVersion     Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  fields  CandidateField[]
+  schools CandidateSchool[]
+
+  @@index([workEmailHash])
+  @@index([phoneHash])
+}
+
+enum CatalogStatus {
+  ACTIVE
+  PENDING
+  REJECTED
+}
+
+model FieldCategory {
+  id          String        @id @default(cuid())
+  name        String
+  slug        String        @unique
+  description String?
+  keywords    String[]
+  order       Int           @default(0)
+  status      CatalogStatus @default(ACTIVE)
+  suggestedBy String?
+  createdAt   DateTime      @default(now())
+
+  candidates CandidateField[]
+  skills     SkillCatalog[]
+}
+
+model School {
+  id          String        @id @default(cuid())
+  name        String
+  shortName   String?
+  city        String?
+  status      CatalogStatus @default(ACTIVE)
+  suggestedBy String?
+  createdAt   DateTime      @default(now())
+
+  candidates CandidateSchool[]
+
+  @@index([name])
+}
+
+model SkillCatalog {
+  id        String         @id @default(cuid())
+  name      String
+  fieldId   String?
+  field     FieldCategory? @relation(fields: [fieldId], references: [id], onDelete: SetNull)
+  status    CatalogStatus  @default(ACTIVE)
+  createdAt DateTime       @default(now())
+
+  @@unique([name])
+}
+
+model CandidateField {
+  profileId String
+  fieldId   String
+  profile   CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  field     FieldCategory    @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, fieldId])
+  @@index([fieldId])
+}
+
+model CandidateSchool {
+  profileId String
+  schoolId  String
+  profile   CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  school    School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, schoolId])
+  @@index([schoolId])
+}
+
+model Tag {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  color     String         @default("neutral")
+  createdAt DateTime       @default(now())
+  users     CandidateTag[]
+}
+
+model CandidateTag {
+  userId String
+  tagId  String
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([userId, tagId])
+  @@index([tagId])
+}
+
+model Segment {
+  id        String   @id @default(cuid())
+  name      String
+  filter    Json
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------- JD & CV ----------
+
+model JobDescription {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String?
+  rawText      String
+  redactedText String
+  hash         String
+  redactions   Int      @default(0)
+  source       String   @default("paste")
+  createdAt    DateTime @default(now())
+
+  cvs CvDocument[]
+
+  @@index([userId])
+  @@index([hash])
+}
+
+model CvTemplate {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  name         String
+  description  String?
+  manifest     Json
+  html         String
+  css          String
+  designTokens Json
+  previewAccent String  @default("#1e3a8a")
+  isActive     Boolean  @default(true)
+  order        Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  cvs CvDocument[]
+}
+
+enum CvStatus {
+  PENDING
+  ANALYZING
+  WAITING_TEMPLATE
+  BUILDING
+  READY
+  FAILED
+}
+
+model CvDocument {
+  id              String     @id @default(cuid())
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jdId            String
+  jd              JobDescription @relation(fields: [jdId], references: [id], onDelete: Cascade)
+  templateId      String?
+  template        CvTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  title           String     @default("CV mới")
+  status          CvStatus   @default(PENDING)
+  analysis        Json?      // JdAnalysis - không chứa PII
+  blueprint       Json?      // CvBlueprint - không chứa PII
+  matchReport     Json?      // độ phủ tiêu chí (chỉ id tiêu chí + cờ)
+  design          Json?      // màu, font, mật độ đang chọn
+  summaryIndex    Int        @default(0)
+  contentEnc      String?    // ảnh chụp dữ liệu đã ghép (JSON) - mã hoá
+  overridesEnc    String?    // chỉnh sửa tay của ứng viên - mã hoá
+  matchScore      Int?
+  error           String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  feedbacks ContentFeedback[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model JdAnalysisCache {
+  hash      String   @id
+  analysis  Json
+  createdAt DateTime @default(now())
+}
+
+model ContentFeedback {
+  id           String      @id @default(cuid())
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  cvDocumentId String?
+  cvDocument   CvDocument? @relation(fields: [cvDocumentId], references: [id], onDelete: SetNull)
+  message      String
+  status       String      @default("open")
+  createdAt    DateTime    @default(now())
+}
+
+// ---------- AI ----------
+
+enum AiProviderType {
+  OPENAI_COMPATIBLE
+  ANTHROPIC
+}
+
+enum AiProviderRole {
+  PRIMARY
+  BACKUP
+}
+
+model AiProvider {
+  id               String         @id @default(cuid())
+  name             String
+  type             AiProviderType
+  baseUrl          String
+  apiKeyEnc        String
+  apiKeyHint       String?
+  model            String
+  role             AiProviderRole @default(BACKUP)
+  priority         Int            @default(0)
+  timeoutMs        Int            @default(45000)
+  maxRetries       Int            @default(1)
+  temperature      Float          @default(0.2)
+  maxTokens        Int            @default(4000)
+  jsonMode         Boolean        @default(true)
+  inputPricePer1M  Int            @default(0) // VND / 1 triệu token
+  outputPricePer1M Int            @default(0)
+  dailyBudget      Int            @default(0) // VND, 0 = không giới hạn
+  enabled          Boolean        @default(true)
+  disabledReason   String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  logs AiCallLog[]
+}
+
+model Prompt {
+  id        String   @id @default(cuid())
+  key       String
+  version   Int
+  system    String
+  content   String
+  isActive  Boolean  @default(false)
+  note      String?
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@unique([key, version])
+}
+
+model AiCallLog {
+  id           String      @id @default(cuid())
+  providerId   String?
+  provider     AiProvider? @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  providerName String
+  model        String
+  task         String
+  latencyMs    Int
+  tokensIn     Int         @default(0)
+  tokensOut    Int         @default(0)
+  cost         Int         @default(0) // VND
+  status       String // success | failed
+  errorKind    String?
+  errorMessage String?
+  failoverFrom String?
+  cvDocumentId String?
+  createdAt    DateTime    @default(now())
+
+  @@index([createdAt])
+  @@index([providerId, createdAt])
+}
+
+// ---------- Gửi tin ----------
+
+enum Channel {
+  EMAIL
+  ZNS
+}
+
+enum MessagePurpose {
+  TRANSACTIONAL
+  MARKETING
+}
+
+enum EmailDriver {
+  SMTP
+  GMAIL_OAUTH
+}
+
+model EmailChannel {
+  id         String      @id @default(cuid())
+  name       String
+  driver     EmailDriver
+  configEnc  String
+  fromName   String
+  fromEmail  String
+  isDefault  Boolean     @default(false)
+  priority   Int         @default(0)
+  enabled    Boolean     @default(true)
+  lastTestAt DateTime?
+  lastError  String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+}
+
+model ZaloOa {
+  id              String    @id @default(cuid())
+  name            String
+  oaId            String?
+  appId           String
+  secretKeyEnc    String
+  accessTokenEnc  String?
+  refreshTokenEnc String?
+  tokenExpiresAt  DateTime?
+  enabled         Boolean   @default(true)
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  templates ZnsTemplate[]
+}
+
+model ZnsTemplate {
+  id           String   @id @default(cuid())
+  oaRefId      String
+  oa           ZaloOa   @relation(fields: [oaRefId], references: [id], onDelete: Cascade)
+  templateId   String
+  name         String
+  status       String
+  tag          String? // TRANSACTION | CUSTOMER_CARE | PROMOTION
+  params       Json     // [{name, type, require, maxLength}]
+  previewUrl   String?
+  price        Int?
+  syncedAt     DateTime @default(now())
+
+  messageTemplates MessageTemplate[]
+
+  @@unique([oaRefId, templateId])
+}
+
+model MessageTemplate {
+  id            String         @id @default(cuid())
+  key           String?        @unique // mẫu hệ thống: cv_ready, dsr_received, dsr_completed, policy_update...
+  name          String
+  channel       Channel
+  purpose       MessagePurpose
+  subject       String?
+  bodyHtml      String?
+  znsTemplateRefId String?
+  znsTemplate   ZnsTemplate?   @relation(fields: [znsTemplateRefId], references: [id], onDelete: SetNull)
+  paramMapping  Json?          // { zaloParam: "biến hệ thống" }
+  isSystem      Boolean        @default(false)
+  enabled       Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  campaigns Campaign[]
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  DONE
+  CANCELLED
+  FAILED
+}
+
+model Campaign {
+  id          String          @id @default(cuid())
+  name        String
+  channel     Channel
+  purpose     MessagePurpose
+  templateId  String
+  template    MessageTemplate @relation(fields: [templateId], references: [id])
+  filter      Json
+  status      CampaignStatus  @default(DRAFT)
+  scheduledAt DateTime?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  total       Int             @default(0)
+  sent        Int             @default(0)
+  failed      Int             @default(0)
+  skipped     Int             @default(0)
+  createdBy   String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  logs MessageLog[]
+}
+
+model MessageLog {
+  id            String         @id @default(cuid())
+  campaignId    String?
+  campaign      Campaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  userId        String?
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  channel       Channel
+  purpose       MessagePurpose
+  templateKey   String?
+  toHash        String
+  status        String // queued | sent | delivered | failed | skipped
+  providerMsgId String?
+  error         String?
+  sentAt        DateTime?
+  createdAt     DateTime       @default(now())
+
+  @@index([campaignId])
+  @@index([userId, createdAt])
+  @@index([providerMsgId])
+}
+
+model Suppression {
+  id        String   @id @default(cuid())
+  channel   Channel
+  valueHash String
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@unique([channel, valueHash])
+}
+
+// ---------- Pháp lý ----------
+
+enum LegalType {
+  TERMS
+  PRIVACY
+  COOKIE
+  AI_NOTICE
+  MARKETING
+}
+
+enum LegalStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model LegalDocument {
+  id          String      @id @default(cuid())
+  type        LegalType
+  version     String
+  title       String
+  content     String
+  contentHash String
+  summary     String?
+  material    Boolean     @default(false)
+  status      LegalStatus @default(DRAFT)
+  effectiveAt DateTime?
+  publishedAt DateTime?
+  createdBy   String?
+  createdAt   DateTime    @default(now())
+
+  @@unique([type, version])
+}
+
+enum ConsentType {
+  TERMS
+  PRIVACY
+  AGE_16
+  MARKETING_EMAIL
+  MARKETING_ZNS
+}
+
+model ConsentRecord {
+  id              String      @id @default(cuid())
+  userId          String?
+  user            User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  subjectRef      String // pseudonym ổn định, giữ lại sau khi xoá tài khoản
+  type            ConsentType
+  documentVersion String?
+  contentHash     String?
+  granted         Boolean
+  ip              String?
+  userAgent       String?
+  channel         String      @default("web")
+  createdAt       DateTime    @default(now())
+
+  @@index([userId])
+  @@index([subjectRef])
+}
+
+enum DsrType {
+  ACCESS
+  EXPORT
+  RECTIFY
+  WITHDRAW
+  RESTRICT
+  OBJECT
+  ERASE
+}
+
+enum DsrStatus {
+  RECEIVED
+  ACKNOWLEDGED
+  IN_PROGRESS
+  EXTENDED
+  COMPLETED
+  REJECTED
+}
+
+model DataSubjectRequest {
+  id             String    @id @default(cuid())
+  userId         String?
+  user           User?     @relation("RequestSubject", fields: [userId], references: [id], onDelete: SetNull)
+  subjectRef     String
+  type           DsrType
+  status         DsrStatus @default(RECEIVED)
+  details        String?
+  receivedAt     DateTime  @default(now())
+  acknowledgeDue DateTime
+  acknowledgedAt DateTime?
+  dueAt          DateTime
+  extendedDueAt  DateTime?
+  completedAt    DateTime?
+  handlerId      String?
+  handler        User?     @relation("RequestHandler", fields: [handlerId], references: [id], onDelete: SetNull)
+  resolutionNote String?
+
+  @@index([status, dueAt])
+}
+
+// ---------- Quản trị ----------
+
+enum AdminRole {
+  OWNER
+  ADMIN
+  SUPPORT
+  VIEWER
+}
+
+model AdminMember {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role          AdminRole
+  totpSecretEnc String?
+  totpEnabled   Boolean   @default(false)
+  invitedBy     String?
+  createdAt     DateTime  @default(now())
+}
+
+model AdminInvite {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  role      AdminRole
+  invitedBy String?
+  createdAt DateTime  @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorLabel String?
+  action     String
+  targetType String?
+  targetId   String?
+  meta       Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+enum Audience {
+  CANDIDATE
+  ADMIN
+  ALL
+}
+
+model Announcement {
+  id        String    @id @default(cuid())
+  message   String
+  level     String    @default("info") // info | warning
+  audience  Audience  @default(ALL)
+  isActive  Boolean   @default(true)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model HelpArticle {
+  id        String   @id @default(cuid())
+  routeKey  String   @unique // vd: "candidate.create", "admin.candidates"
+  title     String
+  content   String
+  updatedAt DateTime @updatedAt
+}
