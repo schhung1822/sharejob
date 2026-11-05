@@ -1,62 +1,24 @@
 /**
  * Mẫu CV mặc định - chỉ dùng để seed bảng CvTemplate. Admin sửa trong Admin › Mẫu CV.
  * HTML là Handlebars: dữ liệu luôn được escape; không dùng {{{ }}}.
+ * Nhóm: vietnam (file này) · international (international.ts) · industry (industry.ts).
  */
-import type { DesignTokens, TemplateManifest } from "../types";
+import { PAGE_CSS, SAFE_PALETTE, SECTION_BODY, type TemplateSeedInput } from "./shared";
+import { INTERNATIONAL_TEMPLATES } from "./international";
+import { INDUSTRY_TEMPLATES } from "./industry";
 
-export type TemplateSeed = {
-  slug: string;
-  name: string;
-  description: string;
-  order: number;
-  previewAccent: string;
-  manifest: TemplateManifest;
-  designTokens: DesignTokens;
-  html: string;
-  css: string;
+export type { TemplateSeed, TemplateSeedInput } from "./shared";
+import { templateManifestSchema } from "../types";
+import type { TemplateSeed } from "./shared";
+
+const VN = {
+  category: "vietnam" as const,
+  region: "VN",
+  language: "vi" as const,
 };
 
-const SAFE_PALETTE = ["#1e3a8a", "#0f766e", "#6b21a8", "#27272a", "#9a3412", "#9f1239", "#166534", "#1d4ed8"];
-
-/** Thân một mục - dùng chung cho các mẫu. */
-const SECTION_BODY = `{{#if (eq key "summary")}}<p class="summary">{{@root.summary}}</p>{{/if}}
-{{#if (or (eq key "experience") (eq key "projects") (eq key "activities"))}}{{#each items}}<div class="item">
-<div class="item-head"><div class="item-main"><div class="item-title">{{#if title}}{{title}}{{else}}{{name}}{{/if}}</div>
-<div class="item-sub">{{#if company}}{{company}}{{/if}}{{#if role}}{{role}}{{/if}}{{#if location}} · {{location}}{{/if}}</div></div>
-{{#if period}}<div class="item-date">{{period}}</div>{{/if}}</div>
-{{#if bullets.length}}<ul>{{#each bullets}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
-{{#if link}}<div class="item-link">{{link}}</div>{{/if}}
-</div>{{/each}}{{/if}}
-{{#if (eq key "education")}}{{#each items}}<div class="item">
-<div class="item-head"><div class="item-main"><div class="item-title">{{school}}</div>
-<div class="item-sub">{{degree}}{{#if (and degree major)}} · {{/if}}{{major}}</div></div>
-{{#if period}}<div class="item-date">{{period}}</div>{{/if}}</div>
-{{#if (or gpa honors)}}<div class="item-note">{{#if gpa}}{{@root.labels.gpa}} {{gpa}}{{/if}}{{#if (and gpa honors)}} · {{/if}}{{honors}}</div>{{/if}}
-</div>{{/each}}{{/if}}
-{{#if (eq key "skills")}}{{#each items}}<div class="skill-group">{{#if title}}<span class="skill-title">{{title}}:</span> {{/if}}<span class="skill-items">{{join items ", "}}</span></div>{{/each}}{{/if}}
-{{#if (eq key "languages")}}<ul class="plain">{{#each items}}<li>{{name}}{{#if level}} - {{level}}{{/if}}</li>{{/each}}</ul>{{/if}}
-{{#if (eq key "certificates")}}<ul class="plain">{{#each items}}<li>{{name}}{{#if issuer}} · {{issuer}}{{/if}}{{#if year}} · {{year}}{{/if}}</li>{{/each}}</ul>{{/if}}`;
-
-const PAGE_CSS = `@page{size:A4;margin:12mm 0 14mm}
-@media screen{body{width:210mm;min-height:297mm;margin:0 auto;background:#fff;padding-top:12mm;padding-bottom:14mm}}
-.page{padding:0 14mm}
-ul{margin:calc(4px*var(--density)) 0 0;padding-left:16px}
-li{margin:calc(2px*var(--density)) 0}
-ul.plain{list-style:none;padding:0;margin:0}
-.item{break-inside:avoid;margin-bottom:calc(10px*var(--density))}
-.item-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
-.item-title{font-weight:600;color:#111827}
-.item-sub{color:#374151}
-.item-date{color:#4b5563;white-space:nowrap;font-size:.92em}
-.item-note,.item-link{color:#4b5563;font-size:.92em;margin-top:2px}
-.skill-group{margin-bottom:calc(4px*var(--density))}
-.skill-title{font-weight:600}
-.summary{margin:0}
-section{break-inside:auto}
-h2{break-after:avoid}`;
-
 // ---------- 1. Gọn gàng (1 cột, thân thiện ATS) ----------
-const gonGang: TemplateSeed = {
+const gonGang: TemplateSeedInput = {
   slug: "gon-gang",
   name: "Gọn gàng",
   description: "1 cột · thân thiện ATS · phù hợp đa số ngành",
@@ -77,6 +39,10 @@ const gonGang: TemplateSeed = {
     summaryMaxChars: 360,
     supportsPhoto: false,
     atsFriendly: true,
+    ...VN,
+    tags: ["ATS", "1 cột", "đa ngành"],
+    standardNote: "Bố cục 1 cột phổ biến tại Việt Nam, dễ đọc với hệ thống lọc hồ sơ (ATS).",
+    recommendedFor: { seniority: ["junior", "middle", "senior"], fields: [] },
   },
   designTokens: {
     palette: SAFE_PALETTE,
@@ -108,7 +74,7 @@ h2{margin:0 0 calc(8px*var(--density));font-size:10pt;letter-spacing:.12em;text-
 };
 
 // ---------- 2. Hiện đại (2 cột, có ảnh) ----------
-const hienDai: TemplateSeed = {
+const hienDai: TemplateSeedInput = {
   slug: "hien-dai",
   name: "Hiện đại",
   description: "2 cột · có ảnh · hợp ngành sáng tạo, marketing",
@@ -129,6 +95,10 @@ const hienDai: TemplateSeed = {
     summaryMaxChars: 320,
     supportsPhoto: true,
     atsFriendly: false,
+    ...VN,
+    tags: ["2 cột", "có ảnh", "sáng tạo"],
+    standardNote: "Bố cục 2 cột có ảnh, thường dùng khi ứng tuyển trực tiếp tại doanh nghiệp Việt Nam.",
+    recommendedFor: { seniority: ["fresher", "junior", "middle"], fields: ["marketing", "design", "content"] },
   },
   designTokens: {
     palette: SAFE_PALETTE,
@@ -169,7 +139,7 @@ h2::before{content:"";width:14px;height:3px;border-radius:2px;background:var(--a
 };
 
 // ---------- 3. Cổ điển (serif, trang trọng) ----------
-const coDien: TemplateSeed = {
+const coDien: TemplateSeedInput = {
   slug: "co-dien",
   name: "Cổ điển",
   description: "1 cột · tiêu đề serif · trang trọng cho tài chính, luật, hành chính",
@@ -190,6 +160,10 @@ const coDien: TemplateSeed = {
     summaryMaxChars: 400,
     supportsPhoto: false,
     atsFriendly: true,
+    ...VN,
+    tags: ["trang trọng", "serif", "1 cột"],
+    standardNote: "Phong cách trang trọng cho ngân hàng, tài chính, luật, hành chính.",
+    recommendedFor: { seniority: ["middle", "senior", "manager"], fields: ["finance", "operations"] },
   },
   designTokens: {
     palette: ["#27272a", "#1e3a8a", "#9f1239", "#166534", "#6b21a8"],
@@ -219,7 +193,7 @@ h2{margin:0 0 calc(8px*var(--density));font-size:11.5pt;color:var(--accent);text
 };
 
 // ---------- 4. Thanh lịch (2 cột, cột trái nhấn màu) ----------
-const thanhLich: TemplateSeed = {
+const thanhLich: TemplateSeedInput = {
   slug: "thanh-lich",
   name: "Thanh lịch",
   description: "2 cột · cột trái nhấn màu · có ảnh",
@@ -240,6 +214,10 @@ const thanhLich: TemplateSeed = {
     summaryMaxChars: 320,
     supportsPhoto: true,
     atsFriendly: false,
+    ...VN,
+    tags: ["2 cột", "có ảnh", "nhấn màu"],
+    standardNote: "Cột trái nhấn màu chứa liên hệ và kỹ năng, nội dung chính bên phải.",
+    recommendedFor: { seniority: ["junior", "middle"], fields: ["sales", "hr", "customer-service"] },
   },
   designTokens: {
     palette: SAFE_PALETTE,
@@ -277,4 +255,7 @@ body{font-size:10pt;line-height:1.5}
 .main h2{margin:0 0 calc(8px*var(--density));font-size:12pt;color:var(--accent);border-bottom:2px solid var(--accent-soft);padding-bottom:4px}`,
 };
 
-export const DEFAULT_TEMPLATES: TemplateSeed[] = [gonGang, hienDai, coDien, thanhLich];
+const ALL: TemplateSeedInput[] = [gonGang, hienDai, coDien, thanhLich, ...INTERNATIONAL_TEMPLATES, ...INDUSTRY_TEMPLATES];
+
+/** Toàn bộ mẫu hệ thống, manifest đã chuẩn hoá qua Zod. */
+export const DEFAULT_TEMPLATES: TemplateSeed[] = ALL.map((t) => ({ ...t, manifest: templateManifestSchema.parse(t.manifest) }));

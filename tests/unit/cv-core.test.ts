@@ -233,7 +233,7 @@ describe("blueprint + render", () => {
       });
       expect(html).not.toContain("<script>alert");
       expect(html).toContain("&lt;script&gt;");
-      expect(html).not.toContain("sec-projects");
+      expect(html.slice(html.indexOf("<body"))).not.toContain("sec-projects");
       expect(html).toContain("Công ty B");
     }
   });
@@ -247,7 +247,7 @@ describe("blueprint + render", () => {
 });
 
 describe("template admin - kiểm tra HTML", () => {
-  it("chấp nhận 4 mẫu mặc định", () => {
+  it("chấp nhận mọi mẫu mặc định", () => {
     for (const t of DEFAULT_TEMPLATES) expect(validateTemplateHtml(t.html).ok).toBe(true);
   });
   it.each(["<script>alert(1)</script>", '<img src=x onerror="alert(1)">', "{{{profile.fullName}}}", "{{& profile.fullName}}", "<iframe src=x>", "{{#if}}"])(

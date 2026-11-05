@@ -3,6 +3,14 @@ import { DENSITIES, FONT_PAIRINGS, HEADER_STYLES, SECTION_KEYS, type SectionKey 
 
 /** Kiểu dữ liệu của luồng CV. Không chứa giá trị hồ sơ ngoài CvContent (được mã hoá khi lưu). */
 
+export const TEMPLATE_CATEGORIES = ["vietnam", "international", "industry"] as const;
+export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
+export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
+  vietnam: "Việt Nam",
+  international: "Quốc tế",
+  industry: "Theo ngành",
+};
+
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Màu dạng #RRGGBB");
 
 export const templateManifestSchema = z.object({
@@ -19,8 +27,21 @@ export const templateManifestSchema = z.object({
   summaryMaxChars: z.number().int().min(80).max(800).default(360),
   supportsPhoto: z.boolean().default(false),
   atsFriendly: z.boolean().default(true),
+  // Phân loại thư viện mẫu (không đổi schema DB - lưu trong manifest JSON)
+  category: z.enum(TEMPLATE_CATEGORIES).default("vietnam"),
+  region: z.string().trim().max(8).default("VN"),
+  language: z.enum(["vi", "en"]).default("vi"),
+  tags: z.array(z.string().trim().max(40)).max(12).default([]),
+  standardNote: z.string().trim().max(300).default(""),
+  recommendedFor: z
+    .object({
+      seniority: z.array(z.string().max(20)).max(8).default([]),
+      fields: z.array(z.string().max(60)).max(12).default([]),
+    })
+    .default({ seniority: [], fields: [] }),
 });
 export type TemplateManifest = z.infer<typeof templateManifestSchema>;
+export type TemplateManifestInput = z.input<typeof templateManifestSchema>;
 
 export const designTokensSchema = z.object({
   palette: z.array(hex).min(1).max(10),

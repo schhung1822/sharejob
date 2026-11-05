@@ -179,6 +179,11 @@ export default async function CvWizardPage({
     description: t.description,
     palette: t.tokens.palette,
     suggested: analysis.recommendedTemplates.includes(t.slug),
+    category: t.manifest.category,
+    region: t.manifest.region,
+    standardNote: t.manifest.standardNote,
+    atsFriendly: t.manifest.atsFriendly,
+    hasPhoto: t.manifest.supportsPhoto,
     html: renderWithTemplate(
       t,
       { ...SAMPLE_CONTENT, lang: analysis.language },
