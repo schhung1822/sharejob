@@ -23,6 +23,7 @@ import {
   SparklesIcon,
   Tag01Icon,
   UserIcon,
+  UserCircleIcon,
   UserMultipleIcon,
   Layers01Icon,
   NoteEditIcon,
@@ -56,6 +57,7 @@ export const CANDIDATE_NAV: NavGroup[] = [
   {
     label: "Tài khoản",
     items: [
+      { title: "Tài khoản của tôi", href: "/app/tai-khoan", icon: UserCircleIcon, helpKey: "candidate.account" },
       { title: "Thông báo", href: "/app/thong-bao", icon: Notification01Icon, helpKey: "candidate.notifications" },
       { title: "Quyền dữ liệu", href: "/app/quyen-du-lieu", icon: SecurityCheckIcon, helpKey: "candidate.privacy" },
     ],

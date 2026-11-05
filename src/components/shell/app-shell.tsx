@@ -281,6 +281,13 @@ function UserMenu({ user, area }: { user: ShellUser; area: "candidate" | "admin"
                 </DropdownMenuItem>
               )
             ) : null}
+            {area === "candidate" ? (
+              <DropdownMenuItem asChild>
+                <Link href="/app/tai-khoan">
+                  <Icon icon={UserIcon} /> Tài khoản của tôi
+                </Link>
+              </DropdownMenuItem>
+            ) : null}
             {area === "admin" ? (
               <DropdownMenuItem asChild>
                 <Link href="/admin/tai-khoan">

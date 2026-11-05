@@ -26,6 +26,13 @@ Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
 4. **Xem trước & tải về**: chọn câu tóm tắt, chỉnh sửa trực tiếp, tải PDF.`,
   },
   {
+    routeKey: "candidate.account",
+    title: "Tài khoản của tôi",
+    content: `Tổng quan tài khoản: thông tin hồ sơ, độ hoàn thiện, các CV đã tạo, cài đặt thông báo và lịch sử đồng ý.
+- **Sửa hồ sơ** để cập nhật thông tin dùng cho mọi CV.
+- **Quyền riêng tư** để tải dữ liệu hoặc xoá tài khoản.`,
+  },
+  {
     routeKey: "candidate.profile",
     title: "Hồ sơ của bạn",
     content: `- Mỗi dòng mô tả kinh nghiệm nên là một kết quả cụ thể bạn đã làm.

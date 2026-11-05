@@ -45,6 +45,7 @@ model User {
   messageLogs   MessageLog[]
   feedbacks     ContentFeedback[]
   auditLogs     AuditLog[]
+  acquisition   Acquisition?
 
   @@index([createdAt])
   @@index([status])
@@ -661,4 +662,66 @@ model HelpArticle {
   title     String
   content   String
   updatedAt DateTime @updatedAt
+}
+
+// ---------- Theo dõi nguồn & phân tích ----------
+
+/** Nguồn đăng ký (first-touch) của ứng viên. */
+model Acquisition {
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel      String // Direct | Organic Search | Paid Search | Organic Social | Paid Social | Email | Referral | Zalo | Other
+  utmSource    String?
+  utmMedium    String?
+  utmCampaign  String?
+  utmTerm      String?
+  utmContent   String?
+  clickIdType  String? // gclid | fbclid | ttclid
+  referrerHost String?
+  landingPath  String?
+  firstSeenAt  DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([channel])
+  @@index([utmSource])
+  @@index([utmCampaign])
+}
+
+/**
+ * Sự kiện phân tích first-party (page_view, sign_up, cv_created...).
+ * Chưa đồng ý cookie phân tích: visitorId là hash ẩn danh xoay theo ngày, không có userId.
+ */
+model AnalyticsEvent {
+  id           BigInt   @id @default(autoincrement())
+  ts           DateTime @default(now())
+  name         String
+  eventId      String?
+  visitorId    String
+  sessionId    String
+  userId       String?
+  consented    Boolean  @default(false)
+  isNewVisitor Boolean  @default(false)
+  isSessionStart Boolean @default(false)
+  path         String
+  title        String?
+  referrerHost String?
+  channel      String?
+  utmSource    String?
+  utmMedium    String?
+  utmCampaign  String?
+  utmTerm      String?
+  utmContent   String?
+  device       String? // desktop | mobile | tablet
+  browser      String?
+  os           String?
+  country      String?
+  engagementMs Int?
+  value        Int?
+  props        Json?
+
+  @@index([ts])
+  @@index([name, ts])
+  @@index([sessionId])
+  @@index([visitorId, ts])
+  @@index([userId])
 }
