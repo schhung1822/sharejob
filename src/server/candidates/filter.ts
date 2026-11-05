@@ -24,6 +24,10 @@ export const candidateFilterSchema = z.object({
   minCv: z.number().int().min(0).optional(),
   minYears: z.number().int().min(0).optional(),
   isAdmin: z.boolean().optional(),
+  // Nguồn đăng ký (Acquisition, first-touch)
+  channel: z.string().trim().max(40).optional(),
+  utmSource: z.string().trim().max(100).optional(),
+  utmCampaign: z.string().trim().max(150).optional(),
 });
 export type CandidateFilter = z.infer<typeof candidateFilterSchema>;
 
@@ -58,6 +62,21 @@ export async function buildCandidateWhere(input: CandidateFilter): Promise<Prism
   if (f.minYears) and.push({ profile: { yearsExperience: { gte: f.minYears } } });
   if (f.isAdmin === true) and.push({ admin: { isNot: null } });
   if (f.isAdmin === false) and.push({ admin: null });
+  if (f.channel) {
+    if (f.channel === "Không rõ") and.push({ acquisition: null });
+    else and.push({ acquisition: { channel: f.channel } });
+  }
+  if (f.utmSource) {
+    if (f.utmSource === "(direct)") and.push({ acquisition: { utmSource: null, referrerHost: null } });
+    else
+      and.push({
+        acquisition: { OR: [{ utmSource: f.utmSource }, { utmSource: null, referrerHost: f.utmSource }] },
+      });
+  }
+  if (f.utmCampaign) {
+    if (f.utmCampaign === "(not set)") and.push({ acquisition: { utmCampaign: null } });
+    else and.push({ acquisition: { utmCampaign: f.utmCampaign } });
+  }
   if (f.minCv && f.minCv > 0) {
     const rows = await db.cvDocument.groupBy({
       by: ["userId"],

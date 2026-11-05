@@ -28,6 +28,9 @@ import {
   Layers01Icon,
   NoteEditIcon,
   Comment01Icon,
+  ChartHistogramIcon,
+  Globe02Icon,
+  Link01Icon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { Permission } from "@/server/auth/rbac";
@@ -82,6 +85,25 @@ export const ADMIN_NAV: NavGroup[] = [
         exact: true,
         permission: "dashboard.view",
         helpKey: "admin.dashboard",
+      },
+    ],
+  },
+  {
+    label: "Phân tích",
+    items: [
+      {
+        title: "Phân tích truy cập",
+        href: "/admin/phan-tich",
+        icon: ChartHistogramIcon,
+        permission: "dashboard.view",
+        helpKey: "admin.analytics",
+      },
+      {
+        title: "Nguồn ứng viên",
+        href: "/admin/phan-tich/nguon",
+        icon: Globe02Icon,
+        permission: "dashboard.view",
+        helpKey: "admin.sources",
       },
     ],
   },
@@ -223,6 +245,13 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: ListViewIcon,
         permission: "audit.view",
         helpKey: "admin.audit",
+      },
+      {
+        title: "Theo dõi & chuyển đổi",
+        href: "/admin/theo-doi",
+        icon: Link01Icon,
+        permission: "settings.manage",
+        helpKey: "admin.tracking",
       },
       {
         title: "Cài đặt",

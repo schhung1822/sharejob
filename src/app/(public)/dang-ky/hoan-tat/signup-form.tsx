@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { completeSignup } from "@/server/auth/signup";
+import { firePixels } from "@/components/tracking/track";
 
 function CheckRow({
   id,
@@ -61,6 +62,7 @@ export function SignupForm({ termsVersion, privacyVersion }: { termsVersion: str
           marketingZns: mZns,
         });
         if (r.ok) {
+          firePixels("sign_up", r.data.eventId);
           toast.success("Tạo tài khoản thành công.");
           router.replace(r.data.redirectTo);
           router.refresh();

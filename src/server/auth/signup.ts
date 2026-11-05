@@ -10,6 +10,8 @@ import { getPublishedDoc, needsReconsent, recordConsent } from "@/server/legal";
 import { audit } from "@/server/audit";
 import { getSetting } from "@/server/settings";
 import { ensureAdminBootstrap } from "@/server/auth/login";
+import { recordAcquisition } from "@/server/tracking/acquisition";
+import { trackServerEvent } from "@/server/tracking/server-events";
 
 const signupSchema = z.object({
   acceptTerms: z.literal(true, { error: "Bạn cần đồng ý Điều khoản dịch vụ và Chính sách bảo mật." }),
@@ -60,8 +62,11 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
     });
     await ensureAdminBootstrap(user.id, st.email);
     await audit({ actorId: user.id, action: "user.signup", targetType: "user", targetId: user.id });
+    await recordAcquisition(user.id);
+    // Cùng eventId cho first-party, CAPI (server) và pixel (client) để khử trùng lặp
+    const eventId = await trackServerEvent("sign_up", { userId: user.id, path: "/dang-ky/hoan-tat" });
     await unstable_update({});
-    return { redirectTo: "/app/ho-so?lan-dau=1" };
+    return { redirectTo: "/app/ho-so?lan-dau=1", eventId };
   });
 }
 

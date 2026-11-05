@@ -26,8 +26,10 @@ Chính sách này giải thích cách {{company.name}} ("chúng tôi") thu thậ
 | CV đã tạo | Nội dung và file CV | Hệ thống tạo từ dữ liệu của bạn |
 | Đồng ý & liên lạc | Lịch sử đồng ý, tuỳ chọn nhận tin, trạng thái gửi email/ZNS | Hệ thống ghi nhận |
 | Kỹ thuật | Địa chỉ IP, loại trình duyệt, thời điểm đăng nhập, nhật ký bảo mật | Tự động |
+| Nguồn đăng ký | Kênh và chiến dịch đưa bạn đến website (tham số UTM như utm_source, utm_campaign; trang giới thiệu; loại mã nhấp quảng cáo), trang đầu tiên bạn truy cập | Tự động, khi bạn tạo tài khoản |
+| Phân tích truy cập | Trang đã xem, thời gian tương tác, loại thiết bị/trình duyệt/hệ điều hành, quốc gia (nếu có). Khi bạn **chưa** đồng ý cookie phân tích: chỉ đếm ẩn danh bằng mã xoay theo ngày, không đặt cookie, không lưu IP, không gắn với tài khoản. Khi bạn **đã** đồng ý: dùng cookie định danh ngẫu nhiên để đếm lượt quay lại và gắn với tài khoản | Tự động |
 
-Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thông tin sức khoẻ, tài khoản ngân hàng/thẻ, mật khẩu tài khoản định danh điện tử, hay dữ liệu theo dõi hành vi cho mục đích quảng cáo. Vui lòng không nhập các thông tin này vào CV.
+Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thông tin sức khoẻ, tài khoản ngân hàng/thẻ, mật khẩu tài khoản định danh điện tử, hay dữ liệu theo dõi hành vi cho mục đích quảng cáo **khi bạn chưa đồng ý cookie Quảng cáo**. Vui lòng không nhập các thông tin này vào CV.
 
 ## 3. Mục đích và căn cứ xử lý
 
@@ -39,6 +41,9 @@ Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thô
 | Gửi email/ZNS giới thiệu cơ hội việc làm, sự kiện, tính năng mới | **Chỉ khi bạn đồng ý riêng**; bạn có thể huỷ bất cứ lúc nào |
 | Bảo đảm an ninh hệ thống, phòng chống gian lận | Nghĩa vụ pháp lý; lợi ích chính đáng được pháp luật cho phép |
 | Thống kê tổng hợp, ẩn danh để cải thiện dịch vụ | Dữ liệu đã ẩn danh hoá |
+| Ghi nhận nguồn đăng ký (kênh, chiến dịch) để đánh giá hiệu quả truyền thông | Lợi ích chính đáng được pháp luật cho phép; bạn có thể phản đối |
+| Phân tích truy cập có định danh (cookie phân tích, Google Tag Manager) | **Chỉ khi bạn đồng ý cookie Phân tích** |
+| Đo lường hiệu quả quảng cáo qua Meta Pixel, TikTok Pixel, Meta Conversions API, TikTok Events API | **Chỉ khi bạn đồng ý cookie Quảng cáo**; bạn rút lại bất cứ lúc nào tại Cài đặt cookie |
 | Đáp ứng yêu cầu của cơ quan nhà nước có thẩm quyền | Quy định pháp luật |
 
 ## 4. Trí tuệ nhân tạo và dữ liệu của bạn
@@ -62,6 +67,9 @@ Chúng tôi chỉ chia sẻ trong phạm vi cần thiết với bên xử lý d�
 | {{vendor.smtp}} | Gửi email | Địa chỉ email, nội dung email |
 | Công ty Cổ phần VNG (Zalo) | Gửi tin ZNS | Số điện thoại, nội dung tin |
 | Nhà cung cấp AI | Phân tích JD | **Chỉ nội dung JD đã che thông tin liên hệ - không có dữ liệu của bạn** |
+| Google LLC (Google Tag Manager và công cụ Google được cấu hình trong đó) | Phân tích, đo lường | Chỉ khi bạn đồng ý: dữ liệu trình duyệt, trang đã xem, cookie của Google |
+| Meta Platforms Ireland Ltd. (Facebook) | Đo lường quảng cáo (Pixel, Conversions API) | Chỉ khi bạn đồng ý cookie Quảng cáo: địa chỉ IP, trình duyệt, cookie _fbp/_fbc, tên sự kiện và mã sự kiện (đăng ký, tạo CV...). Email/SĐT đã mã hoá một chiều (SHA-256) **chỉ** được gửi nếu chúng tôi bật tính năng này và đã cập nhật chính sách |
+| TikTok Pte. Ltd. | Đo lường quảng cáo (Pixel, Events API) | Như Meta, với cookie _ttp |
 
 Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có thẩm quyền yêu cầu theo quy định pháp luật.
 
@@ -69,6 +77,7 @@ Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có th�
 
 - Dữ liệu được lưu tại: {{data.location}}.
 - Nếu dữ liệu được lưu trữ hoặc xử lý ngoài Việt Nam, chúng tôi thực hiện các thủ tục chuyển dữ liệu cá nhân ra nước ngoài theo quy định và áp dụng biện pháp bảo vệ tương đương.
+- Google, Meta và TikTok xử lý dữ liệu ở nước ngoài. Dữ liệu chỉ được chuyển cho họ khi bạn đồng ý cookie Phân tích hoặc Quảng cáo tương ứng.
 
 ## 7. Thời hạn lưu trữ
 
@@ -78,6 +87,8 @@ Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có th�
 | Bằng chứng đồng ý, nhật ký yêu cầu quyền dữ liệu | {{retention.consentYears}} năm kể từ khi chấm dứt, ở dạng đã tách khỏi danh tính khi có thể |
 | Nhật ký bảo mật (IP, đăng nhập) | {{retention.securityLogMonths}} tháng |
 | Nhật ký gửi tin | {{retention.messageLogMonths}} tháng |
+| Sự kiện phân tích truy cập | 14 tháng, sau đó tự động xoá |
+| Nguồn đăng ký | Đến khi bạn xoá tài khoản |
 | Bản sao lưu | Tự động hết hạn sau {{retention.backupDays}} ngày |
 
 ## 8. Quyền của bạn
@@ -102,7 +113,7 @@ Dịch vụ dành cho người từ đủ 16 tuổi. Chúng tôi không cố ý 
 
 ## 11. Cookie
 
-Xem [Chính sách cookie]({{site.url}}/cookie).
+Chúng tôi dùng 3 nhóm cookie: **Cần thiết** (luôn bật), **Phân tích** và **Quảng cáo** (chỉ bật khi bạn đồng ý, không bật sẵn). Xem chi tiết và thay đổi lựa chọn tại [Chính sách cookie]({{site.url}}/cookie).
 
 ## 12. Thay đổi chính sách
 
