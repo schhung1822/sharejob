@@ -1,0 +1,71 @@
+# Kiến trúc & mô hình dữ liệu
+
+## 1. Thành phần
+
+```
+Next.js app (web + server actions + route handlers)
+ ├─ PostgreSQL (Prisma)        - dữ liệu chính, PII mã hoá cấp trường
+ ├─ Redis + BullMQ worker      - cv.generate, cv.render, message.send, campaign.dispatch, privacy.erase, backup.prune
+ ├─ Object storage (S3-compatible) - PDF CV, ảnh đại diện, logo; truy cập bằng URL ký có hạn
+ ├─ AI providers (bên ngoài)   - chỉ nhận AiSafeInput
+ ├─ Email: SMTP / Gmail API OAuth
+ └─ Zalo OA ZNS API (+ webhook trạng thái)
+```
+
+## 2. Mô hình dữ liệu (rút gọn)
+
+| Bảng | Ghi chú |
+|---|---|
+| `User` | id, googleSub, emailHash (tra cứu), email (mã hoá), role (`candidate`/`admin`), status, createdAt, lastLoginAt, deletedAt |
+| `AdminMember` | userId, role (`owner`/`admin`/`support`/`viewer`), permissions[], 2FA secret (mã hoá) |
+| `CandidateProfile` | userId, fullName*, workEmail*, phone*, city, birthYear (chỉ để kiểm tra ≥16), targetTitle, links*, avatarKey, completeness, `keyVersion` (* = mã hoá) |
+| `Education` / `Experience` / `Project` / `Skill` / `Language` / `Certificate` / `Activity` | thuộc profile; text tự do mã hoá |
+| `CandidateField` | profile ↔ `FieldCategory` (n-n) |
+| `School`, `FieldCategory`, `SkillCatalog` | danh mục admin quản lý; `status` (`active`/`pending` cho mục "Khác" do người dùng đề xuất) |
+| `CandidateTag`, `CandidateSegment` | thẻ thủ công; phân khúc = bộ lọc lưu sẵn (JSON) |
+| `JobDescription` | userId, rawText, redactedText, hash, source |
+| `CvTemplate` | slug, manifest, html, css, designTokens, preview, active, order |
+| `CvDocument` | userId, jdId, templateId, analysis (JSON), blueprint (JSON), matchReport, overrides (mã hoá), pdfKey, status, version |
+| `AiProvider` | type, name, baseUrl, apiKey (mã hoá), model, role, priority, timeoutMs, maxRetries, enabled, pricing, dailyBudget |
+| `Prompt` | key (`jd_analysis`/`cv_blueprint`/`writing_tips`), version, content, active |
+| `AiCallLog` | providerId, task, latencyMs, tokensIn/Out, cost, status, errorKind, failoverFrom (không PII) |
+| `EmailChannel` | driver (`smtp`/`gmail_oauth`), config (mã hoá), fromName, fromEmail, isDefault, priority |
+| `ZaloOa` | oaId, appId, secret/refreshToken (mã hoá), tokenExpiresAt |
+| `MessageTemplate` | channel (`email`/`zns`), purpose (`transactional`/`marketing`), subject, body / znsTemplateId + paramMapping |
+| `Campaign` | name, channel, templateId, segment filter, scheduledAt, status, stats |
+| `MessageLog` | campaignId?, userId, channel, providerMsgId, status, error, sentAt (không lưu nội dung đầy đủ) |
+| `Suppression` | channel, emailHash/phoneHash, reason (unsubscribe/bounce/complaint) |
+| `LegalDocument` | type (`terms`/`privacy`/`cookie`/`ai_notice`/`marketing_consent`), version, content (markdown), contentHash, effectiveAt, material (bool), published |
+| `ConsentRecord` | userId, type, documentVersion, contentHash, granted (bool), at, ip, userAgent, channel |
+| `DataSubjectRequest` | userId, type (`access`/`export`/`rectify`/`withdraw`/`restrict`/`object`/`erase`), status, receivedAt, acknowledgedAt, dueAt, completedAt, handlerId, note |
+| `AuditLog` | actorId, action, targetType, targetId, diff (đã che PII), ip, at |
+| `Setting` | key/value: thông tin pháp nhân, SEO, giờ gửi, giới hạn, ticker, hướng dẫn |
+
+Mã hoá: `lib/crypto.ts` - AES-256-GCM, IV ngẫu nhiên, lưu `v{keyVersion}:{iv}:{tag}:{cipher}`; tìm kiếm bằng HMAC-SHA256 (`emailHash`, `phoneHash`). Admin tìm theo SĐT/email → so khớp hash, không quét giải mã.
+
+## 3. Phân quyền admin
+
+| Quyền | owner | admin | support | viewer |
+|---|---|---|---|---|
+| Xem ứng viên (PII đầy đủ) | ✓ | ✓ | ✓ | che một phần |
+| Xoá ứng viên / xuất hàng loạt | ✓ | ✓ | - | - |
+| Gửi chiến dịch | ✓ | ✓ | - | - |
+| AI provider, prompt, email/ZNS config | ✓ | ✓ | - | - |
+| Chính sách pháp lý, quản trị viên | ✓ | - | - | - |
+| Xử lý yêu cầu quyền dữ liệu | ✓ | ✓ | ✓ | - |
+
+## 4. Gửi tin
+
+- Chiến dịch: segment → snapshot danh sách người nhận lúc gửi → lọc: consent marketing (nếu purpose = marketing), suppression, kênh có dữ liệu (email/SĐT), giới hạn tần suất (mặc định ≤ 1 tin marketing/ngày/người) → đưa vào hàng đợi theo tốc độ cấu hình → ghi `MessageLog`.
+- Email marketing: header `List-Unsubscribe` + `List-Unsubscribe-Post` (one-click), link huỷ trong thân, địa chỉ & tên pháp nhân ở chân thư.
+- Khung giờ marketing (mặc định 08:00-21:00 Asia/Ho_Chi_Minh), tin hẹn ngoài khung sẽ chờ đến khung kế tiếp.
+- ZNS: template đã duyệt ở Zalo; đồng bộ danh sách template qua API; mapping tham số → biến hệ thống; SĐT chuẩn hoá `84xxxxxxxxx`; xử lý webhook `user_received_message`; refresh access token tự động.
+- Gmail OAuth: admin kết nối tài khoản gửi (Google Workspace khuyến nghị), scope `https://www.googleapis.com/auth/gmail.send`; tôn trọng hạn mức gửi của Google.
+
+## 5. Xoá ứng viên
+
+1. Đánh dấu `deletedAt`, thu hồi phiên, huỷ job đang chờ của user.
+2. Job `privacy.erase`: xoá profile + bảng con, `CvDocument` + file PDF/ảnh, JD của user, token, tag; `MessageLog` & `ConsentRecord` & `AuditLog` giữ lại nhưng thay userId bằng pseudonym, xoá IP sau thời hạn lưu (mặc định 24 tháng).
+3. Thêm email/SĐT hash vào `Suppression` nếu người dùng yêu cầu không liên hệ lại.
+4. Backup: hết hạn tự nhiên theo chu kỳ (mặc định 30 ngày) - ghi rõ trong Chính sách bảo mật.
+5. Ghi `DataSubjectRequest` + `AuditLog`.

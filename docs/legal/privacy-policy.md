@@ -1,0 +1,113 @@
+---
+type: privacy
+version: 1.0.0
+material: true
+---
+
+# Chính sách bảo mật và bảo vệ dữ liệu cá nhân
+
+Phiên bản {{doc.version}} · Hiệu lực từ {{doc.effectiveAt}}
+
+Chính sách này giải thích cách {{company.name}} ("chúng tôi") thu thập, sử dụng, lưu trữ và bảo vệ dữ liệu cá nhân của bạn khi bạn dùng {{site.name}} ({{site.url}}), theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15, Nghị định 356/2025/NĐ-CP và các quy định liên quan.
+
+## 1. Bên kiểm soát dữ liệu
+
+- Tên: {{company.name}} · Mã số thuế: {{company.taxCode}}
+- Địa chỉ: {{company.address}}
+- Đầu mối bảo vệ dữ liệu: {{company.dpoName}} · Email: {{company.dpoEmail}} · Điện thoại: {{company.phone}}
+
+## 2. Dữ liệu chúng tôi thu thập
+
+| Nhóm | Dữ liệu | Nguồn |
+|---|---|---|
+| Tài khoản | Tên hiển thị, email, ảnh đại diện Google, mã định danh Google | Đăng nhập Google |
+| Hồ sơ CV | Họ và tên, email công việc, số điện thoại, tỉnh/thành, năm sinh (chỉ để xác nhận đủ 16 tuổi), chức danh mục tiêu, liên kết hồ sơ nghề nghiệp, trường học, chuyên ngành, bằng cấp, kinh nghiệm làm việc, dự án, kỹ năng, ngoại ngữ, chứng chỉ, hoạt động, lĩnh vực làm việc, ảnh chân dung (tuỳ chọn) | Bạn nhập |
+| Mô tả công việc (JD) | Nội dung JD bạn gửi | Bạn cung cấp |
+| CV đã tạo | Nội dung và file CV | Hệ thống tạo từ dữ liệu của bạn |
+| Đồng ý & liên lạc | Lịch sử đồng ý, tuỳ chọn nhận tin, trạng thái gửi email/ZNS | Hệ thống ghi nhận |
+| Kỹ thuật | Địa chỉ IP, loại trình duyệt, thời điểm đăng nhập, nhật ký bảo mật | Tự động |
+
+Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thông tin sức khoẻ, tài khoản ngân hàng/thẻ, mật khẩu tài khoản định danh điện tử, hay dữ liệu theo dõi hành vi cho mục đích quảng cáo. Vui lòng không nhập các thông tin này vào CV.
+
+## 3. Mục đích và căn cứ xử lý
+
+| Mục đích | Căn cứ |
+|---|---|
+| Tạo và quản lý tài khoản, xác thực đăng nhập | Sự đồng ý của bạn; thực hiện hợp đồng dịch vụ |
+| Tạo CV phù hợp với JD bạn chọn | Sự đồng ý của bạn; thực hiện hợp đồng dịch vụ |
+| Gửi thông báo giao dịch (CV đã sẵn sàng, xác nhận yêu cầu, cảnh báo bảo mật, thay đổi điều khoản) | Thực hiện hợp đồng dịch vụ |
+| Gửi email/ZNS giới thiệu cơ hội việc làm, sự kiện, tính năng mới | **Chỉ khi bạn đồng ý riêng**; bạn có thể huỷ bất cứ lúc nào |
+| Bảo đảm an ninh hệ thống, phòng chống gian lận | Nghĩa vụ pháp lý; lợi ích chính đáng được pháp luật cho phép |
+| Thống kê tổng hợp, ẩn danh để cải thiện dịch vụ | Dữ liệu đã ẩn danh hoá |
+| Đáp ứng yêu cầu của cơ quan nhà nước có thẩm quyền | Quy định pháp luật |
+
+## 4. Trí tuệ nhân tạo và dữ liệu của bạn
+
+- Hệ thống dùng AI **chỉ để phân tích nội dung JD** và đề xuất cấu trúc, tiêu chí, cách trình bày, màu sắc cho CV.
+- **Chúng tôi không gửi dữ liệu cá nhân của bạn** (họ tên, email, số điện thoại, trường học, kinh nghiệm, kỹ năng...) **tới bất kỳ nhà cung cấp AI nào**. Trước khi gửi JD, hệ thống tự động che các thông tin liên hệ có trong JD.
+- Dữ liệu của bạn được ghép vào CV trên máy chủ của chúng tôi, sau khi AI trả kết quả.
+- AI không được phép thêm kinh nghiệm hay thông tin bạn không cung cấp. Bạn luôn xem trước, chỉnh sửa và quyết định cuối cùng về nội dung CV.
+- Nhà cung cấp AI chúng tôi có thể dùng: {{ai.providerList}}. Danh sách được cập nhật tại trang này.
+
+## 5. Chia sẻ dữ liệu
+
+Chúng tôi **không bán** dữ liệu cá nhân và **không chia sẻ hồ sơ của bạn cho nhà tuyển dụng**. CV do bạn tải về và tự nộp.
+
+Chúng tôi chỉ chia sẻ trong phạm vi cần thiết với bên xử lý dữ liệu có hợp đồng bảo mật:
+
+| Bên | Vai trò | Dữ liệu |
+|---|---|---|
+| {{vendor.hosting}} | Máy chủ, cơ sở dữ liệu, lưu trữ file | Toàn bộ dữ liệu ở dạng mã hoá |
+| Google LLC | Đăng nhập; gửi email (nếu dùng Gmail) | Thông tin tài khoản Google; địa chỉ email người nhận và nội dung email |
+| {{vendor.smtp}} | Gửi email | Địa chỉ email, nội dung email |
+| Công ty Cổ phần VNG (Zalo) | Gửi tin ZNS | Số điện thoại, nội dung tin |
+| Nhà cung cấp AI | Phân tích JD | **Chỉ nội dung JD đã che thông tin liên hệ - không có dữ liệu của bạn** |
+
+Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có thẩm quyền yêu cầu theo quy định pháp luật.
+
+## 6. Lưu trữ và chuyển dữ liệu ra nước ngoài
+
+- Dữ liệu được lưu tại: {{data.location}}.
+- Nếu dữ liệu được lưu trữ hoặc xử lý ngoài Việt Nam, chúng tôi thực hiện các thủ tục chuyển dữ liệu cá nhân ra nước ngoài theo quy định và áp dụng biện pháp bảo vệ tương đương.
+
+## 7. Thời hạn lưu trữ
+
+| Dữ liệu | Thời hạn |
+|---|---|
+| Tài khoản, hồ sơ, CV, JD | Đến khi bạn xoá hoặc xoá tài khoản; tài khoản không hoạt động {{retention.inactiveMonths}} tháng sẽ được thông báo trước rồi xoá |
+| Bằng chứng đồng ý, nhật ký yêu cầu quyền dữ liệu | {{retention.consentYears}} năm kể từ khi chấm dứt, ở dạng đã tách khỏi danh tính khi có thể |
+| Nhật ký bảo mật (IP, đăng nhập) | {{retention.securityLogMonths}} tháng |
+| Nhật ký gửi tin | {{retention.messageLogMonths}} tháng |
+| Bản sao lưu | Tự động hết hạn sau {{retention.backupDays}} ngày |
+
+## 8. Quyền của bạn
+
+Bạn có quyền: được biết; đồng ý hoặc không đồng ý; xem, chỉnh sửa, yêu cầu cung cấp bản sao dữ liệu; rút lại sự đồng ý; xoá dữ liệu; hạn chế xử lý; phản đối xử lý; khiếu nại, tố cáo, khởi kiện; yêu cầu bồi thường thiệt hại theo quy định.
+
+Cách thực hiện:
+- Tự thực hiện ngay tại **Tài khoản › Quyền dữ liệu của tôi** (xem, sửa, tải về, rút đồng ý, xoá tài khoản).
+- Hoặc gửi yêu cầu tới {{company.dpoEmail}}.
+
+Thời hạn xử lý: chúng tôi phản hồi trong **2 ngày làm việc**; thực hiện trong 10 ngày (xem/sửa/cung cấp), 15 ngày (rút đồng ý/hạn chế/phản đối), 20 ngày (xoá) kể từ khi nhận đủ yêu cầu hợp lệ, có thể gia hạn một lần theo quy định và sẽ thông báo lý do cho bạn.
+
+Rút lại sự đồng ý không ảnh hưởng tính hợp pháp của việc xử lý trước đó. Nếu bạn rút đồng ý với việc xử lý hồ sơ, chúng tôi không thể tiếp tục tạo CV cho bạn.
+
+## 9. Bảo mật
+
+Mã hoá đường truyền (TLS) · mã hoá dữ liệu cá nhân khi lưu trữ · phân quyền truy cập theo vai trò và nhật ký kiểm toán cho nhân sự quản trị · xác thực lại cho thao tác nhạy cảm · sao lưu định kỳ · rà soát an ninh. Khi xảy ra vi phạm dữ liệu cá nhân, chúng tôi thông báo cho cơ quan có thẩm quyền và cho bạn theo quy định.
+
+## 10. Người dùng dưới 16 tuổi
+
+Dịch vụ dành cho người từ đủ 16 tuổi. Chúng tôi không cố ý thu thập dữ liệu của trẻ em. Nếu phát hiện, chúng tôi sẽ xoá.
+
+## 11. Cookie
+
+Xem [Chính sách cookie]({{site.url}}/cookie).
+
+## 12. Thay đổi chính sách
+
+Khi có thay đổi quan trọng, chúng tôi thông báo qua email và trên website ít nhất 7 ngày trước khi áp dụng, và yêu cầu bạn đồng ý lại nếu thay đổi ảnh hưởng tới quyền của bạn. Các phiên bản trước được lưu trữ tại {{site.url}}/bao-mat/lich-su.
+
+## 13. Liên hệ
+
+{{company.name}} · {{company.address}} · {{company.dpoEmail}} · {{company.phone}}
