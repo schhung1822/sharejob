@@ -1,4 +1,5 @@
 import "server-only";
+import { assertNotOwnProfile } from "./own-data-guard";
 import { createHash } from "node:crypto";
 import type { CvDocument } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -45,6 +46,7 @@ export async function createCvFromJd(userId: string, rawJd: string, source: "pas
   const today = await db.cvDocument.count({ where: { userId, createdAt: { gte: vnDayStart() } } });
   if (today >= cfg.maxCvPerDay)
     throw new ActionError(`Bạn đã tạo ${cfg.maxCvPerDay} CV hôm nay. Bạn quay lại vào ngày mai nhé.`);
+  await assertNotOwnProfile(userId, text);
   const r = redact(text);
   const hash = createHash("sha256").update(r.text).digest("hex");
   const cv = await db.$transaction(async (tx) => {

@@ -25,17 +25,12 @@ export function compactJd(text: string): string {
     .trim();
 }
 
-export async function analyzeJd(redactedJd: string, cvDocumentId?: string): Promise<JdAnalysis> {
-  const prompt = await getActivePrompt("jd_analysis");
-  const cfg = await getSetting("ai");
-  const key = createHash("sha256").update(`${prompt.version}|${redactedJd}`).digest("hex");
-  if (cfg.cacheDays > 0) {
-    const hit = await db.jdAnalysisCache.findUnique({ where: { hash: key } });
-    if (hit && Date.now() - hit.createdAt.getTime() < cfg.cacheDays * 86_400_000) {
-      const parsed = jdAnalysisSchema.safeParse(hit.analysis);
-      if (parsed.success) return parsed.data;
-    }
-  }
+/** Dựng đầu vào AI cho phân tích JD - dùng chung cho luồng thật và "Chạy thử" trong admin. */
+export async function buildJdAnalysisInput(
+  redactedJd: string,
+  prompt?: { system: string; content: string; version: number },
+) {
+  prompt ??= await getActivePrompt("jd_analysis");
   const [fields, templates] = await Promise.all([
     db.fieldCategory.findMany({
       where: { status: "ACTIVE" },
@@ -62,6 +57,21 @@ export async function analyzeJd(redactedJd: string, cvDocumentId?: string): Prom
         .join("; "),
     }),
   });
+  return { input, fields, templates, prompt };
+}
+
+export async function analyzeJd(redactedJd: string, cvDocumentId?: string): Promise<JdAnalysis> {
+  const prompt = await getActivePrompt("jd_analysis");
+  const cfg = await getSetting("ai");
+  const key = createHash("sha256").update(`${prompt.version}|${redactedJd}`).digest("hex");
+  if (cfg.cacheDays > 0) {
+    const hit = await db.jdAnalysisCache.findUnique({ where: { hash: key } });
+    if (hit && Date.now() - hit.createdAt.getTime() < cfg.cacheDays * 86_400_000) {
+      const parsed = jdAnalysisSchema.safeParse(hit.analysis);
+      if (parsed.success) return parsed.data;
+    }
+  }
+  const { input, fields, templates } = await buildJdAnalysisInput(redactedJd, prompt);
   const { data } = await callAi(input, jdAnalysisSchema, { cvDocumentId });
   const slugs = new Set(fields.map((f) => f.slug));
   const tplSlugs = new Set(templates.map((t) => t.slug));

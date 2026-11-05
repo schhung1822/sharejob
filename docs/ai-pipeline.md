@@ -41,7 +41,9 @@ type JdAnalysis = {
 - Xuất `MatchReport` (độ phủ tiêu chí, tiêu chí thiếu) để hiển thị cho ứng viên: "JD yêu cầu X nhưng hồ sơ chưa có - bạn bổ sung nếu bạn thực sự có kinh nghiệm này."
 
 ### B4. AI lập `CvBlueprint`
-Input (`AiSafeInput`): `JdAnalysis`, manifest template, **danh sách tên biến kèm cờ có/không có dữ liệu** (boolean, không giá trị, VD `experience.count: 3` được phép vì là số lượng mục - cấu hình được tắt nếu muốn nghiêm ngặt hơn).
+Input (`AiSafeInput`): `JdAnalysis` rút gọn, manifest template, **chỉ tên các biến có dữ liệu** (không giá trị, không liệt kê biến rỗng). Khi `ai.shareItemCounts` bật (mặc định), AI nhận thêm **số mục có dữ liệu mỗi mục CV** (VD `experience≤5(3 with data)`) - chỉ là số đếm, không định danh được ai; tắt trong Admin › Cài đặt › AI nếu muốn nghiêm ngặt hơn.
+
+**Chặn dán nhầm CV vào ô JD** (`src/server/cv/own-data-guard.ts`): trước khi lưu JD và gọi AI, hệ thống so khớp LOCAL với hồ sơ của chính người dùng; nếu thấy họ tên, câu mô tả kinh nghiệm, hoặc ≥ 3 tên công ty/trường/dự án của họ thì từ chối và giải thích.
 
 Output:
 ```ts

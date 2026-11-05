@@ -22,7 +22,7 @@ const RULES: Array<{ kind: string; re: RegExp; replace: string }> = [
   },
   {
     kind: "id_number",
-    re: /(?<!\d)\d{12}(?!\d)|(?<!\d)\d{9}(?!\d)(?=\s*(?:cmnd|cccd))/gi,
+    re: /(?<![\d+])\d{3}[\s.-]?\d{3}[\s.-]?\d{3}[\s.-]?\d{3}(?![\d])|(?<!\d)\d{9}(?!\d)(?=\s*(?:cmnd|cccd))/gi,
     replace: "[số giấy tờ]",
   },
   {

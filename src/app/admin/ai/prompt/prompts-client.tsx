@@ -10,7 +10,7 @@ import { ConfirmDialog, MoreMenu, ResponsiveDialog, toastResult } from "@/compon
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { estimateTokens } from "@/server/ai/prompts/defaults";
+import { estimateTokens } from "@/lib/tokens";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/icon";
 import { formatDateTime, formatDuration, formatNumber } from "@/lib/format";

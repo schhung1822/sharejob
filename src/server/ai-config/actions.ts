@@ -1,5 +1,7 @@
 "use server";
 
+import { buildJdAnalysisInput } from "@/server/cv/analysis";
+
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -10,9 +12,7 @@ import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { getSetting } from "@/server/settings";
 import { AllProvidersFailed, callAi, resetCircuit, testProvider } from "@/server/ai/router";
-import { buildAiSafeInput } from "@/server/ai/safe-input";
 import { jdAnalysisSchema } from "@/server/ai/schemas";
-import { fillPrompt, getActivePrompt } from "@/server/ai/prompts";
 
 /* ============ Nhà cung cấp ============ */
 
@@ -278,29 +278,10 @@ export async function runJdAnalysisTest(input: { jd: string }) {
     const ai = await getSetting("ai");
     const jd = z.string().trim().min(50, "Dán JD dài hơn (ít nhất 50 ký tự)").max(ai.maxJdChars).parse(input.jd);
     const red = redact(jd);
-    const [prompt, fields, templates] = await Promise.all([
-      getActivePrompt("jd_analysis"),
-      db.fieldCategory.findMany({
-        where: { status: "ACTIVE" },
-        orderBy: { order: "asc" },
-        select: { slug: true, name: true },
-      }),
-      db.cvTemplate.findMany({
-        where: { isActive: true },
-        orderBy: { order: "asc" },
-        select: { slug: true, name: true, description: true },
-      }),
-    ]);
-    const user = fillPrompt(prompt.content, {
-      jd: red.text,
-      fields: fields.map((f) => `- ${f.slug}: ${f.name}`).join("\n") || "(chưa có)",
-      templates:
-        templates.map((t) => `- ${t.slug}: ${t.name}${t.description ? ` - ${t.description}` : ""}`).join("\n") ||
-        "(chưa có)",
-    });
+    const { input: aiInput, prompt } = await buildJdAnalysisInput(red.text);
     const started = Date.now();
     try {
-      const r = await callAi(buildAiSafeInput({ task: "jd_analysis", system: prompt.system, user }), jdAnalysisSchema);
+      const r = await callAi(aiInput, jdAnalysisSchema);
       await audit({
         actorId: admin.id,
         action: "prompt.test",
