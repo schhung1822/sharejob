@@ -1,0 +1,242 @@
+"use client";
+
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { saveSettings } from "@/server/admin/settings";
+import { TextAreaField, TextField, useAction } from "../_components/client";
+import { ToneBadge } from "../_components/ui";
+
+type FieldDef = {
+  key: string;
+  label: string;
+  type?: "text" | "number" | "bool" | "textarea" | "email" | "time";
+  hint?: string;
+};
+type GroupDef = { id: string; title: string; description: string; fields: FieldDef[] };
+
+const GROUPS: GroupDef[] = [
+  {
+    id: "site",
+    title: "Website",
+    description: "Tên, SEO và địa chỉ hiển thị trong email và chính sách.",
+    fields: [
+      { key: "name", label: "Tên dịch vụ" },
+      { key: "tagline", label: "Khẩu hiệu", hint: "Hiển thị ở trang chủ và chân trang." },
+      { key: "url", label: "Địa chỉ website", hint: "Dùng trong link email, VD https://cv.noti.vn" },
+      { key: "seoTitle", label: "Tiêu đề SEO" },
+      { key: "seoDescription", label: "Mô tả SEO", type: "textarea" },
+      { key: "supportEmail", label: "Email hỗ trợ", type: "email" },
+    ],
+  },
+  {
+    id: "company",
+    title: "Thông tin pháp nhân",
+    description: "Thay cho các biến {{company.*}} trong Điều khoản, Chính sách bảo mật và chân email.",
+    fields: [
+      { key: "name", label: "Tên pháp nhân" },
+      { key: "taxCode", label: "Mã số thuế" },
+      { key: "address", label: "Địa chỉ trụ sở" },
+      { key: "representative", label: "Người đại diện" },
+      { key: "email", label: "Email liên hệ", type: "email" },
+      { key: "phone", label: "Số điện thoại" },
+      { key: "dpoName", label: "Đầu mối bảo vệ dữ liệu" },
+      { key: "dpoEmail", label: "Email bảo vệ dữ liệu", type: "email" },
+    ],
+  },
+  {
+    id: "messaging",
+    title: "Gửi tin",
+    description: "Áp dụng cho tin marketing theo NĐ 91/2020. Tin giao dịch không bị giới hạn khung giờ.",
+    fields: [
+      { key: "windowStart", label: "Gửi từ", type: "time" },
+      { key: "windowEnd", label: "Gửi đến", type: "time" },
+      { key: "maxMarketingPerDay", label: "Tối đa tin marketing/người/ngày", type: "number" },
+      { key: "maxMarketingPerWeek", label: "Tối đa tin marketing/người/tuần", type: "number" },
+      { key: "ratePerMinute", label: "Tốc độ gửi (tin/phút)", type: "number" },
+      { key: "marketingSubjectPrefix", label: "Nhãn tiêu đề email quảng cáo", hint: "VD [QC]" },
+    ],
+  },
+  {
+    id: "retention",
+    title: "Lưu trữ dữ liệu",
+    description: "Thời hạn lưu được công bố trong Chính sách bảo mật. Việc xoá chạy tự động mỗi đêm.",
+    fields: [
+      { key: "inactiveMonths", label: "Xoá tài khoản không hoạt động sau (tháng)", type: "number" },
+      { key: "consentYears", label: "Giữ bằng chứng đồng ý (năm)", type: "number" },
+      { key: "securityLogMonths", label: "Giữ IP trong nhật ký (tháng)", type: "number" },
+      { key: "messageLogMonths", label: "Giữ nhật ký gửi tin (tháng)", type: "number" },
+      { key: "backupDays", label: "Bản sao lưu hết hạn sau (ngày)", type: "number" },
+    ],
+  },
+  {
+    id: "ai",
+    title: "AI",
+    description: "Giới hạn và cơ chế ngắt tạm khi nhà cung cấp lỗi liên tiếp.",
+    fields: [
+      {
+        key: "providerListPublic",
+        label: "Danh sách nhà cung cấp công bố",
+        hint: "Hiển thị trong Thông báo sử dụng AI.",
+      },
+      { key: "maxJdChars", label: "Độ dài JD tối đa (ký tự)", type: "number" },
+      { key: "maxCvPerDay", label: "Số CV tối đa/ứng viên/ngày", type: "number" },
+      { key: "circuitFailures", label: "Ngắt tạm sau N lỗi liên tiếp", type: "number" },
+      { key: "circuitWindowMin", label: "Trong khoảng (phút)", type: "number" },
+      { key: "circuitCooldownMin", label: "Thời gian ngắt (phút)", type: "number" },
+      { key: "cacheDays", label: "Lưu đệm phân tích JD (ngày)", type: "number" },
+      { key: "shareItemCounts", label: "Cho AI biết số lượng mục hồ sơ (không có nội dung)", type: "bool" },
+    ],
+  },
+  {
+    id: "data",
+    title: "Dữ liệu & nhà cung cấp",
+    description: "Hiển thị trong Chính sách bảo mật mục chia sẻ dữ liệu và nơi lưu trữ.",
+    fields: [
+      { key: "location", label: "Nơi lưu trữ dữ liệu" },
+      { key: "hostingVendor", label: "Nhà cung cấp máy chủ" },
+      { key: "smtpVendor", label: "Nhà cung cấp email" },
+      { key: "billingSummary", label: "Thông tin phí dịch vụ" },
+    ],
+  },
+  {
+    id: "features",
+    title: "Tính năng",
+    description: "Bật tắt nhanh khi bảo trì.",
+    fields: [
+      { key: "allowSignup", label: "Cho phép đăng ký mới", type: "bool" },
+      { key: "maintenanceMessage", label: "Thông điệp bảo trì", type: "textarea" },
+    ],
+  },
+];
+
+type Values = Record<string, Record<string, unknown>>;
+
+export function SettingsForm({ initial, queue }: { initial: Values; queue: Record<string, unknown> }) {
+  const [active, setActive] = React.useState(GROUPS[0].id);
+  const group = GROUPS.find((g) => g.id === active)!;
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_1fr]">
+      <nav aria-label="Nhóm cài đặt" className="flex gap-1 overflow-x-auto lg:flex-col">
+        {GROUPS.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            onClick={() => setActive(g.id)}
+            aria-current={active === g.id ? "page" : undefined}
+            className={cn(
+              "rounded-4xl px-4 py-2 text-left text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-muted",
+              active === g.id && "bg-card text-foreground shadow-sm ring-1 ring-border",
+            )}
+          >
+            {g.title}
+          </button>
+        ))}
+      </nav>
+      <div className="flex flex-col gap-6">
+        <GroupForm key={group.id} group={group} initial={initial[group.id] ?? {}} />
+        {group.id === "features" ? (
+          <section className="rounded-2xl border bg-card p-5 text-sm">
+            <p className="font-semibold">Hàng đợi xử lý</p>
+            <p className="mt-1 text-muted-foreground">
+              Chế độ:{" "}
+              <ToneBadge>
+                {queue.mode === "redis"
+                  ? "Redis + worker"
+                  : queue.mode === "inline"
+                    ? "Chạy trực tiếp (không có Redis)"
+                    : "Không xác định"}
+              </ToneBadge>
+            </p>
+            {queue.mode === "redis" ? (
+              <p className="mt-2 font-mono text-xs text-muted-foreground">
+                chờ {String(queue.waiting ?? 0)} · đang chạy {String(queue.active ?? 0)} · hẹn giờ{" "}
+                {String(queue.delayed ?? 0)} · lỗi {String(queue.failed ?? 0)}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function GroupForm({ group, initial }: { group: GroupDef; initial: Record<string, unknown> }) {
+  const { pending, run } = useAction();
+  const [values, setValues] = React.useState<Record<string, unknown>>(initial);
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const dirty = JSON.stringify(values) !== JSON.stringify(initial);
+  const set = (k: string, v: unknown) => setValues((s) => ({ ...s, [k]: v }));
+
+  return (
+    <form
+      className="flex flex-col gap-5 rounded-2xl border bg-card p-5 md:p-6"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const payload: Record<string, unknown> = {};
+        for (const f of group.fields) {
+          const v = values[f.key];
+          payload[f.key] = f.type === "number" ? Number(v) : f.type === "bool" ? Boolean(v) : String(v ?? "");
+        }
+        const r = await run(() => saveSettings({ group: group.id, values: payload }));
+        setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
+      }}
+    >
+      <div>
+        <h2 className="font-semibold">{group.title}</h2>
+        <p className="text-sm text-muted-foreground">{group.description}</p>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {group.fields.map((f) => {
+          const id = `set-${group.id}-${f.key}`;
+          if (f.type === "bool") {
+            return (
+              <div key={f.key} className="flex items-center justify-between gap-4 rounded-xl border p-3 md:col-span-2">
+                <Label htmlFor={id}>{f.label}</Label>
+                <Switch id={id} checked={Boolean(values[f.key])} onCheckedChange={(v) => set(f.key, Boolean(v))} />
+              </div>
+            );
+          }
+          if (f.type === "textarea") {
+            return (
+              <TextAreaField
+                key={f.key}
+                id={id}
+                label={f.label}
+                hint={f.hint}
+                error={errors[f.key]}
+                className="md:col-span-2"
+                value={String(values[f.key] ?? "")}
+                onChange={(e) => set(f.key, e.target.value)}
+              />
+            );
+          }
+          return (
+            <TextField
+              key={f.key}
+              id={id}
+              label={f.label}
+              hint={f.hint}
+              error={errors[f.key]}
+              type={f.type ?? "text"}
+              value={String(values[f.key] ?? "")}
+              onChange={(e) => set(f.key, e.target.value)}
+            />
+          );
+        })}
+      </div>
+      <div className="flex gap-2">
+        <Button type="submit" variant="brand" size="lg" disabled={pending || !dirty}>
+          Lưu {group.title.toLowerCase()}
+        </Button>
+        {dirty ? (
+          <Button type="button" variant="ghost" size="lg" onClick={() => setValues(initial)}>
+            Hoàn tác
+          </Button>
+        ) : null}
+      </div>
+    </form>
+  );
+}

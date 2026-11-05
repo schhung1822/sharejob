@@ -1,0 +1,173 @@
+import Link from "next/link";
+import { Download01Icon } from "@hugeicons/core-free-icons";
+import { db } from "@/lib/db";
+import { requireUser } from "@/server/auth/session";
+import { getSetting } from "@/server/settings";
+import { PageHeader, Panel } from "@/components/page";
+import { Icon } from "@/components/icon";
+import { Button } from "@/components/ui/button";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { DSR_LABELS, DSR_STATUS_LABELS, effectiveDue } from "@/server/privacy/dsr";
+import { PrivacyActions, RequestForm, DeleteAccount } from "./privacy-client";
+
+export const metadata = { title: "Quyền dữ liệu của tôi" };
+export const dynamic = "force-dynamic";
+
+const CONSENT_LABELS: Record<string, string> = {
+  TERMS: "Điều khoản dịch vụ",
+  PRIVACY: "Chính sách bảo mật",
+  AGE_16: "Xác nhận đủ 16 tuổi",
+  MARKETING_EMAIL: "Nhận email giới thiệu",
+  MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
+};
+
+function Badge({ tone, children }: { tone: "ok" | "muted" | "warn"; children: React.ReactNode }) {
+  const cls =
+    tone === "ok"
+      ? "bg-success/15 text-success-foreground"
+      : tone === "warn"
+        ? "bg-warning/20 text-warning-foreground"
+        : "bg-muted text-muted-foreground";
+  return (
+    <span className={`inline-flex h-6 items-center rounded-4xl px-2.5 text-xs font-semibold ${cls}`}>{children}</span>
+  );
+}
+
+export default async function PrivacyPage() {
+  const viewer = await requireUser();
+  const [user, cvCount, jdCount, consents, requests, company] = await Promise.all([
+    db.user.findUnique({
+      where: { id: viewer.id },
+      include: { profile: { select: { isComplete: true, updatedAt: true, completeness: true } } },
+    }),
+    db.cvDocument.count({ where: { userId: viewer.id } }),
+    db.jobDescription.count({ where: { userId: viewer.id } }),
+    db.consentRecord.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" }, take: 30 }),
+    db.dataSubjectRequest.findMany({ where: { userId: viewer.id }, orderBy: { receivedAt: "desc" }, take: 20 }),
+    getSetting("company"),
+  ]);
+  if (!user) return null;
+
+  return (
+    <>
+      <PageHeader
+        title="Quyền dữ liệu của tôi"
+        description="Xem, tải về, sửa, rút đồng ý hoặc xoá dữ liệu của bạn - theo Luật Bảo vệ dữ liệu cá nhân 2025."
+        action={
+          <Button asChild variant="brand" size="lg">
+            <a href="/api/privacy/export" download>
+              <Icon icon={Download01Icon} /> Tải dữ liệu (JSON)
+            </a>
+          </Button>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Panel
+          title="Dữ liệu chúng tôi đang lưu"
+          description="Thông tin cá nhân được mã hoá khi lưu trữ. AI không nhận dữ liệu này."
+        >
+          <ul className="flex flex-col divide-y text-sm">
+            <li className="flex items-center justify-between gap-3 py-2.5">
+              <span>Tài khoản Google (email, tên, ảnh đại diện)</span>
+              <span className="text-muted-foreground">từ {formatDate(user.createdAt)}</span>
+            </li>
+            <li className="flex items-center justify-between gap-3 py-2.5">
+              <span>Hồ sơ CV (liên hệ, học vấn, kinh nghiệm, kỹ năng)</span>
+              {user.profile?.isComplete ? (
+                <Link href="/app/ho-so" className="font-medium text-primary">
+                  Xem / sửa
+                </Link>
+              ) : (
+                <Badge tone="muted">Chưa có</Badge>
+              )}
+            </li>
+            <li className="flex items-center justify-between gap-3 py-2.5">
+              <span>Mô tả công việc (JD) bạn đã gửi</span>
+              <span className="font-mono tabular">{jdCount}</span>
+            </li>
+            <li className="flex items-center justify-between gap-3 py-2.5">
+              <span>CV đã tạo</span>
+              <Link href="/app/cv" className="font-mono text-primary tabular">
+                {cvCount}
+              </Link>
+            </li>
+            <li className="flex items-center justify-between gap-3 py-2.5">
+              <span>Lịch sử đồng ý, nhật ký bảo mật, nhật ký gửi tin</span>
+              <span className="text-muted-foreground">theo thời hạn công bố</span>
+            </li>
+          </ul>
+          <p className="mt-4 text-xs text-muted-foreground">
+            Chi tiết mục đích, thời hạn lưu trữ và bên nhận dữ liệu xem tại{" "}
+            <Link href="/bao-mat" className="font-medium text-primary">
+              Chính sách bảo mật
+            </Link>
+            . Liên hệ đầu mối bảo vệ dữ liệu: {company.dpoEmail}
+          </p>
+        </Panel>
+
+        <Panel
+          title="Đồng ý nhận tin"
+          description="Rút đồng ý có hiệu lực ngay. Tin giao dịch (CV đã sẵn sàng, bảo mật) vẫn được gửi."
+        >
+          <PrivacyActions marketingEmail={user.marketingEmail} marketingZns={user.marketingZns} />
+          <h3 className="mt-6 mb-2 text-sm font-semibold">Lịch sử đồng ý</h3>
+          <ul className="flex max-h-64 flex-col divide-y overflow-y-auto rounded-xl border text-sm">
+            {consents.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <span>
+                  {CONSENT_LABELS[c.type] ?? c.type}
+                  {c.documentVersion ? (
+                    <span className="text-muted-foreground"> · phiên bản {c.documentVersion}</span>
+                  ) : null}
+                </span>
+                <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                  {formatDateTime(c.createdAt)}
+                  <Badge tone={c.granted ? "ok" : "muted"}>{c.granted ? "Đồng ý" : "Không / rút"}</Badge>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+
+        <Panel
+          title="Gửi yêu cầu về dữ liệu"
+          description="Chúng tôi phản hồi trong 2 ngày làm việc và xử lý trong 10-15 ngày tuỳ loại yêu cầu."
+        >
+          <RequestForm />
+        </Panel>
+
+        <Panel title="Yêu cầu của bạn">
+          {requests.length ? (
+            <ul className="flex flex-col divide-y text-sm">
+              {requests.map((r) => (
+                <li key={r.id} className="flex flex-col gap-1 py-2.5">
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">
+                      {DSR_LABELS[r.type]}{" "}
+                      <span className="font-mono text-xs text-muted-foreground">#{r.id.slice(-8).toUpperCase()}</span>
+                    </span>
+                    <Badge tone={r.status === "COMPLETED" ? "ok" : r.status === "REJECTED" ? "muted" : "warn"}>
+                      {DSR_STATUS_LABELS[r.status]}
+                    </Badge>
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Gửi {formatDate(r.receivedAt)}
+                    {r.completedAt
+                      ? ` · xong ${formatDate(r.completedAt)}`
+                      : ` · hạn xử lý ${formatDate(effectiveDue(r))}`}
+                  </span>
+                  {r.resolutionNote ? <span className="text-xs">{r.resolutionNote}</span> : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">Bạn chưa gửi yêu cầu nào.</p>
+          )}
+        </Panel>
+      </div>
+
+      <DeleteAccount />
+    </>
+  );
+}

@@ -1,0 +1,373 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
+import { requireAdmin } from "@/server/auth/session";
+import { can } from "@/server/auth/rbac";
+import { getProfile } from "@/server/profile/repo";
+import { PageHeader, Panel, EmptyState } from "@/components/page";
+import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
+import { CONSENT_LABELS, CV_STATUS_LABELS } from "@/server/admin/constants";
+import { DSR_LABELS, DSR_STATUS_LABELS } from "@/server/privacy/dsr";
+import { InfoRow, TagChip, ToneBadge } from "../../_components/ui";
+import { CandidateActions } from "./candidate-actions";
+
+export const metadata = { title: "Chi tiết ứng viên" };
+export const dynamic = "force-dynamic";
+
+export default async function CandidateDetail({ params }: { params: Promise<{ id: string }> }) {
+  const viewer = await requireAdmin("candidates.view");
+  const { id } = await params;
+  const user = await db.user.findUnique({
+    where: { id },
+    include: {
+      admin: true,
+      tags: { include: { tag: true } },
+      profile: { include: { schools: { include: { school: true } } } },
+    },
+  });
+  if (!user || user.status === "DELETED") notFound();
+  const role = viewer.admin.role;
+  const showPii = can(role, "candidates.viewPii");
+
+  const [profile, cvs, consents, messages, requests, logs, allTags] = await Promise.all([
+    showPii ? getProfile(id) : Promise.resolve(null),
+    db.cvDocument.findMany({
+      where: { userId: id },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: { template: { select: { name: true } } },
+    }),
+    db.consentRecord.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 50 }),
+    db.messageLog.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
+    db.dataSubjectRequest.findMany({ where: { userId: id }, orderBy: { receivedAt: "desc" } }),
+    db.auditLog.findMany({ where: { targetId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
+    db.tag.findMany({ orderBy: { name: "asc" } }),
+  ]);
+
+  const accountEmail = decryptOptional(user.emailEnc) ?? "";
+  const name = decryptOptional(user.profile?.fullNameEnc) ?? decryptOptional(user.nameEnc) ?? "(chưa có tên)";
+  const workEmail = decryptOptional(user.profile?.workEmailEnc);
+  const phone = decryptOptional(user.profile?.phoneEnc);
+  const show = (v: string | null | undefined, mask: (s: string) => string) => (v ? (showPii ? v : mask(v)) : "-");
+
+  return (
+    <>
+      <PageHeader
+        title={name}
+        description={`Đăng ký ${formatDate(user.createdAt)} · đăng nhập gần nhất ${user.lastLoginAt ? formatRelative(user.lastLoginAt) : "chưa có"}`}
+        more={
+          <CandidateActions
+            userId={user.id}
+            name={name}
+            locked={user.status === "LOCKED"}
+            tags={allTags}
+            current={user.tags.map((t) => t.tagId)}
+            perms={{ edit: can(role, "candidates.edit"), del: can(role, "candidates.delete") }}
+          />
+        }
+      >
+        <div className="flex flex-wrap gap-1.5 pt-1">
+          {user.status === "LOCKED" ? (
+            <ToneBadge tone="danger">Đã khoá</ToneBadge>
+          ) : (
+            <ToneBadge tone="success">Hoạt động</ToneBadge>
+          )}
+          {user.admin ? <ToneBadge tone="info">Quản trị viên</ToneBadge> : null}
+          {user.profile?.isComplete ? (
+            <ToneBadge>Hồ sơ {user.profile.completeness}%</ToneBadge>
+          ) : (
+            <ToneBadge tone="warning">Chưa có hồ sơ</ToneBadge>
+          )}
+          {user.tags.map((t) => (
+            <TagChip key={t.tagId} name={t.tag.name} color={t.tag.color} />
+          ))}
+        </div>
+      </PageHeader>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.5fr_1fr]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Panel title="Liên hệ & tài khoản">
+            <dl className="divide-y">
+              <InfoRow label="Email đăng nhập">{show(accountEmail, maskEmail)}</InfoRow>
+              <InfoRow label="Email công việc">{show(workEmail, maskEmail)}</InfoRow>
+              <InfoRow label="Số điện thoại">
+                <span className="font-mono">{show(phone, maskPhone)}</span>
+              </InfoRow>
+              <InfoRow label="Tỉnh/thành">{user.profile?.city || "-"}</InfoRow>
+              <InfoRow label="Nhận tin">
+                <span className="flex gap-1.5">
+                  <ToneBadge tone={user.marketingEmail ? "success" : "neutral"}>
+                    Email: {user.marketingEmail ? "Đồng ý" : "Không"}
+                  </ToneBadge>
+                  <ToneBadge tone={user.marketingZns ? "success" : "neutral"}>
+                    ZNS: {user.marketingZns ? "Đồng ý" : "Không"}
+                  </ToneBadge>
+                </span>
+              </InfoRow>
+              <InfoRow label="Mã tài khoản">
+                <span className="font-mono text-xs">{user.id}</span>
+              </InfoRow>
+            </dl>
+          </Panel>
+
+          {showPii ? (
+            profile ? (
+              <Panel title="Hồ sơ" description={`Cập nhật ${formatRelative(profile.updatedAt)}`}>
+                <dl className="divide-y">
+                  <InfoRow label="Chức danh mục tiêu">{profile.targetTitle}</InfoRow>
+                  <InfoRow label="Lĩnh vực">
+                    <span className="flex flex-wrap gap-1">
+                      {profile.fields.map((f) => (
+                        <ToneBadge key={f.id}>{f.name}</ToneBadge>
+                      ))}
+                    </span>
+                  </InfoRow>
+                  <InfoRow label="Năm sinh">{profile.birthYear ?? "-"}</InfoRow>
+                  <InfoRow label="Liên kết">
+                    {[profile.links.linkedin, profile.links.portfolio, profile.links.github].filter(Boolean).length ? (
+                      <span className="flex flex-col gap-1">
+                        {[profile.links.linkedin, profile.links.portfolio, profile.links.github]
+                          .filter(Boolean)
+                          .map((l) => (
+                            <a
+                              key={l}
+                              href={l}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              className="truncate text-primary"
+                            >
+                              {l}
+                            </a>
+                          ))}
+                      </span>
+                    ) : (
+                      "-"
+                    )}
+                  </InfoRow>
+                </dl>
+                <Section title="Học vấn">
+                  {profile.education.map((e, i) => (
+                    <Item
+                      key={i}
+                      title={e.schoolName}
+                      meta={[e.startYear, e.endYear].filter(Boolean).join(" - ")}
+                      sub={[e.degree, e.major, e.gpa && `GPA ${e.gpa}`].filter(Boolean).join(" · ")}
+                      body={e.honors ? [e.honors] : []}
+                    />
+                  ))}
+                </Section>
+                <Section title="Kinh nghiệm">
+                  {profile.experience.map((e, i) => (
+                    <Item
+                      key={i}
+                      title={`${e.title} · ${e.company}`}
+                      meta={`${e.startDate} - ${e.isCurrent ? "nay" : e.endDate || "?"}`}
+                      sub={e.skills.join(", ")}
+                      body={e.bullets}
+                    />
+                  ))}
+                </Section>
+                <Section title="Dự án">
+                  {profile.projects.map((p, i) => (
+                    <Item key={i} title={p.name} meta={p.role} sub={p.skills.join(", ")} body={p.bullets} />
+                  ))}
+                </Section>
+                <Section title="Kỹ năng · Ngoại ngữ · Chứng chỉ">
+                  {profile.skills.length || profile.languages.length || profile.certificates.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {profile.skills.map((s) => (
+                        <ToneBadge key={s.name}>{s.name}</ToneBadge>
+                      ))}
+                      {profile.languages.map((l) => (
+                        <ToneBadge key={l.name} tone="info">
+                          {l.name}
+                          {l.level ? ` · ${l.level}` : ""}
+                        </ToneBadge>
+                      ))}
+                      {profile.certificates.map((c) => (
+                        <ToneBadge key={c.name} tone="brand">
+                          {c.name}
+                          {c.year ? ` · ${c.year}` : ""}
+                        </ToneBadge>
+                      ))}
+                    </div>
+                  ) : null}
+                </Section>
+                <Section title="Hoạt động">
+                  {profile.activities.map((a, i) => (
+                    <Item key={i} title={a.name} meta={a.role} body={a.bullets} />
+                  ))}
+                </Section>
+              </Panel>
+            ) : (
+              <Panel title="Hồ sơ">
+                <EmptyState
+                  title="Ứng viên chưa nhập hồ sơ"
+                  description="Hồ sơ sẽ xuất hiện sau khi ứng viên hoàn thiện ở lần tạo CV đầu tiên."
+                />
+              </Panel>
+            )
+          ) : (
+            <Panel title="Hồ sơ">
+              <p className="text-sm text-muted-foreground">
+                Vai trò của bạn không được xem hồ sơ chi tiết của ứng viên.
+              </p>
+            </Panel>
+          )}
+
+          <Panel title="CV đã tạo" description={`${cvs.length} CV`} bodyClassName="p-0 md:p-0">
+            {cvs.length ? (
+              <ul className="divide-y">
+                {cvs.map((c) => (
+                  <li
+                    key={c.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm md:px-6"
+                  >
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium">{c.title}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {c.template?.name ?? "Chưa chọn mẫu"} · {formatDateTime(c.createdAt)}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {c.matchScore !== null ? <ToneBadge tone="brand">Khớp {c.matchScore}%</ToneBadge> : null}
+                      <ToneBadge tone={c.status === "READY" ? "success" : c.status === "FAILED" ? "danger" : "warning"}>
+                        {CV_STATUS_LABELS[c.status] ?? c.status}
+                      </ToneBadge>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="Chưa tạo CV nào" />
+            )}
+          </Panel>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-6">
+          <Panel title="Lịch sử đồng ý" description="Bằng chứng đồng ý theo NĐ 356/2025." bodyClassName="p-0 md:p-0">
+            {consents.length ? (
+              <ul className="divide-y">
+                {consents.map((c) => (
+                  <li key={c.id} className="flex flex-col gap-1 px-5 py-3 text-sm md:px-6">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">{CONSENT_LABELS[c.type] ?? c.type}</span>
+                      <ToneBadge tone={c.granted ? "success" : "neutral"}>
+                        {c.granted ? "Đồng ý" : "Từ chối / rút"}
+                      </ToneBadge>
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {formatDateTime(c.createdAt)}
+                      {c.documentVersion ? ` · phiên bản ${c.documentVersion}` : ""}
+                      {showPii && c.ip ? ` · IP ${c.ip}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="Chưa có bản ghi đồng ý" />
+            )}
+          </Panel>
+
+          <Panel title="Yêu cầu dữ liệu" bodyClassName="p-0 md:p-0">
+            {requests.length ? (
+              <ul className="divide-y">
+                {requests.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-2 px-5 py-3 text-sm md:px-6">
+                    <Link href={`/admin/yeu-cau-du-lieu?id=${r.id}`} className="font-medium hover:text-primary">
+                      {DSR_LABELS[r.type]}
+                    </Link>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {formatDate(r.receivedAt)}
+                      <ToneBadge
+                        tone={r.status === "COMPLETED" ? "success" : r.status === "REJECTED" ? "neutral" : "warning"}
+                      >
+                        {DSR_STATUS_LABELS[r.status]}
+                      </ToneBadge>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="Không có yêu cầu" />
+            )}
+          </Panel>
+
+          <Panel title="Tin đã gửi" bodyClassName="p-0 md:p-0">
+            {messages.length ? (
+              <ul className="divide-y">
+                {messages.map((m) => (
+                  <li key={m.id} className="flex items-center justify-between gap-2 px-5 py-3 text-sm md:px-6">
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium">
+                        {m.channel === "EMAIL" ? "Email" : "ZNS"} ·{" "}
+                        {m.templateKey ?? (m.campaignId ? "Chiến dịch" : "Tin")}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {m.purpose === "MARKETING" ? "Marketing" : "Giao dịch"} · {formatDateTime(m.createdAt)}
+                      </span>
+                    </span>
+                    <ToneBadge tone={m.status === "failed" ? "danger" : m.status === "skipped" ? "neutral" : "success"}>
+                      {m.status}
+                    </ToneBadge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="Chưa gửi tin nào" />
+            )}
+          </Panel>
+
+          <Panel title="Nhật ký liên quan" bodyClassName="p-0 md:p-0">
+            {logs.length ? (
+              <ul className="divide-y">
+                {logs.map((l) => (
+                  <li key={l.id} className="flex items-center justify-between gap-2 px-5 py-2.5 text-sm md:px-6">
+                    <span className="font-mono text-xs">{l.action}</span>
+                    <span className="text-xs text-muted-foreground">{formatDateTime(l.createdAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="Chưa có nhật ký" />
+            )}
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const items = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
+  return (
+    <section className="mt-5 flex flex-col gap-3 border-t pt-5">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {items.length ? (
+        <div className="flex flex-col gap-4">{children}</div>
+      ) : (
+        <p className="text-sm text-muted-foreground">Chưa có</p>
+      )}
+    </section>
+  );
+}
+
+function Item({ title, meta, sub, body = [] }: { title: string; meta?: string | null; sub?: string; body?: string[] }) {
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-medium">{title}</span>
+        {meta ? <span className="font-mono text-xs text-muted-foreground">{meta}</span> : null}
+      </div>
+      {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
+      {body.length ? (
+        <ul className="list-disc pl-5 text-foreground/85">
+          {body.map((b, i) => (
+            <li key={i}>{b}</li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}

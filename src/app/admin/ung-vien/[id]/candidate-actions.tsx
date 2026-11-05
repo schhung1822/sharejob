@@ -1,0 +1,102 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { Delete02Icon, LockIcon, SquareLock02Icon, Tag01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { ConfirmDialog, MoreMenu, ResponsiveDialog } from "@/components/dialogs";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/icon";
+import { deleteCandidates, setCandidatesLocked, tagCandidates } from "@/server/admin/candidates";
+import { useAction } from "../../_components/client";
+import { TagChip } from "../../_components/ui";
+
+export function CandidateActions({
+  userId,
+  name,
+  locked,
+  tags,
+  current,
+  perms,
+}: {
+  userId: string;
+  name: string;
+  locked: boolean;
+  tags: Array<{ id: string; name: string; color: string }>;
+  current: string[];
+  perms: { edit: boolean; del: boolean };
+}) {
+  const router = useRouter();
+  const { pending, run } = useAction();
+  const [tagOpen, setTagOpen] = React.useState(false);
+  const [delOpen, setDelOpen] = React.useState(false);
+  const has = new Set(current);
+
+  const items = [
+    ...(perms.edit
+      ? [
+          { label: "Gắn / bỏ thẻ", icon: Tag01Icon, onSelect: () => setTagOpen(true) },
+          {
+            label: locked ? "Mở khoá tài khoản" : "Khoá tài khoản",
+            icon: locked ? SquareLock02Icon : LockIcon,
+            onSelect: () => run(() => setCandidatesLocked({ userIds: [userId], locked: !locked })),
+          },
+        ]
+      : []),
+    ...(perms.del ? (["separator"] as const) : []),
+    ...(perms.del
+      ? [{ label: "Xoá ứng viên", icon: Delete02Icon, destructive: true, onSelect: () => setDelOpen(true) }]
+      : []),
+  ];
+  if (!items.length) return null;
+
+  return (
+    <>
+      <MoreMenu label="Thao tác" items={items} />
+      <ResponsiveDialog
+        open={tagOpen}
+        onOpenChange={setTagOpen}
+        title="Thẻ ứng viên"
+        description="Bấm vào thẻ để gắn hoặc bỏ."
+        footer={
+          <Button variant="outline" size="lg" onClick={() => setTagOpen(false)}>
+            Xong
+          </Button>
+        }
+      >
+        {tags.length ? (
+          <div className="flex flex-col gap-1.5 pb-2">
+            {tags.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                disabled={pending}
+                onClick={() => run(() => tagCandidates({ userIds: [userId], tagId: t.id, remove: has.has(t.id) }))}
+                className="flex items-center justify-between rounded-xl border px-3 py-2 text-left hover:bg-muted disabled:opacity-60"
+                aria-pressed={has.has(t.id)}
+              >
+                <TagChip name={t.name} color={t.color} />
+                {has.has(t.id) ? <Icon icon={Tick02Icon} className="text-primary" /> : null}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Chưa có thẻ. Tạo thẻ tại Admin › Thẻ ứng viên.</p>
+        )}
+      </ResponsiveDialog>
+      <ConfirmDialog
+        open={delOpen}
+        onOpenChange={setDelOpen}
+        title={`Xoá ứng viên ${name}?`}
+        description="Toàn bộ hồ sơ, CV và JD sẽ bị xoá vĩnh viễn. Bằng chứng đồng ý và nhật ký được giữ ở dạng đã tách danh tính."
+        confirmLabel="Xoá vĩnh viễn"
+        confirmText="XOA"
+        reauth
+        onConfirm={async (code) => {
+          const r = await run(() => deleteCandidates({ userIds: [userId], code: code ?? "" }), { refresh: false });
+          if (r.ok) router.replace("/admin/ung-vien");
+          return r.ok;
+        }}
+      />
+    </>
+  );
+}

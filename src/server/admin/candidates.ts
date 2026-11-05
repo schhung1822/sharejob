@@ -1,0 +1,189 @@
+"use server";
+
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { decryptOptional } from "@/lib/crypto";
+import { ActionError, runAction } from "@/lib/action";
+import { assertAdmin, assertReauth } from "@/server/auth/session";
+import { audit } from "@/server/audit";
+import { buildCandidateWhere, candidateFilterSchema } from "@/server/candidates/filter";
+import { EraseBlocked, scheduleErase } from "@/server/privacy/erase";
+import { formatDate } from "@/lib/format";
+
+const ids = z.array(z.string().min(1)).min(1, "Chọn ít nhất 1 ứng viên").max(500);
+
+export async function tagCandidates(input: { userIds: string[]; tagId: string; remove?: boolean }) {
+  return runAction(
+    async () => {
+      const admin = await assertAdmin("candidates.edit");
+      const data = z
+        .object({ userIds: ids, tagId: z.string().min(1), remove: z.boolean().default(false) })
+        .parse(input);
+      const tag = await db.tag.findUnique({ where: { id: data.tagId } });
+      if (!tag) throw new ActionError("Không tìm thấy thẻ.");
+      if (data.remove) {
+        await db.candidateTag.deleteMany({ where: { tagId: data.tagId, userId: { in: data.userIds } } });
+      } else {
+        await db.candidateTag.createMany({
+          data: data.userIds.map((userId) => ({ userId, tagId: data.tagId })),
+          skipDuplicates: true,
+        });
+      }
+      await audit({
+        actorId: admin.id,
+        action: data.remove ? "candidate.untag" : "candidate.tag",
+        targetType: "tag",
+        targetId: data.tagId,
+        meta: { count: data.userIds.length },
+      });
+      revalidatePath("/admin/ung-vien");
+      return { count: data.userIds.length };
+    },
+    input.remove ? "Đã bỏ thẻ." : "Đã gắn thẻ.",
+  );
+}
+
+export async function setCandidatesLocked(input: { userIds: string[]; locked: boolean }) {
+  return runAction(
+    async () => {
+      const admin = await assertAdmin("candidates.edit");
+      const data = z.object({ userIds: ids, locked: z.boolean() }).parse(input);
+      const targets = data.userIds.filter((id) => id !== admin.id);
+      const owners = await db.adminMember.findMany({
+        where: { userId: { in: targets }, role: "OWNER" },
+        select: { userId: true },
+      });
+      if (data.locked && owners.length) throw new ActionError("Không thể khoá tài khoản chủ sở hữu.");
+      const r = await db.user.updateMany({
+        where: { id: { in: targets }, status: { not: "DELETED" } },
+        data: { status: data.locked ? "LOCKED" : "ACTIVE" },
+      });
+      await audit({
+        actorId: admin.id,
+        action: data.locked ? "candidate.lock" : "candidate.unlock",
+        targetType: "user",
+        meta: { count: r.count, ids: targets.slice(0, 50) },
+      });
+      revalidatePath("/admin/ung-vien");
+      return { count: r.count };
+    },
+    input.locked ? "Đã khoá tài khoản." : "Đã mở khoá tài khoản.",
+  );
+}
+
+export async function deleteCandidates(input: { userIds: string[]; code: string; reason?: string }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("candidates.delete");
+    await assertReauth(admin.id, input.code);
+    const data = z
+      .object({ userIds: ids, reason: z.string().trim().max(300).optional() })
+      .parse({ userIds: input.userIds, reason: input.reason });
+    if (data.userIds.includes(admin.id)) throw new ActionError("Bạn không thể tự xoá tài khoản của mình ở đây.");
+    let done = 0;
+    const blocked: string[] = [];
+    for (const userId of data.userIds) {
+      try {
+        await scheduleErase(userId, { actorId: admin.id, reason: data.reason ?? "admin" });
+        done++;
+      } catch (e) {
+        if (e instanceof EraseBlocked) blocked.push(userId);
+        else throw e;
+      }
+    }
+    await audit({
+      actorId: admin.id,
+      action: "candidate.delete",
+      targetType: "user",
+      meta: { count: done, ids: data.userIds.slice(0, 50) },
+    });
+    revalidatePath("/admin/ung-vien");
+    if (blocked.length && !done) throw new ActionError("Không thể xoá chủ sở hữu duy nhất của hệ thống.");
+    return { count: done, blocked: blocked.length };
+  }, "Đã xoá ứng viên. Dữ liệu sẽ được xoá vĩnh viễn trong ít phút.");
+}
+
+function csvCell(v: unknown) {
+  const s = v === null || v === undefined ? "" : String(v);
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; // chống CSV injection
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** Xuất CSV theo bộ lọc hoặc danh sách id. Bắt buộc 2FA, chỉ các cột cần thiết. */
+export async function exportCandidatesCsv(input: { filter?: unknown; userIds?: string[]; code: string }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("candidates.export");
+    await assertReauth(admin.id, input.code);
+    const where = input.userIds?.length
+      ? { id: { in: ids.parse(input.userIds) }, status: { not: "DELETED" as const } }
+      : await buildCandidateWhere(candidateFilterSchema.parse(input.filter ?? {}));
+    const rows = await db.user.findMany({
+      where,
+      take: 10000,
+      orderBy: { createdAt: "desc" },
+      include: {
+        profile: { include: { fields: { include: { field: true } }, schools: { include: { school: true } } } },
+        tags: { include: { tag: true } },
+        _count: { select: { cvs: true } },
+      },
+    });
+    const header = [
+      "Mã",
+      "Họ và tên",
+      "Email",
+      "Số điện thoại",
+      "Tỉnh/thành",
+      "Lĩnh vực",
+      "Trường",
+      "Số CV",
+      "Nhận email",
+      "Nhận ZNS",
+      "Thẻ",
+      "Ngày đăng ký",
+      "Trạng thái",
+    ];
+    const lines = [header.map(csvCell).join(",")];
+    for (const u of rows) {
+      lines.push(
+        [
+          u.id,
+          decryptOptional(u.profile?.fullNameEnc) ?? decryptOptional(u.nameEnc),
+          decryptOptional(u.profile?.workEmailEnc) ?? decryptOptional(u.emailEnc),
+          decryptOptional(u.profile?.phoneEnc),
+          u.profile?.city,
+          u.profile?.fields.map((f) => f.field.name).join("; "),
+          u.profile?.schools.map((s) => s.school.name).join("; "),
+          u._count.cvs,
+          u.marketingEmail ? "Có" : "Không",
+          u.marketingZns ? "Có" : "Không",
+          u.tags.map((t) => t.tag.name).join("; "),
+          formatDate(u.createdAt),
+          u.status === "ACTIVE" ? "Hoạt động" : "Đã khoá",
+        ]
+          .map(csvCell)
+          .join(","),
+      );
+    }
+    await audit({ actorId: admin.id, action: "candidate.export", targetType: "user", meta: { count: rows.length } });
+    return {
+      csv: `﻿${lines.join("\r\n")}`,
+      count: rows.length,
+      filename: `ung-vien-${new Date().toISOString().slice(0, 10)}.csv`,
+    };
+  }, "Đã xuất dữ liệu.");
+}
+
+export async function saveSegment(input: { name: string; filter: unknown }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("campaigns.send");
+    const data = z
+      .object({ name: z.string().trim().min(2, "Nhập tên phân khúc").max(80), filter: candidateFilterSchema })
+      .parse(input);
+    const seg = await db.segment.create({
+      data: { name: data.name, filter: data.filter as object, createdBy: admin.id },
+    });
+    await audit({ actorId: admin.id, action: "segment.create", targetType: "segment", targetId: seg.id });
+    revalidatePath("/admin/phan-khuc");
+    return { id: seg.id };
+  }, "Đã lưu phân khúc.");
+}
