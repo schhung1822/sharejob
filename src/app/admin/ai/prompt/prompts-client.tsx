@@ -10,9 +10,10 @@ import { ConfirmDialog, MoreMenu, ResponsiveDialog, toastResult } from "@/compon
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { estimateTokens } from "@/server/ai/prompts/defaults";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/icon";
-import { formatDateTime, formatDuration } from "@/lib/format";
+import { formatDateTime, formatDuration, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Field, ToneBadge } from "@/app/admin/chien-dich/_components/bits";
 
@@ -176,6 +177,15 @@ function NewVersionDialog({
             spellCheck={false}
           />
         </Field>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          <span>
+            Mẹo: viết prompt bằng <strong className="text-foreground">tiếng Anh</strong> (ít token hơn), yêu cầu kết quả
+            bằng tiếng Việt; JSON không thụt lề; giới hạn độ dài danh sách.
+          </span>
+          <span className="font-mono font-semibold text-foreground tabular" aria-live="polite">
+            ≈ {formatNumber(estimateTokens(`${system}\n${content}`))} token (chưa gồm JD)
+          </span>
+        </div>
         <label htmlFor="pv-activate" className="flex items-center gap-3 text-sm">
           <Checkbox id="pv-activate" checked={activate} onCheckedChange={(v) => setActivate(v === true)} />
           Kích hoạt ngay sau khi lưu
@@ -339,7 +349,7 @@ export function PromptsClient({
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
           {selected ? (
             <Panel
-              title={`Phiên bản v${selected.version}`}
+              title={`Phiên bản v${selected.version} · ≈ ${formatNumber(estimateTokens(`${selected.system}\n${selected.content}`))} token`}
               description={selected.isActive ? "Đang được dùng cho mọi lượt tạo CV mới." : "Không hoạt động."}
               actions={
                 !selected.isActive ? (

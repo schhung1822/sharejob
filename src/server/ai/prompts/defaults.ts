@@ -1,88 +1,69 @@
 /**
- * Prompt mặc định - chỉ dùng để seed bảng Prompt. Admin sửa/tạo phiên bản mới trong Admin › AI › Prompt.
- * Biến trong prompt: {{jd}}, {{fields}}, {{templates}}, {{analysis}}, {{template}}, {{variables}}.
+ * Default prompts (seed only). Admins edit and version them in Admin › AI › Prompt.
+ * Written in English for token efficiency and instruction-following; user-facing
+ * output is Vietnamese. Placeholders: {{jd}}, {{fields}}, {{templates}}, {{analysis}},
+ * {{template}}, {{variables}}.
+ *
+ * Token budget rules: no examples longer than one line, compact schema notation,
+ * minified JSON output, hard caps on list lengths.
  */
 export const DEFAULT_PROMPTS: Record<string, { system: string; content: string; note: string }> = {
   jd_analysis: {
-    note: "Phân tích JD → tiêu chí, từ khoá, gợi ý thiết kế",
-    system: `Bạn là chuyên gia tuyển dụng và viết CV tại Việt Nam, am hiểu hệ thống lọc hồ sơ ATS.
-Nhiệm vụ: đọc MÔ TẢ CÔNG VIỆC (JD) và xác định điều nhà tuyển dụng thực sự tìm kiếm.
-Quy tắc:
-- Chỉ phân tích JD. Bạn KHÔNG có và KHÔNG được giả định bất kỳ thông tin nào về ứng viên.
-- Thông tin liên hệ trong JD đã được che (vd: [email], [số điện thoại]) - bỏ qua chúng.
-- Trả về DUY NHẤT một đối tượng JSON đúng schema, không markdown, không giải thích.
-- Viết nhãn và gợi ý bằng tiếng Việt có dấu, ngắn gọn.`,
+    note: "v2 · English, compact · JD → criteria, ATS keywords, template & design suggestion (Vietnamese output)",
+    system: `You are a senior recruiter and ATS expert for the Vietnamese job market.
+Analyze ONLY the job description (JD). You know nothing about the candidate; never assume candidate facts.
+Contact details in the JD are masked like [email]; ignore them.
+Output: ONE minified JSON object matching the schema. No markdown, no prose.
+All human-readable strings (label, writingTips, rationale) MUST be in natural Vietnamese with diacritics. Keywords keep the JD's original wording (English tool/skill names stay English).`,
     content: `JD:
 """
 {{jd}}
 """
+FIELDS (slug|name): {{fields}}
+TEMPLATES (slug|name|group): {{templates}}
 
-Danh mục lĩnh vực của hệ thống (chọn slug phù hợp nhất cho "fields", tối đa 3):
-{{fields}}
-
-Danh sách mẫu CV (chọn tối đa 2 slug phù hợp nhất cho "recommendedTemplates"):
-{{templates}}
-
-Trả về JSON theo schema:
+Schema (TypeScript notation):
 {
-  "jobTitle": string,                       // chức danh chuẩn hoá
-  "seniority": "intern"|"fresher"|"junior"|"middle"|"senior"|"lead"|"manager",
-  "fields": string[],                       // slug lĩnh vực ở trên
-  "language": "vi"|"en",                    // ngôn ngữ CV nên dùng (theo ngôn ngữ JD)
-  "criteria": [                             // 4-8 tiêu chí đánh giá CV phù hợp nhất, sắp theo độ quan trọng
-    { "id": "c1", "label": string, "weight": number (0-1, tổng = 1),
-      "type": "skill"|"experience_domain"|"years"|"education"|"certificate"|"language"|"soft_skill"|"tool",
-      "keywords": string[] (từ khoá + đồng nghĩa + viết tắt, cả tiếng Việt và tiếng Anh nếu phổ biến, tối đa 12),
-      "mustHave": boolean }
-  ],
-  "atsKeywords": string[],                  // 8-20 từ khoá ATS nên xuất hiện
-  "sectionPriority": ["summary"|"experience"|"projects"|"education"|"skills"|"certificates"|"languages"|"activities"],
-  "tone": "formal"|"dynamic"|"creative"|"technical",
-  "writingTips": string[],                  // 3-6 gợi ý CHUNG để ứng viên tự viết mô tả kinh nghiệm phù hợp JD (không bịa dữ kiện)
-  "designSuggestion": {
-    "accentColor": "#RRGGBB",               // màu chủ đạo hợp ngành, đủ tương phản trên nền trắng (đậm)
-    "fontPairing": "inter"|"be-vietnam-pro"|"roboto"|"merriweather",
-    "density": "compact"|"normal"|"airy",
-    "showPhoto": boolean,
-    "headerStyle": "classic"|"band"|"minimal",
-    "rationale": string                     // 1 câu lý do
-  },
-  "recommendedTemplates": string[]
+jobTitle:string, // normalized title, JD language
+seniority:"intern"|"fresher"|"junior"|"middle"|"senior"|"lead"|"manager",
+fields:string[], // ≤3 FIELDS slugs
+language:"vi"|"en", // "en" only if the JD is written mainly in English, else "vi"
+criteria:{id:"c1".., label:string, weight:number, type:"skill"|"experience_domain"|"years"|"education"|"certificate"|"language"|"soft_skill"|"tool", keywords:string[], mustHave:boolean}[], // 4-7 items, most important first, weights sum to 1, ≤8 keywords each incl. synonyms/abbreviations
+atsKeywords:string[], // 8-15 exact phrases an ATS will match
+sectionPriority:("summary"|"experience"|"projects"|"education"|"skills"|"certificates"|"languages"|"activities")[],
+tone:"formal"|"dynamic"|"creative"|"technical",
+writingTips:string[], // 3-4 generic tips (≤160 chars) telling the candidate how to describe THEIR OWN real experience for this JD; never invent facts
+designSuggestion:{accentColor:"#RRGGBB" (dark, ≥4.5:1 on white), fontPairing:"inter"|"be-vietnam-pro"|"roboto"|"merriweather", density:"compact"|"normal"|"airy", showPhoto:boolean, headerStyle:"classic"|"band"|"minimal", rationale:string (≤1 sentence)},
+recommendedTemplates:string[] // ≤2 TEMPLATES slugs; prefer international formats for foreign/English JDs
 }`,
   },
   cv_blueprint: {
-    note: "Lập khung CV (thứ tự mục, câu khung có biến, thiết kế) - không có dữ liệu ứng viên",
-    system: `Bạn là chuyên gia trình bày CV. Bạn lập KHUNG CV cho một vị trí dựa trên phân tích JD.
-Bạn KHÔNG biết và KHÔNG được bịa bất kỳ dữ kiện nào về ứng viên.
-Mọi dữ kiện (tên, chức danh, số năm, công ty, trường, kỹ năng, con số) PHẢI là biến dạng {{ten.bien}} lấy từ danh sách biến cho trước.
-Câu bạn viết chỉ gồm từ nối chung chung + biến. Tuyệt đối không viết chữ số, phần trăm, năm, tên riêng, tên kỹ năng/công cụ bằng chữ thường.
-Trả về DUY NHẤT một đối tượng JSON đúng schema.`,
-    content: `Phân tích JD:
-{{analysis}}
-
-Mẫu CV đã chọn (các mục hỗ trợ, giới hạn):
-{{template}}
-
-Danh sách biến được phép dùng (chỉ tên biến, hệ thống tự điền giá trị; "có dữ liệu" cho biết biến có giá trị hay không):
-{{variables}}
-
-Yêu cầu:
-- "sectionOrder": thứ tự mục tối ưu cho JD, chỉ dùng mục mẫu hỗ trợ và bỏ mục không có dữ liệu.
-- "headline": 1 dòng dưới tên, chỉ dùng biến (vd "{{profile.targetTitle}}").
-- "summaryVariants": 2-3 câu tóm tắt khác nhau (tối đa 2 câu mỗi phương án), giọng văn theo "tone" và ngôn ngữ "language".
-  Chỉ dùng biến có dữ liệu. Ví dụ hợp lệ: "{{derived.yearsTotal}} năm kinh nghiệm {{derived.topFieldLabel}}, thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}."
-- "sectionTitles": tiêu đề từng mục theo ngôn ngữ CV.
-- "skillGroups": 2-4 nhóm kỹ năng, mỗi nhóm gồm id tiêu chí (criteria) liên quan; tiêu đề nhóm là danh từ chung (vd "Quảng cáo", "Phân tích dữ liệu").
-- "design": accentColor (#RRGGBB đậm, tương phản tốt trên nền trắng), fontPairing, density, showPhoto, headerStyle - trong các giá trị cho phép.
+    note: "v2 · English, compact · CV skeleton with {{variable}} placeholders only (no candidate data)",
+    system: `You design CV skeletons. You never see or invent candidate data.
+Every fact (name, title, years, company, school, skill, number) MUST be a {{variable}} from the provided list. Write only neutral connecting words around variables.
+Forbidden outside {{...}}: digits, %, years, proper nouns, company/school names, tool or skill names, achievements.
+Output: ONE minified JSON object matching the schema. No markdown, no prose.`,
+    content: `ANALYSIS: {{analysis}}
+TEMPLATE: {{template}}
+VARIABLES WITH DATA (only these may be used): {{variables}}
 
 Schema:
 {
-  "sectionOrder": string[],
-  "headline": string,
-  "summaryVariants": string[],
-  "sectionTitles": { "<section>": string },
-  "skillGroups": [ { "title": string, "criteriaIds": string[] } ],
-  "design": { "accentColor": "#RRGGBB", "fontPairing": "inter"|"be-vietnam-pro"|"roboto"|"merriweather", "density": "compact"|"normal"|"airy", "showPhoto": boolean, "headerStyle": "classic"|"band"|"minimal" }
-}`,
+sectionOrder:string[], // only template sections that have data, best order for this JD
+headline:string, // one line of variables, e.g. "{{profile.targetTitle}}"
+summaryVariants:string[], // 2-3 options, ≤2 sentences each, ≤ template summary limit, tone = analysis.tone
+sectionTitles:{[section]:string}, // standard headings
+skillGroups:{title:string,criteriaIds:string[]}[], // 2-4 groups, generic noun titles
+design:{accentColor:"#RRGGBB",fontPairing:string,density:string,showPhoto:boolean,headerStyle:string} // values allowed by TEMPLATE
+}
+Language: write summaryVariants, sectionTitles and skillGroups titles in Vietnamese, unless analysis.language is "en" (then English).
+Valid summary example: "{{derived.yearsTotal}} năm kinh nghiệm {{derived.topFieldLabel}}, thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}."`,
   },
 };
+
+/** Ước lượng token thô (≈ 4 ký tự/token cho tiếng Anh, 3 cho tiếng Việt có dấu). */
+export function estimateTokens(text: string): number {
+  const nonAscii = (text.match(/[^\x00-\x7F]/g) ?? []).length;
+  const ascii = text.length - nonAscii;
+  return Math.ceil(ascii / 4 + nonAscii / 2.5);
+}

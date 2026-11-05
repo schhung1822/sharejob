@@ -14,6 +14,17 @@ import type { ParsedTemplate } from "./templates-repo";
  * cấu trúc mẫu CV, tên biến + cờ có/không dữ liệu. KHÔNG có giá trị hồ sơ.
  */
 
+/** Nén khoảng trắng của JD để tiết kiệm token (giữ xuống dòng có nghĩa). */
+export function compactJd(text: string): string {
+  return text
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export async function analyzeJd(redactedJd: string, cvDocumentId?: string): Promise<JdAnalysis> {
   const prompt = await getActivePrompt("jd_analysis");
   const cfg = await getSetting("ai");
@@ -34,16 +45,21 @@ export async function analyzeJd(redactedJd: string, cvDocumentId?: string): Prom
     db.cvTemplate.findMany({
       where: { isActive: true },
       orderBy: { order: "asc" },
-      select: { slug: true, name: true, description: true },
+      select: { slug: true, name: true, manifest: true },
     }),
   ]);
   const input = buildAiSafeInput({
     task: "jd_analysis",
     system: prompt.system,
     user: fillPrompt(prompt.content, {
-      jd: redactedJd,
-      fields: fields.map((f) => `- ${f.slug}: ${f.name}`).join("\n"),
-      templates: templates.map((t) => `- ${t.slug}: ${t.name}${t.description ? ` (${t.description})` : ""}`).join("\n"),
+      jd: compactJd(redactedJd),
+      fields: fields.map((f) => `${f.slug}|${f.name}`).join("; "),
+      templates: templates
+        .map((t) => {
+          const m = (t.manifest ?? {}) as { category?: string; region?: string };
+          return [t.slug, t.name, [m.category, m.region].filter(Boolean).join("/")].filter(Boolean).join("|");
+        })
+        .join("; "),
     }),
   });
   const { data } = await callAi(input, jdAnalysisSchema, { cvDocumentId });
@@ -74,27 +90,28 @@ export async function generateBlueprint(
 ): Promise<CvBlueprint | null> {
   const prompt = await getActivePrompt("cv_blueprint");
   const cfg = await getSetting("ai");
+  // Chỉ gửi TÊN các biến có dữ liệu (không gửi giá trị, không liệt kê biến rỗng để tiết kiệm token)
   const variables = Object.entries(availability)
-    .filter(([name]) => isAllowedVariable(name))
-    .map(([name, has]) => `- {{${name}}}: ${has ? "có dữ liệu" : "KHÔNG có dữ liệu - không dùng"}`)
-    .join("\n");
+    .filter(([name, has]) => has && isAllowedVariable(name))
+    .map(([name]) => `{{${name}}}`)
+    .join(", ");
   const sectionsInfo = template.manifest.sections
     .map((s) => {
       const c = counts[s.key];
-      const tail = cfg.shareItemCounts && s.key !== "summary" ? `, số mục có dữ liệu: ${c ?? 0}` : "";
-      return `- ${s.key}: tối đa ${s.maxItems} mục${tail}`;
+      const tail = cfg.shareItemCounts && s.key !== "summary" ? `(${c ?? 0} with data)` : "";
+      return `${s.key}≤${s.maxItems}${tail}`;
     })
-    .join("\n");
+    .join(", ");
   const templateInfo = [
-    `Tên mẫu: ${template.name} (${template.manifest.columns} cột)`,
-    `Mục hỗ trợ:\n${sectionsInfo}`,
-    `Tóm tắt tối đa ${template.manifest.summaryMaxChars} ký tự`,
-    `Có ảnh: ${template.manifest.supportsPhoto ? "có" : "không"}`,
-    `Font cho phép: ${template.tokens.fonts.join(", ")}`,
-    `Mật độ cho phép: ${template.tokens.densities.join(", ")}`,
-    `Kiểu đầu trang cho phép: ${template.tokens.headerStyles.join(", ")}`,
-    `Bảng màu gợi ý: ${template.tokens.palette.join(", ")}`,
-  ].join("\n");
+    `${template.name}, ${template.manifest.columns} col`,
+    `sections: ${sectionsInfo}`,
+    `summary≤${template.manifest.summaryMaxChars} chars`,
+    `photo: ${template.manifest.supportsPhoto ? "yes" : "no"}`,
+    `fonts: ${template.tokens.fonts.join("/")}`,
+    `density: ${template.tokens.densities.join("/")}`,
+    `header: ${template.tokens.headerStyles.join("/")}`,
+    `palette: ${template.tokens.palette.join(",")}`,
+  ].join("; ");
   const input = buildAiSafeInput({
     task: "cv_blueprint",
     system: prompt.system,
@@ -106,11 +123,15 @@ export async function generateBlueprint(
           language: analysis.language,
           tone: analysis.tone,
           sectionPriority: analysis.sectionPriority,
-          criteria: analysis.criteria.map((c) => ({ id: c.id, label: c.label, type: c.type, weight: c.weight })),
-          designSuggestion: analysis.designSuggestion,
+          criteria: analysis.criteria.map((c) => ({ id: c.id, label: c.label, type: c.type })),
+          design: {
+            accentColor: analysis.designSuggestion.accentColor,
+            fontPairing: analysis.designSuggestion.fontPairing,
+            density: analysis.designSuggestion.density,
+            showPhoto: analysis.designSuggestion.showPhoto,
+            headerStyle: analysis.designSuggestion.headerStyle,
+          },
         },
-        null,
-        2,
       ),
       template: templateInfo,
       variables,

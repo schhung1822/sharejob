@@ -45,13 +45,25 @@ async function seedLegal() {
   }
 }
 
+/**
+ * Prompt mặc định: thêm phiên bản mới khi nội dung mặc định thay đổi.
+ * Chỉ tự kích hoạt nếu prompt đang chạy là bản do seed tạo (admin chưa tự sửa).
+ */
 async function seedPrompts() {
   for (const [key, p] of Object.entries(DEFAULT_PROMPTS)) {
-    const exists = await db.prompt.findFirst({ where: { key } });
-    if (exists) continue;
-    await db.prompt.create({
-      data: { key, version: 1, system: p.system, content: p.content, isActive: true, note: p.note, createdBy: "seed" },
-    });
+    const same = await db.prompt.findFirst({ where: { key, system: p.system, content: p.content } });
+    if (same) continue;
+    const latest = await db.prompt.findFirst({ where: { key }, orderBy: { version: "desc" } });
+    const active = await db.prompt.findFirst({ where: { key, isActive: true } });
+    const activate = !active || active.createdBy === "seed";
+    const version = (latest?.version ?? 0) + 1;
+    await db.$transaction([
+      ...(activate ? [db.prompt.updateMany({ where: { key }, data: { isActive: false } })] : []),
+      db.prompt.create({
+        data: { key, version, system: p.system, content: p.content, isActive: activate, note: p.note, createdBy: "seed" },
+      }),
+    ]);
+    console.log(`Prompt ${key}: thêm v${version}${activate ? " (đang chạy)" : " (chưa kích hoạt - admin đã tuỳ chỉnh)"}`);
   }
 }
 
