@@ -8,6 +8,7 @@ import { ActionError, runAction } from "@/lib/action";
 import { assertUser } from "@/server/auth/session";
 import { getProfile, saveProfile } from "./repo";
 import { profileSchema } from "./schema";
+import { trackServerEvent } from "@/server/tracking/server-events";
 
 const AVATAR_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_AVATAR_CHARS = 1_400_000; // ~1MB ảnh
@@ -32,9 +33,11 @@ export async function saveProfileAction(input: z.input<typeof saveSchema>) {
     });
     if (allowedFields !== new Set(profile.fieldIds).size)
       throw new ActionError("Lĩnh vực đã chọn không hợp lệ. Bạn chọn lại nhé.");
+    const before = await db.candidateProfile.findUnique({ where: { userId: viewer.id }, select: { isComplete: true } });
     const saved = await saveProfile(viewer.id, profile, avatar);
+    const eventId = before?.isComplete ? null : await trackServerEvent("profile_completed", { userId: viewer.id });
     revalidatePath("/app", "layout");
-    return { completeness: saved.completeness };
+    return { completeness: saved.completeness, eventId };
   }, "Đã lưu hồ sơ.");
 }
 

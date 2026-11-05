@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { CookieBanner } from "@/components/cookie-banner";
+import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { getSetting } from "@/server/settings";
 import { getAuthState } from "@/server/auth/session";
 import { LEGAL_META } from "@/server/legal";
@@ -38,7 +39,12 @@ export default async function PublicLayout({ children }: { children: React.React
           </Button>
         </div>
       </header>
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <div className="mx-auto max-w-6xl px-3 pt-3 empty:hidden">
+          <MaintenanceBanner />
+        </div>
+        {children}
+      </main>
       <footer className="mt-16 border-t bg-card/60">
         <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 md:grid-cols-[1.4fr_1fr_1fr]">
           <div className="flex flex-col gap-3 text-sm text-muted-foreground">

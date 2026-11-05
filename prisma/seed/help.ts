@@ -98,6 +98,27 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
       "Theo NĐ 356/2025: phản hồi trong **2 ngày làm việc**; xem/sửa ≤ 10 ngày, rút đồng ý/hạn chế ≤ 15 ngày, xoá ≤ 20 ngày. Gia hạn 1 lần và ghi lý do.",
   },
   {
+    routeKey: "admin.analytics",
+    title: "Phân tích truy cập",
+    content: `- **Người dùng/Phiên** đếm cả khách chưa đồng ý cookie ở dạng ẩn danh (mã xoay mỗi ngày), nên số người dùng của khách chưa đồng ý là ước lượng theo ngày.
+- **Kênh** phân loại theo quy tắc giống GA4 (thêm Zalo, Cốc Cốc, TikTok).
+- **Chuyển đổi**: Đăng ký, Hoàn thiện hồ sơ, Tạo CV, Tải CV.
+- Trang quản trị không được tính vào thống kê. Dữ liệu sự kiện tự xoá sau 14 tháng.`,
+  },
+  {
+    routeKey: "admin.sources",
+    title: "Nguồn ứng viên",
+    content: "Nguồn đăng ký (lần chạm đầu) của từng ứng viên theo kênh, nguồn, chiến dịch UTM. Bấm vào một dòng để xem danh sách ứng viên tương ứng.\n\nGắn UTM cho link quảng cáo: \`?utm_source=facebook&utm_medium=cpc&utm_campaign=ten-chien-dich\`.",
+  },
+  {
+    routeKey: "admin.tracking",
+    title: "Theo dõi & chuyển đổi",
+    content: `- **GTM** chỉ tải khi khách đồng ý cookie Phân tích hoặc Quảng cáo (Consent Mode v2).
+- **Meta Pixel / TikTok Pixel** chỉ tải khi khách đồng ý cookie Quảng cáo. Conversions API và Events API gửi cùng \`event_id\` để khử trùng lặp.
+- **Gửi định danh đã băm** (email, SĐT) mặc định TẮT. Chỉ bật khi Chính sách bảo mật đã nêu rõ việc chia sẻ này và đã được luật sư rà soát.
+- Dùng **mã sự kiện thử** để kiểm tra trong Events Manager trước khi chạy thật.`,
+  },
+  {
     routeKey: "admin.legal",
     title: "Chính sách pháp lý",
     content:

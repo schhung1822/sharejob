@@ -1,4 +1,5 @@
 import "server-only";
+import { detachUserFromAnalytics } from "@/server/tracking/retention";
 import { db } from "@/lib/db";
 import { decryptOptional, emailHash, phoneHash, subjectRef } from "@/lib/crypto";
 import { audit } from "@/server/audit";
@@ -66,6 +67,7 @@ export async function eraseUserJob(userId: string, requestId?: string): Promise<
   // Gửi xác nhận trước khi xoá (địa chỉ truyền thẳng vì sau đó không còn dữ liệu liên hệ).
   if (email) await sendTransactional(userId, "account_deleted", {}, { toEmail: email });
 
+  await detachUserFromAnalytics(userId);
   await db.user.delete({ where: { id: userId } });
 
   if (requestId) {

@@ -47,6 +47,15 @@ ${button("Xem chi tiết")}
 <p>Cảm ơn bạn đã sử dụng dịch vụ. Bạn luôn có thể quay lại tạo tài khoản mới.</p>`,
   },
   {
+    key: "inactive_warning",
+    name: "Cảnh báo tài khoản không hoạt động",
+    subject: "Tài khoản {{siteName}} sẽ bị xoá vào {{deleteDate}}",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Bạn đã không đăng nhập {{siteName}} trong thời gian dài. Theo Chính sách bảo mật, tài khoản cùng hồ sơ và CV của bạn sẽ được <strong>xoá vĩnh viễn vào {{deleteDate}}</strong>.</p>
+<p>Nếu muốn giữ tài khoản, bạn chỉ cần đăng nhập trước ngày này.</p>
+<p><a href="{{link}}">Đăng nhập để giữ tài khoản</a></p>`,
+  },
+  {
     key: "policy_update",
     name: "Cập nhật chính sách",
     subject: "Chúng tôi cập nhật {{docTitle}}",

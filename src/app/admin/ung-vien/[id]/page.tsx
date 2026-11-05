@@ -1,3 +1,4 @@
+import { channelLabel } from "@/server/tracking/events";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -24,6 +25,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
       admin: true,
       tags: { include: { tag: true } },
       profile: { include: { schools: { include: { school: true } } } },
+      acquisition: true,
     },
   });
   if (!user || user.status === "DELETED") notFound();
@@ -216,6 +218,31 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
             </Panel>
           )}
 
+          <Panel title="Nguồn đăng ký" description="Lần chạm đầu tiên trước khi đăng ký.">
+            {user.acquisition ? (
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+                {[
+                  ["Kênh", channelLabel(user.acquisition.channel)],
+                  ["Nguồn", user.acquisition.utmSource ?? user.acquisition.referrerHost ?? "(trực tiếp)"],
+                  ["Phương tiện", user.acquisition.utmMedium ?? "-"],
+                  ["Chiến dịch", user.acquisition.utmCampaign ?? "-"],
+                  ["Nội dung", user.acquisition.utmContent ?? "-"],
+                  ["Từ khoá", user.acquisition.utmTerm ?? "-"],
+                  ["Mã click", user.acquisition.clickIdType ?? "-"],
+                  ["Trang đích", user.acquisition.landingPath ?? "-"],
+                  ["Lần đầu truy cập", user.acquisition.firstSeenAt ? formatDateTime(user.acquisition.firstSeenAt) : "-"],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex min-w-0 flex-col gap-0.5">
+                    <dt className="text-xs text-muted-foreground">{k}</dt>
+                    <dd className="truncate font-medium">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-sm text-muted-foreground">Không có dữ liệu nguồn (đăng ký trước khi bật theo dõi hoặc truy cập trực tiếp).</p>
+            )}
+          </Panel>
+
           <Panel title="CV đã tạo" description={`${cvs.length} CV`} bodyClassName="p-0 md:p-0">
             {cvs.length ? (
               <ul className="divide-y">
@@ -235,6 +262,16 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
                       <ToneBadge tone={c.status === "READY" ? "success" : c.status === "FAILED" ? "danger" : "warning"}>
                         {CV_STATUS_LABELS[c.status] ?? c.status}
                       </ToneBadge>
+                      {c.status === "READY" && showPii && can(role, "cv.view") ? (
+                        <a
+                          href={`/api/cv/${c.id}/pdf?xem=1`}
+                          target="_blank"
+                          rel="noopener"
+                          className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                        >
+                          Xem PDF
+                        </a>
+                      ) : null}
                     </span>
                   </li>
                 ))}

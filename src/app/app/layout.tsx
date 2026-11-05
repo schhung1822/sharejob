@@ -2,6 +2,8 @@ import { AppShell } from "@/components/shell/app-shell";
 import { requireUser } from "@/server/auth/session";
 import { activeAnnouncements } from "@/server/content/announcements";
 import { db } from "@/lib/db";
+import { CookieBanner } from "@/components/cookie-banner";
+import { MaintenanceBanner } from "@/components/maintenance-banner";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +21,9 @@ export default async function CandidateLayout({ children }: { children: React.Re
       badges={{ cvCount }}
       announcements={announcements}
     >
+      <MaintenanceBanner />
       {children}
+      <CookieBanner aboveTabs />
     </AppShell>
   );
 }

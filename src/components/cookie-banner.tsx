@@ -60,7 +60,7 @@ function Toggles({
 }
 
 /** Banner cookie: 3 nhóm. Mặc định chỉ cookie cần thiết; Phân tích và Quảng cáo là tuỳ chọn (opt-in). */
-export function CookieBanner() {
+export function CookieBanner({ aboveTabs = false }: { aboveTabs?: boolean }) {
   const [show, setShow] = React.useState(false);
   const [custom, setCustom] = React.useState(false);
   const [value, setValue] = React.useState({ analytics: false, marketing: false });
@@ -83,7 +83,7 @@ export function CookieBanner() {
   };
   return (
     <div
-      className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-2xl"
+      className={`fixed inset-x-3 z-40 mx-auto max-w-2xl ${aboveTabs ? "bottom-28 md:bottom-3" : "bottom-3"}`}
       role="dialog"
       aria-label="Lựa chọn cookie"
       aria-modal="false"

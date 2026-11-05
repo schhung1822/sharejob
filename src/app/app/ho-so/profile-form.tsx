@@ -22,6 +22,7 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/icon";
 import { saveProfileAction, suggestFieldAction } from "@/server/profile/actions";
+import { firePixels } from "@/components/tracking/track";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SchoolCombobox } from "./school-combobox";
@@ -301,6 +302,7 @@ export function ProfileForm({
     }
     setDirty(false);
     setAvatarChanged(false);
+    if (r.data.eventId) firePixels("profile_completed", r.data.eventId);
     toast.success("Đã lưu hồ sơ.");
     if (returnTo) router.push(returnTo);
     else if (firstTime) router.push("/app/tao-cv");

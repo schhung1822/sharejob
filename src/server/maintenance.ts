@@ -1,10 +1,12 @@
 import "server-only";
+import { purgeOldAnalytics } from "@/server/tracking/retention";
+import { sendTransactional } from "@/server/messaging/transactional";
 import { db } from "@/lib/db";
 import { audit } from "@/server/audit";
 import { getSetting } from "@/server/settings";
 import { scheduleErase } from "@/server/privacy/erase";
 import { OPEN_DSR } from "@/server/privacy/dsr";
-import { addDays } from "@/lib/format";
+import { addDays, formatDate } from "@/lib/format";
 
 const SLA_PREFIX = "[SLA] ";
 const INACTIVE_PREFIX = "[Lưu trữ] ";
@@ -43,14 +45,33 @@ export async function dailyMaintenance(): Promise<void> {
     data: { ip: null, userAgent: null },
   });
 
-  // Tài khoản không hoạt động (không áp dụng cho quản trị viên)
+  // Tài khoản không hoạt động (không áp dụng cho quản trị viên):
+  // - còn ≤ 30 ngày tới hạn: gửi email cảnh báo (1 lần mỗi 90 ngày)
+  // - quá hạn VÀ đã được cảnh báo ≥ 30 ngày trước: xoá
   const inactiveCut = monthsAgo(r.inactiveMonths);
   const warnCut = addDays(inactiveCut, 30);
+  const inactiveBefore = (d: Date) => ({
+    status: "ACTIVE" as const,
+    admin: null,
+    OR: [{ lastLoginAt: { lt: d } }, { lastLoginAt: null, createdAt: { lt: d } }],
+  });
+  const toWarn = await db.user.findMany({
+    where: {
+      ...inactiveBefore(warnCut),
+      messageLogs: { none: { templateKey: "inactive_warning", createdAt: { gte: addDays(now, -90) } } },
+    },
+    select: { id: true },
+    take: 500,
+  });
+  const deleteDate = formatDate(addDays(now, 30));
+  const base = process.env.APP_URL ?? "";
+  for (const u of toWarn) {
+    await sendTransactional(u.id, "inactive_warning", { deleteDate, link: `${base}/dang-nhap` });
+  }
   const toDelete = await db.user.findMany({
     where: {
-      status: "ACTIVE",
-      admin: null,
-      OR: [{ lastLoginAt: { lt: inactiveCut } }, { lastLoginAt: null, createdAt: { lt: inactiveCut } }],
+      ...inactiveBefore(inactiveCut),
+      messageLogs: { some: { templateKey: "inactive_warning", createdAt: { lt: addDays(now, -30) } } },
     },
     select: { id: true },
     take: 500,
@@ -58,16 +79,8 @@ export async function dailyMaintenance(): Promise<void> {
   for (const u of toDelete) {
     await scheduleErase(u.id, { reason: "inactive", actorId: null }).catch(() => undefined);
   }
-  const soon = await db.user.count({
-    where: {
-      status: "ACTIVE",
-      admin: null,
-      OR: [
-        { lastLoginAt: { gte: inactiveCut, lt: warnCut } },
-        { lastLoginAt: null, createdAt: { gte: inactiveCut, lt: warnCut } },
-      ],
-    },
-  });
+  const soon = toWarn.length;
+  const analyticsPurged = await purgeOldAnalytics(now);
 
   // Ticker cảnh báo cho admin - thay thế cảnh báo tự động cũ
   await db.announcement.deleteMany({
@@ -117,6 +130,7 @@ export async function dailyMaintenance(): Promise<void> {
       consentsScrubbed: consentScrub.count,
       inactiveErased: toDelete.length,
       inactiveSoon: soon,
+      analyticsPurged,
       dsrOverdue: overdue,
       dsrDueSoon: dueSoon,
     },

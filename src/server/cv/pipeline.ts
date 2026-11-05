@@ -160,6 +160,8 @@ export async function buildJob(cvId: string): Promise<void> {
     });
     const base = process.env.APP_URL ?? "";
     await sendTransactional(cv.userId, "cv_ready", { cvTitle: cv.title, link: `${base}/app/cv/${cvId}` });
+    const { trackServerEvent } = await import("@/server/tracking/server-events");
+    await trackServerEvent("cv_created", { userId: cv.userId, eventId: `cvc_${cvId}`, props: { template: tpl.slug } });
   } catch (e) {
     await db.cvDocument.update({ where: { id: cvId }, data: { status: "FAILED", error: friendlyError(e) } });
   }

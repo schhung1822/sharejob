@@ -84,7 +84,7 @@ export function TemplateEditor({ id, initial }: { id: string | null; initial: Te
           </Button>
         }
       />
-      <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <Panel title="Thông tin">
             <div className="grid gap-4 sm:grid-cols-2">

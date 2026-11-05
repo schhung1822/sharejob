@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Icon } from "@/components/icon";
 import { getCvStatusAction, retryCvAction } from "@/server/cv/actions";
+import { firePixels } from "@/components/tracking/track";
 
 /** Trạng thái đang xử lý - hỏi lại trạng thái mỗi 2,5 giây rồi làm mới trang khi đổi. */
 export function Processing({
@@ -31,6 +32,7 @@ export function Processing({
       if (!alive) return;
       if (r.ok && r.data.status !== status) {
         clearInterval(poll);
+        if (r.data.status === "READY") firePixels("cv_created", `cvc_${cvId}`);
         router.refresh();
       }
     }, 2500);

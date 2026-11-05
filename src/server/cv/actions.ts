@@ -14,6 +14,7 @@ import { extractJdText } from "./jd-extract";
 import { clampDesign, getTemplate } from "./templates-repo";
 import { isSafeAccent } from "./validator";
 import { cvContentSchema, cvDesignStateSchema } from "./types";
+import { trackServerEvent } from "@/server/tracking/server-events";
 
 const id = z.string().min(10).max(40);
 
@@ -35,8 +36,9 @@ export async function createCvAction(formData: FormData) {
       source = "file";
     }
     const cvId = await createCvFromJd(viewer.id, jd, source);
+    const eventId = await trackServerEvent("jd_submitted", { userId: viewer.id, props: { source } });
     revalidatePath("/app", "layout");
-    return { id: cvId };
+    return { id: cvId, eventId };
   });
 }
 

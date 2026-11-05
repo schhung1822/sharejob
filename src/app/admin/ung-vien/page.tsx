@@ -30,8 +30,11 @@ function filterFromParams(sp: SP): CandidateFilter {
   }
   if (sp.profile === "yes") f.hasProfile = true;
   if (sp.profile === "no") f.hasProfile = false;
-  if (sp.from) f.createdFrom = sp.from;
-  if (sp.to) f.createdTo = sp.to;
+  if (sp.from ?? sp.createdFrom) f.createdFrom = sp.from ?? sp.createdFrom;
+  if (sp.to ?? sp.createdTo) f.createdTo = sp.to ?? sp.createdTo;
+  if (sp.channel) f.channel = sp.channel;
+  if (sp.utmSource) f.utmSource = sp.utmSource;
+  if (sp.utmCampaign) f.utmCampaign = sp.utmCampaign;
   if (sp.minCv && Number(sp.minCv) > 0) f.minCv = Number(sp.minCv);
   if (sp.city) f.city = sp.city;
   return f;

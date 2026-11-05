@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Icon } from "@/components/icon";
 import { createCvAction } from "@/server/cv/actions";
+import { firePixels } from "@/components/tracking/track";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +33,7 @@ export function JdForm({ compact = false, maxChars = 15000 }: { compact?: boolea
     if (file) fd.set("file", file);
     const r = await createCvAction(fd);
     if (r.ok) {
+      firePixels("jd_submitted", r.data.eventId);
       router.push(`/app/tao-cv/${r.data.id}`);
     } else {
       toast.error(r.error);

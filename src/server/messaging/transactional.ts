@@ -7,7 +7,7 @@ import "server-only";
  * Không bao giờ ném lỗi ra ngoài - lỗi gửi được ghi vào MessageLog.
  */
 export type TransactionalKey =
-  "cv_ready" | "dsr_received" | "dsr_completed" | "account_deleted" | "policy_update" | "admin_invite";
+  "cv_ready" | "dsr_received" | "dsr_completed" | "account_deleted" | "policy_update" | "admin_invite" | "inactive_warning";
 
 export async function sendTransactional(
   userId: string,
