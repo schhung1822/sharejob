@@ -8,7 +8,7 @@ Hệ thống giúp ứng viên tạo CV phù hợp với JD (mô tả công vi�
 
 ## 0. Ba nguyên tắc bất di bất dịch
 
-1. **Không gửi PII lên AI.** AI chỉ nhận JD (đã che email/SĐT/URL cá nhân trong JD), danh mục template, danh sách *tên biến* (không có giá trị). Mọi giá trị của ứng viên chỉ được ghép vào CV **sau khi** AI trả kết quả, ở phía server, bằng renderer nội bộ. Xem `docs/ai-pipeline.md`.
+1. **Không gửi PII lên AI.** AI chỉ nhận JD (đã che email/SĐT/URL cá nhân trong JD), danh mục template, danh sách _tên biến_ (không có giá trị). Mọi giá trị của ứng viên chỉ được ghép vào CV **sau khi** AI trả kết quả, ở phía server, bằng renderer nội bộ. Xem `docs/ai-pipeline.md`.
 2. **Không bịa thông tin.** Mọi dữ kiện trong CV (tên công ty, chức danh, số năm, trường, kỹ năng, con số thành tích) phải đến từ biến hồ sơ. Văn bản AI sinh ra chỉ là câu nối/khung có chỗ trống `{{bien}}`; validator từ chối output có dữ kiện không thuộc whitelist. Biến rỗng thì bỏ cả câu/mục, không điền chữ thay thế.
 3. **Mọi thứ cấu hình được trong Admin.** Không hard-code nhà cung cấp AI, prompt, template CV, danh mục trường học/lĩnh vực, nội dung chính sách, cấu hình SMTP/OAuth/ZNS, mẫu email/ZNS. Hard-code chỉ cho giá trị mặc định khi seed.
 
@@ -18,20 +18,20 @@ Hook `.claude/hooks/guard.mjs` chặn một phần vi phạm (1) ở cấp file;
 
 ## 1. Công nghệ (đã chốt)
 
-| Lớp | Lựa chọn |
-|---|---|
-| Framework | Next.js (App Router, RSC, Server Actions), TypeScript `strict` |
-| UI | Tailwind CSS v4, shadcn/ui style `radix-maia` (base `neutral`, `menuAccent: subtle`), **Hugeicons** (`@hugeicons/react` + `@hugeicons/core-free-icons`, strokeWidth 2) - **cấm lucide** |
-| Font | Inter (subset `vietnamese`) + Geist Mono qua `next/font` |
-| Auth | Auth.js (NextAuth v5) - Google cho ứng viên; admin dùng Google + allowlist email, bắt 2FA/nhập lại mật khẩu cho thao tác nhạy cảm |
-| DB | PostgreSQL + Prisma. PII mã hoá cấp trường (AES-256-GCM, khoá trong env `DATA_ENCRYPTION_KEY`, có `keyVersion` để xoay khoá) |
-| Hàng đợi | Redis + BullMQ: sinh CV, render PDF, gửi email/ZNS theo lô, job xoá dữ liệu |
-| PDF | HTML template → PDF bằng Playwright (Chromium headless) |
-| Validate | Zod ở mọi biên (form, API, output AI, cấu hình admin) |
-| Email | Nodemailer (SMTP) + Gmail API (OAuth 2.0, scope `gmail.send`) |
-| ZNS | Zalo OA Open API (ZNS), refresh token lưu mã hoá |
-| Test | Vitest (unit), Playwright (e2e) |
-| Package manager | pnpm |
+| Lớp             | Lựa chọn                                                                                                                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Framework       | Next.js (App Router, RSC, Server Actions), TypeScript `strict`                                                                                                                          |
+| UI              | Tailwind CSS v4, shadcn/ui style `radix-maia` (base `neutral`, `menuAccent: subtle`), **Hugeicons** (`@hugeicons/react` + `@hugeicons/core-free-icons`, strokeWidth 2) - **cấm lucide** |
+| Font            | Inter (subset `vietnamese`) + Geist Mono qua `next/font`                                                                                                                                |
+| Auth            | Auth.js (NextAuth v5) - Google cho ứng viên; admin dùng Google + allowlist email, bắt 2FA/nhập lại mật khẩu cho thao tác nhạy cảm                                                       |
+| DB              | PostgreSQL + Prisma. PII mã hoá cấp trường (AES-256-GCM, khoá trong env `DATA_ENCRYPTION_KEY`, có `keyVersion` để xoay khoá)                                                            |
+| Hàng đợi        | Redis + BullMQ: sinh CV, render PDF, gửi email/ZNS theo lô, job xoá dữ liệu                                                                                                             |
+| PDF             | HTML template → PDF bằng Playwright (Chromium headless)                                                                                                                                 |
+| Validate        | Zod ở mọi biên (form, API, output AI, cấu hình admin)                                                                                                                                   |
+| Email           | Nodemailer (SMTP) + Gmail API (OAuth 2.0, scope `gmail.send`)                                                                                                                           |
+| ZNS             | Zalo OA Open API (ZNS), refresh token lưu mã hoá                                                                                                                                        |
+| Test            | Vitest (unit), Playwright (e2e)                                                                                                                                                         |
+| Package manager | pnpm                                                                                                                                                                                    |
 
 Khi thêm thư viện mới: ưu tiên thứ đã có trong bảng; giải thích lý do trong commit.
 
@@ -99,6 +99,7 @@ Hồ sơ ứng viên (DB, giải mã) ─► matcher LOCAL: chọn/xếp kinh ng
 ```
 
 Quy tắc code cho `src/server/ai/**`:
+
 - **Không import** từ `src/server/profile/**`, `@prisma/client` model `Candidate*`, hay bất kỳ hàm giải mã nào.
 - Hàm gọi AI nhận kiểu `AiSafeInput` (branded type) - chỉ tạo được qua `buildAiSafeInput()` có chạy `redact()` và kiểm tra không chứa giá trị hồ sơ.
 - Log request/response AI được phép (để debug) vì không có PII; vẫn chạy `redact()` trước khi log.
@@ -168,6 +169,8 @@ Mọi thao tác admin ghi `AuditLog`. Viewer không thấy PII đầy đủ (che
 ## 10. Quy ước code
 
 - Server Actions/route handlers: kiểm tra quyền **trước**, validate Zod, trả lỗi tiếng Việt thân thiện; không lộ stack trace.
+- **Mọi hàm export trong file `"use server"` đều là endpoint công khai** - ai cũng gọi được với tham số tuỳ ý. Chỉ export action đã tự kiểm tra quyền (`assertUser`/`assertAdmin`) và validate input. Hàm nội bộ (bootstrap admin, gửi tin, xoá dữ liệu...) đặt trong module `import "server-only"`, không đặt trong file `"use server"`.
+- Kết quả action dùng `runAction()` + `ActionResult` (`src/lib/action.ts`); UI hiển thị bằng `toastResult()`.
 - Không log PII (dùng `redact()`); không đưa PII vào URL query.
 - Secret chỉ ở env; không commit `.env*` (trừ `.env.example`).
 - Tên file `kebab-case`, component `PascalCase`, không `any` (dùng `unknown` + Zod).

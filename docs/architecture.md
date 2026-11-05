@@ -6,7 +6,7 @@
 Next.js app (web + server actions + route handlers)
  ├─ PostgreSQL (Prisma)        - dữ liệu chính, PII mã hoá cấp trường
  ├─ Redis + BullMQ worker      - cv.generate, cv.render, message.send, campaign.dispatch, privacy.erase, backup.prune
- ├─ Object storage (S3-compatible) - PDF CV, ảnh đại diện, logo; truy cập bằng URL ký có hạn
+ ├─ Chromium headless (playwright-core) - xuất PDF khi tải, từ dữ liệu CV đã mã hoá (không lưu file PDF)
  ├─ AI providers (bên ngoài)   - chỉ nhận AiSafeInput
  ├─ Email: SMTP / Gmail API OAuth
  └─ Zalo OA ZNS API (+ webhook trạng thái)
@@ -18,14 +18,13 @@ Next.js app (web + server actions + route handlers)
 |---|---|
 | `User` | id, googleSub, emailHash (tra cứu), email (mã hoá), role (`candidate`/`admin`), status, createdAt, lastLoginAt, deletedAt |
 | `AdminMember` | userId, role (`owner`/`admin`/`support`/`viewer`), permissions[], 2FA secret (mã hoá) |
-| `CandidateProfile` | userId, fullName*, workEmail*, phone*, city, birthYear (chỉ để kiểm tra ≥16), targetTitle, links*, avatarKey, completeness, `keyVersion` (* = mã hoá) |
-| `Education` / `Experience` / `Project` / `Skill` / `Language` / `Certificate` / `Activity` | thuộc profile; text tự do mã hoá |
+| `CandidateProfile` | userId, fullName*, workEmail*, phone*, city, birthYear (chỉ để kiểm tra ≥16), dataEnc* (JSON học vấn, kinh nghiệm, kỹ năng...), avatarEnc*, nameTokens (HMAC từng từ để tìm), completeness, `keyVersion` (* = mã hoá) |
 | `CandidateField` | profile ↔ `FieldCategory` (n-n) |
 | `School`, `FieldCategory`, `SkillCatalog` | danh mục admin quản lý; `status` (`active`/`pending` cho mục "Khác" do người dùng đề xuất) |
 | `CandidateTag`, `CandidateSegment` | thẻ thủ công; phân khúc = bộ lọc lưu sẵn (JSON) |
 | `JobDescription` | userId, rawText, redactedText, hash, source |
 | `CvTemplate` | slug, manifest, html, css, designTokens, preview, active, order |
-| `CvDocument` | userId, jdId, templateId, analysis (JSON), blueprint (JSON), matchReport, overrides (mã hoá), pdfKey, status, version |
+| `CvDocument` | userId, jdId, templateId, analysis (JSON, không PII), blueprint (JSON, không PII), matchReport, contentEnc (dữ liệu đã ghép - mã hoá), overridesEnc, status |
 | `AiProvider` | type, name, baseUrl, apiKey (mã hoá), model, role, priority, timeoutMs, maxRetries, enabled, pricing, dailyBudget |
 | `Prompt` | key (`jd_analysis`/`cv_blueprint`/`writing_tips`), version, content, active |
 | `AiCallLog` | providerId, task, latencyMs, tokensIn/Out, cost, status, errorKind, failoverFrom (không PII) |
@@ -65,7 +64,7 @@ Mã hoá: `lib/crypto.ts` - AES-256-GCM, IV ngẫu nhiên, lưu `v{keyVersion}:{
 ## 5. Xoá ứng viên
 
 1. Đánh dấu `deletedAt`, thu hồi phiên, huỷ job đang chờ của user.
-2. Job `privacy.erase`: xoá profile + bảng con, `CvDocument` + file PDF/ảnh, JD của user, token, tag; `MessageLog` & `ConsentRecord` & `AuditLog` giữ lại nhưng thay userId bằng pseudonym, xoá IP sau thời hạn lưu (mặc định 24 tháng).
+2. Job `privacy.erase`: xoá profile, `CvDocument`, JD của user, tag (cascade); `MessageLog` & `ConsentRecord` & `AuditLog` giữ lại nhưng thay userId bằng pseudonym, xoá IP sau thời hạn lưu (mặc định 24 tháng).
 3. Thêm email/SĐT hash vào `Suppression` nếu người dùng yêu cầu không liên hệ lại.
 4. Backup: hết hạn tự nhiên theo chu kỳ (mặc định 30 ngày) - ghi rõ trong Chính sách bảo mật.
 5. Ghi `DataSubjectRequest` + `AuditLog`.
