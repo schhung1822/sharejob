@@ -11,7 +11,7 @@ import IORedis from "ioredis";
 export type JobMap = {
   "cv.analyze": { cvId: string };
   "cv.build": { cvId: string };
-  "message.send": { logId: string };
+  "message.send": { logId: string; vars?: Record<string, string> }; // vars: chỉ dữ liệu không phải PII (link, tên CV...)
   "campaign.dispatch": { campaignId: string };
   "privacy.erase": { userId: string; requestId?: string };
   "maintenance.daily": Record<string, never>;

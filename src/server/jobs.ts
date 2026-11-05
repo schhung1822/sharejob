@@ -16,7 +16,8 @@ export async function runJob<N extends JobName>(name: N, data: JobMap[N]): Promi
     }
     case "message.send": {
       const m = await import("@/server/messaging/send");
-      return m.sendMessageJob((data as JobMap["message.send"]).logId);
+      const d = data as JobMap["message.send"];
+      return m.sendMessageJob(d.logId, d.vars);
     }
     case "campaign.dispatch": {
       const m = await import("@/server/messaging/campaign");

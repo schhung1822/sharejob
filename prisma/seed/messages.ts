@@ -1,4 +1,93 @@
 import type { PrismaClient } from "@prisma/client";
 
-/** Mẫu tin hệ thống (giao dịch). Phần messaging bổ sung nội dung đầy đủ. */
-export async function seedMessageTemplates(_db: PrismaClient) {}
+/**
+ * Mẫu email giao dịch của hệ thống (isSystem). Khung email (logo, chân thư) do src/server/messaging/render.ts thêm.
+ * Biến: {{name}}, {{firstName}}, {{link}}, {{cvTitle}}, {{requestType}}, {{dueDate}}, {{docTitle}}, {{role}}, {{siteName}}, {{siteUrl}}.
+ */
+const button = (label: string) =>
+  `<p style="margin:24px 0;"><a href="{{link}}" style="display:inline-block;background:#D6303C;background-image:linear-gradient(135deg,#D6303C,#CC4A0E);color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px;">${label}</a></p>`;
+
+export const SYSTEM_TEMPLATES: Array<{ key: string; name: string; subject: string; bodyHtml: string }> = [
+  {
+    key: "cv_ready",
+    name: "CV đã sẵn sàng",
+    subject: 'CV "{{cvTitle}}" của bạn đã sẵn sàng',
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>CV <strong>{{cvTitle}}</strong> đã được tạo xong theo JD bạn gửi.</p>
+<p>Bạn mở CV để xem trước, chọn câu tóm tắt phù hợp và kiểm tra lại toàn bộ nội dung trước khi tải PDF và nộp.</p>
+${button("Xem CV")}
+<p style="color:#6f6461;font-size:13px;">Nhắc nhỏ: CV chỉ dùng thông tin trong hồ sơ của bạn. Nếu thấy thiếu hoặc chưa đúng, bạn sửa ở mục Hồ sơ rồi tạo lại.</p>`,
+  },
+  {
+    key: "dsr_received",
+    name: "Đã nhận yêu cầu về dữ liệu",
+    subject: "Chúng tôi đã nhận yêu cầu {{requestType}} của bạn",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Chúng tôi đã nhận yêu cầu <strong>{{requestType}}</strong> đối với dữ liệu cá nhân của bạn.</p>
+<p>Yêu cầu sẽ được xử lý chậm nhất trước ngày <strong>{{dueDate}}</strong> theo Nghị định 356/2025/NĐ-CP. Chúng tôi sẽ email cho bạn khi hoàn tất.</p>
+${button("Xem trạng thái yêu cầu")}
+<p style="color:#6f6461;font-size:13px;">Nếu bạn không gửi yêu cầu này, hãy trả lời email để chúng tôi kiểm tra.</p>`,
+  },
+  {
+    key: "dsr_completed",
+    name: "Yêu cầu về dữ liệu đã xử lý xong",
+    subject: "Yêu cầu {{requestType}} của bạn đã được xử lý",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Yêu cầu <strong>{{requestType}}</strong> của bạn đã được xử lý xong.</p>
+${button("Xem chi tiết")}
+<p style="color:#6f6461;font-size:13px;">Bạn có thể gửi yêu cầu khác bất cứ lúc nào tại mục Quyền dữ liệu của tôi.</p>`,
+  },
+  {
+    key: "account_deleted",
+    name: "Tài khoản đã được xoá",
+    subject: "Tài khoản {{siteName}} của bạn đã được xoá",
+    bodyHtml: `<p>Chào bạn,</p>
+<p>Tài khoản {{siteName}} cùng toàn bộ hồ sơ, CV và JD của bạn đã được xoá vĩnh viễn theo yêu cầu.</p>
+<p>Bản sao lưu sẽ tự hết hạn theo chu kỳ đã công bố trong Chính sách bảo mật. Chúng tôi chỉ giữ bằng chứng đồng ý ở dạng đã tách danh tính theo quy định.</p>
+<p>Cảm ơn bạn đã sử dụng dịch vụ. Bạn luôn có thể quay lại tạo tài khoản mới.</p>`,
+  },
+  {
+    key: "policy_update",
+    name: "Cập nhật chính sách",
+    subject: "Chúng tôi cập nhật {{docTitle}}",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Chúng tôi đã cập nhật <strong>{{docTitle}}</strong>. Phiên bản mới có hiệu lực từ ngày <strong>{{dueDate}}</strong>.</p>
+<p>Lần đăng nhập tiếp theo, bạn sẽ được xem tóm tắt thay đổi và xác nhận đồng ý. Nếu không đồng ý, bạn có thể tải dữ liệu và xoá tài khoản.</p>
+${button("Xem văn bản mới")}`,
+  },
+  {
+    key: "admin_invite",
+    name: "Lời mời làm quản trị viên",
+    subject: "Bạn được mời quản trị {{siteName}}",
+    bodyHtml: `<p>Chào bạn,</p>
+<p>Bạn được mời tham gia trang quản trị <strong>{{siteName}}</strong> với vai trò <strong>{{role}}</strong>.</p>
+<p>Đăng nhập bằng tài khoản Google dùng email này để nhận quyền. Sau khi đăng nhập, bạn nhớ bật xác thực 2 bước tại mục Tài khoản của tôi.</p>
+${button("Đăng nhập")}`,
+  },
+];
+
+export async function seedMessageTemplates(db: PrismaClient) {
+  for (const t of SYSTEM_TEMPLATES) {
+    await db.messageTemplate.upsert({
+      where: { key: t.key },
+      create: { ...t, channel: "EMAIL", purpose: "TRANSACTIONAL", isSystem: true, enabled: true },
+      update: {},
+    });
+  }
+  const marketing = await db.messageTemplate.findFirst({ where: { purpose: "MARKETING", channel: "EMAIL" } });
+  if (!marketing) {
+    await db.messageTemplate.create({
+      data: {
+        name: "Bản tin việc làm tuần",
+        channel: "EMAIL",
+        purpose: "MARKETING",
+        subject: "Việc làm mới trong tuần{{#if fieldLabel}} cho ngành {{fieldLabel}}{{/if}}",
+        bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Tuần này có thêm nhiều vị trí mới{{#if fieldLabel}} trong lĩnh vực <strong>{{fieldLabel}}</strong>{{/if}}. Dán JD vào {{siteName}} để tạo CV phù hợp từng vị trí chỉ trong vài phút.</p>
+${button("Tạo CV ngay").replace("{{link}}", "{{siteUrl}}/app/tao-cv")}`,
+        isSystem: false,
+        enabled: true,
+      },
+    });
+  }
+}

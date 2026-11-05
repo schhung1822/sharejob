@@ -131,7 +131,6 @@ export default async function AccountPage() {
   const avatar = profile?.avatar || viewer.imageUrl;
   const completeness = profile?.completeness ?? 0;
   const latestJob = profile?.experience?.[0];
-  const latestEdu = profile?.education?.[0];
 
   return (
     <>
@@ -408,7 +407,7 @@ export default async function AccountPage() {
                 </Badge>
               </li>
             </ul>
-            <p className="mt-3 text-xs text-muted-foreground">Tin giao dịch như "CV đã sẵn sàng" luôn được gửi.</p>
+            <p className="mt-3 text-xs text-muted-foreground">Tin giao dịch như &ldquo;CV đã sẵn sàng&rdquo; luôn được gửi.</p>
           </Panel>
 
           <Panel
