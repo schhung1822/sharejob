@@ -11,6 +11,8 @@ import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { getSetting } from "@/server/settings";
 import { sendTransactional } from "@/server/messaging/transactional";
+import { setAdminPassword, verifyPassword } from "@/server/auth/password";
+import { passwordProblem } from "@/server/auth/password-rules";
 
 const ROLES = ["OWNER", "ADMIN", "SUPPORT", "VIEWER"] as const;
 
@@ -153,4 +155,30 @@ export async function disableTotp(input: { code: string }) {
     await audit({ actorId: admin.id, action: "admin.2fa.disable", targetType: "user", targetId: admin.id });
     revalidatePath("/admin/tai-khoan");
   }, "Đã tắt xác thực 2 bước.");
+}
+
+/* ---------- Mật khẩu đăng nhập quản trị của chính mình ---------- */
+
+export async function changeMyPassword(input: { password: string; confirm: string; current?: string; code?: string }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("dashboard.view");
+    const member = await db.adminMember.findUnique({ where: { userId: admin.id } });
+    if (!member) throw new ActionError("Không tìm thấy quyền quản trị.");
+    const password = String(input?.password ?? "");
+    if (password !== String(input?.confirm ?? "")) throw new ActionError("Hai mật khẩu chưa khớp.");
+    const weak = passwordProblem(password, admin.email ?? undefined);
+    if (weak) throw new ActionError(weak);
+    // Xác thực lại: đã bật 2FA → mã 6 số; chưa bật nhưng đã có mật khẩu → mật khẩu hiện tại
+    if (member.totpEnabled) await assertReauth(admin.id, input?.code);
+    else if (member.passwordHash && !(await verifyPassword(String(input?.current ?? ""), member.passwordHash)))
+      throw new ActionError("Mật khẩu hiện tại không đúng.");
+    await setAdminPassword(admin.id, password);
+    await audit({
+      actorId: admin.id,
+      action: member.passwordHash ? "admin.password.change" : "admin.password.set",
+      targetType: "user",
+      targetId: admin.id,
+    });
+    revalidatePath("/admin/tai-khoan");
+  }, "Đã lưu mật khẩu. Lần sau bạn đăng nhập tại /dang-nhap/quan-tri.");
 }

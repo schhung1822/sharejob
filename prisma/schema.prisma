@@ -34,43 +34,43 @@ model User {
   deletedAt        DateTime?
   needsReconsentAt DateTime?
 
-  profile       CandidateProfile?
-  admin         AdminMember?
-  tags          CandidateTag[]
-  jobs          JobDescription[]
-  cvs           CvDocument[]
-  consents      ConsentRecord[]
-  requests      DataSubjectRequest[] @relation("RequestSubject")
-  handled       DataSubjectRequest[] @relation("RequestHandler")
-  messageLogs   MessageLog[]
-  feedbacks     ContentFeedback[]
-  auditLogs     AuditLog[]
-  acquisition   Acquisition?
+  profile     CandidateProfile?
+  admin       AdminMember?
+  tags        CandidateTag[]
+  jobs        JobDescription[]
+  cvs         CvDocument[]
+  consents    ConsentRecord[]
+  requests    DataSubjectRequest[] @relation("RequestSubject")
+  handled     DataSubjectRequest[] @relation("RequestHandler")
+  messageLogs MessageLog[]
+  feedbacks   ContentFeedback[]
+  auditLogs   AuditLog[]
+  acquisition Acquisition?
 
   @@index([createdAt])
   @@index([status])
 }
 
 model CandidateProfile {
-  id             String   @id @default(cuid())
-  userId         String   @unique
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  fullNameEnc    String?
-  nameTokens     String[] // HMAC từng từ trong tên (đã bỏ dấu, lowercase) để admin tìm kiếm
-  workEmailEnc   String?
-  workEmailHash  String?
-  phoneEnc       String?
-  phoneHash      String?
-  city           String?
-  birthYear      Int?
-  dataEnc        String? // JSON hồ sơ chi tiết (học vấn, kinh nghiệm, kỹ năng...) đã mã hoá
-  avatarEnc      String? // ảnh đại diện (data URL) đã mã hoá, tuỳ chọn
-  completeness   Int      @default(0)
-  isComplete     Boolean  @default(false)
-  yearsExperience Int     @default(0)
-  keyVersion     Int      @default(1)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullNameEnc     String?
+  nameTokens      String[] // HMAC từng từ trong tên (đã bỏ dấu, lowercase) để admin tìm kiếm
+  workEmailEnc    String?
+  workEmailHash   String?
+  phoneEnc        String?
+  phoneHash       String?
+  city            String?
+  birthYear       Int?
+  dataEnc         String? // JSON hồ sơ chi tiết (học vấn, kinh nghiệm, kỹ năng...) đã mã hoá
+  avatarEnc       String? // ảnh đại diện (data URL) đã mã hoá, tuỳ chọn
+  completeness    Int      @default(0)
+  isComplete      Boolean  @default(false)
+  yearsExperience Int      @default(0)
+  keyVersion      Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   fields  CandidateField[]
   schools CandidateSchool[]
@@ -156,8 +156,8 @@ model Tag {
 model CandidateTag {
   userId String
   tagId  String
-  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
 
   @@id([userId, tagId])
   @@index([tagId])
@@ -193,19 +193,19 @@ model JobDescription {
 }
 
 model CvTemplate {
-  id           String   @id @default(cuid())
-  slug         String   @unique
-  name         String
-  description  String?
-  manifest     Json
-  html         String
-  css          String
-  designTokens Json
-  previewAccent String  @default("#1e3a8a")
-  isActive     Boolean  @default(true)
-  order        Int      @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  name          String
+  description   String?
+  manifest      Json
+  html          String
+  css           String
+  designTokens  Json
+  previewAccent String   @default("#1e3a8a")
+  isActive      Boolean  @default(true)
+  order         Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   cvs CvDocument[]
 }
@@ -220,26 +220,26 @@ enum CvStatus {
 }
 
 model CvDocument {
-  id              String     @id @default(cuid())
-  userId          String
-  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  jdId            String
-  jd              JobDescription @relation(fields: [jdId], references: [id], onDelete: Cascade)
-  templateId      String?
-  template        CvTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  title           String     @default("CV mới")
-  status          CvStatus   @default(PENDING)
-  analysis        Json?      // JdAnalysis - không chứa PII
-  blueprint       Json?      // CvBlueprint - không chứa PII
-  matchReport     Json?      // độ phủ tiêu chí (chỉ id tiêu chí + cờ)
-  design          Json?      // màu, font, mật độ đang chọn
-  summaryIndex    Int        @default(0)
-  contentEnc      String?    // ảnh chụp dữ liệu đã ghép (JSON) - mã hoá
-  overridesEnc    String?    // chỉnh sửa tay của ứng viên - mã hoá
-  matchScore      Int?
-  error           String?
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  id           String         @id @default(cuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jdId         String
+  jd           JobDescription @relation(fields: [jdId], references: [id], onDelete: Cascade)
+  templateId   String?
+  template     CvTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  title        String         @default("CV mới")
+  status       CvStatus       @default(PENDING)
+  analysis     Json? // JdAnalysis - không chứa PII
+  blueprint    Json? // CvBlueprint - không chứa PII
+  matchReport  Json? // độ phủ tiêu chí (chỉ id tiêu chí + cờ)
+  design       Json? // màu, font, mật độ đang chọn
+  summaryIndex Int            @default(0)
+  contentEnc   String? // ảnh chụp dữ liệu đã ghép (JSON) - mã hoá
+  overridesEnc String? // chỉnh sửa tay của ứng viên - mã hoá
+  matchScore   Int?
+  error        String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 
   feedbacks ContentFeedback[]
 
@@ -389,17 +389,17 @@ model ZaloOa {
 }
 
 model ZnsTemplate {
-  id           String   @id @default(cuid())
-  oaRefId      String
-  oa           ZaloOa   @relation(fields: [oaRefId], references: [id], onDelete: Cascade)
-  templateId   String
-  name         String
-  status       String
-  tag          String? // TRANSACTION | CUSTOMER_CARE | PROMOTION
-  params       Json     // [{name, type, require, maxLength}]
-  previewUrl   String?
-  price        Int?
-  syncedAt     DateTime @default(now())
+  id         String   @id @default(cuid())
+  oaRefId    String
+  oa         ZaloOa   @relation(fields: [oaRefId], references: [id], onDelete: Cascade)
+  templateId String
+  name       String
+  status     String
+  tag        String? // TRANSACTION | CUSTOMER_CARE | PROMOTION
+  params     Json // [{name, type, require, maxLength}]
+  previewUrl String?
+  price      Int?
+  syncedAt   DateTime @default(now())
 
   messageTemplates MessageTemplate[]
 
@@ -407,20 +407,20 @@ model ZnsTemplate {
 }
 
 model MessageTemplate {
-  id            String         @id @default(cuid())
-  key           String?        @unique // mẫu hệ thống: cv_ready, dsr_received, dsr_completed, policy_update...
-  name          String
-  channel       Channel
-  purpose       MessagePurpose
-  subject       String?
-  bodyHtml      String?
+  id               String         @id @default(cuid())
+  key              String?        @unique // mẫu hệ thống: cv_ready, dsr_received, dsr_completed, policy_update...
+  name             String
+  channel          Channel
+  purpose          MessagePurpose
+  subject          String?
+  bodyHtml         String?
   znsTemplateRefId String?
-  znsTemplate   ZnsTemplate?   @relation(fields: [znsTemplateRefId], references: [id], onDelete: SetNull)
-  paramMapping  Json?          // { zaloParam: "biến hệ thống" }
-  isSystem      Boolean        @default(false)
-  enabled       Boolean        @default(true)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  znsTemplate      ZnsTemplate?   @relation(fields: [znsTemplateRefId], references: [id], onDelete: SetNull)
+  paramMapping     Json? // { zaloParam: "biến hệ thống" }
+  isSystem         Boolean        @default(false)
+  enabled          Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   campaigns Campaign[]
 }
@@ -598,14 +598,19 @@ enum AdminRole {
 }
 
 model AdminMember {
-  id            String    @id @default(cuid())
-  userId        String    @unique
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role          AdminRole
-  totpSecretEnc String?
-  totpEnabled   Boolean   @default(false)
-  invitedBy     String?
-  createdAt     DateTime  @default(now())
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role              AdminRole
+  totpSecretEnc     String?
+  totpEnabled       Boolean   @default(false)
+  /// Đăng nhập quản trị bằng email + mật khẩu (tuỳ chọn). Hash scrypt, không lưu mật khẩu gốc.
+  passwordHash      String?
+  passwordUpdatedAt DateTime?
+  failedLogins      Int       @default(0)
+  lockedUntil       DateTime?
+  invitedBy         String?
+  createdAt         DateTime  @default(now())
 }
 
 model AdminInvite {
@@ -666,10 +671,12 @@ model HelpArticle {
 
 // ---------- Theo dõi nguồn & phân tích ----------
 
-/** Nguồn đăng ký (first-touch) của ứng viên. */
+/**
+ * Nguồn đăng ký (first-touch) của ứng viên.
+ */
 model Acquisition {
-  userId       String   @id
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel      String // Direct | Organic Search | Paid Search | Organic Social | Paid Social | Email | Referral | Zalo | Other
   utmSource    String?
   utmMedium    String?
@@ -680,7 +687,7 @@ model Acquisition {
   referrerHost String?
   landingPath  String?
   firstSeenAt  DateTime?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
 
   @@index([channel])
   @@index([utmSource])
@@ -692,32 +699,32 @@ model Acquisition {
  * Chưa đồng ý cookie phân tích: visitorId là hash ẩn danh xoay theo ngày, không có userId.
  */
 model AnalyticsEvent {
-  id           BigInt   @id @default(autoincrement())
-  ts           DateTime @default(now())
-  name         String
-  eventId      String?
-  visitorId    String
-  sessionId    String
-  userId       String?
-  consented    Boolean  @default(false)
-  isNewVisitor Boolean  @default(false)
-  isSessionStart Boolean @default(false)
-  path         String
-  title        String?
-  referrerHost String?
-  channel      String?
-  utmSource    String?
-  utmMedium    String?
-  utmCampaign  String?
-  utmTerm      String?
-  utmContent   String?
-  device       String? // desktop | mobile | tablet
-  browser      String?
-  os           String?
-  country      String?
-  engagementMs Int?
-  value        Int?
-  props        Json?
+  id             BigInt   @id @default(autoincrement())
+  ts             DateTime @default(now())
+  name           String
+  eventId        String?
+  visitorId      String
+  sessionId      String
+  userId         String?
+  consented      Boolean  @default(false)
+  isNewVisitor   Boolean  @default(false)
+  isSessionStart Boolean  @default(false)
+  path           String
+  title          String?
+  referrerHost   String?
+  channel        String?
+  utmSource      String?
+  utmMedium      String?
+  utmCampaign    String?
+  utmTerm        String?
+  utmContent     String?
+  device         String? // desktop | mobile | tablet
+  browser        String?
+  os             String?
+  country        String?
+  engagementMs   Int?
+  value          Int?
+  props          Json?
 
   @@index([ts])
   @@index([name, ts])

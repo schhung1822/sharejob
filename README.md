@@ -57,6 +57,8 @@ Web luôn mở thêm cổng `127.0.0.1:<WEB_PORT>` (mặc định 3100, chỉ tr
 
 **Đăng nhập lần đầu:** cuối quá trình cài, script in **link đăng nhập dùng một lần** (15 phút) cho email chủ sở hữu - chưa cần Google. Sau đó vào **Admin › Đăng nhập Google** để nhập Client ID/Secret cho ứng viên đăng nhập. Tạo link mới bất cứ lúc nào: `cd /opt/ai-cv && docker compose exec web pnpm -s admin:login-link`.
 
+**Đăng nhập quản trị bằng email + mật khẩu:** vào Admin › **Tài khoản của tôi** › *Mật khẩu đăng nhập* để đặt, sau đó đăng nhập tại `/dang-nhap/quan-tri` (kèm mã 2FA nếu đã bật; sai 5 lần khoá 15 phút). Đặt nhanh hoặc quên mật khẩu: `cd /opt/ai-cv && docker compose exec web pnpm -s admin:set-password [email]` - in ra mật khẩu ngẫu nhiên và mở khoá.
+
 **Mở domain mà ra dự án khác (VD n8n)?** Chạy `sudo bash /opt/ai-cv/deploy/doctor.sh`: script kiểm tra web, proxy trên máy, DNS/Cloudflare, tìm site Nginx cũ đang giữ domain (hỏi trước rồi gỡ, có sao lưu và tự khôi phục nếu lỗi), cấp SSL nếu còn thiếu, chỉ chỗ cần sửa trong Cloudflare Tunnel hoặc label Traefik.
 
 Chạy lại script bất cứ lúc nào để đổi domain/chế độ - **khoá mã hoá dữ liệu trong `.env` được giữ nguyên**.

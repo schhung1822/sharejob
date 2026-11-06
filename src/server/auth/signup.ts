@@ -110,3 +110,31 @@ export async function loginLinkSignIn(formData: FormData) {
     throw e;
   }
 }
+
+const PW_ERRORS = new Set(["invalid", "totp_required", "totp_invalid", "locked"]);
+
+/**
+ * Đăng nhập quản trị bằng email + mật khẩu (+ mã 2FA). Thành công → chuyển tới /admin;
+ * lỗi → trả mã lỗi để form giữ nguyên email/mật khẩu và hỏi thêm mã 2FA khi cần.
+ */
+export async function adminPasswordSignIn(input: {
+  email: string;
+  password: string;
+  code?: string;
+}): Promise<{ error: string }> {
+  try {
+    await signIn("admin-password", {
+      email: String(input?.email ?? "").slice(0, 200),
+      password: String(input?.password ?? "").slice(0, 200),
+      code: String(input?.code ?? "").slice(0, 10),
+      redirectTo: "/admin",
+    });
+  } catch (e) {
+    if (e instanceof AuthError) {
+      const code = (e as AuthError & { code?: string }).code ?? "invalid";
+      return { error: PW_ERRORS.has(code) ? code : "invalid" };
+    }
+    throw e; // NEXT_REDIRECT khi đăng nhập thành công
+  }
+  return { error: "invalid" };
+}

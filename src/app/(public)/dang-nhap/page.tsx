@@ -93,6 +93,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             </Button>
           </form>
         ) : null}
+        <Button asChild variant="ghost" size="lg" className="w-full">
+          <Link href="/dang-nhap/quan-tri">Quản trị viên: đăng nhập bằng email và mật khẩu</Link>
+        </Button>
         <p className="text-center text-xs leading-relaxed text-muted-foreground">
           Lần đầu đăng nhập, bạn sẽ đọc và đồng ý{" "}
           <Link href="/dieu-khoan" className="font-medium text-primary">

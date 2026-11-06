@@ -519,7 +519,9 @@ say "Domain ra trang dự án khác (VD n8n)? Chạy: ${c_b}sudo bash $APP_DIR/d
 say
 say "Bước tiếp theo:"
 say "  1. Đăng nhập bằng link trên, đồng ý điều khoản - tài khoản ${c_b}$OWNER_EMAIL${c_0} trở thành Chủ sở hữu."
-say "  2. Admin › ${c_b}Đăng nhập Google${c_0}: nhập Client ID/Secret để ứng viên đăng nhập bằng Google."
+say "  2. Admin › Tài khoản của tôi: đặt ${c_b}mật khẩu${c_0} để lần sau đăng nhập tại https://$DOMAIN/dang-nhap/quan-tri"
+say "     (hoặc: cd $APP_DIR && docker compose exec web pnpm -s admin:set-password)."
+say "     Admin › ${c_b}Đăng nhập Google${c_0}: nhập Client ID/Secret để ứng viên đăng nhập bằng Google."
 say "  3. Admin › Tài khoản của tôi: bật xác thực 2 bước (bắt buộc cho cập nhật, xoá dữ liệu...)."
 say "  4. Admin › Cài đặt: thông tin pháp nhân. Admin › Nhà cung cấp AI / Kênh gửi: cấu hình."
 say "  5. Cập nhật phiên bản mới: Admin › Cập nhật hệ thống (hoặc: sudo bash $APP_DIR/deploy/update.sh)."

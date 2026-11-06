@@ -1,10 +1,19 @@
-import NextAuth, { type NextAuthConfig } from "next-auth";
+import NextAuth, { CredentialsSignin, type NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { db } from "@/lib/db";
 import { emailHash } from "@/lib/crypto";
 import { loadGoogleConfig, type GoogleAuthConfig } from "@/server/auth/google-config";
 import { consumeLoginLink } from "@/server/auth/login-link";
+import { checkAdminPasswordLogin } from "@/server/auth/password";
+
+/** Lỗi đăng nhập mật khẩu có mã (invalid | totp_required | totp_invalid | locked) để trang hiển thị đúng thông báo. */
+class PasswordSignInError extends CredentialsSignin {
+  constructor(code: string) {
+    super();
+    this.code = code;
+  }
+}
 
 /**
  * Đăng nhập: Google (scope openid email profile).
@@ -35,6 +44,27 @@ function buildProviders(google: GoogleAuthConfig | null): NextAuthConfig["provid
         const email = await consumeLoginLink(String(creds?.token ?? ""));
         if (!email) return null;
         return { id: `link:${email}`, email, name: email.split("@")[0] };
+      },
+    }),
+  );
+  // Quản trị viên: email + mật khẩu (+ mã 2FA nếu đã bật). Đặt mật khẩu tại Admin › Tài khoản của tôi.
+  providers.push(
+    Credentials({
+      id: "admin-password",
+      name: "Email và mật khẩu quản trị",
+      credentials: {
+        email: { label: "Email", type: "email" },
+        password: { label: "Mật khẩu", type: "password" },
+        code: { label: "Mã 2FA", type: "text" },
+      },
+      authorize: async (creds) => {
+        const r = await checkAdminPasswordLogin({
+          email: String(creds?.email ?? ""),
+          password: String(creds?.password ?? ""),
+          code: String(creds?.code ?? ""),
+        });
+        if (!r.ok) throw new PasswordSignInError(r.reason);
+        return { id: `pw:${r.email}`, email: r.email, name: r.email.split("@")[0] };
       },
     }),
   );

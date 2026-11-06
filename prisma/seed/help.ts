@@ -63,6 +63,7 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
     title: "Hướng dẫn quản trị",
     content: `- Mọi thao tác quản trị được ghi vào **Nhật ký kiểm toán**.
 - Thao tác nhạy cảm (xoá ứng viên, gửi chiến dịch, sửa khoá API) cần **mã xác thực 2 bước**. Bật tại menu tài khoản › Tài khoản của tôi.
+- Đăng nhập bằng **email + mật khẩu** tại \`/dang-nhap/quan-tri\`: đặt mật khẩu ở Tài khoản của tôi. Quên mật khẩu: trên máy chủ chạy \`cd /opt/ai-cv && docker compose exec web pnpm -s admin:set-password\`.
 - Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
   },
   {
