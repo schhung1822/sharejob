@@ -18,8 +18,6 @@ import { trackServerEvent } from "@/server/tracking/server-events";
 const signupSchema = z.object({
   acceptTerms: z.literal(true, { error: "Bạn cần đồng ý Điều khoản dịch vụ và Chính sách bảo mật." }),
   confirmAge: z.literal(true, { error: "Bạn cần xác nhận đủ 16 tuổi." }),
-  marketingEmail: z.boolean().default(false),
-  marketingZns: z.boolean().default(false),
 });
 
 export async function completeSignup(input: z.input<typeof signupSchema>) {
@@ -28,7 +26,7 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
     if (st.state !== "pending") throw new ActionError("Phiên đăng ký không hợp lệ. Bạn đăng nhập lại nhé.");
     const features = await getSetting("features");
     if (!features.allowSignup) throw new ActionError("Hệ thống đang tạm dừng nhận đăng ký mới.");
-    const data = signupSchema.parse(input);
+    signupSchema.parse(input);
     const [terms, privacy] = await Promise.all([getPublishedDoc("TERMS"), getPublishedDoc("PRIVACY")]);
     if (!terms || !privacy) throw new ActionError("Hệ thống chưa công bố điều khoản. Bạn thử lại sau nhé.");
 
@@ -46,20 +44,19 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
           emailEnc: encrypt(st.email.toLowerCase()),
           nameEnc: encryptOptional(st.name),
           imageUrl: st.image,
-          marketingEmail: data.marketingEmail,
-          marketingZns: data.marketingZns,
+          // Theo quyết định của chủ dịch vụ: đồng ý Điều khoản (mục 7.2) bao gồm nhận email/ZNS giới thiệu.
+          // Người dùng huỷ từng kênh tại /app/thong-bao hoặc liên kết huỷ trong tin.
+          marketingEmail: true,
+          marketingZns: true,
           lastLoginAt: new Date(),
         },
       });
       await recordConsent(u.id, "TERMS", true, terms, tx);
       await recordConsent(u.id, "PRIVACY", true, privacy, tx);
       await recordConsent(u.id, "AGE_16", true, null, tx);
-      const marketingDoc = await tx.legalDocument.findFirst({
-        where: { type: "MARKETING", status: "PUBLISHED" },
-        orderBy: { publishedAt: "desc" },
-      });
-      await recordConsent(u.id, "MARKETING_EMAIL", data.marketingEmail, marketingDoc, tx);
-      await recordConsent(u.id, "MARKETING_ZNS", data.marketingZns, marketingDoc, tx);
+      // Bằng chứng: đồng ý nhận tin gắn với đúng phiên bản Điều khoản đã chấp nhận
+      await recordConsent(u.id, "MARKETING_EMAIL", true, terms, tx);
+      await recordConsent(u.id, "MARKETING_ZNS", true, terms, tx);
       return u;
     });
     await ensureAdminBootstrap(user.id, st.email);

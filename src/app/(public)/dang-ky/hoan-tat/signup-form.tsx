@@ -43,8 +43,6 @@ export function SignupForm({ termsVersion, privacyVersion }: { termsVersion: str
   const router = useRouter();
   const [terms, setTerms] = React.useState(false);
   const [age, setAge] = React.useState(false);
-  const [mEmail, setMEmail] = React.useState(false);
-  const [mZns, setMZns] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const ready = terms && age;
 
@@ -58,8 +56,6 @@ export function SignupForm({ termsVersion, privacyVersion }: { termsVersion: str
         const r = await completeSignup({
           acceptTerms: terms,
           confirmAge: age,
-          marketingEmail: mEmail,
-          marketingZns: mZns,
         });
         if (r.ok) {
           firePixels("sign_up", r.data.eventId);
@@ -85,18 +81,11 @@ export function SignupForm({ termsVersion, privacyVersion }: { termsVersion: str
         <Link href="/bao-mat" target="_blank" className="font-semibold text-primary underline-offset-4 hover:underline">
           Chính sách bảo mật
         </Link>
-        , bao gồm việc xử lý dữ liệu hồ sơ của tôi để tạo CV.
+        , bao gồm việc xử lý dữ liệu hồ sơ của tôi để tạo CV và nhận email, tin Zalo về cơ hội việc làm (huỷ bất cứ lúc
+        nào tại Tài khoản › Thông báo).
       </CheckRow>
       <CheckRow id="age" checked={age} onChange={setAge} required>
         Tôi xác nhận tôi từ đủ 16 tuổi.
-      </CheckRow>
-      <CheckRow id="m-email" checked={mEmail} onChange={setMEmail}>
-        Tôi đồng ý nhận <strong>email</strong> về cơ hội việc làm, mẹo viết CV và tính năng mới. Tôi có thể huỷ bất cứ
-        lúc nào.
-      </CheckRow>
-      <CheckRow id="m-zns" checked={mZns} onChange={setMZns}>
-        Tôi đồng ý nhận <strong>tin nhắn Zalo (ZNS)</strong> về cơ hội việc làm và tính năng mới. Tôi có thể huỷ bất cứ
-        lúc nào.
       </CheckRow>
       <Button type="submit" variant="brand" size="lg" className="mt-2 h-12 text-base" disabled={!ready || pending}>
         {pending ? "Đang tạo tài khoản..." : "Tạo tài khoản"}

@@ -14,7 +14,7 @@ Chính sách này áp dụng cho email và tin nhắn Zalo (ZNS) do {{company.na
 Thông báo cần thiết cho việc sử dụng dịch vụ: CV đã sẵn sàng, xác nhận yêu cầu về dữ liệu, cảnh báo bảo mật, thay đổi điều khoản. Các tin này không cần bạn đồng ý riêng.
 
 ## 2. Tin giới thiệu, quảng cáo
-- Chỉ gửi khi bạn **đồng ý riêng** cho từng kênh (email, ZNS). Ô đồng ý không được tích sẵn.
+- Gửi cho người dùng đã đồng ý nhận tin khi chấp nhận Điều khoản dịch vụ lúc đăng ký (mục 7.2). Người dùng đã huỷ nhận ở kênh nào thì không gửi kênh đó.
 - Nội dung: cơ hội việc làm, mẹo viết CV, sự kiện, tính năng mới.
 - Tần suất: tối đa {{messaging.maxMarketingPerWeek}} tin/tuần; chỉ gửi từ {{messaging.windowStart}} đến {{messaging.windowEnd}} (giờ Việt Nam).
 - Tiêu đề email quảng cáo có nhãn {{messaging.marketingSubjectPrefix}}.

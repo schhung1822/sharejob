@@ -8,7 +8,7 @@ material: true
 
 Phiên bản {{doc.version}} · Hiệu lực từ {{doc.effectiveAt}}
 
-Điều khoản này là thoả thuận giữa bạn và {{company.name}} (MST {{company.taxCode}}, địa chỉ {{company.address}}) về việc sử dụng {{site.name}} tại {{site.url}} ("Dịch vụ"). Bằng việc tích chọn ô đồng ý khi đăng ký, bạn xác nhận đã đọc, hiểu và chấp nhận Điều khoản này cùng [Chính sách bảo mật]({{site.url}}/bao-mat). Việc đồng ý bằng thao tác điện tử có giá trị như văn bản theo Luật Giao dịch điện tử 2023.
+Điều khoản này là thoả thuận giữa bạn và {{company.name}} (MST {{company.taxCode}}, địa chỉ {{company.address}}) về việc sử dụng {{site.name}} tại {{site.url}} ("Dịch vụ"). Bằng việc tích chọn ô đồng ý khi đăng ký, bạn xác nhận đã đọc, hiểu và chấp nhận Điều khoản này (bao gồm việc nhận tin tại mục 7.2) cùng [Chính sách bảo mật]({{site.url}}/bao-mat). Việc đồng ý bằng thao tác điện tử có giá trị như văn bản theo Luật Giao dịch điện tử 2023.
 
 ## 1. Dịch vụ
 
@@ -56,7 +56,9 @@ Giao diện, mã nguồn, template CV, thương hiệu {{site.name}} và noti.vn
 
 7.1. Chúng tôi gửi thông báo giao dịch cần thiết cho việc sử dụng Dịch vụ qua email hoặc ZNS.
 
-7.2. Tin giới thiệu, quảng cáo chỉ được gửi khi bạn đồng ý riêng. Bạn có thể huỷ đăng ký bất cứ lúc nào qua liên kết trong tin hoặc trong phần cài đặt tài khoản.
+7.2. Khi đồng ý Điều khoản này lúc đăng ký, bạn đồng ý nhận **email** và **tin nhắn Zalo (ZNS)** giới thiệu cơ hội việc làm, mẹo viết CV và tính năng mới của Dịch vụ, gửi trong khung giờ cho phép theo Nghị định 91/2020/NĐ-CP.
+
+7.3. Bạn có thể **huỷ nhận** từng kênh bất cứ lúc nào, miễn phí, qua liên kết huỷ đăng ký trong mỗi tin hoặc tại Tài khoản › Thông báo. Huỷ nhận tin không ảnh hưởng đến việc sử dụng Dịch vụ; thông báo giao dịch (mục 7.1) vẫn được gửi.
 
 ## 8. Tạm ngừng và chấm dứt
 

@@ -38,7 +38,7 @@ Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thô
 | Tạo và quản lý tài khoản, xác thực đăng nhập | Sự đồng ý của bạn; thực hiện hợp đồng dịch vụ |
 | Tạo CV phù hợp với JD bạn chọn | Sự đồng ý của bạn; thực hiện hợp đồng dịch vụ |
 | Gửi thông báo giao dịch (CV đã sẵn sàng, xác nhận yêu cầu, cảnh báo bảo mật, thay đổi điều khoản) | Thực hiện hợp đồng dịch vụ |
-| Gửi email/ZNS giới thiệu cơ hội việc làm, sự kiện, tính năng mới | **Chỉ khi bạn đồng ý riêng**; bạn có thể huỷ bất cứ lúc nào |
+| Gửi email/ZNS giới thiệu cơ hội việc làm, sự kiện, tính năng mới | Theo đồng ý của bạn khi chấp nhận Điều khoản dịch vụ lúc đăng ký (mục 7.2); bạn có thể huỷ từng kênh bất cứ lúc nào tại Tài khoản › Thông báo hoặc qua liên kết trong tin |
 | Bảo đảm an ninh hệ thống, phòng chống gian lận | Nghĩa vụ pháp lý; lợi ích chính đáng được pháp luật cho phép |
 | Thống kê tổng hợp, ẩn danh để cải thiện dịch vụ | Dữ liệu đã ẩn danh hoá |
 | Ghi nhận nguồn đăng ký (kênh, chiến dịch) để đánh giá hiệu quả truyền thông | Lợi ích chính đáng được pháp luật cho phép; bạn có thể phản đối |

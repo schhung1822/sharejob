@@ -20,9 +20,8 @@ test.describe("Đăng ký & đồng ý điều khoản", () => {
     await expect(submit).toBeDisabled();
     await page.locator("label[for=age]").click();
     await expect(submit).toBeEnabled();
-    // ô marketing không được tích sẵn
-    await expect(page.locator("#m-email")).toHaveAttribute("data-state", "unchecked");
-    await expect(page.locator("#m-zns")).toHaveAttribute("data-state", "unchecked");
+    // chỉ còn 2 ô; nhận tin nằm trong Điều khoản (mục 7.2), huỷ được tại Tài khoản › Thông báo
+    await expect(page.getByRole("checkbox")).toHaveCount(2);
   });
 
   test("tạo tài khoản sau khi đồng ý và vào khu ứng viên", async ({ page }) => {
@@ -35,6 +34,6 @@ test.describe("Đăng ký & đồng ý điều khoản", () => {
     await page.goto("/app");
     await expect(page).toHaveURL(/dang-nhap/);
     await page.goto("/admin");
-    await expect(page).toHaveURL(/dang-nhap/);
+    await expect(page).toHaveURL(/dang-nhap\/quan-tri/);
   });
 });

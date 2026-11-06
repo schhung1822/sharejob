@@ -126,13 +126,13 @@ Trường "trường học" và "lĩnh vực làm việc" là **chọn từ danh
 - Email: hai driver `smtp` và `gmail_oauth`, chọn driver mặc định + backup trong Admin. Mẫu email có biến, xem trước trước khi gửi.
 - ZNS: chỉ gửi template đã được Zalo duyệt; map biến hệ thống ↔ tham số template trong Admin. Tôn trọng hạn mức, xử lý webhook trạng thái.
 - Chiến dịch: chọn phân khúc ứng viên (lĩnh vực, trường, trạng thái, thẻ, ngày đăng ký, số CV đã tạo...) → xem trước số người nhận → gửi ngay / hẹn giờ → báo cáo.
-- **Tin quảng cáo/marketing chỉ gửi cho người đã đồng ý nhận** (consent riêng, không gộp vào đồng ý điều khoản), luôn có link huỷ đăng ký, giờ gửi quảng cáo theo NĐ 91/2020 (cấu hình được, mặc định chặn ngoài 8h-21h). Tin giao dịch (CV đã tạo xong, bảo mật tài khoản) không cần consent marketing.
+- **Tin quảng cáo/marketing chỉ gửi cho người đã đồng ý nhận** (theo quyết định của chủ dịch vụ ngày 06/11/2026: đồng ý nhận tin nằm trong Điều khoản dịch vụ mục 7.2, chấp nhận khi đăng ký; người dùng huỷ từng kênh bất cứ lúc nào), luôn có link huỷ đăng ký, giờ gửi quảng cáo theo NĐ 91/2020 (cấu hình được, mặc định chặn ngoài 8h-21h). Tin giao dịch (CV đã tạo xong, bảo mật tài khoản) không cần consent marketing.
 
 ---
 
 ## 7. Pháp lý (tóm tắt - chi tiết `docs/legal/`)
 
-- Đăng ký: **bắt buộc tích ô** đồng ý Điều khoản dịch vụ + Chính sách bảo mật (không tích sẵn). Ô đồng ý nhận tin marketing là ô **riêng, tuỳ chọn, không tích sẵn**. Lưu `ConsentRecord` (user, loại, phiên bản văn bản, thời điểm, IP, user agent) - đây là bằng chứng "rõ ràng và kiểm chứng được" theo NĐ 356/2025.
+- Đăng ký: **bắt buộc tích ô** đồng ý Điều khoản dịch vụ + Chính sách bảo mật (không tích sẵn). Chỉ 2 ô bắt buộc: Điều khoản + Bảo mật, và đủ 16 tuổi. Theo quyết định của chủ dịch vụ (06/11/2026, đã được báo rủi ro pháp lý), đồng ý nhận email/ZNS giới thiệu nằm trong Điều khoản (mục 7.2) - ghi `ConsentRecord` MARKETING_* gắn phiên bản Điều khoản; luôn giữ cách huỷ dễ dàng (link trong tin, trang Thông báo). Không tự đổi lại nếu chủ dịch vụ chưa yêu cầu. Lưu `ConsentRecord` (user, loại, phiên bản văn bản, thời điểm, IP, user agent) - đây là bằng chứng "rõ ràng và kiểm chứng được" theo NĐ 356/2025.
 - Chính sách có phiên bản; khi phiên bản mới có thay đổi trọng yếu → bắt người dùng đồng ý lại khi đăng nhập.
 - Tuổi tối thiểu 16. Không xử lý dữ liệu nhạy cảm (CCCD, sức khoẻ, tài khoản ngân hàng...) - form không có các trường này; ảnh chân dung là tuỳ chọn.
 - **Không thu số CCCD/CMND/hộ chiếu** kể cả trong ô văn bản tự do: mọi ô tự do (hồ sơ, sửa CV, yêu cầu dữ liệu, phản hồi) phải kiểm tra bằng `src/lib/sensitive-id.ts` trước khi lưu. Ô văn bản tự do mới cũng phải dùng.

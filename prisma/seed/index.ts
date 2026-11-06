@@ -21,19 +21,47 @@ const LEGAL_FILES: Array<{ type: LegalType; file: string; title: string; materia
   { type: "MARKETING", file: "marketing-policy.md", title: "Chính sách gửi tin & huỷ đăng ký", material: false },
 ];
 
+function bumpMinor(v: string) {
+  const [maj = 1, min = 0] = v.split(".").map((x) => Number.parseInt(x, 10) || 0);
+  return `${maj}.${min + 1}.0`;
+}
+
 async function seedLegal() {
   for (const l of LEGAL_FILES) {
-    const exists = await db.legalDocument.findFirst({ where: { type: l.type } });
-    if (exists) continue;
     const raw = readFileSync(join(process.cwd(), "docs/legal", l.file), "utf8");
     const content = raw.replace(/^---[\s\S]*?---\s*/, "");
+    const contentHash = createHash("sha256").update(content).digest("hex");
+    const exists = await db.legalDocument.findFirst({ where: { type: l.type } });
+    if (exists) {
+      // Bản mặc định đổi nội dung → tạo BẢN NHÁP mới (không tự công bố) để admin rà soát và công bố.
+      // Bỏ qua nếu đã có bản cùng nội dung, hoặc bản mới nhất do admin tự soạn.
+      if (await db.legalDocument.findFirst({ where: { type: l.type, contentHash } })) continue;
+      const latest = await db.legalDocument.findFirst({ where: { type: l.type }, orderBy: { createdAt: "desc" } });
+      if (!latest || latest.createdBy !== "seed") continue;
+      let version = bumpMinor(latest.version);
+      while (await db.legalDocument.findFirst({ where: { type: l.type, version } })) version = bumpMinor(version);
+      await db.legalDocument.create({
+        data: {
+          type: l.type,
+          version,
+          title: l.title,
+          content,
+          contentHash,
+          summary: "Bản cập nhật mặc định của hệ thống - rà soát rồi bấm Công bố",
+          material: l.material,
+          status: "DRAFT",
+          createdBy: "seed",
+        },
+      });
+      continue;
+    }
     await db.legalDocument.create({
       data: {
         type: l.type,
         version: "1.0.0",
         title: l.title,
         content,
-        contentHash: createHash("sha256").update(content).digest("hex"),
+        contentHash,
         summary: "Phiên bản đầu tiên",
         material: l.material,
         status: "PUBLISHED",

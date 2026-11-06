@@ -10,11 +10,10 @@ export async function devLogin(page: Page, email: string, name = "Người dùng
 }
 
 /** Hoàn tất đăng ký: tích 2 ô bắt buộc. */
-export async function completeSignup(page: Page, opts: { marketingEmail?: boolean } = {}) {
+export async function completeSignup(page: Page) {
   await expect(page.getByRole("heading", { name: "Hoàn tất đăng ký" })).toBeVisible();
   await page.locator("label[for=terms]").click();
   await page.locator("label[for=age]").click();
-  if (opts.marketingEmail) await page.locator("label[for=m-email]").click();
   await page.getByRole("button", { name: "Tạo tài khoản" }).click();
   await page.waitForURL(/\/app/, { timeout: 60_000, waitUntil: "commit" });
 }
