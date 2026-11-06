@@ -23,6 +23,8 @@ export type ParsedTemplate = {
   tokens: DesignTokens;
   previewAccent: string;
   isActive: boolean;
+  /** Mốc sửa gần nhất (ms) - dùng làm phiên bản cache ảnh xem trước. */
+  updatedAt: number;
 };
 
 const FALLBACK_TOKENS: DesignTokens = {
@@ -52,6 +54,7 @@ export function parseTemplate(t: CvTemplate): ParsedTemplate {
     tokens: tk.success ? tk.data : FALLBACK_TOKENS,
     previewAccent: t.previewAccent,
     isActive: t.isActive,
+    updatedAt: t.updatedAt.getTime(),
   };
 }
 

@@ -33,7 +33,7 @@ function compile(html: string) {
   let fn = compiled.get(html);
   if (!fn) {
     fn = hb.compile(html, { strict: false, noEscape: false, knownHelpersOnly: false });
-    if (compiled.size > 50) compiled.clear();
+    if (compiled.size > 200) compiled.clear();
     compiled.set(html, fn);
   }
   return fn;

@@ -3,12 +3,35 @@ import { DENSITIES, FONT_PAIRINGS, HEADER_STYLES, SECTION_KEYS, type SectionKey 
 
 /** Kiểu dữ liệu của luồng CV. Không chứa giá trị hồ sơ ngoài CvContent (được mã hoá khi lưu). */
 
-export const TEMPLATE_CATEGORIES = ["vietnam", "international", "industry"] as const;
+export const TEMPLATE_CATEGORIES = ["vietnam", "international", "industry", "level"] as const;
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
   vietnam: "Việt Nam",
   international: "Quốc tế",
   industry: "Theo ngành",
+  level: "Theo cấp bậc",
+};
+
+/** Cấp bậc của mẫu (nhóm "Theo cấp bậc"). */
+export const TEMPLATE_LEVELS = ["intern", "junior", "senior", "lead", "manager", "expert"] as const;
+export type TemplateLevel = (typeof TEMPLATE_LEVELS)[number];
+export const TEMPLATE_LEVEL_LABELS: Record<TemplateLevel, string> = {
+  intern: "Intern",
+  junior: "Junior",
+  senior: "Senior",
+  lead: "Leader",
+  manager: "Manager",
+  expert: "Chuyên gia",
+};
+/** Cấp bậc JD (AI phân tích) → cấp bậc mẫu nên gợi ý. */
+export const SENIORITY_TO_LEVELS: Record<string, TemplateLevel[]> = {
+  intern: ["intern"],
+  fresher: ["intern", "junior"],
+  junior: ["junior"],
+  middle: ["junior", "senior"],
+  senior: ["senior", "expert"],
+  lead: ["lead", "expert"],
+  manager: ["manager"],
 };
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Màu dạng #RRGGBB");
@@ -31,6 +54,7 @@ export const templateManifestSchema = z.object({
   atsFriendly: z.boolean().default(true),
   // Phân loại thư viện mẫu (không đổi schema DB - lưu trong manifest JSON)
   category: z.enum(TEMPLATE_CATEGORIES).default("vietnam"),
+  level: z.enum(TEMPLATE_LEVELS).optional(),
   region: z.string().trim().max(8).default("VN"),
   language: z.enum(["vi", "en"]).default("vi"),
   tags: z.array(z.string().trim().max(40)).max(12).default([]),

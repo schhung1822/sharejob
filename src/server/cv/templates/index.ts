@@ -1,11 +1,12 @@
 /**
  * Mẫu CV mặc định - chỉ dùng để seed bảng CvTemplate. Admin sửa trong Admin › Mẫu CV.
  * HTML là Handlebars: dữ liệu luôn được escape; không dùng {{{ }}}.
- * Nhóm: vietnam (file này) · international (international.ts) · industry (industry.ts).
+ * Nhóm: vietnam (file này) · international (international.ts) · industry (industry.ts) · level (levels.ts).
  */
 import { PAGE_CSS, SAFE_PALETTE, SECTION_BODY, type TemplateSeedInput } from "./shared";
 import { INTERNATIONAL_TEMPLATES } from "./international";
 import { INDUSTRY_TEMPLATES } from "./industry";
+import { LEVEL_TEMPLATES } from "./levels";
 
 export type { TemplateSeed, TemplateSeedInput } from "./shared";
 import { templateManifestSchema } from "../types";
@@ -255,7 +256,7 @@ body{font-size:10pt;line-height:1.5}
 .main h2{margin:0 0 calc(8px*var(--density));font-size:12pt;color:var(--accent);border-bottom:2px solid var(--accent-soft);padding-bottom:4px}`,
 };
 
-const ALL: TemplateSeedInput[] = [gonGang, hienDai, coDien, thanhLich, ...INTERNATIONAL_TEMPLATES, ...INDUSTRY_TEMPLATES];
+const ALL: TemplateSeedInput[] = [gonGang, hienDai, coDien, thanhLich, ...INTERNATIONAL_TEMPLATES, ...INDUSTRY_TEMPLATES, ...LEVEL_TEMPLATES];
 
 /** Toàn bộ mẫu hệ thống, manifest đã chuẩn hoá qua Zod. */
 export const DEFAULT_TEMPLATES: TemplateSeed[] = ALL.map((t) => ({ ...t, manifest: templateManifestSchema.parse(t.manifest) }));

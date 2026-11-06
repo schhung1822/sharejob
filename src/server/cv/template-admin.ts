@@ -73,7 +73,16 @@ export async function previewTemplateAction(input: TemplateDraft) {
     checkDraft(d);
     const t = { html: d.html, css: d.css, manifest: d.manifest, tokens: d.designTokens };
     const design = clampDesign(
-      { ...t, id: "", slug: d.slug, name: d.name, description: null, previewAccent: d.previewAccent, isActive: true },
+      {
+        ...t,
+        id: "",
+        slug: d.slug,
+        name: d.name,
+        description: null,
+        previewAccent: d.previewAccent,
+        isActive: true,
+        updatedAt: 0,
+      },
       {},
     );
     return { html: renderWithTemplate(t, SAMPLE_CONTENT, design, 0, { embedFonts: true, title: d.name }) };

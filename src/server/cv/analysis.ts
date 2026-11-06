@@ -49,7 +49,9 @@ export async function buildJdAnalysisInput(
     user: fillPrompt(prompt.content, {
       jd: compactJd(redactedJd),
       fields: fields.map((f) => `${f.slug}|${f.name}`).join("; "),
+      // Mẫu "Theo cấp bậc" không gửi AI (gợi ý cục bộ theo cấp bậc JD) - danh mục ngắn, tiết kiệm token
       templates: templates
+        .filter((t) => ((t.manifest ?? {}) as { category?: string }).category !== "level")
         .map((t) => {
           const m = (t.manifest ?? {}) as { category?: string; region?: string };
           return [t.slug, t.name, [m.category, m.region].filter(Boolean).join("/")].filter(Boolean).join("|");
@@ -126,23 +128,21 @@ export async function generateBlueprint(
     task: "cv_blueprint",
     system: prompt.system,
     user: fillPrompt(prompt.content, {
-      analysis: JSON.stringify(
-        {
-          jobTitle: analysis.jobTitle,
-          seniority: analysis.seniority,
-          language: analysis.language,
-          tone: analysis.tone,
-          sectionPriority: analysis.sectionPriority,
-          criteria: analysis.criteria.map((c) => ({ id: c.id, label: c.label, type: c.type })),
-          design: {
-            accentColor: analysis.designSuggestion.accentColor,
-            fontPairing: analysis.designSuggestion.fontPairing,
-            density: analysis.designSuggestion.density,
-            showPhoto: analysis.designSuggestion.showPhoto,
-            headerStyle: analysis.designSuggestion.headerStyle,
-          },
+      analysis: JSON.stringify({
+        jobTitle: analysis.jobTitle,
+        seniority: analysis.seniority,
+        language: analysis.language,
+        tone: analysis.tone,
+        sectionPriority: analysis.sectionPriority,
+        criteria: analysis.criteria.map((c) => ({ id: c.id, label: c.label, type: c.type })),
+        design: {
+          accentColor: analysis.designSuggestion.accentColor,
+          fontPairing: analysis.designSuggestion.fontPairing,
+          density: analysis.designSuggestion.density,
+          showPhoto: analysis.designSuggestion.showPhoto,
+          headerStyle: analysis.designSuggestion.headerStyle,
         },
-      ),
+      }),
       template: templateInfo,
       variables,
     }),

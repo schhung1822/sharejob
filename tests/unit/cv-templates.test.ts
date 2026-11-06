@@ -59,12 +59,26 @@ const LONG: CvContent = {
 };
 
 describe("thư viện mẫu CV", () => {
-  it("có ít nhất 18 mẫu, slug duy nhất, đủ 3 nhóm", () => {
-    expect(DEFAULT_TEMPLATES.length).toBeGreaterThanOrEqual(18);
+  it("có ít nhất 70 mẫu, slug duy nhất, đủ 4 nhóm", () => {
+    expect(DEFAULT_TEMPLATES.length).toBeGreaterThanOrEqual(70);
     expect(new Set(DEFAULT_TEMPLATES.map((t) => t.slug)).size).toBe(DEFAULT_TEMPLATES.length);
+    expect(new Set(DEFAULT_TEMPLATES.map((t) => t.name)).size).toBe(DEFAULT_TEMPLATES.length);
     const cats = new Set(DEFAULT_TEMPLATES.map((t) => t.manifest.category));
-    expect(cats).toEqual(new Set(["vietnam", "international", "industry"]));
+    expect(cats).toEqual(new Set(["vietnam", "international", "industry", "level"]));
     expect(DEFAULT_TEMPLATES.filter((t) => t.manifest.category === "international").length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("50 mẫu theo cấp bậc, đủ 6 cấp, mỗi cấp ≥ 8 mẫu", () => {
+    const lv = DEFAULT_TEMPLATES.filter((t) => t.manifest.category === "level");
+    expect(lv.length).toBe(50);
+    for (const level of ["intern", "junior", "senior", "lead", "manager", "expert"]) {
+      expect(lv.filter((t) => t.manifest.level === level).length).toBeGreaterThanOrEqual(8);
+    }
+    // Intern đưa học vấn lên trước kinh nghiệm; Manager ngược lại
+    const intern = lv.find((t) => t.manifest.level === "intern")!;
+    expect(intern.manifest.leadSections).toContain("education");
+    const manager = lv.find((t) => t.manifest.level === "manager")!;
+    expect(manager.manifest.leadSections).toContain("experience");
   });
 
   for (const t of DEFAULT_TEMPLATES) {

@@ -10,10 +10,9 @@ import { formatNumber } from "@/lib/format";
 import { requireUser } from "@/server/auth/session";
 import { jdAnalysisSchema, SENIORITY_LABELS } from "@/server/ai/schemas";
 import { liveMatchReport } from "@/server/cv/pipeline";
-import { clampDesign, listActiveTemplates, renderWithTemplate } from "@/server/cv/templates-repo";
+import { listActiveTemplates } from "@/server/cv/templates-repo";
 import { isSafeAccent } from "@/server/cv/validator";
-import { SAMPLE_CONTENT } from "@/server/cv/sample";
-import { cvDesignStateSchema } from "@/server/cv/types";
+import { cvDesignStateSchema, SENIORITY_TO_LEVELS } from "@/server/cv/types";
 import { Stepper } from "../../_components/stepper";
 import { FailedState, Processing } from "../../_components/processing";
 import { MatchReportCard } from "../../_components/match-report";
@@ -173,24 +172,24 @@ export default async function CvWizardPage({
     : null;
   const initialAccent =
     (current.success && current.data.accentColor) || aiAccent || templates[0]?.tokens.defaultAccent || "#1e3a8a";
+  // Mẫu "Theo cấp bậc" hợp với cấp bậc JD được gợi ý cục bộ (không tốn token AI)
+  const levelHint = SENIORITY_TO_LEVELS[analysis.seniority] ?? [];
   const pickerTemplates = templates.map((t) => ({
     id: t.id,
     name: t.name,
     description: t.description,
     palette: t.tokens.palette,
-    suggested: analysis.recommendedTemplates.includes(t.slug),
+    suggested:
+      analysis.recommendedTemplates.includes(t.slug) ||
+      (t.manifest.category === "level" && Boolean(t.manifest.level && levelHint.includes(t.manifest.level))),
     category: t.manifest.category,
+    level: t.manifest.level ?? null,
     region: t.manifest.region,
     standardNote: t.manifest.standardNote,
     atsFriendly: t.manifest.atsFriendly,
     hasPhoto: t.manifest.supportsPhoto,
-    html: renderWithTemplate(
-      t,
-      { ...SAMPLE_CONTENT, lang: analysis.language },
-      clampDesign(t, { accentColor: t.tokens.palette[0] }),
-      0,
-      { embedFonts: false },
-    ),
+    // Ảnh xem trước tải riêng theo màu đang chọn (không nhúng HTML của 70 mẫu vào trang)
+    preview: `/api/mau-cv/${t.id}/xem-truoc?v=${t.updatedAt}&lang=${analysis.language}`,
   }));
 
   return (

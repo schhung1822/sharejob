@@ -8,17 +8,25 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Ảnh xem trước một mẫu CV với dữ liệu mẫu (không có dữ liệu ứng viên) - dùng cho lưới /admin/mau-cv.
- * Tách khỏi trang để trang nhẹ và iframe chỉ tải khi cuộn tới. `?v=<updatedAt>` để trình duyệt cache lâu.
+ * Ảnh xem trước một mẫu CV với DỮ LIỆU MẪU (không có dữ liệu ứng viên) - dùng cho lưới /admin/mau-cv
+ * và bước chọn mẫu khi tạo CV. Tách khỏi trang để trang nhẹ, iframe chỉ tải khi cuộn tới.
+ * `?v=<updatedAt>&accent=#rrggbb&lang=vi|en` - mỗi tổ hợp được trình duyệt cache lâu.
  */
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  // Chỉ người đã đăng nhập; mẫu đang tắt chỉ quản trị viên có quyền mẫu CV xem được
   const viewer = await getViewer();
-  if (!viewer || !can(viewer.admin?.role, "templates.manage")) return new Response("Không có quyền.", { status: 403 });
+  if (!viewer) return new Response("Bạn cần đăng nhập.", { status: 401 });
   const { id } = await params;
   const row = await db.cvTemplate.findUnique({ where: { id } });
   if (!row) return new Response("Không tìm thấy mẫu.", { status: 404 });
+  if (!row.isActive && !can(viewer.admin?.role, "templates.manage"))
+    return new Response("Không tìm thấy mẫu.", { status: 404 });
+  const url = new URL(req.url);
+  const accent = url.searchParams.get("accent") ?? "";
+  const lang = url.searchParams.get("lang") === "en" ? "en" : "vi";
   const t = parseTemplate(row);
-  const html = renderWithTemplate(t, SAMPLE_CONTENT, clampDesign(t, {}), 0, { embedFonts: false });
+  const design = clampDesign(t, /^#[0-9a-fA-F]{6}$/.test(accent) ? { accentColor: accent } : {});
+  const html = renderWithTemplate(t, { ...SAMPLE_CONTENT, lang }, design, 0, { embedFonts: false });
   return new Response(html, {
     headers: {
       "content-type": "text/html; charset=utf-8",

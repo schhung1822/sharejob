@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { DEFAULT_TEMPLATES } from "../../src/server/cv/templates";
 
-const CLASSIFY_KEYS = ["category", "region", "language", "tags", "standardNote", "recommendedFor"] as const;
+const CLASSIFY_KEYS = ["category", "level", "region", "language", "tags", "standardNote", "recommendedFor"] as const;
 
 /**
  * Mẫu CV hệ thống - upsert theo slug.
