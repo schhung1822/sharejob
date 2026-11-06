@@ -132,6 +132,7 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
     content: `- **Kiểm tra cập nhật** so sánh bản đang chạy với nhánh GitHub trong \`.env\` (GITHUB_REPO, GITHUB_BRANCH) bằng token classic GITHUB_TOKEN.
 - **Cập nhật ngay** (cần mã 2FA): sao lưu cơ sở dữ liệu → build bản mới trong khi bản cũ vẫn chạy → cập nhật cấu trúc dữ liệu → chuyển bản (gián đoạn 10-30 giây) → kiểm tra. Lỗi ở bất kỳ bước nào thì **tự quay về bản cũ**.
 - Bản sao lưu DB nằm trong \`/opt/ai-cv/backups\` (giữ 10 bản gần nhất).
+- Domain ra trang dự án khác (VD n8n): SSH vào máy chủ, chạy \`sudo bash /opt/ai-cv/deploy/doctor.sh\` để tìm và sửa.
 - Đổi token GitHub: sửa GITHUB_TOKEN trong \`/opt/ai-cv/.env\` rồi chạy \`docker compose up -d\`.`,
   },
   {

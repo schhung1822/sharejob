@@ -57,6 +57,8 @@ Web luôn mở thêm cổng `127.0.0.1:<WEB_PORT>` (mặc định 3100, chỉ tr
 
 **Đăng nhập lần đầu:** cuối quá trình cài, script in **link đăng nhập dùng một lần** (15 phút) cho email chủ sở hữu - chưa cần Google. Sau đó vào **Admin › Đăng nhập Google** để nhập Client ID/Secret cho ứng viên đăng nhập. Tạo link mới bất cứ lúc nào: `cd /opt/ai-cv && docker compose exec web pnpm -s admin:login-link`.
 
+**Mở domain mà ra dự án khác (VD n8n)?** Chạy `sudo bash /opt/ai-cv/deploy/doctor.sh`: script kiểm tra web, proxy trên máy, DNS/Cloudflare, tìm site Nginx cũ đang giữ domain (hỏi trước rồi gỡ, có sao lưu và tự khôi phục nếu lỗi), cấp SSL nếu còn thiếu, chỉ chỗ cần sửa trong Cloudflare Tunnel hoặc label Traefik.
+
 Chạy lại script bất cứ lúc nào để đổi domain/chế độ - **khoá mã hoá dữ liệu trong `.env` được giữ nguyên**.
 
 > **Sao lưu `/opt/ai-cv/.env`** ra nơi an toàn. Mất `DATA_ENCRYPTION_KEY`/`DATA_HMAC_KEY` là mất toàn bộ dữ liệu ứng viên đã mã hoá.

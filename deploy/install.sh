@@ -199,7 +199,6 @@ server {
 $v6_80
     server_name $DOMAIN;
     return 301 https://\$host\$request_uri;
-  return 0
 }
 server {
     listen 443 ssl;
@@ -259,7 +258,6 @@ $DOMAIN {
 $tls_line
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:$WEB_PORT
-  return 0
 }
 # <<< ai-cv $DOMAIN
 EOF
@@ -499,6 +497,14 @@ for i in $(seq 1 60); do
   [[ $i -eq 60 ]] && warn "Web chưa phản hồi sau 3 phút. Xem log: docker compose -f $APP_DIR/docker-compose.yml logs web"
 done
 
+# ---------------------------------------------------------------- Kiểm tra domain
+title "6. Kiểm tra domain"
+if [[ "$PROXY_KIND" == "existing-tunnel" ]]; then
+  say "Dùng tunnel có sẵn: thêm Public Hostname $DOMAIN → http://localhost:$WEB_PORT rồi chạy: sudo bash $APP_DIR/deploy/doctor.sh"
+else
+  bash deploy/doctor.sh || warn "Domain chưa vào AI-CV - làm theo hướng dẫn phía trên, rồi chạy lại: sudo bash $APP_DIR/deploy/doctor.sh"
+fi
+
 # ---------------------------------------------------------------- Xong
 title "Hoàn tất"
 ok "Truy cập: ${c_b}https://$DOMAIN${c_0}"
@@ -507,6 +513,7 @@ say
 say "${c_b}Đăng nhập lần đầu${c_0} (chưa cần Google) - mở link dưới đây, dùng 1 lần, hết hạn sau 15 phút:"
 docker compose exec -T web pnpm -s admin:login-link "$OWNER_EMAIL" 2>/dev/null || warn "Chưa tạo được link. Chạy: cd $APP_DIR && docker compose exec web pnpm -s admin:login-link"
 say "Tạo link mới bất cứ lúc nào: ${c_b}cd $APP_DIR && docker compose exec web pnpm -s admin:login-link${c_0}"
+say "Domain ra trang dự án khác (VD n8n)? Chạy: ${c_b}sudo bash $APP_DIR/deploy/doctor.sh${c_0}"
 say
 say "Bước tiếp theo:"
 say "  1. Đăng nhập bằng link trên, đồng ý điều khoản - tài khoản ${c_b}$OWNER_EMAIL${c_0} trở thành Chủ sở hữu."
