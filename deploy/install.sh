@@ -174,7 +174,9 @@ setup_host_nginx() {
   local conf_dir site ssl_dir="/etc/nginx/ssl/ai-cv" v6_80="" v6_443=""
   # Chỉ nghe IPv6 khi máy có IPv6 (một số VPS tắt IPv6 - nginx sẽ lỗi nếu nghe [::])
   if [[ -s /proc/net/if_inet6 ]]; then v6_80="    listen [::]:80;"; v6_443="    listen [::]:443 ssl;"; fi
-  if [[ -d /etc/nginx/sites-available ]]; then conf_dir=/etc/nginx/sites-available; else conf_dir=/etc/nginx/conf.d; fi
+  # Chỉ dùng sites-available khi nginx.conf thật sự include sites-enabled (bản nginx.org chỉ include conf.d)
+  if [[ -d /etc/nginx/sites-available ]] && nginx -T 2>/dev/null | grep -qE '^[[:space:]]*include[[:space:]]+/etc/nginx/sites-enabled/'; then
+    conf_dir=/etc/nginx/sites-available; else conf_dir=/etc/nginx/conf.d; mkdir -p "$conf_dir"; fi
   site="$conf_dir/ai-cv-$DOMAIN.conf"
   [[ -f "$site" ]] && cp "$site" "backups/nginx-$DOMAIN-$(date +%s).conf.bak"
   local common="

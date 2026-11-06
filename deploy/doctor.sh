@@ -122,6 +122,23 @@ if is_aicv "$LOCAL443" || [[ "$PROXY_KIND" == existing-tunnel ]]; then
   exit 1
 fi
 
+# Kiểm tra cấu hình Nginx; nếu lỗi thì thử các sửa đã biết cho site AI-CV ($1), không được thì khôi phục.
+nginx_test_fix() {
+  local f="$1" bak out
+  bak="backups/nginx-ai-cv-$(date +%s).bak"; cp "$f" "$bak"
+  sed -i '/^  return 0$/d' "$f"   # dòng thừa do bản install.sh cũ
+  out=$(nginx -t 2>&1) && return 0
+  # Nginx < 1.25.1 (Ubuntu 22.04/24.04) chưa có "http2 on;"
+  sed -i 's/^    http2 on;$//; s/listen 443 ssl;/listen 443 ssl http2;/; s/listen \[::\]:443 ssl;/listen [::]:443 ssl http2;/' "$f"
+  out=$(nginx -t 2>&1) && { ok "Đã chuyển cú pháp http2 cho Nginx $(nginx -v 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)"; return 0; }
+  # Máy tắt IPv6
+  sed -i '/listen \[::\]/d' "$f"
+  out=$(nginx -t 2>&1) && { ok "Đã bỏ dòng nghe IPv6 (máy không bật IPv6)"; return 0; }
+  cp "$bak" "$f"
+  bad "nginx -t báo lỗi:"; printf '%s\n' "$out" | sed 's/^/    /'
+  return 1
+}
+
 # ---- Nginx trên máy
 fix_nginx() {
   local ours dump files f
@@ -152,8 +169,8 @@ fix_nginx() {
     elif grep -qE 'include[[:space:]]+/etc/nginx/conf\.d/' <<<"$dump"; then target="/etc/nginx/conf.d/ai-cv-$DOMAIN.conf"; fi
     if [[ -n "$target" ]] && ask_yn "Bật site AI-CV bằng liên kết $target?" y; then
       ln -sf "$real" "$target"
-      if nginx -t >/dev/null 2>&1; then systemctl reload nginx 2>/dev/null || nginx -s reload; ok "Đã bật site AI-CV trong Nginx"; FIXED=1; dump=$(nginx -T 2>/dev/null)
-      else rm -f "$target"; bad "Nginx báo lỗi - đã gỡ lại liên kết."; nginx -t; return; fi
+      if nginx_test_fix "$real"; then systemctl reload nginx 2>/dev/null || nginx -s reload; ok "Đã bật site AI-CV trong Nginx"; FIXED=1; dump=$(nginx -T 2>/dev/null)
+      else rm -f "$target"; bad "Nginx báo lỗi (xem dòng trên) - đã gỡ lại liên kết, Nginx giữ nguyên."; return; fi
     elif [[ -z "$target" ]]; then
       say "  Thêm dòng ${c_b}include $real;${c_0} vào khối http {} trong /etc/nginx/nginx.conf rồi: nginx -t && systemctl reload nginx"; return
     fi
@@ -170,7 +187,7 @@ fix_nginx() {
         if [[ "$a" == *:443 ]]; then l443+="    listen $a ssl;\n"; else l80+="    listen $a;\n"; fi
       done
       perl -0pi -e "s/(server \{\n(?:(?!server \{).)*?listen 80;\n)/\$1${l80}/s; s/(listen 443 ssl[^;]*;\n)/\$1${l443}/" "$real"
-      if nginx -t >/dev/null 2>&1; then systemctl reload nginx 2>/dev/null || nginx -s reload; ok "Đã thêm."; FIXED=1
+      if nginx_test_fix "$real"; then systemctl reload nginx 2>/dev/null || nginx -s reload; ok "Đã thêm."; FIXED=1
       else cp "$(ls -t backups/nginx-ai-cv-*.bak | head -n1)" "$real"; bad "Nginx báo lỗi - đã khôi phục."; fi
     fi
   fi
