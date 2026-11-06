@@ -197,7 +197,7 @@ async function resizeImage(file: File): Promise<string> {
       i.onerror = reject;
       i.src = url;
     });
-    const size = 400;
+    const size = 512; // máy chủ sẽ nén lại về 400×400 WebP
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
@@ -205,7 +205,7 @@ async function resizeImage(file: File): Promise<string> {
     if (!ctx) throw new Error("canvas");
     const s = Math.min(img.width, img.height);
     ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
-    return canvas.toDataURL("image/jpeg", 0.86);
+    return canvas.toDataURL("image/jpeg", 0.9);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -358,7 +358,7 @@ export function ProfileForm({
                         const f = e.target.files?.[0];
                         e.target.value = "";
                         if (!f) return;
-                        if (f.size > 1024 * 1024) return void toast.error("Ảnh tối đa 1MB.");
+                        if (f.size > 15 * 1024 * 1024) return void toast.error("Ảnh tối đa 15MB.");
                         try {
                           setAvatar(await resizeImage(f));
                           setAvatarChanged(true);
@@ -387,7 +387,7 @@ export function ProfileForm({
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Tuỳ chọn · PNG, JPG, WEBP ≤ 1MB · chỉ hiện ở mẫu có ảnh.
+                    Tuỳ chọn · PNG, JPG, WEBP ≤ 15MB · tự nén còn khoảng 20KB · chỉ hiện ở mẫu có ảnh.
                   </p>
                 </div>
               </div>

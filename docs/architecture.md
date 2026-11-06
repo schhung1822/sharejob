@@ -18,7 +18,7 @@ Next.js app (web + server actions + route handlers)
 |---|---|
 | `User` | id, googleSub, emailHash (tra cứu), email (mã hoá), role (`candidate`/`admin`), status, createdAt, lastLoginAt, deletedAt |
 | `AdminMember` | userId, role (`owner`/`admin`/`support`/`viewer`), permissions[], 2FA secret (mã hoá) |
-| `CandidateProfile` | userId, fullName*, workEmail*, phone*, city, birthYear (chỉ để kiểm tra ≥16), dataEnc* (JSON học vấn, kinh nghiệm, kỹ năng...), avatarEnc*, nameTokens (HMAC từng từ để tìm), completeness, `keyVersion` (* = mã hoá) |
+| `CandidateProfile` | userId, fullName*, workEmail*, phone*, city, birthYear (chỉ để kiểm tra ≥16), dataEnc* (JSON học vấn, kinh nghiệm, kỹ năng...), avatarEnc* (ảnh WebP 400×400 đã nén ở máy chủ, xoá EXIF/GPS - `src/server/profile/avatar.ts`), nameTokens (HMAC từng từ để tìm), completeness, `keyVersion` (* = mã hoá) |
 | `CandidateField` | profile ↔ `FieldCategory` (n-n) |
 | `School`, `FieldCategory`, `SkillCatalog` | danh mục admin quản lý; `status` (`active`/`pending` cho mục "Khác" do người dùng đề xuất) |
 | `CandidateTag`, `CandidateSegment` | thẻ thủ công; phân khúc = bộ lọc lưu sẵn (JSON) |

@@ -10,14 +10,15 @@ import { ActionError, runAction } from "@/lib/action";
 import { assertUser } from "@/server/auth/session";
 import { getProfile, saveProfile } from "./repo";
 import { profileSchema } from "./schema";
+import { compressAvatar } from "./avatar";
 import { trackServerEvent } from "@/server/tracking/server-events";
 
-const AVATAR_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
-const MAX_AVATAR_CHARS = 1_400_000; // ~1MB ảnh
+// Ảnh gửi lên (đã thu nhỏ ở trình duyệt) tối đa ~6MB; máy chủ luôn nén lại - xem ./avatar.ts
+const MAX_AVATAR_CHARS = 8_200_000;
 
 const saveSchema = z.object({
   profile: z.unknown(),
-  avatar: z.union([z.string().max(MAX_AVATAR_CHARS, "Ảnh tối đa 1MB"), z.null()]).optional(),
+  avatar: z.union([z.string().max(MAX_AVATAR_CHARS, "Ảnh quá lớn. Bạn chọn ảnh dưới 6MB nhé."), z.null()]).optional(),
 });
 
 export async function saveProfileAction(input: z.input<typeof saveSchema>) {
@@ -27,7 +28,7 @@ export async function saveProfileAction(input: z.input<typeof saveSchema>) {
     const profile = profileSchema.parse(raw);
     const idHit = findIdNumberPath(profile);
     if (idHit !== null) throw new ActionError(ID_NUMBER_MESSAGE, { [idHit]: ID_NUMBER_MESSAGE });
-    if (avatar && !AVATAR_RE.test(avatar)) throw new ActionError("Ảnh đại diện cần là PNG, JPG hoặc WEBP.");
+    const avatarToSave = avatar ? await compressAvatar(avatar) : avatar;
     // Lĩnh vực: chỉ ACTIVE hoặc mục chờ duyệt do chính người dùng đề xuất
     const allowedFields = await db.fieldCategory.count({
       where: {
@@ -38,7 +39,7 @@ export async function saveProfileAction(input: z.input<typeof saveSchema>) {
     if (allowedFields !== new Set(profile.fieldIds).size)
       throw new ActionError("Lĩnh vực đã chọn không hợp lệ. Bạn chọn lại nhé.");
     const before = await db.candidateProfile.findUnique({ where: { userId: viewer.id }, select: { isComplete: true } });
-    const saved = await saveProfile(viewer.id, profile, avatar);
+    const saved = await saveProfile(viewer.id, profile, avatarToSave);
     const eventId = before?.isComplete ? null : await trackServerEvent("profile_completed", { userId: viewer.id });
     revalidatePath("/app", "layout");
     return { completeness: saved.completeness, eventId };
