@@ -119,6 +119,14 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
 - Dùng **mã sự kiện thử** để kiểm tra trong Events Manager trước khi chạy thật.`,
   },
   {
+    routeKey: "admin.googleAuth",
+    title: "Đăng nhập Google",
+    content: `- Nhập **Client ID** và **Client Secret** của OAuth client (loại Web application) từ Google Cloud Console.
+- Dán đúng **Authorized redirect URI** hiển thị trên trang vào Google Cloud, nếu không Google báo lỗi \`redirect_uri_mismatch\`.
+- Cấu hình có hiệu lực ngay, không cần khởi động lại. Client Secret được mã hoá và không hiển thị lại.
+- Nếu Google lỗi và không vào được Admin: SSH vào máy chủ, chạy \`cd /opt/ai-cv && docker compose exec web pnpm -s admin:login-link\` để lấy link đăng nhập một lần.`,
+  },
+  {
     routeKey: "admin.update",
     title: "Cập nhật hệ thống",
     content: `- **Kiểm tra cập nhật** so sánh bản đang chạy với nhánh GitHub trong \`.env\` (GITHUB_REPO, GITHUB_BRANCH) bằng token classic GITHUB_TOKEN.

@@ -3,6 +3,8 @@ import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { db } from "@/lib/db";
 import { emailHash } from "@/lib/crypto";
+import { loadGoogleConfig, type GoogleAuthConfig } from "@/server/auth/google-config";
+import { consumeLoginLink } from "@/server/auth/login-link";
 
 /**
  * Đăng nhập: Google (scope openid email profile).
@@ -12,31 +14,47 @@ import { emailHash } from "@/lib/crypto";
 
 export const devLoginEnabled = process.env.AUTH_DEV_LOGIN === "true" && process.env.NODE_ENV !== "production";
 
-const providers: NextAuthConfig["providers"] = [];
-if (process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET) {
-  providers.push(
-    Google({
-      clientId: process.env.AUTH_GOOGLE_ID,
-      clientSecret: process.env.AUTH_GOOGLE_SECRET,
-      authorization: { params: { scope: "openid email profile", prompt: "select_account" } },
-    }),
-  );
-}
-if (devLoginEnabled) {
+function buildProviders(google: GoogleAuthConfig | null): NextAuthConfig["providers"] {
+  const providers: NextAuthConfig["providers"] = [];
+  if (google) {
+    providers.push(
+      Google({
+        clientId: google.clientId,
+        clientSecret: google.clientSecret,
+        authorization: { params: { scope: "openid email profile", prompt: "select_account" } },
+      }),
+    );
+  }
+  // Link đăng nhập dùng một lần (tạo bằng `pnpm admin:login-link` trên máy chủ)
   providers.push(
     Credentials({
-      id: "dev",
-      name: "Dev login",
-      credentials: { email: { label: "Email", type: "email" }, name: { label: "Tên", type: "text" } },
+      id: "login-link",
+      name: "Link đăng nhập một lần",
+      credentials: { token: { label: "Token", type: "text" } },
       authorize: async (creds) => {
-        const email = String(creds?.email ?? "")
-          .trim()
-          .toLowerCase();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return null;
-        return { id: `dev:${email}`, email, name: String(creds?.name || email.split("@")[0]) };
+        const email = await consumeLoginLink(String(creds?.token ?? ""));
+        if (!email) return null;
+        return { id: `link:${email}`, email, name: email.split("@")[0] };
       },
     }),
   );
+  if (devLoginEnabled) {
+    providers.push(
+      Credentials({
+        id: "dev",
+        name: "Dev login",
+        credentials: { email: { label: "Email", type: "email" }, name: { label: "Tên", type: "text" } },
+        authorize: async (creds) => {
+          const email = String(creds?.email ?? "")
+            .trim()
+            .toLowerCase();
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return null;
+          return { id: `dev:${email}`, email, name: String(creds?.name || email.split("@")[0]) };
+        },
+      }),
+    );
+  }
+  return providers;
 }
 
 async function lookupUserId(sub: string | undefined, email: string | undefined) {
@@ -51,11 +69,12 @@ async function lookupUserId(sub: string | undefined, email: string | undefined) 
   return user;
 }
 
-export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
+// Khởi tạo theo từng yêu cầu để cấu hình Google lấy từ Admin (DB) có hiệu lực ngay, không cần khởi động lại
+export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth(async () => ({
   trustHost: true,
   session: { strategy: "jwt", maxAge: 60 * 60 * 24 * 14 },
   pages: { signIn: "/dang-nhap", error: "/dang-nhap" },
-  providers,
+  providers: buildProviders(await loadGoogleConfig()),
   callbacks: {
     async jwt({ token, account, user, trigger }) {
       if (account) {
@@ -92,4 +111,4 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
       return session;
     },
   },
-});
+}));

@@ -25,6 +25,7 @@ import {
   UserIcon,
   UserCircleIcon,
   RefreshIcon,
+  GoogleIcon,
   UserMultipleIcon,
   Layers01Icon,
   NoteEditIcon,
@@ -260,6 +261,13 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: Settings01Icon,
         permission: "settings.manage",
         helpKey: "admin.settings",
+      },
+      {
+        title: "Đăng nhập Google",
+        href: "/admin/dang-nhap-google",
+        icon: GoogleIcon,
+        permission: "settings.manage",
+        helpKey: "admin.googleAuth",
       },
       {
         title: "Cập nhật hệ thống",

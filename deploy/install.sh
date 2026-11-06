@@ -59,7 +59,7 @@ say "Script sẽ: cài Docker (nếu chưa có), tải mã nguồn từ GitHub, 
 title "1. Chuẩn bị máy chủ"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl git openssl jq >/dev/null
+apt-get install -y -qq ca-certificates curl git openssl jq iproute2 >/dev/null
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   say "Đang cài Docker..."
   curl -fsSL https://get.docker.com | sh >/dev/null
@@ -109,43 +109,261 @@ mkdir -p deploy/generated deploy/certs deploy/state backups
 
 # ---------------------------------------------------------------- Domain
 title "3. Domain và SSL"
+
+# Chương trình đang giữ cổng (rỗng = cổng trống). Container của chính AI-CV coi như trống.
+port_owner() {
+  local port="$1" line proc name
+  line=$(ss -ltnpH "sport = :$port" 2>/dev/null | head -n1 || true)
+  [[ -z "$line" ]] && return 0
+  proc=$(sed -n 's/.*users:(("\([^"]*\)".*/\1/p' <<<"$line")
+  if [[ "$proc" == docker-proxy* || -z "$proc" ]]; then
+    name=$(docker ps --filter "publish=$port" --format '{{.Names}}' 2>/dev/null | head -n1 || true)
+    [[ "$name" == ai-cv-* ]] && return 0
+    echo "docker:${name:-không rõ}"
+  else
+    echo "$proc"
+  fi
+}
+free_port() { local p="$1"; while ss -ltnH "sport = :$p" 2>/dev/null | grep -q .; do p=$((p + 1)); done; echo "$p"; }
+
 say "Chọn cách dùng domain:"
-say "  ${c_b}1${c_0}) Cloudflare Tunnel - không mở cổng nào trên VPS (khuyên dùng nếu domain ở Cloudflare)"
+say "  ${c_b}1${c_0}) Cloudflare Tunnel - không cần cổng 80/443 (${c_b}khuyên dùng khi VPS đã có dự án khác${c_0})"
 say "  ${c_b}2${c_0}) Trỏ domain về IP VPS qua Cloudflare proxy (đám mây cam) + Cloudflare Origin Certificate"
 say "  ${c_b}3${c_0}) Trỏ domain thẳng về IP VPS - SSL Let's Encrypt tự động"
 while :; do ask "Lựa chọn (1/2/3)" "1"; [[ "$REPLY" =~ ^[123]$ ]] && break; done
 MODE="$REPLY"
-ask "Domain (VD: cv.noti.vn)"; DOMAIN="${REPLY#http*://}"; DOMAIN="${DOMAIN%%/*}"
+ask "Domain (VD: ai.gioithieu.vn)"; DOMAIN="${REPLY#http*://}"; DOMAIN="${DOMAIN%%/*}"
 PUBLIC_IP=$(curl -fsS4 --max-time 5 https://api.ipify.org || echo "")
+OLD_WEB_PORT=$(grep -E '^WEB_PORT=' .env 2>/dev/null | cut -d= -f2 || true)
+WEB_PORT="${OLD_WEB_PORT:-$(free_port 3100)}"
 
-CF_TUNNEL_TOKEN=""; PROFILES=""; TRUST_CF="false"; DEPLOY_MODE=""
+CF_TUNNEL_TOKEN=""; PROFILES=""; TRUST_CF="false"; DEPLOY_MODE=""; PROXY_KIND="none"; LE_EMAIL=""
+COMPOSE_FILES="docker-compose.yml"
+rm -f deploy/generated/compose.proxy.yml
+
+read_origin_cert() { # đọc Origin Certificate + key vào $1.pem/$1.key
+  local dest="$1"
+  say "Tạo chứng chỉ: Cloudflare › $DOMAIN › SSL/TLS › Origin Server › Create Certificate (PEM)."
+  say "Đặt SSL/TLS mode = ${c_b}Full (strict)${c_0}. Bản ghi A của $DOMAIN trỏ về ${c_b}${PUBLIC_IP:-IP VPS}${c_0}, bật đám mây cam."
+  say "Dán ${c_b}Origin Certificate${c_0} (từ -----BEGIN CERTIFICATE----- đến -----END CERTIFICATE-----):"
+  read_block "-----END CERTIFICATE-----"; printf '%s' "$REPLY" > "$dest.pem"
+  say "Dán ${c_b}Private Key${c_0} (từ -----BEGIN PRIVATE KEY----- đến -----END PRIVATE KEY-----):"
+  read_block "-----END PRIVATE KEY-----"; printf '%s' "$REPLY" > "$dest.key"
+  chmod 600 "$dest.key"
+  openssl x509 -in "$dest.pem" -noout >/dev/null 2>&1 || die "Chứng chỉ không hợp lệ. Chạy lại và dán đúng nội dung PEM."
+  openssl pkey -in "$dest.key" -noout >/dev/null 2>&1 || die "Private key không hợp lệ."
+  ok "Đã lưu Origin Certificate (hết hạn $(openssl x509 -in "$dest.pem" -noout -enddate | cut -d= -f2))"
+  return 0
+}
+
+check_dns_direct() {
+  local resolved
+  resolved=$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}' || true)
+  if [[ -n "$PUBLIC_IP" && "$resolved" != "$PUBLIC_IP" ]]; then
+    warn "$DOMAIN đang trỏ về '${resolved:-chưa có}', IP VPS là $PUBLIC_IP."
+    warn "Tạo bản ghi DNS A: $DOMAIN → $PUBLIC_IP (nếu dùng Cloudflare thì để đám mây XÁM) rồi tiếp tục."
+    ask_yn "Tiếp tục cài đặt?" y || die "Đã dừng. Chạy lại script sau khi trỏ DNS."
+  else
+    ok "$DOMAIN đã trỏ về $PUBLIC_IP"
+  fi
+  return 0
+}
+
+# ---- Proxy có sẵn trên VPS: Nginx (cài trên máy) ----
+setup_host_nginx() {
+  local conf_dir site ssl_dir="/etc/nginx/ssl/ai-cv" v6_80="" v6_443=""
+  # Chỉ nghe IPv6 khi máy có IPv6 (một số VPS tắt IPv6 - nginx sẽ lỗi nếu nghe [::])
+  if [[ -s /proc/net/if_inet6 ]]; then v6_80="    listen [::]:80;"; v6_443="    listen [::]:443 ssl;"; fi
+  if [[ -d /etc/nginx/sites-available ]]; then conf_dir=/etc/nginx/sites-available; else conf_dir=/etc/nginx/conf.d; fi
+  site="$conf_dir/ai-cv-$DOMAIN.conf"
+  [[ -f "$site" ]] && cp "$site" "backups/nginx-$DOMAIN-$(date +%s).conf.bak"
+  local common="
+    client_max_body_size 10m;
+    location / {
+        proxy_pass http://127.0.0.1:$WEB_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection \"upgrade\";
+        proxy_read_timeout 120s;
+    }"
+  if [[ "$MODE" == "2" ]]; then
+    mkdir -p "$ssl_dir"; read_origin_cert "$ssl_dir/$DOMAIN"
+    cat > "$site" <<EOF
+# AI-CV ($DOMAIN) - tạo bởi deploy/install.sh. Không ảnh hưởng các site khác.
+server {
+    listen 80;
+$v6_80
+    server_name $DOMAIN;
+    return 301 https://\$host\$request_uri;
+  return 0
+}
+server {
+    listen 443 ssl;
+$v6_443
+    http2 on;
+    server_name $DOMAIN;
+    ssl_certificate     $ssl_dir/$DOMAIN.pem;
+    ssl_certificate_key $ssl_dir/$DOMAIN.key;
+$common
+}
+EOF
+  else
+    check_dns_direct
+    cat > "$site" <<EOF
+# AI-CV ($DOMAIN) - tạo bởi deploy/install.sh. Không ảnh hưởng các site khác. SSL do certbot thêm.
+server {
+    listen 80;
+$v6_80
+    server_name $DOMAIN;
+$common
+}
+EOF
+  fi
+  local enabled="$site"
+  if [[ "$conf_dir" == /etc/nginx/sites-available ]]; then enabled="/etc/nginx/sites-enabled/ai-cv-$DOMAIN.conf"; ln -sf "$site" "$enabled"; fi
+  if ! nginx -t >/dev/null 2>&1; then
+    # nginx < 1.25 (VD Ubuntu 24.04) không có "http2 on;" - dùng cú pháp cũ
+    sed -i 's/^    http2 on;$//; s/listen 443 ssl;/listen 443 ssl http2;/; s/listen \[::\]:443 ssl;/listen [::]:443 ssl http2;/' "$site"
+  fi
+  if ! nginx -t; then
+    [[ "$enabled" != "$site" ]] && rm -f "$enabled"
+    local bak; bak=$(ls -t "backups/nginx-$DOMAIN-"*.conf.bak 2>/dev/null | head -n1 || true)
+    if [[ -n "$bak" ]]; then cp "$bak" "$site"; [[ "$enabled" != "$site" ]] && ln -sf "$site" "$enabled"; else rm -f "$site"; fi
+    die "Cấu hình Nginx cho $DOMAIN lỗi - đã gỡ ra, Nginx và các site khác giữ nguyên."
+  fi
+  systemctl reload nginx 2>/dev/null || nginx -s reload
+  ok "Đã thêm site $DOMAIN vào Nginx ($site)"
+  if [[ "$MODE" == "3" ]]; then
+    apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
+    if certbot --nginx -d "$DOMAIN" -m "$LE_EMAIL" --agree-tos --redirect -n; then ok "Đã cấp SSL Let's Encrypt (tự gia hạn)"; else
+      warn "Chưa cấp được SSL. Kiểm tra DNS rồi chạy: certbot --nginx -d $DOMAIN"; fi
+  fi
+}
+
+# ---- Proxy có sẵn: Caddy (cài trên máy) ----
+setup_host_caddy() {
+  local cf=/etc/caddy/Caddyfile tls_line="" ssl_dir=/etc/caddy/ai-cv
+  [[ -f "$cf" ]] || die "Không thấy $cf."
+  cp "$cf" "backups/Caddyfile-host-$(date +%s).bak"
+  if [[ "$MODE" == "2" ]]; then mkdir -p "$ssl_dir"; read_origin_cert "$ssl_dir/$DOMAIN"; chown -R caddy:caddy "$ssl_dir" 2>/dev/null || true
+    tls_line="	tls $ssl_dir/$DOMAIN.pem $ssl_dir/$DOMAIN.key"; else check_dns_direct; fi
+  sed -i "/^# >>> ai-cv $DOMAIN/,/^# <<< ai-cv $DOMAIN/d" "$cf"
+  cat >> "$cf" <<EOF
+
+# >>> ai-cv $DOMAIN (tạo bởi deploy/install.sh)
+$DOMAIN {
+$tls_line
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:$WEB_PORT
+  return 0
+}
+# <<< ai-cv $DOMAIN
+EOF
+  caddy validate --config "$cf" >/dev/null 2>&1 || { cp "$(ls -t backups/Caddyfile-host-*.bak | head -n1)" "$cf"; die "Caddyfile lỗi - đã khôi phục bản cũ."; }
+  systemctl reload caddy
+  ok "Đã thêm $DOMAIN vào Caddy trên máy ($cf)"
+}
+
+# ---- Proxy có sẵn chạy trong Docker (Traefik, nginx-proxy, ...) ----
+setup_docker_proxy() {
+  local ctr="$1" image nets net args entry resolver
+  image=$(docker inspect -f '{{.Config.Image}}' "$ctr")
+  nets=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$ctr")
+  net=$(tr ' ' '\n' <<<"$nets" | grep -vE '^(bridge|host|none)?$' | head -n1 || true)
+  [[ -n "$net" ]] || die "Container $ctr chỉ dùng mạng mặc định - không nối được. Dùng lựa chọn 1 (Cloudflare Tunnel) hoặc cấu hình tay."
+  ok "Proxy: $ctr ($image) · mạng Docker: $net"
+  args=$(docker inspect -f '{{join .Args " "}} {{join .Config.Cmd " "}}' "$ctr" 2>/dev/null || true)
+  {
+    echo "# Tạo bởi deploy/install.sh - nối web AI-CV vào mạng của proxy $ctr"
+    echo "services:"
+    echo "  web:"
+    echo "    networks: [default, edge]"
+    case "$image" in
+      *traefik*)
+        entry=$(grep -oE 'entrypoints\.[A-Za-z0-9_-]+\.address=:443' <<<"$args" | head -n1 | cut -d. -f2 || true)
+        resolver=$(grep -oE 'certificatesresolvers\.[A-Za-z0-9_-]+\.' <<<"$args" | head -n1 | cut -d. -f2 || true)
+        echo "    labels:"
+        echo "      traefik.enable: \"true\""
+        echo "      traefik.docker.network: \"$net\""
+        echo "      traefik.http.routers.ai-cv.rule: \"Host(\`$DOMAIN\`)\""
+        echo "      traefik.http.routers.ai-cv.entrypoints: \"${entry:-websecure}\""
+        echo "      traefik.http.routers.ai-cv.tls: \"true\""
+        [[ -n "$resolver" && "$MODE" == "3" ]] && echo "      traefik.http.routers.ai-cv.tls.certresolver: \"$resolver\""
+        echo "      traefik.http.services.ai-cv.loadbalancer.server.port: \"3000\""
+        PROXY_NOTE="Traefik tự nhận domain $DOMAIN qua label (entrypoint ${entry:-websecure}${resolver:+, certresolver $resolver})."
+        [[ "$MODE" == "2" ]] && PROXY_NOTE+=" Chế độ Cloudflare: Traefik dùng chứng chỉ mặc định - đặt SSL/TLS mode Full (không strict) hoặc thêm Origin Certificate vào Traefik."
+        ;;
+      *nginx-proxy*|*jwilder*|*nginxproxy*)
+        echo "    environment:"
+        echo "      VIRTUAL_HOST: \"$DOMAIN\""
+        echo "      VIRTUAL_PORT: \"3000\""
+        [[ "$MODE" == "3" ]] && { echo "      LETSENCRYPT_HOST: \"$DOMAIN\""; echo "      LETSENCRYPT_EMAIL: \"$LE_EMAIL\""; }
+        PROXY_NOTE="nginx-proxy tự nhận domain $DOMAIN qua VIRTUAL_HOST."
+        ;;
+      *)
+        PROXY_NOTE="Thêm vào cấu hình của $ctr: domain $DOMAIN → http://ai-cv-web:3000 (cùng mạng $net), rồi tải lại proxy đó."
+        ;;
+    esac
+    echo "networks:"
+    echo "  edge:"
+    echo "    external: true"
+    echo "    name: $net"
+  } > deploy/generated/compose.proxy.yml
+  # alias cố định để proxy gọi theo tên
+  sed -i 's/    networks: \[default, edge\]/    networks:\n      default: {}\n      edge:\n        aliases: [ai-cv-web]/' deploy/generated/compose.proxy.yml
+  COMPOSE_FILES="docker-compose.yml:deploy/generated/compose.proxy.yml"
+  if [[ "$MODE" == "2" ]]; then warn "Với proxy trong Docker, Origin Certificate cần được cài vào chính proxy đó."; fi
+  return 0
+}
+
+use_existing_proxy() { # $1 = chủ cổng 80/443
+  local owner="$1"
+  say
+  warn "Cổng 80/443 đang được dùng bởi ${c_b}$owner${c_0} (thường là proxy của dự án khác, VD n8n)."
+  say "AI-CV sẽ ${c_b}không${c_0} chiếm cổng này. Web chạy ở 127.0.0.1:$WEB_PORT và được thêm vào proxy đang có - các dự án khác giữ nguyên."
+  [[ "$MODE" == "3" ]] && { ask "Email nhận thông báo SSL (Let's Encrypt)" "admin@$DOMAIN"; LE_EMAIL="$REPLY"; }
+  case "$owner" in
+    nginx*) PROXY_KIND="nginx"; setup_host_nginx ;;
+    caddy*) PROXY_KIND="caddy-host"; setup_host_caddy ;;
+    docker:*) PROXY_KIND="$owner"; setup_docker_proxy "${owner#docker:}" ;;
+    *)
+      PROXY_KIND="manual"
+      PROXY_NOTE="Cấu hình $owner chuyển $DOMAIN → http://127.0.0.1:$WEB_PORT (giữ Host header, thêm X-Forwarded-For/Proto, cho phép upload 10MB)."
+      warn "$PROXY_NOTE"
+      ;;
+  esac
+  return 0
+}
+
+PROXY_NOTE=""
 case "$MODE" in
   1)
     DEPLOY_MODE="cloudflare-tunnel"; PROFILES="tunnel"; TRUST_CF="true"
     say
     say "Tạo tunnel: Cloudflare Zero Trust › Networks › Tunnels › Create a tunnel › Cloudflared."
     say "Đặt tên, chọn môi trường Docker, sao chép ${c_b}token${c_0} (chuỗi dài sau --token)."
-    say "Trong tab Public Hostname: Hostname = ${c_b}$DOMAIN${c_0}, Service = ${c_b}HTTP${c_0} · ${c_b}web:3000${c_0}"
-    ask_secret "Cloudflare Tunnel token"; CF_TUNNEL_TOKEN="${REPLY##*--token }"
+    say "Tab Public Hostname: Hostname = ${c_b}$DOMAIN${c_0}, Service = ${c_b}HTTP${c_0} · ${c_b}web:3000${c_0}"
+    say "Nếu VPS đã có cloudflared cho dự án khác: có thể thêm Public Hostname vào tunnel đó với Service ${c_b}http://localhost:$WEB_PORT${c_0} và bỏ trống token bên dưới."
+    read -r -s -p "Cloudflare Tunnel token (Enter để bỏ qua nếu dùng tunnel có sẵn): " CF_TUNNEL_TOKEN </dev/tty; echo
+    CF_TUNNEL_TOKEN="${CF_TUNNEL_TOKEN##*--token }"
+    [[ -z "$CF_TUNNEL_TOKEN" ]] && { PROFILES=""; PROXY_KIND="existing-tunnel"; PROXY_NOTE="Tunnel có sẵn: Public Hostname $DOMAIN → http://localhost:$WEB_PORT"; }
     ;;
-  2)
-    DEPLOY_MODE="cloudflare-origin"; PROFILES="proxy"; TRUST_CF="true"
-    say
-    say "Tạo chứng chỉ: Cloudflare › $DOMAIN › SSL/TLS › Origin Server › Create Certificate (PEM)."
-    say "Đặt SSL/TLS mode = ${c_b}Full (strict)${c_0}. Bản ghi DNS A của $DOMAIN trỏ về ${c_b}${PUBLIC_IP:-IP VPS}${c_0}, bật đám mây cam."
-    say "Dán ${c_b}Origin Certificate${c_0} (từ -----BEGIN CERTIFICATE----- đến -----END CERTIFICATE-----):"
-    read_block "-----END CERTIFICATE-----"; CERT="$REPLY"
-    say "Dán ${c_b}Private Key${c_0} (từ -----BEGIN PRIVATE KEY----- đến -----END PRIVATE KEY-----):"
-    read_block "-----END PRIVATE KEY-----"; KEY="$REPLY"
-    printf '%s' "$CERT" > deploy/certs/origin.pem
-    printf '%s' "$KEY" > deploy/certs/origin.key
-    chmod 600 deploy/certs/origin.key
-    openssl x509 -in deploy/certs/origin.pem -noout >/dev/null 2>&1 || die "Chứng chỉ không hợp lệ. Chạy lại và dán đúng nội dung PEM."
-    openssl pkey -in deploy/certs/origin.key -noout >/dev/null 2>&1 || die "Private key không hợp lệ."
-    ok "Đã lưu Origin Certificate (hết hạn $(openssl x509 -in deploy/certs/origin.pem -noout -enddate | cut -d= -f2))"
-    CF_V4=$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v4 | tr '\n' ' ' || true)
-    CF_V6=$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v6 | tr '\n' ' ' || true)
-    cat > deploy/generated/Caddyfile <<EOF
+  2|3)
+    [[ "$MODE" == "2" ]] && { DEPLOY_MODE="cloudflare-origin"; TRUST_CF="true"; } || { DEPLOY_MODE="direct"; TRUST_CF="false"; }
+    OWNER80=$(port_owner 80); OWNER443=$(port_owner 443)
+    if [[ -n "$OWNER80$OWNER443" ]]; then
+      use_existing_proxy "${OWNER443:-$OWNER80}"
+    else
+      PROFILES="proxy"; PROXY_KIND="own-caddy"
+      if [[ "$MODE" == "2" ]]; then
+        read_origin_cert deploy/certs/origin
+        CF_V4=$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v4 | tr '\n' ' ' || true)
+        CF_V6=$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v6 | tr '\n' ' ' || true)
+        cat > deploy/generated/Caddyfile <<EOF
 # Tạo bởi deploy/install.sh - Cloudflare proxy + Origin Certificate
 {
 	servers {
@@ -165,19 +383,10 @@ http://$DOMAIN {
 	redir https://{host}{uri} permanent
 }
 EOF
-    ;;
-  3)
-    DEPLOY_MODE="direct"; PROFILES="proxy"; TRUST_CF="false"
-    ask "Email nhận thông báo SSL (Let's Encrypt)" "admin@$DOMAIN"; LE_EMAIL="$REPLY"
-    RESOLVED=$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}' || true)
-    if [[ -n "$PUBLIC_IP" && "$RESOLVED" != "$PUBLIC_IP" ]]; then
-      warn "$DOMAIN đang trỏ về '${RESOLVED:-chưa có}', IP VPS là $PUBLIC_IP."
-      warn "Tạo bản ghi DNS A: $DOMAIN → $PUBLIC_IP (nếu dùng Cloudflare thì để đám mây XÁM), đợi vài phút rồi tiếp tục."
-      ask_yn "Tiếp tục cài đặt?" y || die "Đã dừng. Chạy lại script sau khi trỏ DNS."
-    else
-      ok "$DOMAIN đã trỏ về $PUBLIC_IP"
-    fi
-    cat > deploy/generated/Caddyfile <<EOF
+      else
+        ask "Email nhận thông báo SSL (Let's Encrypt)" "admin@$DOMAIN"; LE_EMAIL="$REPLY"
+        check_dns_direct
+        cat > deploy/generated/Caddyfile <<EOF
 # Tạo bởi deploy/install.sh - trỏ thẳng về VPS, SSL Let's Encrypt tự động
 {
 	email $LE_EMAIL
@@ -189,12 +398,14 @@ $DOMAIN {
 	reverse_proxy web:3000
 }
 EOF
+      fi
+      if command -v ufw >/dev/null && ufw status | grep -q active; then
+        ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null; ok "Đã mở cổng 80/443 trên ufw"
+      fi
+    fi
     ;;
 esac
-[[ -f deploy/generated/Caddyfile ]] || printf '# Không dùng (chế độ Cloudflare Tunnel)\n:80 {\n\trespond 404\n}\n' > deploy/generated/Caddyfile
-if [[ "$PROFILES" == "proxy" ]] && command -v ufw >/dev/null && ufw status | grep -q active; then
-  ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null; ok "Đã mở cổng 80/443 trên ufw"
-fi
+[[ -f deploy/generated/Caddyfile ]] || printf '# Không dùng Caddy riêng của AI-CV\n:80 {\n\trespond 404\n}\n' > deploy/generated/Caddyfile
 
 # ---------------------------------------------------------------- Cấu hình ứng dụng
 title "4. Cấu hình ứng dụng"
@@ -207,11 +418,8 @@ fi
 old() { grep -E "^$1=" .env 2>/dev/null | tail -n1 | cut -d= -f2- || true; }
 
 ask "Email Google của chủ sở hữu (được làm Admin khi đăng nhập lần đầu)" "$(old ADMIN_BOOTSTRAP_EMAILS)"; OWNER_EMAIL="$REPLY"
-say "Google OAuth (đăng nhập): Google Cloud Console › APIs & Services › Credentials › OAuth client ID (Web)."
-say "Authorized redirect URI: ${c_b}https://$DOMAIN/api/auth/callback/google${c_0}"
-ask "Google Client ID" "$(old AUTH_GOOGLE_ID)"; G_ID="$REPLY"
-if [[ -n "$(old AUTH_GOOGLE_SECRET)" ]] && ask_yn "Giữ Google Client Secret hiện có?" y; then G_SECRET="$(old AUTH_GOOGLE_SECRET)"; else
-  ask_secret "Google Client Secret"; G_SECRET="$REPLY"; fi
+say "Đăng nhập Google cho ứng viên: cấu hình trong ${c_b}Admin › Đăng nhập Google${c_0} sau khi cài (có hướng dẫn từng bước)."
+G_ID="$(old AUTH_GOOGLE_ID)"; G_SECRET="$(old AUTH_GOOGLE_SECRET)"
 
 if [[ -n "$KEEP_SECRETS" ]]; then
   AUTH_SECRET="$(old AUTH_SECRET)"; DEK="$(old DATA_ENCRYPTION_KEY)"; DEKV="$(old DATA_ENCRYPTION_KEY_VERSION)"
@@ -238,6 +446,8 @@ AUTH_DEV_LOGIN=false
 ADMIN_BOOTSTRAP_EMAILS=$OWNER_EMAIL
 TZ=Asia/Ho_Chi_Minh
 
+# Đăng nhập Google: cấu hình trong Admin › Đăng nhập Google (2 dòng trên chỉ dùng nếu chưa cấu hình trong Admin)
+
 # Cơ sở dữ liệu PostgreSQL + Redis (chạy trong Docker)
 POSTGRES_PASSWORD=$PGPASS
 QUEUE_INLINE=false
@@ -253,6 +463,9 @@ APP_DIR=$APP_DIR
 DEPLOY_MODE=$DEPLOY_MODE
 DOMAIN=$DOMAIN
 COMPOSE_PROFILES=$PROFILES
+COMPOSE_FILE=$COMPOSE_FILES
+PROXY_KIND=$PROXY_KIND
+WEB_PORT=$WEB_PORT
 TRUST_CF_HEADERS=$TRUST_CF
 CF_TUNNEL_TOKEN=$CF_TUNNEL_TOKEN
 
@@ -276,6 +489,7 @@ docker compose up -d postgres redis
 say "Đang tạo cấu trúc cơ sở dữ liệu..."
 docker compose run --rm -T web pnpm db:migrate
 docker compose run --rm -T web pnpm db:seed
+[[ "$PROFILES" == *proxy* ]] || docker compose rm -sf caddy >/dev/null 2>&1 || true
 docker compose up -d --remove-orphans
 say "Đang chờ web khởi động..."
 for i in $(seq 1 60); do
@@ -288,10 +502,17 @@ done
 # ---------------------------------------------------------------- Xong
 title "Hoàn tất"
 ok "Truy cập: ${c_b}https://$DOMAIN${c_0}"
+[[ -n "$PROXY_NOTE" ]] && say "  ${c_ylw}Proxy:${c_0} $PROXY_NOTE"
+say
+say "${c_b}Đăng nhập lần đầu${c_0} (chưa cần Google) - mở link dưới đây, dùng 1 lần, hết hạn sau 15 phút:"
+docker compose exec -T web pnpm -s admin:login-link "$OWNER_EMAIL" 2>/dev/null || warn "Chưa tạo được link. Chạy: cd $APP_DIR && docker compose exec web pnpm -s admin:login-link"
+say "Tạo link mới bất cứ lúc nào: ${c_b}cd $APP_DIR && docker compose exec web pnpm -s admin:login-link${c_0}"
+say
 say "Bước tiếp theo:"
-say "  1. Đăng nhập bằng ${c_b}$OWNER_EMAIL${c_0} - tài khoản này trở thành Chủ sở hữu."
-say "  2. Admin › Tài khoản của tôi: bật xác thực 2 bước (bắt buộc cho cập nhật, xoá dữ liệu...)."
-say "  3. Admin › Cài đặt: nhập thông tin pháp nhân. Admin › Nhà cung cấp AI / Kênh gửi: cấu hình."
-say "  4. Cập nhật phiên bản mới: Admin › Cập nhật hệ thống (hoặc: sudo bash $APP_DIR/deploy/update.sh)."
-[[ "$MODE" == "1" ]] && say "  Kiểm tra tunnel: Cloudflare Zero Trust › Tunnels phải báo ${c_b}HEALTHY${c_0}."
+say "  1. Đăng nhập bằng link trên, đồng ý điều khoản - tài khoản ${c_b}$OWNER_EMAIL${c_0} trở thành Chủ sở hữu."
+say "  2. Admin › ${c_b}Đăng nhập Google${c_0}: nhập Client ID/Secret để ứng viên đăng nhập bằng Google."
+say "  3. Admin › Tài khoản của tôi: bật xác thực 2 bước (bắt buộc cho cập nhật, xoá dữ liệu...)."
+say "  4. Admin › Cài đặt: thông tin pháp nhân. Admin › Nhà cung cấp AI / Kênh gửi: cấu hình."
+say "  5. Cập nhật phiên bản mới: Admin › Cập nhật hệ thống (hoặc: sudo bash $APP_DIR/deploy/update.sh)."
+[[ "$MODE" == "1" && -n "$CF_TUNNEL_TOKEN" ]] && say "  Kiểm tra tunnel: Cloudflare Zero Trust › Tunnels phải báo ${c_b}HEALTHY${c_0}."
 warn "Sao lưu file $APP_DIR/.env ra nơi an toàn - chứa khoá mã hoá dữ liệu ứng viên."

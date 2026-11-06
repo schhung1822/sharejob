@@ -7,6 +7,7 @@ import { LogoMark } from "@/components/brand/logo";
 import { devLoginEnabled } from "@/auth";
 import { devSignIn, googleSignIn } from "@/server/auth/signup";
 import { getAuthState } from "@/server/auth/session";
+import { loadGoogleConfig } from "@/server/auth/google-config";
 
 export const metadata = { title: "Đăng nhập" };
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ const ERRORS: Record<string, string> = {
   OAuthAccountNotLinked: "Email này đã liên kết với cách đăng nhập khác.",
   AccessDenied: "Bạn đã huỷ đăng nhập hoặc không có quyền truy cập.",
   Configuration: "Đăng nhập Google chưa được cấu hình. Liên hệ quản trị viên.",
-  CredentialsSignin: "Email không hợp lệ.",
+  CredentialsSignin: "Link đăng nhập không hợp lệ, đã dùng hoặc đã hết hạn. Bạn tạo link mới trên máy chủ nhé.",
 };
 
 function GoogleMark() {
@@ -44,7 +45,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (st.state === "user") redirect("/bat-dau");
   if (st.state === "pending") redirect("/dang-ky/hoan-tat");
   const { error } = await searchParams;
-  const googleReady = Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
+  const googleReady = Boolean(await loadGoogleConfig());
   return (
     <div className="flex justify-center px-4 pt-12 md:pt-20">
       <section className="glass flex w-full max-w-md flex-col gap-6 rounded-[2rem] p-8" aria-labelledby="login-title">
@@ -72,7 +73,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </Button>
           {!googleReady ? (
             <p className="mt-2 text-center text-xs text-muted-foreground">
-              Đăng nhập Google chưa được cấu hình (AUTH_GOOGLE_ID).
+              Đăng nhập Google chưa được cấu hình. Quản trị viên vào Admin › Đăng nhập Google để thiết lập.
             </p>
           ) : null}
         </form>

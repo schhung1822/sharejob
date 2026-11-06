@@ -35,13 +35,27 @@ curl -fsSL -H "Authorization: token <GITHUB_TOKEN>" \
 sudo bash install.sh
 ```
 
-Script hỏi lần lượt: GitHub username + token (lưu vào `.env` để cập nhật sau này), thư mục cài (mặc định `/opt/ai-cv`), **cách dùng domain**, email chủ sở hữu, Google OAuth. Sau đó tự sinh khoá bí mật, build, tạo cơ sở dữ liệu và chạy.
+Script hỏi lần lượt: GitHub username + token (lưu vào `.env` để cập nhật sau này), thư mục cài (mặc định `/opt/ai-cv`), **cách dùng domain**, email chủ sở hữu. Sau đó tự sinh khoá bí mật, build, tạo cơ sở dữ liệu và chạy.
 
 | Lựa chọn | Khi nào dùng | Cần chuẩn bị |
 |---|---|---|
-| **1. Cloudflare Tunnel** | Domain ở Cloudflare, không muốn mở cổng nào trên VPS | Zero Trust › Networks › Tunnels › tạo tunnel (Docker) → token; Public Hostname: domain → `HTTP` · `web:3000` |
-| **2. Cloudflare proxy + Origin Certificate** | Domain ở Cloudflare, trỏ bản ghi A về IP VPS (đám mây cam) | SSL/TLS › Origin Server › Create Certificate (PEM) - dán cert và key khi script hỏi; đặt SSL/TLS mode **Full (strict)** |
-| **3. Trỏ thẳng IP VPS** | Domain ở bất kỳ nhà cung cấp nào | Bản ghi A → IP VPS (nếu dùng Cloudflare thì để đám mây xám); cổng 80/443 mở; SSL Let's Encrypt tự động |
+| **1. Cloudflare Tunnel** | Domain ở Cloudflare. **Khuyên dùng khi VPS đã có dự án khác** (không cần cổng 80/443) | Zero Trust › Networks › Tunnels › tạo tunnel (Docker) → token; Public Hostname: domain → `HTTP` · `web:3000`. Đã có cloudflared cho dự án khác: thêm Public Hostname → `http://localhost:<WEB_PORT>` và bỏ trống token |
+| **2. Cloudflare proxy + Origin Certificate** | Domain ở Cloudflare, bản ghi A → IP VPS (đám mây cam) | SSL/TLS › Origin Server › Create Certificate (PEM) - dán cert và key khi script hỏi; SSL/TLS mode **Full (strict)** |
+| **3. Trỏ thẳng IP VPS** | Domain ở bất kỳ nhà cung cấp nào | Bản ghi A → IP VPS (Cloudflare thì để đám mây xám); SSL Let's Encrypt tự động |
+
+**VPS đã có dự án khác dùng cổng 80/443** (VD n8n sau Nginx/Traefik): ở lựa chọn 2 và 3, script tự phát hiện chương trình đang giữ cổng và **thêm domain vào đó, không đụng tới dự án khác**:
+
+| Proxy đang có | Script làm gì |
+|---|---|
+| Nginx cài trên máy | Tạo site riêng `ai-cv-<domain>.conf` (chuyển tới `127.0.0.1:<WEB_PORT>`, upload 10MB), SSL bằng Origin Certificate hoặc certbot. Lỗi thì tự gỡ, Nginx giữ nguyên |
+| Caddy cài trên máy | Thêm khối `<domain>` vào `/etc/caddy/Caddyfile` (có đánh dấu, chạy lại không trùng), lỗi thì khôi phục bản cũ |
+| Traefik trong Docker (bộ cài n8n chính thức) | Nối web vào mạng Docker của Traefik + gắn label `Host(<domain>)`, tự đọc entrypoint và certresolver đang dùng |
+| nginx-proxy trong Docker | Nối mạng + `VIRTUAL_HOST`/`LETSENCRYPT_HOST` |
+| Khác | In hướng dẫn: chuyển `<domain>` → `http://127.0.0.1:<WEB_PORT>` |
+
+Web luôn mở thêm cổng `127.0.0.1:<WEB_PORT>` (mặc định 3100, chỉ trong máy) để các proxy/tunnel có sẵn chuyển vào.
+
+**Đăng nhập lần đầu:** cuối quá trình cài, script in **link đăng nhập dùng một lần** (15 phút) cho email chủ sở hữu - chưa cần Google. Sau đó vào **Admin › Đăng nhập Google** để nhập Client ID/Secret cho ứng viên đăng nhập. Tạo link mới bất cứ lúc nào: `cd /opt/ai-cv && docker compose exec web pnpm -s admin:login-link`.
 
 Chạy lại script bất cứ lúc nào để đổi domain/chế độ - **khoá mã hoá dữ liệu trong `.env` được giữ nguyên**.
 

@@ -4,6 +4,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { emailHash, encrypt, encryptOptional } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
+import { AuthError } from "next-auth";
+import { redirect } from "next/navigation";
 import { signIn, unstable_update } from "@/auth";
 import { getAuthState, getViewer } from "@/server/auth/session";
 import { getPublishedDoc, needsReconsent, recordConsent } from "@/server/legal";
@@ -39,7 +41,7 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
     const user = await db.$transaction(async (tx) => {
       const u = await tx.user.create({
         data: {
-          googleSub: st.authSub || null,
+          googleSub: st.authSub?.startsWith("google:") ? st.authSub : null,
           emailHash: hash,
           emailEnc: encrypt(st.email.toLowerCase()),
           nameEnc: encryptOptional(st.name),
@@ -97,4 +99,14 @@ export async function devSignIn(formData: FormData) {
     name: String(formData.get("name") ?? ""),
     redirectTo: "/bat-dau",
   });
+}
+
+export async function loginLinkSignIn(formData: FormData) {
+  try {
+    await signIn("login-link", { token: String(formData.get("token") ?? "").slice(0, 100), redirectTo: "/bat-dau" });
+  } catch (e) {
+    // Link sai/đã dùng/hết hạn: về trang đăng nhập kèm thông báo thay vì lỗi 500
+    if (e instanceof AuthError) redirect("/dang-nhap?error=CredentialsSignin");
+    throw e;
+  }
 }
