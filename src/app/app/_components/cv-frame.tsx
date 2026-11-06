@@ -25,11 +25,14 @@ export function recolorHtml(html: string, hex: string) {
  */
 export function CvFrame({
   html,
+  src,
   fit = "width",
   className,
   title = "Bản xem trước CV",
 }: {
-  html: string;
+  html?: string;
+  /** Tải HTML từ URL thay vì nhúng chuỗi (trang danh sách nhẹ hơn nhiều). */
+  src?: string;
   fit?: "width" | "page";
   className?: string;
   title?: string;
@@ -38,6 +41,25 @@ export function CvFrame({
   const frame = React.useRef<HTMLIFrameElement>(null);
   const [scale, setScale] = React.useState(0.5);
   const [height, setHeight] = React.useState(A4_HEIGHT);
+  // Thumbnail (fit="page") chỉ dựng iframe khi sắp cuộn tới: lưới 20 mẫu không phải vẽ 20 CV cùng lúc
+  const [visible, setVisible] = React.useState(fit !== "page");
+
+  React.useEffect(() => {
+    if (visible) return;
+    const el = wrap.current;
+    if (!el || typeof IntersectionObserver === "undefined") return setVisible(true);
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "400px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible]);
 
   React.useEffect(() => {
     const el = wrap.current;
@@ -65,17 +87,22 @@ export function CvFrame({
       className={cn("relative w-full overflow-hidden", className)}
       style={{ height: shownHeight * scale }}
     >
-      <iframe
-        ref={frame}
-        title={title}
-        srcDoc={html}
-        sandbox="allow-same-origin"
-        onLoad={measure}
-        className="absolute top-0 left-0 origin-top-left border-0 bg-white"
-        style={{ width: A4_WIDTH, height: shownHeight, transform: `scale(${scale})` }}
-        tabIndex={fit === "page" ? -1 : 0}
-        aria-hidden={fit === "page" ? true : undefined}
-      />
+      {visible ? null : <div className="absolute inset-0 animate-pulse bg-muted/40" aria-hidden="true" />}
+      {visible ? (
+        <iframe
+          ref={frame}
+          title={title}
+          srcDoc={src ? undefined : html}
+          src={src}
+          loading="lazy"
+          sandbox="allow-same-origin"
+          onLoad={measure}
+          className="absolute top-0 left-0 origin-top-left border-0 bg-white"
+          style={{ width: A4_WIDTH, height: shownHeight, transform: `scale(${scale})` }}
+          tabIndex={fit === "page" ? -1 : 0}
+          aria-hidden={fit === "page" ? true : undefined}
+        />
+      ) : null}
     </div>
   );
 }

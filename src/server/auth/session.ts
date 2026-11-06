@@ -69,6 +69,9 @@ export async function requireUser(opts: { skipReconsent?: boolean } = {}): Promi
 export async function requireAdmin(
   permission: Permission = "dashboard.view",
 ): Promise<Viewer & { admin: NonNullable<Viewer["admin"]> }> {
+  // Chưa đăng nhập mà vào /admin → form đăng nhập quản trị (email + mật khẩu / Google), không qua trang ứng viên
+  const st = await getAuthState();
+  if (st.state === "anonymous") redirect("/dang-nhap/quan-tri");
   const viewer = await requireUser({ skipReconsent: true });
   if (!viewer.admin) redirect("/app");
   if (!can(viewer.admin.role, permission)) redirect("/admin/khong-co-quyen");

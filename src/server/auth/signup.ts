@@ -127,7 +127,7 @@ export async function adminPasswordSignIn(input: {
       email: String(input?.email ?? "").slice(0, 200),
       password: String(input?.password ?? "").slice(0, 200),
       code: String(input?.code ?? "").slice(0, 10),
-      redirectTo: "/admin",
+      redirectTo: "/bat-dau", // ghi lần đăng nhập rồi chuyển tới /admin
     });
   } catch (e) {
     if (e instanceof AuthError) {

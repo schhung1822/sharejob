@@ -6,8 +6,7 @@ import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
 import { formatDate, formatNumber } from "@/lib/format";
 import { requireAdmin } from "@/server/auth/session";
-import { clampDesign, parseTemplate, renderWithTemplate } from "@/server/cv/templates-repo";
-import { SAMPLE_CONTENT } from "@/server/cv/sample";
+import { parseTemplate } from "@/server/cv/templates-repo";
 import { TEMPLATE_CATEGORIES, TEMPLATE_CATEGORY_LABELS, type TemplateCategory } from "@/server/cv/types";
 import { cn } from "@/lib/utils";
 import { TemplateRowActions, TemplateThumb } from "./row-actions";
@@ -26,12 +25,8 @@ export default async function AdminTemplatesPage({ searchParams }: { searchParam
   const count = new Map(usage.map((u) => [u.templateId, u._count._all]));
   const all = rows.map((r, index) => {
     const t = parseTemplate(r);
-    return {
-      t,
-      updatedAt: r.updatedAt,
-      index,
-      html: renderWithTemplate(t, SAMPLE_CONTENT, clampDesign(t, {}), 0, { embedFonts: false }),
-    };
+    // Ảnh xem trước tải riêng (lazy) qua /api/mau-cv/[id]/xem-truoc - trang không nhúng 20 bản HTML CV
+    return { t, updatedAt: r.updatedAt, index, preview: `/api/mau-cv/${r.id}/xem-truoc?v=${r.updatedAt.getTime()}` };
   });
   const templates = group ? all.filter((x) => x.t.manifest.category === group) : all;
   const chips: Array<{ key: TemplateCategory | null; label: string; n: number }> = [
@@ -61,7 +56,9 @@ export default async function AdminTemplatesPage({ searchParams }: { searchParam
             aria-current={group === c.key ? "page" : undefined}
             className={cn(
               "inline-flex h-9 items-center gap-1.5 rounded-4xl border px-4 text-sm font-medium transition-colors",
-              group === c.key ? "border-primary/40 bg-primary/10 text-primary" : "bg-card text-muted-foreground hover:text-foreground",
+              group === c.key
+                ? "border-primary/40 bg-primary/10 text-primary"
+                : "bg-card text-muted-foreground hover:text-foreground",
             )}
           >
             {c.label} <span className="font-mono text-xs tabular">{c.n}</span>
@@ -83,18 +80,23 @@ export default async function AdminTemplatesPage({ searchParams }: { searchParam
         </div>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {templates.map(({ t, html, updatedAt, index: i }) => (
+          {templates.map(({ t, preview, updatedAt, index: i }) => (
             <li key={t.id} className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
-              <Link prefetch={false}
+              <Link
+                prefetch={false}
                 href={`/admin/mau-cv/${t.id}`}
                 className="overflow-hidden rounded-xl border bg-white"
                 aria-label={`Sửa mẫu ${t.name}`}
               >
-                <TemplateThumb html={html} />
+                <TemplateThumb src={preview} />
               </Link>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <Link prefetch={false} href={`/admin/mau-cv/${t.id}`} className="truncate font-semibold hover:underline">
+                  <Link
+                    prefetch={false}
+                    href={`/admin/mau-cv/${t.id}`}
+                    className="truncate font-semibold hover:underline"
+                  >
                     {t.name}
                   </Link>
                   <span className="truncate font-mono text-xs text-muted-foreground">{t.slug}</span>

@@ -16,8 +16,8 @@ import {
 } from "@/server/cv/template-admin";
 import { CvFrame } from "@/app/app/_components/cv-frame";
 
-export function TemplateThumb({ html }: { html: string }) {
-  return <CvFrame html={html} fit="page" title="Xem trước mẫu" />;
+export function TemplateThumb({ src }: { src: string }) {
+  return <CvFrame src={src} fit="page" title="Xem trước mẫu" />;
 }
 
 export function TemplateRowActions({
