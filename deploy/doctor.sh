@@ -60,6 +60,7 @@ done
 check_local_proxy
 if is_aicv "$LOCAL443"; then ok "Proxy trên máy chuyển https://$DOMAIN → AI-CV"
 elif [[ -n "$LOCAL443" ]]; then bad "Proxy trên máy trả https://$DOMAIN về ${c_b}dự án khác${c_0} (không phải AI-CV)"
+  say "  Trang nhận được: $(grep -oiE '<title>[^<]*' <<<"$LOCAL443" | head -n1 | sed 's/<title>//I' || true)$(head -c 120 <<<"$LOCAL443" | tr '\n' ' ' | grep -v '<' || true)"
 else say "  Cổng 443 trên máy không trả lời cho $DOMAIN"; fi
 
 # ---- 4. Từ Internet (DNS thật)
@@ -83,15 +84,17 @@ title "Nguyên nhân và cách sửa"
 CFD_HOST=$(pgrep -a cloudflared 2>/dev/null | head -n1 || true)
 CFD_CTR=$(docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null | awk '$2 ~ /cloudflared/ && $1 !~ /^ai-cv-/ {print $1}' | head -n1)
 fix_tunnel_hint() {
-  warn "VPS có Cloudflare Tunnel ${c_b}${CFD_CTR:-cloudflared (chạy trên máy)}${c_0}. Rất có thể Public Hostname $DOMAIN trong tunnel đó đang trỏ vào n8n."
-  say "  Sửa trên Cloudflare: Zero Trust › Networks › Tunnels › (tunnel của n8n) › Public Hostname › $DOMAIN › Edit:"
+  warn "VPS có Cloudflare Tunnel ${c_b}${CFD_CTR:-cloudflared (chạy trên máy)}${c_0} (của dự án khác)."
+  say "  Chỉ liên quan nếu trong Cloudflare › DNS, bản ghi ${c_b}$DOMAIN${c_0} có loại ${c_b}Tunnel${c_0} (hoặc CNAME …cfargotunnel.com)."
+  say "  Nếu là bản ghi ${c_b}A → ${PUBLIC_IP:-IP VPS}${c_0} thì bỏ qua phần này (trả lời n)."
+  say "  Nếu là Tunnel: Zero Trust › Networks › Tunnels › (tunnel đó) › Public Hostname › $DOMAIN › Edit:"
   if [[ -n "$CFD_CTR" ]]; then
     local mode; mode=$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$CFD_CTR" 2>/dev/null)
     if [[ "$mode" == host ]]; then
       say "    Service: ${c_b}HTTP${c_0} · ${c_b}localhost:$WEB_PORT${c_0}"
     else
       say "    Service: ${c_b}HTTP${c_0} · ${c_b}ai-cv-web-1:3000${c_0}  (cần nối tunnel vào mạng AI-CV - script làm được ngay)"
-      if ask_yn "Nối container $CFD_CTR vào mạng Docker của AI-CV (không ảnh hưởng n8n)?" y; then
+      if ask_yn "Bản ghi là Tunnel - nối container $CFD_CTR vào mạng Docker của AI-CV (không ảnh hưởng dự án đó)?" n; then
         local net; net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' ai-cv-web-1 | tr ' ' '\n' | grep -m1 '_default$')
         if docker network connect "$net" "$CFD_CTR" 2>/dev/null || docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' "$net" | grep -qw "$CFD_CTR"; then
           ok "Đã nối $CFD_CTR vào mạng $net. Trong Cloudflare đặt Service = HTTP · ai-cv-web-1:3000"
@@ -126,7 +129,51 @@ fix_nginx() {
   if [[ -z "$ours" ]]; then
     bad "Nginx chưa có site cho $DOMAIN. Chạy lại: sudo bash $APP_DIR/deploy/install.sh (chọn lựa chọn 2 hoặc 3)."; return
   fi
-  dump=$(nginx -T 2>/dev/null)
+  # Nginx giữ cổng có phải Nginx của máy không (hay Nginx trong container dùng network host)
+  local pid ctr
+  pid=$(ss -ltnpH "sport = :443" 2>/dev/null | grep -oE 'pid=[0-9]+' | head -n1 | cut -d= -f2)
+  if [[ -n "$pid" ]] && grep -qE 'docker|containerd|kubepods' "/proc/$pid/cgroup" 2>/dev/null; then
+    ctr=$(docker ps -q 2>/dev/null | xargs -r docker inspect -f '{{.State.Pid}} {{.Name}}' 2>/dev/null | while read -r p n; do
+      if [[ "$p" == "$pid" ]] || grep -qw "$p" <<<"$(ps -o ppid= -p "$pid" 2>/dev/null)"; then echo "${n#/}"; fi; done | head -n1)
+    bad "Nginx đang giữ cổng 443 chạy ${c_b}trong container ${ctr:-Docker}${c_0} (network host), không phải Nginx của máy - file cấu hình AI-CV trong /etc/nginx không có tác dụng."
+    say "  Cách sửa: thêm vào cấu hình Nginx của container đó một server cho $DOMAIN → proxy_pass http://127.0.0.1:$WEB_PORT;"
+    say "  (mẫu: $ours), hoặc chạy lại install.sh chọn lựa chọn 1 - Cloudflare Tunnel riêng cho AI-CV."
+    return
+  fi
+  local dump; dump=$(nginx -T 2>/dev/null)
+  local real; real=$(readlink -f "$ours")
+  # Site AI-CV có thực sự được Nginx nạp không
+  local loaded=0 cf
+  while read -r cf; do [[ "$(readlink -f "$cf")" == "$real" ]] && loaded=1; done < <(sed -n 's/^# configuration file \(.*\):$/\1/p' <<<"$dump")
+  if [[ $loaded == 0 ]]; then
+    bad "Nginx ${c_b}không nạp${c_0} file $ours (site chưa được bật)."
+    local target=""
+    if grep -qE 'include[[:space:]]+/etc/nginx/sites-enabled/' <<<"$dump"; then target="/etc/nginx/sites-enabled/ai-cv-$DOMAIN.conf"
+    elif grep -qE 'include[[:space:]]+/etc/nginx/conf\.d/' <<<"$dump"; then target="/etc/nginx/conf.d/ai-cv-$DOMAIN.conf"; fi
+    if [[ -n "$target" ]] && ask_yn "Bật site AI-CV bằng liên kết $target?" y; then
+      ln -sf "$real" "$target"
+      if nginx -t >/dev/null 2>&1; then systemctl reload nginx 2>/dev/null || nginx -s reload; ok "Đã bật site AI-CV trong Nginx"; FIXED=1; dump=$(nginx -T 2>/dev/null)
+      else rm -f "$target"; bad "Nginx báo lỗi - đã gỡ lại liên kết."; nginx -t; return; fi
+    elif [[ -z "$target" ]]; then
+      say "  Thêm dòng ${c_b}include $real;${c_0} vào khối http {} trong /etc/nginx/nginx.conf rồi: nginx -t && systemctl reload nginx"; return
+    fi
+  fi
+  # Site cũ nghe theo IP cụ thể (VD listen 103.x.x.x:443) thì Nginx bỏ qua site nghe *:443 cho IP đó
+  local ips; ips=$(awk '/^# configuration file /{f=$4} {print f" "$0}' <<<"$dump" | grep -vF "ai-cv-$DOMAIN.conf" \
+    | grep -oE 'listen[[:space:]]+\[?[0-9a-fA-F.:]+\]?:(443|80)\b' | awk '{print $2}' | grep -vE '^(0\.0\.0\.0|\[::\]):' | sort -u)
+  if [[ -n "$ips" ]] && ! grep -qF "$(head -n1 <<<"$ips")" "$real"; then
+    bad "Site khác nghe theo IP cụ thể ($(tr '\n' ' ' <<<"$ips")) - Nginx sẽ không dùng site AI-CV cho các IP đó."
+    if ask_yn "Thêm các địa chỉ này vào site AI-CV?" y; then
+      cp "$real" "backups/nginx-ai-cv-$(date +%s).bak"
+      local a l80="" l443=""
+      for a in $ips; do
+        if [[ "$a" == *:443 ]]; then l443+="    listen $a ssl;\n"; else l80+="    listen $a;\n"; fi
+      done
+      perl -0pi -e "s/(server \{\n(?:(?!server \{).)*?listen 80;\n)/\$1${l80}/s; s/(listen 443 ssl[^;]*;\n)/\$1${l443}/" "$real"
+      if nginx -t >/dev/null 2>&1; then systemctl reload nginx 2>/dev/null || nginx -s reload; ok "Đã thêm."; FIXED=1
+      else cp "$(ls -t backups/nginx-ai-cv-*.bak | head -n1)" "$real"; bad "Nginx báo lỗi - đã khôi phục."; fi
+    fi
+  fi
   # File khác (không phải của AI-CV) cũng khai báo server_name $DOMAIN → tranh domain với AI-CV
   files=$(awk -v d="$DOMAIN" '
     /^# configuration file / { f=$4; sub(/:$/, "", f) }
