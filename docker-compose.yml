@@ -1,19 +1,47 @@
-# Chạy toàn bộ hệ thống: docker compose up -d --build
-# Lần đầu: docker compose run --rm web pnpm db:migrate && docker compose run --rm web pnpm db:seed
+# AI-CV - triển khai bằng Docker.
+# Cài lần đầu: sudo bash deploy/install.sh   (tự tạo .env, chọn cách dùng domain, build và chạy)
+# Cập nhật:    Admin › Cập nhật hệ thống, hoặc: sudo bash deploy/update.sh
+#
+# Profile (đặt COMPOSE_PROFILES trong .env):
+#   tunnel  - Cloudflare Tunnel (cloudflared), không mở cổng nào trên VPS
+#   proxy   - Caddy reverse proxy cổng 80/443 (Cloudflare Origin Certificate hoặc Let's Encrypt)
+name: ai-cv
+
+x-app: &app
+  image: ai-cv-app:latest
+  build:
+    context: .
+    args:
+      GIT_SHA: ${GIT_SHA:-unknown}
+      BUILD_TIME: ${BUILD_TIME:-unknown}
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/ai_cv
+    REDIS_URL: redis://redis:6379
+    UPDATER_URL: http://updater:9000
+    NODE_ENV: production
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ai_cv
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_cv"]
       interval: 5s
-      retries: 10
+      timeout: 5s
+      retries: 20
 
   redis:
     image: redis:7-alpine
@@ -21,34 +49,68 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   web:
-    build: .
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/ai_cv
-      REDIS_URL: redis://redis:6379
-    ports:
-      - "3000:3000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_started
-    command: ["pnpm", "start"]
+    <<: *app
+    command: ["pnpm", "start", "-p", "3000", "-H", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
 
   worker:
-    build: .
+    <<: *app
+    command: ["pnpm", "worker"]
+
+  # Bộ cập nhật: nhận lệnh từ Admin (mạng nội bộ, có token), chạy deploy/update.sh.
+  # Chỉ container này giữ quyền Docker - web không bao giờ có.
+  updater:
+    image: ai-cv-updater:latest
+    build: ./deploy/updater
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/ai_cv
-      REDIS_URL: redis://redis:6379
+      APP_DIR: ${APP_DIR:-/opt/ai-cv}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${APP_DIR:-/opt/ai-cv}:${APP_DIR:-/opt/ai-cv}
+    working_dir: ${APP_DIR:-/opt/ai-cv}
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["proxy"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/generated/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/certs:/etc/caddy/certs:ro
+      - caddydata:/data
+      - caddyconfig:/config
     depends_on:
       - web
-    command: ["pnpm", "worker"]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:-}
+    depends_on:
+      - web
 
 volumes:
   pgdata:
   redisdata:
+  caddydata:
+  caddyconfig:

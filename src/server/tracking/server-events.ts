@@ -1,4 +1,5 @@
 import "server-only";
+import { clientIp } from "@/lib/client-ip";
 import { cookies, headers } from "next/headers";
 import { getContact } from "@/server/profile/repo";
 import { getServerSecrets, recordSendStatus, type TrackingConfig } from "./config";
@@ -35,7 +36,7 @@ export async function readRequestContext(): Promise<RequestTrackingContext | nul
   try {
     const h = await headers();
     const c = await cookies();
-    const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
+    const ip = clientIp(h);
     return {
       ip,
       userAgent: h.get("user-agent"),

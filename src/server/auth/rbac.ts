@@ -20,6 +20,7 @@ export const PERMISSIONS = [
   "admins.manage",
   "settings.manage",
   "audit.view",
+  "system.update",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -28,7 +29,7 @@ const ALL = new Set<Permission>(PERMISSIONS);
 
 export const ROLE_PERMISSIONS: Record<AdminRole, Set<Permission>> = {
   OWNER: ALL,
-  ADMIN: new Set(PERMISSIONS.filter((p) => p !== "admins.manage" && p !== "legal.manage")),
+  ADMIN: new Set(PERMISSIONS.filter((p) => p !== "admins.manage" && p !== "legal.manage" && p !== "system.update")),
   SUPPORT: new Set<Permission>([
     "dashboard.view",
     "candidates.view",
@@ -62,4 +63,5 @@ export const SENSITIVE_ACTIONS = [
   "ai.config",
   "messaging.config",
   "admins.manage",
+  "system.update",
 ] as const;

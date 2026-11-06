@@ -25,16 +25,47 @@ Không có Google OAuth khi phát triển? Đặt `AUTH_DEV_LOGIN=true` để đ
 
 Email trong `ADMIN_BOOTSTRAP_EMAILS` trở thành **Chủ sở hữu** khi đăng nhập lần đầu.
 
-## Triển khai bằng Docker
+## Triển khai lên VPS (Docker)
+
+Yêu cầu: VPS Ubuntu 22.04+ hoặc Debian 12+, tối thiểu 2 vCPU · 4GB RAM (script tự tạo swap nếu RAM thấp), 20GB đĩa; một domain; GitHub username + **token classic** có quyền `repo`.
 
 ```bash
-cp .env.example .env        # điền đầy đủ, AUTH_DEV_LOGIN=false
-docker compose up -d --build
-docker compose run --rm web pnpm db:migrate
-docker compose run --rm web pnpm db:seed
+curl -fsSL -H "Authorization: token <GITHUB_TOKEN>" \
+  https://raw.githubusercontent.com/gdtnoti/AI-CV-v2/main/deploy/install.sh -o install.sh
+sudo bash install.sh
 ```
 
-Đặt reverse proxy (Nginx/Caddy) có HTTPS trước cổng 3000 và cập nhật `APP_URL`, `AUTH_URL`.
+Script hỏi lần lượt: GitHub username + token (lưu vào `.env` để cập nhật sau này), thư mục cài (mặc định `/opt/ai-cv`), **cách dùng domain**, email chủ sở hữu, Google OAuth. Sau đó tự sinh khoá bí mật, build, tạo cơ sở dữ liệu và chạy.
+
+| Lựa chọn | Khi nào dùng | Cần chuẩn bị |
+|---|---|---|
+| **1. Cloudflare Tunnel** | Domain ở Cloudflare, không muốn mở cổng nào trên VPS | Zero Trust › Networks › Tunnels › tạo tunnel (Docker) → token; Public Hostname: domain → `HTTP` · `web:3000` |
+| **2. Cloudflare proxy + Origin Certificate** | Domain ở Cloudflare, trỏ bản ghi A về IP VPS (đám mây cam) | SSL/TLS › Origin Server › Create Certificate (PEM) - dán cert và key khi script hỏi; đặt SSL/TLS mode **Full (strict)** |
+| **3. Trỏ thẳng IP VPS** | Domain ở bất kỳ nhà cung cấp nào | Bản ghi A → IP VPS (nếu dùng Cloudflare thì để đám mây xám); cổng 80/443 mở; SSL Let's Encrypt tự động |
+
+Chạy lại script bất cứ lúc nào để đổi domain/chế độ - **khoá mã hoá dữ liệu trong `.env` được giữ nguyên**.
+
+> **Sao lưu `/opt/ai-cv/.env`** ra nơi an toàn. Mất `DATA_ENCRYPTION_KEY`/`DATA_HMAC_KEY` là mất toàn bộ dữ liệu ứng viên đã mã hoá.
+
+### Cập nhật phiên bản
+
+- **Từ web:** Admin › **Cập nhật hệ thống** (chỉ Chủ sở hữu, cần 2FA) → *Kiểm tra cập nhật* → xem danh sách thay đổi → *Cập nhật ngay*.
+- **Bằng SSH:** `sudo bash /opt/ai-cv/deploy/update.sh`
+
+Quy trình (`deploy/update.sh`, chạy trong container `updater` riêng - web không có quyền Docker):
+sao lưu DB vào `backups/` (giữ 10 bản) → lấy mã mới bằng token trong `.env` → build bản mới trong khi bản cũ vẫn chạy → `prisma migrate deploy` + seed → chuyển bản (gián đoạn 10-30 giây) → kiểm tra `/api/health` → lỗi ở bất kỳ bước nào thì **tự quay về bản cũ**.
+
+### Vận hành
+
+```bash
+cd /opt/ai-cv
+docker compose ps                         # trạng thái
+docker compose logs -f web worker         # log
+docker compose exec -T postgres pg_dump -U postgres -d ai_cv | gzip > backups/db-$(date +%F).sql.gz   # sao lưu tay
+gunzip -c backups/<file>.sql.gz | docker compose exec -T postgres psql -U postgres -d ai_cv              # khôi phục
+```
+
+Đổi token GitHub: sửa `GITHUB_TOKEN` trong `.env` rồi `docker compose up -d`.
 
 ## Cấu hình sau khi cài
 

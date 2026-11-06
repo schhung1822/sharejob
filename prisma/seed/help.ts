@@ -119,6 +119,14 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
 - Dùng **mã sự kiện thử** để kiểm tra trong Events Manager trước khi chạy thật.`,
   },
   {
+    routeKey: "admin.update",
+    title: "Cập nhật hệ thống",
+    content: `- **Kiểm tra cập nhật** so sánh bản đang chạy với nhánh GitHub trong \`.env\` (GITHUB_REPO, GITHUB_BRANCH) bằng token classic GITHUB_TOKEN.
+- **Cập nhật ngay** (cần mã 2FA): sao lưu cơ sở dữ liệu → build bản mới trong khi bản cũ vẫn chạy → cập nhật cấu trúc dữ liệu → chuyển bản (gián đoạn 10-30 giây) → kiểm tra. Lỗi ở bất kỳ bước nào thì **tự quay về bản cũ**.
+- Bản sao lưu DB nằm trong \`/opt/ai-cv/backups\` (giữ 10 bản gần nhất).
+- Đổi token GitHub: sửa GITHUB_TOKEN trong \`/opt/ai-cv/.env\` rồi chạy \`docker compose up -d\`.`,
+  },
+  {
     routeKey: "admin.legal",
     title: "Chính sách pháp lý",
     content:

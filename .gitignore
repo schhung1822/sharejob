@@ -18,3 +18,9 @@ secrets/
 next-env.d.ts
 storage/
 .vercel
+
+# Triển khai (sinh trên máy chủ, có bí mật)
+backups/
+deploy/state/
+deploy/certs/
+deploy/generated/

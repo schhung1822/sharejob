@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
+import { clientIp } from "@/lib/client-ip";
 
 /** Ghi nhật ký kiểm toán. `meta` không được chứa PII dạng rõ - chỉ id, tên trường, số lượng. */
 export async function audit(input: {
@@ -14,7 +15,7 @@ export async function audit(input: {
   let ip: string | null = null;
   try {
     const h = await headers();
-    ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip");
+    ip = clientIp(h);
   } catch {
     ip = null;
   }
@@ -35,7 +36,7 @@ export async function requestMeta() {
   try {
     const h = await headers();
     return {
-      ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? null,
+      ip: clientIp(h),
       userAgent: h.get("user-agent")?.slice(0, 300) ?? null,
     };
   } catch {

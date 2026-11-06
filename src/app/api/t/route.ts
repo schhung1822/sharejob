@@ -1,3 +1,4 @@
+import { clientIp } from "@/lib/client-ip";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
     const session = await auth().catch(() => null);
     userId = session?.user?.id || null;
   }
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || null;
+  const ip = clientIp(req.headers);
   const ctx = {
     ip,
     userAgent: req.headers.get("user-agent"),
