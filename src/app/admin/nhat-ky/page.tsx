@@ -97,7 +97,7 @@ export default async function AuditPage({
                       )}
                     </td>
                     <td className="px-3 py-2.5">
-                      <Link
+                      <Link prefetch={false}
                         href={`/admin/nhat-ky?action=${encodeURIComponent(l.action)}`}
                         className="font-mono text-xs hover:text-primary"
                       >
@@ -107,7 +107,7 @@ export default async function AuditPage({
                     <td className="px-3 py-2.5 text-xs">
                       {l.targetType ? (
                         l.targetType === "user" && l.targetId ? (
-                          <Link href={`/admin/ung-vien/${l.targetId}`} className="font-mono hover:text-primary">
+                          <Link prefetch={false} href={`/admin/ung-vien/${l.targetId}`} className="font-mono hover:text-primary">
                             user · {l.targetId.slice(-8)}
                           </Link>
                         ) : (

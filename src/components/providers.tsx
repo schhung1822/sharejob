@@ -33,7 +33,11 @@ function ReduceTransparencyInit() {
     try {
       const saved = localStorage.getItem("reduce-transparency");
       const prefers = window.matchMedia?.("(prefers-reduced-transparency: reduce)").matches;
-      if (saved === "true" || (saved === null && prefers)) {
+      // Máy yếu (≤ 2 nhân / ≤ 2GB RAM) hoặc bật tiết kiệm dữ liệu: tắt kính mờ mặc định cho mượt (người dùng vẫn bật lại được)
+      const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+      const lowEnd =
+        (nav.hardwareConcurrency ?? 8) <= 2 || (nav.deviceMemory ?? 8) <= 2 || Boolean(nav.connection?.saveData);
+      if (saved === "true" || (saved === null && (prefers || lowEnd))) {
         document.documentElement.dataset.reduceTransparency = "true";
       }
     } catch {

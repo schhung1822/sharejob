@@ -71,7 +71,7 @@ export default async function LegalAdminPage() {
                     </Link>
                   ) : null}
                   {draft ? (
-                    <Link
+                    <Link prefetch={false}
                       href={`/admin/chinh-sach/${draft.id}`}
                       className="rounded-4xl bg-primary/10 px-3 py-1.5 text-sm font-semibold text-primary"
                     >
@@ -85,7 +85,7 @@ export default async function LegalAdminPage() {
               <ul className="flex flex-col divide-y rounded-xl border">
                 {list.map((d) => (
                   <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                    <Link href={`/admin/chinh-sach/${d.id}`} className="font-mono hover:text-primary">
+                    <Link prefetch={false} href={`/admin/chinh-sach/${d.id}`} className="font-mono hover:text-primary">
                       {d.version}
                     </Link>
                     <span className="flex items-center gap-2">

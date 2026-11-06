@@ -84,7 +84,7 @@ export function TemplateRowActions({
           <Icon icon={Copy01Icon} />
         </Button>
         <Button asChild variant="ghost" size="icon-sm" aria-label="Sửa mẫu">
-          <Link href={`/admin/mau-cv/${id}`}>
+          <Link prefetch={false} href={`/admin/mau-cv/${id}`}>
             <Icon icon={Edit02Icon} />
           </Link>
         </Button>

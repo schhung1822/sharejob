@@ -113,7 +113,7 @@ export function FieldsTab({ fields }: { fields: FieldRow[] }) {
                   </span>
                 ) : null}
               </div>
-              <Link href={`/admin/ung-vien?field=${f.id}`} className="text-sm text-muted-foreground hover:text-primary">
+              <Link prefetch={false} href={`/admin/ung-vien?field=${f.id}`} className="text-sm text-muted-foreground hover:text-primary">
                 {formatNumber(f.candidates)} ứng viên
               </Link>
               <span className="flex gap-1">
@@ -319,7 +319,7 @@ export function SchoolsTab({
                   <td className="px-3 py-2.5 font-mono text-xs">{s.shortName ?? "-"}</td>
                   <td className="px-3 py-2.5">{s.city ?? "-"}</td>
                   <td className="px-3 py-2.5 text-right font-mono tabular">
-                    <Link href={`/admin/ung-vien?school=${s.id}`} className="hover:text-primary">
+                    <Link prefetch={false} href={`/admin/ung-vien?school=${s.id}`} className="hover:text-primary">
                       {formatNumber(s.candidates)}
                     </Link>
                   </td>

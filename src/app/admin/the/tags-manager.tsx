@@ -37,7 +37,7 @@ export function TagsManager({ tags }: { tags: TagRow[] }) {
             {tags.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                 <TagChip name={t.name} color={t.color} />
-                <Link href={`/admin/ung-vien?tag=${t.id}`} className="text-sm text-muted-foreground hover:text-primary">
+                <Link prefetch={false} href={`/admin/ung-vien?tag=${t.id}`} className="text-sm text-muted-foreground hover:text-primary">
                   {formatNumber(t.count)} ứng viên
                 </Link>
                 <span className="ml-auto flex gap-1">

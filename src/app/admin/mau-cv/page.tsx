@@ -85,7 +85,7 @@ export default async function AdminTemplatesPage({ searchParams }: { searchParam
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {templates.map(({ t, html, updatedAt, index: i }) => (
             <li key={t.id} className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
-              <Link
+              <Link prefetch={false}
                 href={`/admin/mau-cv/${t.id}`}
                 className="overflow-hidden rounded-xl border bg-white"
                 aria-label={`Sửa mẫu ${t.name}`}
@@ -94,7 +94,7 @@ export default async function AdminTemplatesPage({ searchParams }: { searchParam
               </Link>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <Link href={`/admin/mau-cv/${t.id}`} className="truncate font-semibold hover:underline">
+                  <Link prefetch={false} href={`/admin/mau-cv/${t.id}`} className="truncate font-semibold hover:underline">
                     {t.name}
                   </Link>
                   <span className="truncate font-mono text-xs text-muted-foreground">{t.slug}</span>

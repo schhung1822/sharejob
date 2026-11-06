@@ -312,7 +312,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
               <ul className="divide-y">
                 {requests.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-2 px-5 py-3 text-sm md:px-6">
-                    <Link href={`/admin/yeu-cau-du-lieu?id=${r.id}`} className="font-medium hover:text-primary">
+                    <Link prefetch={false} href={`/admin/yeu-cau-du-lieu?id=${r.id}`} className="font-medium hover:text-primary">
                       {DSR_LABELS[r.type]}
                     </Link>
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">

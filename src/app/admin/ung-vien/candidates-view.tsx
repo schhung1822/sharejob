@@ -403,7 +403,7 @@ export function CandidatesView({
                         />
                       </td>
                       <td className="px-3 py-3">
-                        <Link href={`/admin/ung-vien/${r.id}`} className="group flex items-center gap-3">
+                        <Link prefetch={false} href={`/admin/ung-vien/${r.id}`} className="group flex items-center gap-3">
                           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
                             {initials(r.name)}
                           </span>
@@ -476,7 +476,7 @@ export function CandidatesView({
                       setSelected(n);
                     }}
                   />
-                  <Link href={`/admin/ung-vien/${r.id}`} className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <Link prefetch={false} href={`/admin/ung-vien/${r.id}`} className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <span className="flex flex-wrap items-center gap-2 font-semibold">
                       {r.name}
                       {r.status === "LOCKED" ? <ToneBadge tone="danger">Đã khoá</ToneBadge> : null}

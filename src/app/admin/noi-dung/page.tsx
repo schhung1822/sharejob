@@ -36,7 +36,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
           { id: "thong-bao", label: "Thông báo (ticker)" },
           { id: "huong-dan", label: "Hướng dẫn theo trang" },
         ].map((t) => (
-          <Link
+          <Link prefetch={false}
             key={t.id}
             href={`/admin/noi-dung?tab=${t.id}`}
             className={cn(

@@ -50,7 +50,7 @@ export default async function FeedbackPage({
           Tất cả
         </Link>
         {FEEDBACK_STATUSES.map((s) => (
-          <Link
+          <Link prefetch={false}
             key={s}
             href={`/admin/phan-hoi?status=${s}`}
             className={`rounded-4xl px-4 py-2 text-sm font-semibold ${status === s ? "bg-foreground text-background" : "border bg-card"}`}
@@ -72,7 +72,7 @@ export default async function FeedbackPage({
                     {r.userId ? (
                       <>
                         {" · "}
-                        <Link href={`/admin/ung-vien/${r.userId}`} className="text-primary">
+                        <Link prefetch={false} href={`/admin/ung-vien/${r.userId}`} className="text-primary">
                           Xem ứng viên
                         </Link>
                       </>

@@ -302,7 +302,7 @@ export function PromptsClient({
       />
       <nav aria-label="Tác vụ AI" className="flex w-fit flex-wrap gap-1 rounded-4xl bg-muted p-1">
         {keys.map((k) => (
-          <Link
+          <Link prefetch={false}
             key={k.key}
             href={`/admin/ai/prompt?key=${k.key}`}
             aria-current={k.key === promptKey ? "page" : undefined}

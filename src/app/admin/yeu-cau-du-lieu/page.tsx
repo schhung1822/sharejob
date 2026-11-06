@@ -92,7 +92,7 @@ export default async function DsrPage({ searchParams }: { searchParams: Promise<
           { id: "closed", label: "Đã đóng" },
           { id: "all", label: "Tất cả" },
         ].map((t) => (
-          <Link
+          <Link prefetch={false}
             key={t.id}
             href={`/admin/yeu-cau-du-lieu${t.id === "open" ? "" : `?view=${t.id}`}`}
             className={cn(
@@ -134,7 +134,7 @@ export default async function DsrPage({ searchParams }: { searchParams: Promise<
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {r.user ? (
-                        <Link href={`/admin/ung-vien/${r.user.id}`} className="text-primary">
+                        <Link prefetch={false} href={`/admin/ung-vien/${r.user.id}`} className="text-primary">
                           {showPii ? (name ?? email) : maskEmail(email)}
                         </Link>
                       ) : (

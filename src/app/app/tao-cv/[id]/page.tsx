@@ -114,7 +114,7 @@ export default async function CvWizardPage({
                 description="Đây là lần đầu bạn tạo CV. Nhập hồ sơ một lần - lần sau hệ thống tự lấy."
               >
                 <Button asChild variant="brand" size="lg">
-                  <Link href={`/app/ho-so?lan-dau=1&tra-ve=${encodeURIComponent(back)}`}>
+                  <Link prefetch={false} href={`/app/ho-so?lan-dau=1&tra-ve=${encodeURIComponent(back)}`}>
                     <Icon icon={UserIcon} /> Nhập hồ sơ
                   </Link>
                 </Button>
@@ -143,13 +143,13 @@ export default async function CvWizardPage({
                 <div className="flex flex-wrap gap-2">
                   {profile?.isComplete ? (
                     <Button asChild variant="outline">
-                      <Link href={`/app/ho-so?tra-ve=${encodeURIComponent(back)}`}>
+                      <Link prefetch={false} href={`/app/ho-so?tra-ve=${encodeURIComponent(back)}`}>
                         <Icon icon={UserIcon} /> Sửa hồ sơ
                       </Link>
                     </Button>
                   ) : null}
                   <Button asChild variant="ghost">
-                    <Link href={`/app/tao-cv/${cv.id}?buoc=2`}>
+                    <Link prefetch={false} href={`/app/tao-cv/${cv.id}?buoc=2`}>
                       <Icon icon={ArrowLeft01Icon} /> Đổi mẫu
                     </Link>
                   </Button>

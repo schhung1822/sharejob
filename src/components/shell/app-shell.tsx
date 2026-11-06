@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { NavLink } from "@/components/nav-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
@@ -222,14 +223,14 @@ function AppSidebar({
                         tooltip={it.title}
                         className="rounded-4xl data-[active=true]:bg-sidebar-accent data-[active=true]:shadow-sm data-[active=true]:[&_svg]:text-primary"
                       >
-                        <Link
+                        <NavLink
                           href={it.href}
                           onClick={() => isMobile && setOpenMobile(false)}
                           aria-current={active ? "page" : undefined}
                         >
                           <Icon icon={it.icon} size={18} />
                           <span>{it.title}</span>
-                        </Link>
+                        </NavLink>
                       </SidebarMenuButton>
                       {badge ? <SidebarMenuBadge className="tabular">{badge}</SidebarMenuBadge> : null}
                     </SidebarMenuItem>
@@ -442,7 +443,7 @@ function BottomTabs({ area, pathname }: { area: "candidate" | "admin"; pathname:
       {tabs.map((t) => {
         const active = isActive(pathname, t);
         return (
-          <Link
+          <NavLink
             key={t.href}
             href={t.href}
             aria-current={active ? "page" : undefined}
@@ -453,7 +454,7 @@ function BottomTabs({ area, pathname }: { area: "candidate" | "admin"; pathname:
           >
             <Icon icon={t.icon} size={22} />
             <span className="truncate">{t.title}</span>
-          </Link>
+          </NavLink>
         );
       })}
       <button

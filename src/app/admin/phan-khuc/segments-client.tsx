@@ -178,7 +178,7 @@ export function SegmentsClient({ segments, options }: { segments: Row[]; options
               </ul>
               <div className="mt-auto flex flex-wrap gap-2 pt-1">
                 <Button asChild variant="outline" size="sm">
-                  <Link href={`/admin/chien-dich/moi?segment=${s.id}`}>
+                  <Link prefetch={false} href={`/admin/chien-dich/moi?segment=${s.id}`}>
                     <Icon icon={SentIcon} /> Gửi chiến dịch
                   </Link>
                 </Button>

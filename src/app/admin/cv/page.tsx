@@ -98,7 +98,7 @@ export default async function AdminCvPage({
                       {c.matchScore !== null ? <ToneBadge tone="brand">Khớp {c.matchScore}%</ToneBadge> : null}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      <Link href={`/admin/ung-vien/${c.user.id}`} className="hover:text-primary">
+                      <Link prefetch={false} href={`/admin/ung-vien/${c.user.id}`} className="hover:text-primary">
                         {showPii ? (name ?? email) : maskEmail(email)}
                       </Link>{" "}
                       · {c.template?.name ?? "Chưa chọn mẫu"} · {formatDateTime(c.createdAt)} · JD{" "}

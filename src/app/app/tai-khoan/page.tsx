@@ -239,7 +239,7 @@ export default async function AccountPage() {
               <ul className="flex flex-col">
                 {cvs.map((cv) => (
                   <li key={cv.id}>
-                    <Link
+                    <Link prefetch={false}
                       href={`/app/cv/${cv.id}`}
                       className="flex items-center gap-3 rounded-xl p-3 transition-colors hover:bg-muted/60"
                     >

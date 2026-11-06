@@ -109,7 +109,7 @@ export default async function CampaignDetailPage({
         actions={
           <nav aria-label="Lọc trạng thái" className="flex flex-wrap gap-1">
             {STATUS_FILTERS.map((s) => (
-              <Link
+              <Link prefetch={false}
                 key={s}
                 href={`?${new URLSearchParams(s === "all" ? {} : { status: s }).toString()}`}
                 className={cn(
@@ -149,7 +149,7 @@ export default async function CampaignDetailPage({
                     <TableRow key={l.id}>
                       <TableCell className="pl-5 font-mono text-xs">
                         {l.userId ? (
-                          <Link href={`/admin/ung-vien/${l.userId}`} className="hover:text-primary">
+                          <Link prefetch={false} href={`/admin/ung-vien/${l.userId}`} className="hover:text-primary">
                             {l.userId}
                           </Link>
                         ) : (
