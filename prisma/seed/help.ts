@@ -20,7 +20,7 @@ Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
   {
     routeKey: "candidate.create",
     title: "Tạo CV theo JD",
-    content: `1. **Gửi JD**: dán nội dung hoặc tải file PDF/DOCX. Thông tin liên hệ trong JD được che tự động.
+    content: `1. **Gửi JD**: dán nội dung, tải file PDF/DOCX, hoặc **ảnh chụp JD** (chọn ảnh, dán Ctrl+V hay kéo thả). Ảnh được đọc chữ tự động - bạn kiểm tra lại nội dung trước khi phân tích. Thông tin liên hệ trong JD được che tự động.
 2. **Phân tích & chọn mẫu**: xem tiêu chí AI đề xuất, chọn mẫu CV và màu.
 3. **Kiểm tra hồ sơ**: hệ thống cho biết JD cần gì mà hồ sơ chưa có. Bạn chỉ bổ sung điều **bạn thực sự có**.
 4. **Xem trước & tải về**: chọn câu tóm tắt, chỉnh sửa trực tiếp, tải PDF.`,

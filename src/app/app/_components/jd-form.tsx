@@ -3,25 +3,86 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Cancel01Icon, SecurityCheckIcon, SparklesIcon, Upload01Icon } from "@hugeicons/core-free-icons";
+import {
+  Cancel01Icon,
+  ImageUpload01Icon,
+  SecurityCheckIcon,
+  SparklesIcon,
+  Upload01Icon,
+} from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Icon } from "@/components/icon";
-import { createCvAction } from "@/server/cv/actions";
+import { createCvAction, ocrJdAction } from "@/server/cv/actions";
 import { firePixels } from "@/components/tracking/track";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const MAX_FILE = 5 * 1024 * 1024;
+const MAX_IMAGE = 8 * 1024 * 1024;
+const MAX_IMAGES = 6;
+const isImage = (f: File) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name);
 
-/** Ô gửi JD - dán văn bản hoặc tải file (.txt/.pdf/.docx ≤ 5MB). */
+/**
+ * Ô gửi JD - dán văn bản, tải file (.txt/.pdf/.docx ≤ 5MB) hoặc ẢNH (chọn, dán Ctrl+V, kéo-thả).
+ * Ảnh được đọc chữ (OCR) trên máy chủ rồi điền vào ô để ứng viên kiểm tra/sửa trước khi phân tích.
+ */
 export function JdForm({ compact = false, maxChars = 15000 }: { compact?: boolean; maxChars?: number }) {
   const router = useRouter();
   const [text, setText] = React.useState("");
   const [file, setFile] = React.useState<File | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [ocring, setOcring] = React.useState(0);
+  const [fromImages, setFromImages] = React.useState(0);
+  const [drag, setDrag] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
+
+  async function readImages(list: File[]) {
+    const imgs = list.filter(isImage).slice(0, MAX_IMAGES);
+    if (!imgs.length) return;
+    if (list.filter(isImage).length > MAX_IMAGES) toast.info(`Chỉ đọc ${MAX_IMAGES} ảnh đầu tiên.`);
+    if (imgs.some((f) => f.size > MAX_IMAGE)) {
+      toast.error("Mỗi ảnh tối đa 8MB.");
+      return;
+    }
+    setOcring(imgs.length);
+    const fd = new FormData();
+    for (const f of imgs) fd.append("images", f);
+    try {
+      const r = await ocrJdAction(fd);
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      setFile(null);
+      setText((prev) => (prev.trim() ? `${prev.trim()}\n\n${r.data.text}` : r.data.text).slice(0, maxChars + 1000));
+      setFromImages((n) => n + imgs.length);
+      toast.success(
+        r.data.confidence < 70
+          ? "Đã đọc chữ từ ảnh, nhưng ảnh hơi mờ. Bạn kiểm tra kỹ nội dung nhé."
+          : "Đã đọc chữ từ ảnh. Bạn kiểm tra lại nội dung trước khi phân tích nhé.",
+      );
+    } catch {
+      toast.error("Không kết nối được máy chủ. Bạn thử lại nhé.");
+    } finally {
+      setOcring(0);
+    }
+  }
+
+  function takeFiles(list: File[]) {
+    if (!list.length) return;
+    if (list.some(isImage)) {
+      void readImages(list);
+      return;
+    }
+    const f = list[0]!;
+    if (f.size > MAX_FILE) {
+      toast.error("File JD tối đa 5MB.");
+      return;
+    }
+    setFile(f);
+  }
   const ready = Boolean(file) || text.trim().length >= 80;
 
   async function submit(e: React.FormEvent) {
@@ -31,6 +92,7 @@ export function JdForm({ compact = false, maxChars = 15000 }: { compact?: boolea
     const fd = new FormData();
     fd.set("jd", text);
     if (file) fd.set("file", file);
+    else if (fromImages) fd.set("origin", "image");
     const r = await createCvAction(fd);
     if (r.ok) {
       firePixels("jd_submitted", r.data.eventId);
@@ -42,7 +104,25 @@ export function JdForm({ compact = false, maxChars = 15000 }: { compact?: boolea
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <form
+      onSubmit={submit}
+      className={cn(
+        "flex flex-col gap-3 rounded-2xl transition-shadow",
+        drag && "ring-2 ring-primary/40 ring-offset-4",
+      )}
+      onDragOver={(e) => {
+        if (pending || ocring) return;
+        e.preventDefault();
+        setDrag(true);
+      }}
+      onDragLeave={() => setDrag(false)}
+      onDrop={(e) => {
+        setDrag(false);
+        if (pending || ocring || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        takeFiles(Array.from(e.dataTransfer.files));
+      }}
+    >
       <div className="flex items-baseline justify-between gap-2">
         <Label htmlFor="jd-text">Mô tả công việc (JD)</Label>
         <span
@@ -57,9 +137,19 @@ export function JdForm({ compact = false, maxChars = 15000 }: { compact?: boolea
       <Textarea
         id="jd-text"
         value={text}
-        onChange={(e) => setText(e.target.value)}
-        disabled={Boolean(file) || pending}
-        placeholder="Dán toàn bộ nội dung tin tuyển dụng: vị trí, mô tả công việc, yêu cầu, quyền lợi..."
+        onChange={(e) => {
+          setText(e.target.value);
+          if (!e.target.value.trim()) setFromImages(0);
+        }}
+        onPaste={(e) => {
+          const imgs = Array.from(e.clipboardData.files).filter(isImage);
+          if (imgs.length) {
+            e.preventDefault();
+            void readImages(imgs);
+          }
+        }}
+        disabled={Boolean(file) || pending || ocring > 0}
+        placeholder="Dán nội dung tin tuyển dụng (vị trí, mô tả, yêu cầu, quyền lợi...) - hoặc dán/kéo thả ảnh chụp JD vào đây"
         className={cn("resize-y", compact ? "min-h-32" : "min-h-56")}
         maxLength={maxChars + 1000}
       />
@@ -67,17 +157,13 @@ export function JdForm({ compact = false, maxChars = 15000 }: { compact?: boolea
         <input
           ref={inputRef}
           type="file"
-          accept=".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp"
+          multiple
           className="sr-only"
           id="jd-file"
           onChange={(e) => {
-            const f = e.target.files?.[0] ?? null;
-            if (f && f.size > MAX_FILE) {
-              toast.error("File JD tối đa 5MB.");
-              e.target.value = "";
-              return;
-            }
-            setFile(f);
+            takeFiles(Array.from(e.target.files ?? []));
+            e.target.value = "";
           }}
         />
         {file ? (
@@ -96,18 +182,32 @@ export function JdForm({ compact = false, maxChars = 15000 }: { compact?: boolea
             </button>
           </span>
         ) : (
-          <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} disabled={pending}>
-            <Icon icon={Upload01Icon} /> Tải file JD
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => inputRef.current?.click()}
+            disabled={pending || ocring > 0}
+          >
+            <Icon icon={ocring ? ImageUpload01Icon : Upload01Icon} />
+            {ocring ? `Đang đọc chữ từ ${ocring} ảnh...` : "Tải file hoặc ảnh JD"}
           </Button>
         )}
-        <span className="text-xs text-muted-foreground">.txt, .pdf, .docx · tối đa 5MB</span>
+        <span className="text-xs text-muted-foreground">
+          .pdf, .docx, .txt ≤ 5MB · ảnh PNG/JPG ≤ 8MB (tối đa {MAX_IMAGES} ảnh, tự đọc chữ)
+        </span>
       </div>
+      {fromImages > 0 && !file ? (
+        <p className="rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground" role="status">
+          Nội dung trên được đọc tự động từ {fromImages} ảnh. Bạn sửa chữ sai (nếu có) trước khi bấm Phân tích JD. Ảnh
+          không được lưu và không gửi cho AI.
+        </p>
+      ) : null}
       <Button
         type="submit"
         variant="brand"
         size="lg"
         className={cn("h-11", compact ? "w-full" : "self-start px-6")}
-        disabled={!ready || pending}
+        disabled={!ready || pending || ocring > 0}
       >
         <Icon icon={SparklesIcon} />
         {pending ? "Đang gửi JD..." : "Phân tích JD"}

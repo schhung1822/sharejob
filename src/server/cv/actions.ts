@@ -13,6 +13,7 @@ import { getProfile } from "@/server/profile/repo";
 import { jdAnalysisSchema } from "@/server/ai/schemas";
 import { createCvFromJd, renderCvDocument } from "./pipeline";
 import { extractJdText } from "./jd-extract";
+import { ocrJdImages } from "./jd-ocr";
 import { clampDesign, getTemplate } from "./templates-repo";
 import { isSafeAccent } from "./validator";
 import { cvContentSchema, cvDesignStateSchema } from "./types";
@@ -32,7 +33,8 @@ export async function createCvAction(formData: FormData) {
     const file = formData.get("file");
     const text = String(formData.get("jd") ?? "");
     let jd = text;
-    let source: "paste" | "file" = "paste";
+    // origin=image: văn bản trong ô là kết quả OCR từ ảnh (ứng viên đã xem/sửa trước khi gửi)
+    let source: "paste" | "file" | "image" = formData.get("origin") === "image" ? "image" : "paste";
     if (file instanceof File && file.size > 0) {
       jd = await extractJdText(file);
       source = "file";
@@ -41,6 +43,29 @@ export async function createCvAction(formData: FormData) {
     const eventId = await trackServerEvent("jd_submitted", { userId: viewer.id, props: { source } });
     revalidatePath("/app", "layout");
     return { id: cvId, eventId };
+  });
+}
+
+// Giới hạn OCR theo người dùng (tốn CPU): 30 ảnh / 10 phút / tiến trình
+const ocrUsage = new Map<string, number[]>();
+function ocrQuota(userId: string, n: number) {
+  const now = Date.now();
+  const recent = (ocrUsage.get(userId) ?? []).filter((t) => now - t < 10 * 60_000);
+  if (recent.length + n > 30) throw new ActionError("Bạn tải ảnh hơi nhiều. Thử lại sau vài phút nhé.");
+  ocrUsage.set(userId, [...recent, ...Array(n).fill(now)]);
+  if (ocrUsage.size > 5000) ocrUsage.clear();
+}
+
+/**
+ * Ảnh JD → văn bản (OCR trên máy chủ). Chỉ trả văn bản để ứng viên xem/sửa trong ô JD;
+ * ảnh không được lưu và không gửi lên AI.
+ */
+export async function ocrJdAction(formData: FormData) {
+  return runAction(async () => {
+    const viewer = await assertUser();
+    const files = formData.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
+    ocrQuota(viewer.id, files.length);
+    return ocrJdImages(files);
   });
 }
 

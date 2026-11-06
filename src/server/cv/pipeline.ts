@@ -36,13 +36,16 @@ function vnDayStart(): Date {
 }
 
 /** Tạo CV mới từ JD: che thông tin liên hệ, lưu JD, đưa vào hàng đợi phân tích. */
-export async function createCvFromJd(userId: string, rawJd: string, source: "paste" | "file"): Promise<string> {
+export async function createCvFromJd(
+  userId: string,
+  rawJd: string,
+  source: "paste" | "file" | "image",
+): Promise<string> {
   const cfg = await getSetting("ai");
   const text = rawJd.replace(/\r/g, "").trim();
   if (text.length < MIN_JD_CHARS)
     throw new ActionError(`JD quá ngắn. Bạn dán đầy đủ mô tả công việc (ít nhất ${MIN_JD_CHARS} ký tự) nhé.`);
-  if (text.length > cfg.maxJdChars)
-    throw new ActionError(`JD quá dài (tối đa ${formatNumber(cfg.maxJdChars)} ký tự).`);
+  if (text.length > cfg.maxJdChars) throw new ActionError(`JD quá dài (tối đa ${formatNumber(cfg.maxJdChars)} ký tự).`);
   const today = await db.cvDocument.count({ where: { userId, createdAt: { gte: vnDayStart() } } });
   if (today >= cfg.maxCvPerDay)
     throw new ActionError(`Bạn đã tạo ${cfg.maxCvPerDay} CV hôm nay. Bạn quay lại vào ngày mai nhé.`);

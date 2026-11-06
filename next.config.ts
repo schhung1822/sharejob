@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   // Chromium (playwright-core) và handlebars chạy phía server, không bundle
-  serverExternalPackages: ["sharp", "playwright-core", "handlebars", "unpdf", "mammoth", "bullmq", "ioredis"],
+  serverExternalPackages: ["sharp", "playwright-core", "handlebars", "unpdf", "mammoth", "bullmq", "ioredis", "tesseract.js"],
 };
 
 export default nextConfig;

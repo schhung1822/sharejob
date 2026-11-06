@@ -17,7 +17,7 @@ export default async function CreateCvPage() {
       <PageHeader title="Tạo CV mới" description="Gửi JD để hệ thống phân tích tiêu chí tuyển dụng." />
       <Stepper current={1} />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <Panel title="Mô tả công việc" description="Dán nội dung tin tuyển dụng hoặc tải file JD.">
+        <Panel title="Mô tả công việc" description="Dán nội dung, tải file hoặc ảnh chụp tin tuyển dụng.">
           <JdForm maxChars={ai.maxJdChars} />
         </Panel>
         <div className="flex flex-col gap-5">
