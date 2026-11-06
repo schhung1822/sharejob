@@ -135,6 +135,7 @@ Trường "trường học" và "lĩnh vực làm việc" là **chọn từ danh
 - Đăng ký: **bắt buộc tích ô** đồng ý Điều khoản dịch vụ + Chính sách bảo mật (không tích sẵn). Ô đồng ý nhận tin marketing là ô **riêng, tuỳ chọn, không tích sẵn**. Lưu `ConsentRecord` (user, loại, phiên bản văn bản, thời điểm, IP, user agent) - đây là bằng chứng "rõ ràng và kiểm chứng được" theo NĐ 356/2025.
 - Chính sách có phiên bản; khi phiên bản mới có thay đổi trọng yếu → bắt người dùng đồng ý lại khi đăng nhập.
 - Tuổi tối thiểu 16. Không xử lý dữ liệu nhạy cảm (CCCD, sức khoẻ, tài khoản ngân hàng...) - form không có các trường này; ảnh chân dung là tuỳ chọn.
+- **Không thu số CCCD/CMND/hộ chiếu** kể cả trong ô văn bản tự do: mọi ô tự do (hồ sơ, sửa CV, yêu cầu dữ liệu, phản hồi) phải kiểm tra bằng `src/lib/sensitive-id.ts` trước khi lưu. Ô văn bản tự do mới cũng phải dùng.
 - Trang "Quyền dữ liệu của tôi": xem, tải về (JSON), sửa, rút đồng ý, yêu cầu xoá tài khoản. SLA theo NĐ 356: phản hồi 2 ngày làm việc; xoá trong 20 ngày. Admin có hàng chờ yêu cầu và đồng hồ SLA.
 - Xoá ứng viên (admin hoặc tự xoá): xoá cứng PII + file CV + token; giữ log consent/audit đã ẩn danh hoá theo thời hạn lưu trữ. Có hộp xác nhận + nhập lại mật khẩu/2FA.
 - Ghi nhãn "Nội dung được hỗ trợ bởi AI" trong ứng dụng (Luật AI 134/2025) và nhắc ứng viên tự kiểm tra CV trước khi nộp.

@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import { ID_NUMBER_MESSAGE, containsIdNumber, findIdNumberPath } from "@/lib/sensitive-id";
+
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { encryptJson } from "@/lib/crypto";
@@ -161,6 +163,8 @@ export async function saveCvContentAction(input: z.input<typeof contentInput>) {
     const data = contentInput.parse(input);
     const cv = await ownCv(viewer.id, data.cvId);
     if (cv.status !== "READY") throw new ActionError("CV chưa sẵn sàng.");
+    const idHit = findIdNumberPath(data.content, new Set(["avatar"]));
+    if (idHit !== null) throw new ActionError(ID_NUMBER_MESSAGE, { [idHit]: ID_NUMBER_MESSAGE });
     await db.cvDocument.update({ where: { id: cv.id }, data: { overridesEnc: encryptJson(data.content) } });
     revalidatePath(`/app/cv/${cv.id}`);
     return { ok: true };
@@ -191,7 +195,15 @@ export async function deleteCvAction(cvId: string) {
   }, "Đã xoá CV.");
 }
 
-const feedbackSchema = z.object({ cvId: id, message: z.string().trim().min(5, "Bạn mô tả ngắn vấn đề nhé").max(1000) });
+const feedbackSchema = z.object({
+  cvId: id,
+  message: z
+    .string()
+    .trim()
+    .min(5, "Bạn mô tả ngắn vấn đề nhé")
+    .max(1000)
+    .refine((v) => !containsIdNumber(v), ID_NUMBER_MESSAGE),
+});
 
 export async function reportContentAction(input: z.input<typeof feedbackSchema>) {
   return runAction(async () => {

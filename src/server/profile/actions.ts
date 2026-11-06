@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import { ID_NUMBER_MESSAGE, findIdNumberPath } from "@/lib/sensitive-id";
+
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { normalizeVi } from "@/lib/crypto";
@@ -23,6 +25,8 @@ export async function saveProfileAction(input: z.input<typeof saveSchema>) {
     const viewer = await assertUser();
     const { profile: raw, avatar } = saveSchema.parse(input);
     const profile = profileSchema.parse(raw);
+    const idHit = findIdNumberPath(profile);
+    if (idHit !== null) throw new ActionError(ID_NUMBER_MESSAGE, { [idHit]: ID_NUMBER_MESSAGE });
     if (avatar && !AVATAR_RE.test(avatar)) throw new ActionError("Ảnh đại diện cần là PNG, JPG hoặc WEBP.");
     // Lĩnh vực: chỉ ACTIVE hoặc mục chờ duyệt do chính người dùng đề xuất
     const allowedFields = await db.fieldCategory.count({

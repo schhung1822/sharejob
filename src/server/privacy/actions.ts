@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import { ID_NUMBER_MESSAGE, containsIdNumber } from "@/lib/sensitive-id";
+
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { ActionError, runAction } from "@/lib/action";
@@ -37,7 +39,12 @@ export async function withdrawMarketing(input: z.input<typeof withdrawSchema>) {
 
 const requestSchema = z.object({
   type: z.enum(["ACCESS", "RECTIFY", "RESTRICT", "OBJECT", "WITHDRAW"]),
-  details: z.string().trim().min(10, "Bạn mô tả yêu cầu ít nhất 10 ký tự").max(2000),
+  details: z
+    .string()
+    .trim()
+    .min(10, "Bạn mô tả yêu cầu ít nhất 10 ký tự")
+    .max(2000)
+    .refine((v) => !containsIdNumber(v), ID_NUMBER_MESSAGE),
 });
 
 export async function submitDataRequest(input: z.input<typeof requestSchema>) {
