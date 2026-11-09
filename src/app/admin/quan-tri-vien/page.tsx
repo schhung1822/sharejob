@@ -30,6 +30,7 @@ const PERM_LABELS: Record<string, string> = {
   "audit.view": "Xem nhật ký kiểm toán",
   "system.update": "Cập nhật hệ thống",
   "knowledge.manage": "Quản lý kho tri thức",
+  "knowledge.publishCompany": "Xuất bản thông tin về công ty",
   "mcp.view": "Xem khoá & nhật ký MCP, tạm khoá key",
   "mcp.manage": "Quản lý MCP (thu hồi key, hạn mức, cài đặt)",
 };

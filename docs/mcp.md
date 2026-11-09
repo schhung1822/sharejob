@@ -54,10 +54,11 @@ Màn hình: **Admin › MCP & tri thức › Cài đặt MCP** (quyền `mcp.man
 | Quyền | owner | admin | support | viewer |
 |---|---|---|---|---|
 | `knowledge.manage` - kho tri thức, nhập liệu AI, duyệt | ✓ | ✓ | ✓ | - |
-| `mcp.view` - xem key, nhật ký, tạm khoá/mở lại key | ✓ | ✓ | ✓ | ✓ (chỉ xem) |
+| `knowledge.publishCompany` - xuất bản thông tin/tiêu chí về công ty cụ thể | ✓ | ✓ | - | - |
+| `mcp.view` - xem key, nhật ký, tạm khoá/mở lại key | ✓ | ✓ | ✓ | - |
 | `mcp.manage` - thu hồi key, hạn mức riêng, cài đặt MCP | ✓ | ✓ | - | - |
 
-Viewer xem được danh sách key nhưng email/SĐT người dùng bị che (giống trang Ứng viên). Mọi thao tác ghi `AuditLog`.
+Viewer không xem được MCP (nhật ký sử dụng có thể là dữ liệu nhạy cảm theo NĐ 356/2025). Email/SĐT bị che với admin thiếu `candidates.viewPii`. Mọi thao tác ghi `AuditLog`.
 
 ## 5. Endpoint /mcp
 

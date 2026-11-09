@@ -161,5 +161,14 @@ async function purgeMcpData(now: Date): Promise<{ logsDeleted: number; codesDele
   } catch (e) {
     console.error("[maintenance] verification codes", e instanceof Error ? e.message : "unknown");
   }
+  // Nguồn thô nhập liệu AI: xoá văn bản sau 90 ngày kể từ khi xử lý xong (giữ tiêu đề, URL, loại nguồn)
+  try {
+    await db.knowledgeSource.updateMany({
+      where: { status: { in: ["DONE", "FAILED"] }, processedAt: { lt: addDays(now, -90) }, NOT: { rawText: "" } },
+      data: { rawText: "" },
+    });
+  } catch (e) {
+    console.error("[maintenance] knowledge sources", e instanceof Error ? e.message : "unknown");
+  }
   return { logsDeleted, codesDeleted };
 }

@@ -22,6 +22,7 @@ export const PERMISSIONS = [
   "audit.view",
   "system.update",
   "knowledge.manage",
+  "knowledge.publishCompany",
   "mcp.view",
   "mcp.manage",
 ] as const;
@@ -45,7 +46,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, Set<Permission>> = {
     "knowledge.manage",
     "mcp.view",
   ]),
-  VIEWER: new Set<Permission>(["dashboard.view", "candidates.view", "cv.view", "mcp.view"]),
+  VIEWER: new Set<Permission>(["dashboard.view", "candidates.view", "cv.view"]),
 };
 
 export const ROLE_LABELS: Record<AdminRole, string> = {

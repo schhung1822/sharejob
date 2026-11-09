@@ -20,37 +20,37 @@ enum UserStatus {
 }
 
 model User {
-  id               String     @id @default(cuid())
-  googleSub        String?    @unique
-  emailHash        String     @unique
-  emailEnc         String
-  nameEnc          String?
-  imageUrl         String?
-  status           UserStatus @default(ACTIVE)
-  marketingEmail   Boolean    @default(false)
-  marketingZns     Boolean    @default(false)
-  createdAt        DateTime   @default(now())
-  lastLoginAt      DateTime?
-  deletedAt        DateTime?
-  needsReconsentAt DateTime?
+  id                String     @id @default(cuid())
+  googleSub         String?    @unique
+  emailHash         String     @unique
+  emailEnc          String
+  nameEnc           String?
+  imageUrl          String?
+  status            UserStatus @default(ACTIVE)
+  marketingEmail    Boolean    @default(false)
+  marketingZns      Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+  lastLoginAt       DateTime?
+  deletedAt         DateTime?
+  needsReconsentAt  DateTime?
   /// Xác minh cho tính năng MCP: email đăng nhập + SĐT (OTP qua ZNS)
   emailVerifiedAt   DateTime?
   phoneVerifiedAt   DateTime?
   verifiedPhoneEnc  String?
-  verifiedPhoneHash String?   @unique
+  verifiedPhoneHash String?    @unique
 
-  profile     CandidateProfile?
-  admin       AdminMember?
-  tags        CandidateTag[]
-  jobs        JobDescription[]
-  cvs         CvDocument[]
-  consents    ConsentRecord[]
-  requests    DataSubjectRequest[] @relation("RequestSubject")
-  handled     DataSubjectRequest[] @relation("RequestHandler")
-  messageLogs MessageLog[]
-  feedbacks   ContentFeedback[]
-  auditLogs   AuditLog[]
-  acquisition Acquisition?
+  profile           CandidateProfile?
+  admin             AdminMember?
+  tags              CandidateTag[]
+  jobs              JobDescription[]
+  cvs               CvDocument[]
+  consents          ConsentRecord[]
+  requests          DataSubjectRequest[] @relation("RequestSubject")
+  handled           DataSubjectRequest[] @relation("RequestHandler")
+  messageLogs       MessageLog[]
+  feedbacks         ContentFeedback[]
+  auditLogs         AuditLog[]
+  acquisition       Acquisition?
   mcpKeys           McpKey[]
   verificationCodes VerificationCode[]
 
@@ -957,17 +957,21 @@ enum KnowledgeSourceStatus {
 
 /// Dữ liệu thô admin nhập. rawText đã che thông tin liên hệ trước khi lưu.
 model KnowledgeSource {
-  id          String                @id @default(cuid())
-  title       String
-  kind        String // text | file | image
-  fileName    String?
-  rawText     String
-  hint        Json? // { fieldId?, roleId?, companyId?, note? }
-  status      KnowledgeSourceStatus @default(PENDING)
-  error       String?
-  createdBy   String?
-  createdAt   DateTime              @default(now())
-  processedAt DateTime?
+  id              String                @id @default(cuid())
+  title           String
+  kind            String // text | file | image
+  fileName        String?
+  sourceUrl       String? // trang nguồn (nếu có)
+  sourceKind      String? // official | news | review | internal
+  /// Admin xác nhận nguồn công khai / có quyền sử dụng, không trái điều khoản trang nguồn
+  rightsConfirmed Boolean               @default(false)
+  rawText         String
+  hint            Json? // { fieldId?, roleId?, companyId?, note? }
+  status          KnowledgeSourceStatus @default(PENDING)
+  error           String?
+  createdBy       String?
+  createdAt       DateTime              @default(now())
+  processedAt     DateTime?
 
   drafts KnowledgeDraft[]
 
