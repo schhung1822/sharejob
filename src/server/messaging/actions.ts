@@ -73,9 +73,10 @@ export async function saveCampaign(input: z.input<typeof campaignInput>) {
       const admin = await assertAdmin("campaigns.send");
       const d = campaignInput.parse(input);
       await validateCampaignTemplate(d.templateId, d.channel, d.purpose);
-      if (d.launch) await assertReauth(admin.id, d.code);
       const scheduledAt = d.scheduledAt ? new Date(d.scheduledAt) : null;
       if (scheduledAt && scheduledAt.getTime() < Date.now() - 60_000) throw new ActionError("Thời điểm gửi đã qua.");
+      // Mã 2FA dùng 1 lần → kiểm tra sau cùng, khi dữ liệu đã hợp lệ
+      if (d.launch) await assertReauth(admin.id, d.code);
       const c = await db.campaign.create({
         data: {
           name: d.name,
@@ -116,13 +117,14 @@ export async function launchCampaign(input: z.input<typeof launchInput>) {
   return runAction(async () => {
     const admin = await assertAdmin("campaigns.send");
     const d = launchInput.parse(input);
-    await assertReauth(admin.id, d.code);
     const c = await db.campaign.findUnique({ where: { id: d.id } });
     if (!c || c.status !== "DRAFT") throw new ActionError("Chỉ phát được chiến dịch đang ở trạng thái nháp.");
     await validateCampaignTemplate(c.templateId, c.channel, c.purpose);
     const scheduledAt = d.scheduledAt ? new Date(d.scheduledAt) : c.scheduledAt;
     if (d.scheduledAt && scheduledAt && scheduledAt.getTime() < Date.now() - 60_000)
       throw new ActionError("Thời điểm gửi đã qua.");
+    // Mã 2FA dùng 1 lần → kiểm tra sau cùng, khi dữ liệu đã hợp lệ
+    await assertReauth(admin.id, d.code);
     // Chuyển DRAFT → SCHEDULED nguyên tử: bấm hai lần không xếp hai job phát
     const moved = await db.campaign.updateMany({
       where: { id: c.id, status: "DRAFT" },
@@ -357,9 +359,10 @@ const templateInput = z
 export async function saveMessageTemplate(input: z.input<typeof templateInput>) {
   return runAction(async () => {
     const admin = await assertAdmin("messaging.config");
-    // Mẫu giao dịch tự gửi tới mọi người dùng - sửa nội dung cần xác thực lại (chống lừa đảo khi lộ phiên admin)
-    await assertReauth(admin.id, input.code);
     const d = templateInput.parse(input);
+    // Mẫu giao dịch tự gửi tới mọi người dùng - sửa nội dung cần xác thực lại (chống lừa đảo khi lộ phiên admin).
+    // Kiểm tra mã sau khi dữ liệu hợp lệ: mã 2FA chỉ dùng được 1 lần mỗi 30 giây.
+    await assertReauth(admin.id, input.code);
     const data = {
       name: d.name,
       subject: d.channel === "EMAIL" ? d.subject : null,

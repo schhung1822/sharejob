@@ -38,8 +38,10 @@ export type ValidationResult = { ok: true } | { ok: false; reason: string };
  */
 const EN_NUMBER_WORDS =
   /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|decades?|double[ds]?|tripled?|twice|percent|percentage)\b|\bone\s+(year|month|decade)/i;
+// Không gồm "một" (= mạo từ "a": "tham gia một dự án") và "tư" ("đầu tư dự án"); "năm tháng" là thành ngữ
+// ("qua năm tháng") nên "năm" không đi với "tháng". Số viết bằng chữ khác vẫn bị chặn ("năm năm", "ba dự án").
 const VI_NUMBER_PHRASE =
-  /(?:^|[^\p{L}])(một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười|mươi|chục|trăm|nghìn|ngàn|vạn|triệu|tỷ|tỉ)\s+(năm|tháng|tuần|ngày|người|nhân sự|thành viên|dự án|khách hàng|sản phẩm|đối tác|lần|giải|chứng chỉ)(?![\p{L}])|phần trăm|gấp (đôi|ba|bốn|nhiều)|hàng (chục|trăm|nghìn|ngàn|triệu)/iu;
+  /(?:^|[^\p{L}])(?:(?:hai|ba|bốn|sáu|bảy|tám|chín|mười|mươi|chục|trăm|nghìn|ngàn|vạn|triệu|tỷ|tỉ)\s+(?:năm|tháng)|(?:hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mươi|chục|trăm|nghìn|ngàn|vạn|triệu|tỷ|tỉ)\s+(?:năm|tuần|ngày|người|nhân sự|thành viên|dự án|khách hàng|sản phẩm|đối tác|lần|giải|chứng chỉ))(?![\p{L}])|phần trăm|gấp (?:đôi|ba|bốn|nhiều)|hàng (?:chục|trăm|nghìn|ngàn|triệu)/iu;
 
 /** Chữ số (mọi hệ: ٣, ５, Ⅲ, ½), ký hiệu %/@, đường dẫn, số viết bằng chữ ngoài biến. */
 function factualTokenIn(free: string): string | null {

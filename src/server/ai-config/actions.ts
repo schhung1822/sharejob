@@ -244,13 +244,14 @@ export async function createPromptVersion(input: z.input<typeof promptInput>) {
   return runAction(async () => {
     const admin = await assertAdmin("ai.config");
     const d = promptInput.parse(input);
-    // Kích hoạt ngay = đổi hành vi AI đang chạy thật → cần 2FA (lưu bản nháp thì không)
-    if (d.activate) await assertReauth(admin.id, d.code);
     const missing = REQUIRED_VARS[d.key].filter((v) => !d.content.includes(v));
     if (missing.length)
       throw new ActionError(`Prompt thiếu biến bắt buộc: ${missing.join(", ")}`, {
         content: `Thiếu ${missing.join(", ")}`,
       });
+    // Kích hoạt ngay = đổi hành vi AI đang chạy thật → cần 2FA (lưu bản nháp thì không).
+    // Kiểm tra mã SAU khi dữ liệu hợp lệ: mã 2FA chỉ dùng được 1 lần mỗi 30 giây.
+    if (d.activate) await assertReauth(admin.id, d.code);
     const last = await db.prompt.findFirst({ where: { key: d.key }, orderBy: { version: "desc" } });
     const version = (last?.version ?? 0) + 1;
     const p = await db.$transaction(async (tx) => {

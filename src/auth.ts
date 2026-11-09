@@ -2,6 +2,7 @@ import NextAuth, { CredentialsSignin, type NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { db } from "@/lib/db";
+import { tokenSessionVersion } from "@/server/auth/session-version";
 import { emailHash } from "@/lib/crypto";
 import { loadGoogleConfig, type GoogleAuthConfig } from "@/server/auth/google-config";
 import { consumeLoginLink } from "@/server/auth/login-link";
@@ -125,11 +126,15 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth(asy
         Date.now() - Number(token.checkedAt) > 60_000
       ) {
         const found = await lookupUserId(token.sub ?? undefined, token.email ?? undefined);
-        const hadUid = Boolean(token.uid);
         token.uid = found && found.status === "ACTIVE" ? found.id : undefined;
-        // Phiên bản phiên chỉ được ghi khi ĐĂNG NHẬP (hoặc vừa hoàn tất đăng ký) - không đồng bộ lại khi làm mới,
-        // để phiên cũ bị thu hồi (sessionVersion tăng) không tự "sống lại". Xem getAuthState().
-        if (found && (account || (!hadUid && token.uid))) token.sv = found.sessionVersion;
+        // Phiên bản phiên CHỈ được ghi lúc ĐĂNG NHẬP - không bao giờ đồng bộ lại khi làm mới (kể cả sau khi
+        // tài khoản được mở khoá), để phiên đã bị thu hồi (sessionVersion tăng) không thể "sống lại".
+        // Người dùng mới (đăng ký sau khi đăng nhập): chưa có tài khoản → sv rỗng = 0, khớp mặc định của User mới.
+        token.sv = tokenSessionVersion({
+          isSignIn: Boolean(account),
+          current: token.sv,
+          dbVersion: found?.sessionVersion,
+        });
         token.locked = found?.status === "LOCKED";
         token.checkedAt = Date.now();
       }
