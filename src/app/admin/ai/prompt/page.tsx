@@ -6,7 +6,7 @@ import { PromptsClient } from "./prompts-client";
 export const metadata = { title: "Prompt AI" };
 export const dynamic = "force-dynamic";
 
-const KEYS = ["jd_analysis", "cv_blueprint"] as const;
+const KEYS = ["jd_analysis", "cv_blueprint", "knowledge_extract"] as const;
 
 export default async function PromptsPage({ searchParams }: { searchParams: Promise<{ key?: string }> }) {
   await requireAdmin("ai.config");

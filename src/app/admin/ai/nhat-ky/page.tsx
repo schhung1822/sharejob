@@ -18,6 +18,7 @@ const PAGE = 50;
 const TASK_LABEL: Record<string, string> = {
   jd_analysis: "Phân tích JD",
   cv_blueprint: "Lập khung CV",
+  knowledge_extract: "Nhập liệu tri thức",
   health_check: "Kiểm tra kết nối",
 };
 const ERROR_LABEL: Record<string, string> = {

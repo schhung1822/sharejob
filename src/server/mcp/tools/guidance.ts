@@ -28,9 +28,10 @@ import {
 
 /** Mục nguồn gốc cho các bộ tiêu chí đã dùng. */
 export function criteriaSetEntries(
-  sets: Array<{ title: string; sourceId: string | null; updatedAt: Date }>,
+  sets: Array<{ title: string; sourceId: string | null; updatedAt: Date; scope?: string }>,
 ): ProvenanceEntry[] {
-  return sets.map((s) => ({ label: `Tiêu chí "${s.title}"`, item: s }));
+  // Tiêu chí riêng của công ty không bao giờ tự xuất bản (cần quyền + xác nhận) → luôn coi là đã duyệt
+  return sets.map((s) => ({ label: `Tiêu chí "${s.title}"`, item: s, alwaysReviewed: s.scope === "COMPANY" }));
 }
 
 export function formatCriteriaList(items: MergedCriterion[], max: number, detailed = true): string {

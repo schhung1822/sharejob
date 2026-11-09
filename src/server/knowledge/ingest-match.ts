@@ -1,0 +1,698 @@
+/**
+ * Logic thuần (không DB) cho nhập liệu tri thức bằng AI:
+ * - dựng taxonomy / gợi ý gửi AI (chỉ tên + slug),
+ * - chuẩn hoá output AI → kế hoạch bản nháp (khớp ngành/vị trí/công ty theo slug, tên không dấu, alias;
+ *   liên kết tiêu chí/bố cục với vị trí/công ty mới trong cùng lô bằng khoá tạm "role:<slug>"),
+ * - gộp dữ liệu AI vào bản đang có khi cập nhật, so sánh từng trường, sắp thứ tự duyệt theo phụ thuộc.
+ * Không chứa dữ liệu ứng viên.
+ */
+import type {
+  ExtractedCompany,
+  ExtractedCriteria,
+  ExtractedGuideline,
+  ExtractedRole,
+  KnowledgeExtract,
+} from "@/server/ai/schemas";
+import {
+  CRITERION_KIND_LABELS,
+  SECTION_LABELS_VI,
+  SENIORITIES,
+  SENIORITY_LABELS,
+  type KnowledgeEntityType,
+  type Seniority,
+} from "./schema";
+import { lintCriterion, lintSampleLine } from "./lint";
+
+/* ---------------- Nhãn dùng chung (server + form Admin) ---------------- */
+
+export const SOURCE_KINDS = ["official", "news", "review", "internal"] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
+  official: "Chính thức của công ty",
+  news: "Báo chí",
+  review: "Đánh giá - review",
+  internal: "Nội bộ",
+};
+
+export const SOURCE_INPUT_LABELS = { text: "Dán văn bản", file: "Tải file", image: "Ảnh chụp" } as const;
+export type SourceInput = keyof typeof SOURCE_INPUT_LABELS;
+
+/** Ô xác nhận bắt buộc khi gửi nguồn. */
+export const SOURCE_RIGHTS_TEXT =
+  "Nguồn này công khai hoặc tôi có quyền sử dụng; việc dùng không trái điều khoản của trang nguồn.";
+
+export const MIN_SOURCE_CHARS = 100;
+
+/* ---------------- Chuẩn hoá chuỗi ---------------- */
+
+/** Khoá so khớp: không dấu, thường, chỉ chữ/số và khoảng trắng (giống `nameKey` trong write.ts). */
+export function vnKey(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+export function vnSlug(s: string): string {
+  return vnKey(s).replace(/ /g, "-").slice(0, 80).replace(/-+$/g, "");
+}
+
+/* ---------------- Kiểu dữ liệu ---------------- */
+
+export type TaxField = { id: string; slug: string; name: string };
+export type TaxRole = { id: string; slug: string; name: string; aliases: string[]; fieldId: string };
+export type TaxCompany = { id: string; slug: string; name: string; aliases: string[] };
+export type Taxonomy = { fields: TaxField[]; roles: TaxRole[]; companies: TaxCompany[] };
+
+/** Gợi ý của biên tập viên khi gửi nguồn (lưu ở KnowledgeSource.hint). */
+export type SourceHint = {
+  fieldId?: string | null;
+  roleId?: string | null;
+  companyId?: string | null;
+  types?: KnowledgeEntityType[];
+  note?: string | null;
+};
+
+export type DraftRefs = { role?: string; company?: string };
+
+/** Nội dung cột `KnowledgeDraft.data`. */
+export type DraftPayload = {
+  /** Dữ liệu dạng form (đầu vào của save* trong write.ts). */
+  entity: Record<string, unknown>;
+  /** Khoá tạm của vị trí/công ty trong lô: "role:<slug>" / "company:<slug>". */
+  key?: string;
+  /** Tiêu chí/bố cục trỏ tới vị trí/công ty mới trong cùng lô (chưa có id). */
+  refs?: DraftRefs;
+  /** Tên hiển thị của tham chiếu trong lô. */
+  refNames?: DraftRefs;
+  /** Lưu ý cho người duyệt (tiếng Việt). */
+  warnings?: string[];
+};
+
+export type PlannedDraft = {
+  entityType: KnowledgeEntityType;
+  title: string;
+  /** Vị trí/công ty khớp bản có sẵn (theo taxonomy). */
+  matchId?: string;
+  payload: DraftPayload;
+};
+
+const ENTITY_ORDER: Record<string, number> = { role: 0, company: 1, criteria: 2, guideline: 3 };
+
+/* ---------------- Taxonomy & gợi ý gửi AI ---------------- */
+
+const MAX_TAX_ROLES = 400;
+const MAX_TAX_COMPANIES = 300;
+const clean = (s: string) => s.replace(/[|;\n\r]+/g, " ").trim();
+
+/** Danh mục gửi AI: CHỈ slug + tên (+ slug ngành của vị trí). */
+export function taxonomyText(tax: Taxonomy): string {
+  const fieldSlug = new Map(tax.fields.map((f) => [f.id, f.slug]));
+  const roles = tax.roles.slice(0, MAX_TAX_ROLES);
+  const companies = tax.companies.slice(0, MAX_TAX_COMPANIES);
+  return [
+    `FIELDS (slug|name): ${tax.fields.map((f) => `${f.slug}|${clean(f.name)}`).join("; ") || "-"}`,
+    `ROLES (slug|name|field): ${roles.map((r) => `${r.slug}|${clean(r.name)}|${fieldSlug.get(r.fieldId) ?? ""}`).join("; ") || "-"}`,
+    `COMPANIES (slug|name): ${companies.map((c) => `${c.slug}|${clean(c.name)}`).join("; ") || "-"}`,
+  ].join("\n");
+}
+
+const TYPE_EN: Record<KnowledgeEntityType, string> = {
+  role: "roles",
+  company: "companies",
+  criteria: "criteria",
+  guideline: "guidelines",
+};
+
+/** Gợi ý của biên tập viên → 1 dòng tiếng Anh gọn cho prompt. */
+export function hintText(hint: SourceHint, tax: Taxonomy): string {
+  const parts: string[] = [];
+  const field = hint.fieldId ? tax.fields.find((f) => f.id === hint.fieldId) : undefined;
+  const role = hint.roleId ? tax.roles.find((r) => r.id === hint.roleId) : undefined;
+  const company = hint.companyId ? tax.companies.find((c) => c.id === hint.companyId) : undefined;
+  if (field) parts.push(`field=${field.slug}`);
+  if (role) parts.push(`role=${role.slug}`);
+  if (company) parts.push(`company=${company.slug}`);
+  if (hint.types?.length) parts.push(`extract only: ${hint.types.map((t) => TYPE_EN[t]).join(", ")}`);
+  if (hint.note?.trim()) parts.push(`note: ${clean(hint.note).slice(0, 500)}`);
+  return parts.join(" · ") || "none";
+}
+
+/* ---------------- So khớp ---------------- */
+
+/** Ngành theo slug hoặc tên (chỉ ngành có trong danh mục, không tạo ngành mới). */
+export function matchField(ref: string, fields: TaxField[]): string | null {
+  const r = ref.trim();
+  if (!r) return null;
+  const lower = r.toLowerCase();
+  const key = vnKey(r);
+  const hit =
+    fields.find((f) => f.slug === lower) ??
+    fields.find((f) => vnKey(f.slug) === key) ??
+    fields.find((f) => vnKey(f.name) === key);
+  return hit?.id ?? null;
+}
+
+function keysOf(c: { name: string; slug?: string; aliases?: string[] }): Set<string> {
+  return new Set([c.name, c.slug ?? "", ...(c.aliases ?? [])].map(vnKey).filter(Boolean));
+}
+
+/**
+ * Tìm vị trí/công ty có sẵn trùng tên/slug/alias (không dấu). Ưu tiên cùng ngành khi có `preferFieldId`.
+ */
+export function matchNamed<T extends { id: string; slug: string; name: string; aliases: string[]; fieldId?: string }>(
+  candidate: { name: string; slug?: string; aliases?: string[] },
+  list: T[],
+  preferFieldId?: string | null,
+): T | null {
+  const keys = keysOf(candidate);
+  if (!keys.size) return null;
+  const hits = list.filter((x) => {
+    const own = keysOf(x);
+    for (const k of keys) if (own.has(k)) return true;
+    return false;
+  });
+  if (!hits.length) return null;
+  // Khớp tên chính xác trước, rồi cùng ngành.
+  const main = vnKey(candidate.name);
+  const rank = (x: T) =>
+    (vnKey(x.name) === main ? 0 : 2) + (preferFieldId && x.fieldId && x.fieldId !== preferFieldId ? 1 : 0);
+  return [...hits].sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/* ---------------- Chuẩn hoá output AI → kế hoạch bản nháp ---------------- */
+
+export type PlanContext = Taxonomy & {
+  hint: SourceHint;
+  /** Nguồn của KnowledgeSource: dùng làm nguồn tham khảo mặc định cho bản nháp công ty. */
+  source?: { title: string; url?: string | null };
+};
+
+type BatchItem = { key: string; name: string; keys: Set<string>; matchId?: string; fieldId?: string };
+type Resolved = { id?: string; ref?: string; name: string; fieldId?: string };
+
+const uniqBy = <T>(arr: T[], key: (x: T) => string) => {
+  const seen = new Set<string>();
+  return arr.filter((x) => {
+    const k = key(x);
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+};
+
+const isSeniority = (s: string): s is Seniority => (SENIORITIES as readonly string[]).includes(s);
+const isUrl = (s: string) => /^https?:\/\/[^\s/[\]]+\.[^\s[\]]+$/i.test(s.trim());
+
+/** Câu mẫu bị loại: có số liệu/năm/% hoặc không có chỗ trống hợp lệ (không bịa dữ kiện). */
+const BLOCKING_SAMPLE_CODES = new Set(["percent", "year", "number", "bad_placeholder", "no_placeholder"]);
+
+export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraft[] {
+  const result: PlannedDraft[] = [];
+  const batchRoles: BatchItem[] = [];
+  const batchCompanies: BatchItem[] = [];
+
+  /* Vị trí */
+  for (const r of uniqBy(out.roles, (x: ExtractedRole) => vnKey(x.name))) {
+    const warnings: string[] = [];
+    const fieldId = matchField(r.field, ctx.fields) ?? ctx.hint.fieldId ?? "";
+    const aliases = uniqBy(r.aliases, vnKey).filter((a) => vnKey(a) !== vnKey(r.name));
+    const match = matchNamed({ name: r.name, aliases }, ctx.roles, fieldId || null);
+    if (!fieldId && !match) warnings.push("Chưa xác định được ngành - bạn chọn ngành trước khi duyệt.");
+    const key = `role:${vnSlug(r.name)}`;
+    batchRoles.push({
+      key,
+      name: r.name,
+      keys: keysOf({ name: r.name, aliases }),
+      matchId: match?.id,
+      fieldId: match?.fieldId ?? (fieldId || undefined),
+    });
+    result.push({
+      entityType: "role",
+      title: r.name,
+      matchId: match?.id,
+      payload: {
+        key,
+        warnings,
+        entity: {
+          fieldId: fieldId || match?.fieldId || "",
+          name: r.name,
+          aliases,
+          summary: r.summary || null,
+          levels: r.levels.map((l) => l.toLowerCase()).filter(isSeniority),
+          keywords: r.keywords,
+        },
+      },
+    });
+  }
+
+  /* Công ty */
+  for (const c of uniqBy(out.companies, (x: ExtractedCompany) => vnKey(x.name))) {
+    const warnings: string[] = [];
+    const aliases = uniqBy(c.aliases, vnKey).filter((a) => vnKey(a) !== vnKey(c.name));
+    const match = matchNamed({ name: c.name, aliases }, ctx.companies);
+    const key = `company:${vnSlug(c.name)}`;
+    batchCompanies.push({ key, name: c.name, keys: keysOf({ name: c.name, aliases }), matchId: match?.id });
+    const url = ctx.source?.url && isUrl(ctx.source.url) ? ctx.source.url.trim() : "";
+    if (!url) warnings.push("Chưa có nguồn tham khảo có link - cần ít nhất 1 link nguồn để xuất bản công ty.");
+    result.push({
+      entityType: "company",
+      title: c.name,
+      matchId: match?.id,
+      payload: {
+        key,
+        warnings,
+        entity: {
+          name: c.name,
+          aliases,
+          fieldId: matchField(c.field, ctx.fields) ?? ctx.hint.fieldId ?? "",
+          website: isUrl(c.website) ? c.website.trim() : "",
+          size: c.size || null,
+          overview: c.overview || null,
+          culture: c.culture || null,
+          hiringProcess: c.hiringProcess || null,
+          notes: c.notes || null,
+          sources: url ? [{ label: (ctx.source?.title || "Nguồn tham khảo").slice(0, 120), url }] : [],
+        },
+      },
+    });
+  }
+
+  const fromBatch = (b: BatchItem): Resolved =>
+    b.matchId ? { id: b.matchId, name: b.name, fieldId: b.fieldId } : { ref: b.key, name: b.name, fieldId: b.fieldId };
+
+  const resolveRole = (ref: string): Resolved | null => {
+    const key = vnKey(ref);
+    if (!key) return null;
+    const b = batchRoles.find((x) => x.keys.has(key) || x.key === `role:${vnSlug(ref)}`);
+    if (b) return fromBatch(b);
+    const lower = ref.trim().toLowerCase();
+    const hit = ctx.roles.find((x) => x.slug === lower) ?? matchNamed({ name: ref }, ctx.roles);
+    return hit ? { id: hit.id, name: hit.name, fieldId: hit.fieldId } : null;
+  };
+  const resolveCompany = (ref: string): Resolved | null => {
+    const key = vnKey(ref);
+    if (!key) return null;
+    const b = batchCompanies.find((x) => x.keys.has(key) || x.key === `company:${vnSlug(ref)}`);
+    if (b) return fromBatch(b);
+    const lower = ref.trim().toLowerCase();
+    const hit = ctx.companies.find((x) => x.slug === lower) ?? matchNamed({ name: ref }, ctx.companies);
+    return hit ? { id: hit.id, name: hit.name } : null;
+  };
+  const hintRole = (): Resolved | null => {
+    const r = ctx.hint.roleId ? ctx.roles.find((x) => x.id === ctx.hint.roleId) : undefined;
+    return r ? { id: r.id, name: r.name, fieldId: r.fieldId } : null;
+  };
+  const hintCompany = (): Resolved | null => {
+    const c = ctx.hint.companyId ? ctx.companies.find((x) => x.id === ctx.hint.companyId) : undefined;
+    return c ? { id: c.id, name: c.name } : null;
+  };
+
+  /* Tiêu chí */
+  for (const c of out.criteria as ExtractedCriteria[]) {
+    const warnings: string[] = [];
+    const scope = c.scope === "field" ? "FIELD" : c.scope === "company" ? "COMPANY" : "ROLE";
+    const refs: DraftRefs = {};
+    const refNames: DraftRefs = {};
+    let fieldId = "";
+    let roleId = "";
+    let companyId = "";
+    let targetName = "";
+    if (scope === "ROLE") {
+      const r = resolveRole(c.role) ?? hintRole() ?? (batchRoles.length === 1 ? fromBatch(batchRoles[0]) : null);
+      if (r?.id) roleId = r.id;
+      else if (r?.ref) {
+        refs.role = r.ref;
+        refNames.role = r.name;
+      } else warnings.push("Chưa xác định được vị trí áp dụng - bạn chọn vị trí trước khi duyệt.");
+      targetName = r?.name ?? "";
+    } else if (scope === "COMPANY") {
+      const r =
+        resolveCompany(c.company) ??
+        hintCompany() ??
+        (batchCompanies.length === 1 ? fromBatch(batchCompanies[0]) : null);
+      if (r?.id) companyId = r.id;
+      else if (r?.ref) {
+        refs.company = r.ref;
+        refNames.company = r.name;
+      } else warnings.push("Chưa xác định được công ty áp dụng - bạn chọn công ty trước khi duyệt.");
+      targetName = r?.name ?? "";
+    } else {
+      fieldId = matchField(c.field, ctx.fields) ?? resolveRole(c.role)?.fieldId ?? ctx.hint.fieldId ?? "";
+      if (!fieldId) warnings.push("Chưa xác định được ngành áp dụng - bạn chọn ngành trước khi duyệt.");
+      targetName = ctx.fields.find((f) => f.id === fieldId)?.name ?? "";
+    }
+
+    // Lớp bảo vệ thứ 2 (prompt đã yêu cầu): bỏ tiêu chí phân biệt đối xử.
+    let dropped = 0;
+    const items = uniqBy(c.items, (it) => vnKey(it.label)).filter((it) => {
+      const bad = lintCriterion(it).length > 0;
+      if (bad) dropped++;
+      return !bad;
+    });
+    if (dropped) warnings.push(`Đã bỏ ${dropped} tiêu chí có nội dung phân biệt đối xử.`);
+    if (!items.length) continue;
+
+    result.push({
+      entityType: "criteria",
+      title: c.title || (targetName ? `Tiêu chí tuyển ${targetName}` : "Tiêu chí tuyển dụng"),
+      payload: {
+        ...(refs.role || refs.company ? { refs, refNames } : {}),
+        warnings,
+        entity: {
+          scope,
+          fieldId,
+          roleId,
+          companyId,
+          seniority: c.seniority,
+          title: (c.title || (targetName ? `Tiêu chí tuyển ${targetName}` : "Tiêu chí tuyển dụng")).slice(0, 160),
+          summary: c.summary || null,
+          items: items.map((it) => ({
+            label: it.label,
+            description: it.description,
+            importance: it.importance,
+            kind: it.kind ?? "must",
+            keywords: it.keywords,
+            evidence: it.evidence,
+          })),
+          keywords: c.keywords,
+        },
+      },
+    });
+  }
+
+  /* Bố cục CV */
+  for (const g of out.guidelines as ExtractedGuideline[]) {
+    const warnings: string[] = [];
+    const refs: DraftRefs = {};
+    const refNames: DraftRefs = {};
+    let r: Resolved | null = g.role ? resolveRole(g.role) : null;
+    let fieldId = matchField(g.field, ctx.fields) ?? "";
+    if (!r && !fieldId) {
+      r = hintRole();
+      fieldId = r ? "" : (ctx.hint.fieldId ?? "");
+    }
+    if (r?.fieldId) fieldId = r.fieldId;
+    let roleId = "";
+    if (r?.id) roleId = r.id;
+    else if (r?.ref) {
+      refs.role = r.ref;
+      refNames.role = r.name;
+    }
+    if (!roleId && !refs.role && !fieldId)
+      warnings.push("Chưa xác định được ngành hoặc vị trí áp dụng - bạn chọn trước khi duyệt.");
+
+    const samples = g.sampleLines.filter((l) => !lintSampleLine(l).some((w) => BLOCKING_SAMPLE_CODES.has(w.code)));
+    if (samples.length < g.sampleLines.length)
+      warnings.push(
+        `Đã bỏ ${g.sampleLines.length - samples.length} câu mẫu chứa số liệu cụ thể hoặc thiếu chỗ trống {{bien}}.`,
+      );
+
+    const targetName = r?.name ?? ctx.fields.find((f) => f.id === fieldId)?.name ?? "";
+    const title = (g.title || (targetName ? `Bố cục CV ${targetName}` : "Bố cục CV")).slice(0, 160);
+    result.push({
+      entityType: "guideline",
+      title,
+      payload: {
+        ...(refs.role ? { refs, refNames } : {}),
+        warnings,
+        entity: {
+          fieldId,
+          roleId,
+          seniority: g.seniority,
+          title,
+          summary: g.summary || null,
+          pages: g.pages,
+          sections: uniqBy(g.sections, (s) => s.key),
+          tips: g.tips,
+          pitfalls: g.pitfalls,
+          sampleLines: samples,
+          templateSlugs: [],
+        },
+      },
+    });
+  }
+
+  return result;
+}
+
+/* ---------------- Gộp vào bản đang có (bản nháp "Cập nhật") ---------------- */
+
+type Rec = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const union = (a: unknown, b: unknown, max: number) => uniqBy([...arr(a), ...arr(b)], vnKey).slice(0, max);
+const pick = (incoming: unknown, existing: unknown) => str(incoming) || str(existing) || null;
+
+/**
+ * Dữ liệu AI chỉ phản ánh 1 nguồn: gộp vào bản đang có thay vì ghi đè (không làm mất nội dung cũ).
+ * - Giữ tên, slug, đối tượng áp dụng, cấp bậc của bản cũ; tên AI khác thì thêm vào "tên gọi khác".
+ * - Văn bản: AI có nội dung thì dùng bản AI, không thì giữ bản cũ.
+ * - Danh sách: hợp nhất. Tiêu chí: cùng tên thì lấy bản AI, tiêu chí mới thêm vào cuối.
+ */
+export function mergeForUpdate(type: KnowledgeEntityType, existing: Rec, incoming: Rec): Rec {
+  if (type === "role") {
+    const extraName = vnKey(str(incoming.name)) !== vnKey(str(existing.name)) ? [str(incoming.name)] : [];
+    return {
+      ...existing,
+      fieldId: str(existing.fieldId) || str(incoming.fieldId),
+      aliases: union(existing.aliases, [...extraName, ...arr(incoming.aliases)], 20).filter(
+        (a) => vnKey(a) !== vnKey(str(existing.name)),
+      ),
+      summary: pick(incoming.summary, existing.summary),
+      levels: union(existing.levels, incoming.levels, SENIORITIES.length),
+      keywords: union(existing.keywords, incoming.keywords, 40),
+    };
+  }
+  if (type === "company") {
+    const extraName = vnKey(str(incoming.name)) !== vnKey(str(existing.name)) ? [str(incoming.name)] : [];
+    const sources = uniqBy(
+      [
+        ...(Array.isArray(existing.sources) ? existing.sources : []),
+        ...(Array.isArray(incoming.sources) ? incoming.sources : []),
+      ]
+        .map((s) => (s && typeof s === "object" ? (s as Rec) : {}))
+        .map((s) => ({ label: str(s.label), url: str(s.url) })),
+      (s) => s.url || vnKey(s.label),
+    ).slice(0, 10);
+    return {
+      ...existing,
+      aliases: union(existing.aliases, [...extraName, ...arr(incoming.aliases)], 10).filter(
+        (a) => vnKey(a) !== vnKey(str(existing.name)),
+      ),
+      fieldId: str(existing.fieldId) || str(incoming.fieldId) || null,
+      website: str(existing.website) || str(incoming.website),
+      size: pick(incoming.size, existing.size),
+      overview: pick(incoming.overview, existing.overview),
+      culture: pick(incoming.culture, existing.culture),
+      hiringProcess: pick(incoming.hiringProcess, existing.hiringProcess),
+      notes: pick(incoming.notes, existing.notes),
+      sources,
+    };
+  }
+  if (type === "criteria") {
+    const oldItems = Array.isArray(existing.items) ? (existing.items as Rec[]) : [];
+    const newItems = Array.isArray(incoming.items) ? (incoming.items as Rec[]) : [];
+    const byKey = new Map(newItems.map((it) => [vnKey(str(it.label)), it]));
+    const merged = oldItems.map((it) => {
+      const k = vnKey(str(it.label));
+      const next = byKey.get(k);
+      if (!next) return it;
+      byKey.delete(k);
+      return { ...it, ...next, label: it.label };
+    });
+    return {
+      ...existing,
+      summary: pick(incoming.summary, existing.summary),
+      items: [...merged, ...byKey.values()].slice(0, 40),
+      keywords: union(existing.keywords, incoming.keywords, 60),
+    };
+  }
+  // guideline
+  const oldSections = Array.isArray(existing.sections) ? (existing.sections as Rec[]) : [];
+  const newSections = Array.isArray(incoming.sections) ? (incoming.sections as Rec[]) : [];
+  const sections = newSections.length
+    ? newSections.map((s) => {
+        const old = oldSections.find((o) => o.key === s.key);
+        return old ? { ...old, ...s, label: str(s.label) || str(old.label), tips: str(s.tips) || str(old.tips) } : s;
+      })
+    : oldSections;
+  return {
+    ...existing,
+    summary: pick(incoming.summary, existing.summary),
+    pages: typeof incoming.pages === "number" ? incoming.pages : existing.pages,
+    sections,
+    tips: union(existing.tips, incoming.tips, 20),
+    pitfalls: union(existing.pitfalls, incoming.pitfalls, 20),
+    sampleLines: union(existing.sampleLines, incoming.sampleLines, 20),
+  };
+}
+
+/* ---------------- Thứ tự duyệt ---------------- */
+
+/** Vị trí → công ty → tiêu chí → bố cục (tham chiếu luôn được duyệt trước); giữ thứ tự gốc trong cùng loại. */
+export function sortForApproval<T extends { entityType: string }>(drafts: T[]): T[] {
+  return drafts
+    .map((d, i) => ({ d, i }))
+    .sort((a, b) => (ENTITY_ORDER[a.d.entityType] ?? 9) - (ENTITY_ORDER[b.d.entityType] ?? 9) || a.i - b.i)
+    .map((x) => x.d);
+}
+
+/* ---------------- Đọc payload ---------------- */
+
+const asRec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
+const refsOf = (v: unknown): DraftRefs | undefined => {
+  const r = asRec(v);
+  const out: DraftRefs = {};
+  if (str(r.role)) out.role = str(r.role);
+  if (str(r.company)) out.company = str(r.company);
+  return out.role || out.company ? out : undefined;
+};
+
+export function parseDraftPayload(data: unknown): DraftPayload {
+  const d = asRec(data);
+  return {
+    entity: asRec(d.entity),
+    key: str(d.key) || undefined,
+    refs: refsOf(d.refs),
+    refNames: refsOf(d.refNames),
+    warnings: arr(d.warnings),
+  };
+}
+
+/* ---------------- So sánh từng trường (bản đang có → bản nháp) ---------------- */
+
+export type DiffRow = {
+  key: string;
+  label: string;
+  before: string;
+  after: string;
+  /** Với danh sách: phần thêm / bớt. */
+  added?: string[];
+  removed?: string[];
+};
+
+export type NameLookup = {
+  field: (id: string) => string;
+  role: (id: string) => string;
+  company: (id: string) => string;
+};
+
+type Spec = { key: string; label: string; kind: "text" | "list"; get: (d: Rec, n: NameLookup) => string | string[] };
+
+const t = (k: string) => (d: Rec) => str(d[k]);
+const l = (k: string) => (d: Rec) => arr(d[k]);
+const seniorityText = (v: unknown) =>
+  isSeniority(str(v)) ? SENIORITY_LABELS[str(v) as Seniority] : str(v) ? str(v) : "Mọi cấp";
+const SCOPE_TEXT: Record<string, string> = { FIELD: "Ngành", ROLE: "Vị trí", COMPANY: "Công ty" };
+
+const SPECS: Record<KnowledgeEntityType, Spec[]> = {
+  role: [
+    { key: "name", label: "Tên vị trí", kind: "text", get: t("name") },
+    { key: "fieldId", label: "Ngành", kind: "text", get: (d, n) => (str(d.fieldId) ? n.field(str(d.fieldId)) : "") },
+    { key: "aliases", label: "Tên gọi khác", kind: "list", get: l("aliases") },
+    { key: "levels", label: "Cấp bậc", kind: "list", get: (d) => arr(d.levels).map(seniorityText) },
+    { key: "summary", label: "Mô tả ngắn", kind: "text", get: t("summary") },
+    { key: "keywords", label: "Từ khoá", kind: "list", get: l("keywords") },
+  ],
+  company: [
+    { key: "name", label: "Tên công ty", kind: "text", get: t("name") },
+    { key: "aliases", label: "Tên gọi khác", kind: "list", get: l("aliases") },
+    { key: "fieldId", label: "Ngành", kind: "text", get: (d, n) => (str(d.fieldId) ? n.field(str(d.fieldId)) : "") },
+    { key: "website", label: "Website", kind: "text", get: t("website") },
+    { key: "size", label: "Quy mô", kind: "text", get: t("size") },
+    { key: "overview", label: "Tổng quan", kind: "text", get: t("overview") },
+    { key: "culture", label: "Văn hoá", kind: "text", get: t("culture") },
+    { key: "hiringProcess", label: "Quy trình tuyển", kind: "text", get: t("hiringProcess") },
+    { key: "notes", label: "Lưu ý khi ứng tuyển", kind: "text", get: t("notes") },
+    {
+      key: "sources",
+      label: "Nguồn tham khảo",
+      kind: "list",
+      get: (d) =>
+        (Array.isArray(d.sources) ? d.sources : [])
+          .map(asRec)
+          .map((s) => [str(s.label), str(s.url)].filter(Boolean).join(" - ")),
+    },
+  ],
+  criteria: [
+    {
+      key: "target",
+      label: "Áp dụng cho",
+      kind: "text",
+      get: (d, n) => {
+        const scope = str(d.scope);
+        const id = str(scope === "FIELD" ? d.fieldId : scope === "COMPANY" ? d.companyId : d.roleId);
+        const name = !id ? "" : scope === "FIELD" ? n.field(id) : scope === "COMPANY" ? n.company(id) : n.role(id);
+        if (!scope) return "";
+        return `${SCOPE_TEXT[scope] ?? scope}: ${name || "(chưa chọn)"}`;
+      },
+    },
+    { key: "seniority", label: "Cấp bậc", kind: "text", get: (d) => seniorityText(d.seniority) },
+    { key: "title", label: "Tiêu đề", kind: "text", get: t("title") },
+    { key: "summary", label: "Tóm tắt", kind: "text", get: t("summary") },
+    {
+      key: "items",
+      label: "Tiêu chí",
+      kind: "list",
+      get: (d) =>
+        (Array.isArray(d.items) ? d.items : []).map(asRec).map((it) => {
+          const kind = str(it.kind) as keyof typeof CRITERION_KIND_LABELS;
+          return `${str(it.label)} · ${Number(it.importance) || 3} sao · ${CRITERION_KIND_LABELS[kind] ?? kind}`;
+        }),
+    },
+    { key: "keywords", label: "Từ khoá chung", kind: "list", get: l("keywords") },
+  ],
+  guideline: [
+    {
+      key: "target",
+      label: "Áp dụng cho",
+      kind: "text",
+      get: (d, n) =>
+        str(d.roleId) ? `Vị trí: ${n.role(str(d.roleId))}` : str(d.fieldId) ? `Ngành: ${n.field(str(d.fieldId))}` : "",
+    },
+    { key: "seniority", label: "Cấp bậc", kind: "text", get: (d) => seniorityText(d.seniority) },
+    { key: "title", label: "Tiêu đề", kind: "text", get: t("title") },
+    { key: "summary", label: "Tóm tắt", kind: "text", get: t("summary") },
+    { key: "pages", label: "Số trang", kind: "text", get: (d) => (d.pages ? `${Number(d.pages)} trang` : "") },
+    {
+      key: "sections",
+      label: "Các mục",
+      kind: "text",
+      get: (d) =>
+        (Array.isArray(d.sections) ? d.sections : [])
+          .map(asRec)
+          .map((s) => str(s.label) || SECTION_LABELS_VI[str(s.key) as keyof typeof SECTION_LABELS_VI] || str(s.key))
+          .join(" → "),
+    },
+    { key: "tips", label: "Mẹo trình bày", kind: "list", get: l("tips") },
+    { key: "pitfalls", label: "Lỗi cần tránh", kind: "list", get: l("pitfalls") },
+    { key: "sampleLines", label: "Câu mẫu", kind: "list", get: l("sampleLines") },
+  ],
+};
+
+/** Các trường thay đổi giữa bản đang có và bản nháp (bỏ trường giống nhau). */
+export function diffEntity(type: KnowledgeEntityType, before: Rec, after: Rec, names: NameLookup): DiffRow[] {
+  const rows: DiffRow[] = [];
+  for (const s of SPECS[type]) {
+    const a = s.get(before, names);
+    const b = s.get(after, names);
+    if (s.kind === "list") {
+      const aa = a as string[];
+      const bb = b as string[];
+      const ka = new Set(aa.map(vnKey));
+      const kb = new Set(bb.map(vnKey));
+      const added = bb.filter((x) => !ka.has(vnKey(x)));
+      const removed = aa.filter((x) => !kb.has(vnKey(x)));
+      if (added.length || removed.length)
+        rows.push({ key: s.key, label: s.label, before: aa.join(", "), after: bb.join(", "), added, removed });
+    } else if ((a as string).trim() !== (b as string).trim()) {
+      rows.push({ key: s.key, label: s.label, before: a as string, after: b as string });
+    }
+  }
+  return rows;
+}

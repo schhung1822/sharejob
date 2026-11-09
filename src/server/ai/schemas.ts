@@ -126,6 +126,138 @@ export const cvBlueprintSchema = z.object({
 });
 export type CvBlueprint = z.infer<typeof cvBlueprintSchema>;
 
+/* ---------------- Nhập liệu tri thức (knowledge_extract) ----------------
+ * Output AI khi đọc tài liệu nguồn của admin (tin tuyển dụng, bài viết công khai...) → tri thức tuyển dụng.
+ * Không có trường nào về ứng viên. Schema "dễ tính": chuỗi quá dài bị cắt, phần tử sai bị bỏ thay vì
+ * làm hỏng cả kết quả; tham chiếu ngành/vị trí/công ty là slug hoặc tên (chuẩn hoá ở ingest-match.ts).
+ */
+
+const looseText = (max: number) =>
+  z
+    .unknown()
+    .optional()
+    .transform((v) => (typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v) : ""));
+
+const looseList = (maxItems: number, maxLen: number) =>
+  z.unknown().optional().transform((v) => {
+    const arr: unknown[] = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,\n;]/) : [];
+    const out = arr.filter((s): s is string => typeof s === "string").map((s) => s.trim().slice(0, maxLen));
+    return Array.from(new Set(out.filter(Boolean))).slice(0, maxItems);
+  });
+
+/** Mảng mà phần tử sai schema bị bỏ qua (không làm hỏng cả output). */
+const looseArray = <T>(item: z.ZodType<T>, max: number) =>
+  z.unknown().optional().transform((v): T[] =>
+    (Array.isArray(v) ? v : [])
+      .flatMap((x) => {
+        const r = item.safeParse(x);
+        return r.success ? [r.data] : [];
+      })
+      .slice(0, max),
+  );
+
+const looseEnum = <T extends readonly [string, ...string[]]>(values: T, fallback: T[number] | null) =>
+  z.unknown().optional().transform((v): T[number] | null => {
+    const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+    return (values as readonly string[]).includes(s) ? (s as T[number]) : fallback;
+  });
+
+const looseInt = (min: number, max: number, def: number) =>
+  z.unknown().optional().transform((v) => {
+    const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
+  });
+
+export const extractedRoleSchema = z
+  .object({
+    name: looseText(160),
+    /** slug ngành trong taxonomy (hoặc rỗng) */
+    field: looseText(80),
+    aliases: looseList(10, 80),
+    summary: looseText(800),
+    levels: looseList(7, 20),
+    keywords: looseList(25, 60),
+  })
+  .refine((o) => o.name.length >= 2);
+
+export const extractedCompanySchema = z
+  .object({
+    name: looseText(160),
+    field: looseText(80),
+    aliases: looseList(8, 120),
+    website: looseText(300),
+    size: looseText(60),
+    overview: looseText(2000),
+    culture: looseText(2000),
+    hiringProcess: looseText(2000),
+    notes: looseText(2000),
+  })
+  .refine((o) => o.name.length >= 2);
+
+export const extractedCriterionSchema = z
+  .object({
+    label: looseText(120),
+    description: looseText(500),
+    importance: looseInt(1, 5, 3),
+    kind: looseEnum(["must", "nice", "redflag"] as const, "must"),
+    keywords: looseList(10, 60),
+    evidence: looseText(400),
+  })
+  .refine((c) => c.label.length >= 2);
+
+export const extractedCriteriaSchema = z
+  .object({
+    scope: looseEnum(["field", "role", "company"] as const, "role"),
+    field: looseText(80),
+    role: looseText(160),
+    company: looseText(160),
+    seniority: looseEnum(SENIORITIES, null),
+    title: looseText(160),
+    summary: looseText(1200),
+    keywords: looseList(30, 60),
+    items: looseArray(extractedCriterionSchema, 15),
+  })
+  .refine((c) => c.items.length > 0);
+
+export const extractedSectionSchema = z
+  .object({
+    key: looseEnum(SECTION_KEYS, null),
+    label: looseText(60),
+    required: z.unknown().optional().transform((v) => v === true),
+    tips: looseText(400),
+    maxItems: looseInt(0, 20, 0),
+  })
+  .refine((s) => s.key !== null)
+  .transform((s) => ({ ...s, key: s.key as SectionKey }));
+
+export const extractedGuidelineSchema = z
+  .object({
+    field: looseText(80),
+    role: looseText(160),
+    seniority: looseEnum(SENIORITIES, null),
+    title: looseText(160),
+    summary: looseText(1200),
+    pages: looseInt(1, 3, 1),
+    sections: looseArray(extractedSectionSchema, SECTION_KEYS.length),
+    tips: looseList(10, 300),
+    pitfalls: looseList(10, 300),
+    sampleLines: looseList(10, 300),
+  })
+  .refine((g) => g.sections.length > 0);
+
+export const knowledgeExtractSchema = z.object({
+  roles: looseArray(extractedRoleSchema, 10),
+  companies: looseArray(extractedCompanySchema, 5),
+  criteria: looseArray(extractedCriteriaSchema, 10),
+  guidelines: looseArray(extractedGuidelineSchema, 5),
+  notes: looseText(1000),
+});
+export type KnowledgeExtract = z.infer<typeof knowledgeExtractSchema>;
+export type ExtractedRole = z.infer<typeof extractedRoleSchema>;
+export type ExtractedCompany = z.infer<typeof extractedCompanySchema>;
+export type ExtractedCriteria = z.infer<typeof extractedCriteriaSchema>;
+export type ExtractedGuideline = z.infer<typeof extractedGuidelineSchema>;
+
 /** Tác vụ AI hệ thống hỗ trợ - mỗi tác vụ có prompt riêng trong bảng Prompt. */
-export const AI_TASKS = ["jd_analysis", "cv_blueprint"] as const;
+export const AI_TASKS = ["jd_analysis", "cv_blueprint", "knowledge_extract"] as const;
 export type AiTask = (typeof AI_TASKS)[number] | "health_check";

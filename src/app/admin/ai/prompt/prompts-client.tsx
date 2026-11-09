@@ -122,7 +122,7 @@ function NewVersionDialog({
             onClick={async () => {
               setPending(true);
               const r = await createPromptVersion({
-                key: promptKey as "jd_analysis" | "cv_blueprint",
+                key: promptKey as "jd_analysis" | "cv_blueprint" | "knowledge_extract",
                 system,
                 content,
                 note,
@@ -166,7 +166,9 @@ function NewVersionDialog({
           hint={
             promptKey === "jd_analysis"
               ? "Bắt buộc có {{jd}}. Có thể dùng {{fields}}, {{templates}}."
-              : "Bắt buộc có {{analysis}}, {{template}}, {{variables}}."
+              : promptKey === "knowledge_extract"
+                ? "Bắt buộc có {{source}}. Có thể dùng {{taxonomy}} (ngành, vị trí, công ty có sẵn - chỉ tên/slug), {{hint}} (gợi ý của biên tập viên)."
+                : "Bắt buộc có {{analysis}}, {{template}}, {{variables}}."
           }
         >
           <Textarea
@@ -350,7 +352,13 @@ export function PromptsClient({
           {selected ? (
             <Panel
               title={`Phiên bản v${selected.version} · ≈ ${formatNumber(estimateTokens(`${selected.system}\n${selected.content}`))} token`}
-              description={selected.isActive ? "Đang được dùng cho mọi lượt tạo CV mới." : "Không hoạt động."}
+              description={
+                selected.isActive
+                  ? promptKey === "knowledge_extract"
+                    ? "Đang được dùng cho mọi lượt nhập liệu tri thức mới."
+                    : "Đang được dùng cho mọi lượt tạo CV mới."
+                  : "Không hoạt động."
+              }
               actions={
                 !selected.isActive ? (
                   <Button variant="outline" size="sm" onClick={() => setActivating(selected)}>

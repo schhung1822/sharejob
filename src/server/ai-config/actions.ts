@@ -201,7 +201,7 @@ export async function resetAiCircuit(input: { id: string }) {
 /* ============ Prompt ============ */
 
 const promptInput = z.object({
-  key: z.enum(["jd_analysis", "cv_blueprint"]),
+  key: z.enum(["jd_analysis", "cv_blueprint", "knowledge_extract"]),
   system: z.string().trim().min(20, "System prompt quá ngắn").max(20_000),
   content: z.string().trim().min(20, "Nội dung prompt quá ngắn").max(40_000),
   note: z.string().trim().max(300).optional(),
@@ -211,6 +211,7 @@ const promptInput = z.object({
 const REQUIRED_VARS: Record<string, string[]> = {
   jd_analysis: ["{{jd}}"],
   cv_blueprint: ["{{analysis}}", "{{template}}", "{{variables}}"],
+  knowledge_extract: ["{{source}}"],
 };
 
 export async function createPromptVersion(input: z.input<typeof promptInput>) {

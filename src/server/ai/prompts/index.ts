@@ -13,7 +13,7 @@ export async function getActivePrompt(key: string): Promise<{ system: string; co
 /** Thay {{biến}} trong prompt. Giá trị đã là văn bản an toàn (không PII). */
 export function fillPrompt(template: string, vars: Record<string, string>): string {
   return template.replace(
-    /\{\{(jd|fields|templates|analysis|template|variables)\}\}/g,
+    /\{\{(jd|fields|templates|analysis|template|variables|source|taxonomy|hint)\}\}/g,
     (_m, k: string) => vars[k] ?? "",
   );
 }

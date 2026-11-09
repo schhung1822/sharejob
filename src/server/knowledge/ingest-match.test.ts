@@ -1,0 +1,366 @@
+import { describe, expect, it } from "vitest";
+import { knowledgeExtractSchema } from "@/server/ai/schemas";
+import {
+  diffEntity,
+  hintText,
+  matchField,
+  matchNamed,
+  mergeForUpdate,
+  parseDraftPayload,
+  planDrafts,
+  sortForApproval,
+  taxonomyText,
+  vnKey,
+  type PlanContext,
+} from "./ingest-match";
+
+const tax = {
+  fields: [
+    { id: "f-it", slug: "cong-nghe-thong-tin", name: "Công nghệ thông tin" },
+    { id: "f-mkt", slug: "marketing", name: "Marketing" },
+  ],
+  roles: [
+    {
+      id: "r-be",
+      slug: "backend-developer",
+      name: "Lập trình viên Backend",
+      aliases: ["Backend Developer"],
+      fieldId: "f-it",
+    },
+    { id: "r-kt", slug: "ke-toan", name: "Kế toán tổng hợp", aliases: ["General Accountant"], fieldId: "f-fin" },
+  ],
+  companies: [{ id: "c-fpt", slug: "fpt-software", name: "FPT Software", aliases: ["FSoft"] }],
+};
+const ctx = (over: Partial<PlanContext> = {}): PlanContext => ({ ...tax, hint: {}, ...over });
+const parse = (v: unknown) => knowledgeExtractSchema.parse(v);
+
+const item = (label: string, importance = 3, kind = "must") => ({
+  label,
+  importance,
+  kind,
+  keywords: [],
+  description: "",
+  evidence: "",
+});
+
+describe("knowledgeExtractSchema", () => {
+  it("nhận output đầy đủ", () => {
+    const out = parse({
+      roles: [
+        {
+          name: "Chuyên viên SEO",
+          field: "marketing",
+          aliases: ["SEO Specialist"],
+          summary: "Tối ưu tìm kiếm.",
+          levels: ["junior"],
+          keywords: ["SEO"],
+        },
+      ],
+      companies: [],
+      criteria: [
+        { scope: "role", role: "Chuyên viên SEO", title: "Tiêu chí SEO", items: [item("Kinh nghiệm SEO onpage", 5)] },
+      ],
+      guidelines: [],
+      notes: "",
+    });
+    expect(out.roles[0].name).toBe("Chuyên viên SEO");
+    expect(out.criteria[0].items[0].importance).toBe(5);
+    expect(out.criteria[0].scope).toBe("role");
+  });
+
+  it("thiếu mảng → rỗng; thiếu trường → mặc định", () => {
+    const out = parse({ roles: [{ name: "Kế toán" }] });
+    expect(out.companies).toEqual([]);
+    expect(out.criteria).toEqual([]);
+    expect(out.notes).toBe("");
+    expect(out.roles[0]).toMatchObject({ field: "", aliases: [], keywords: [] });
+  });
+
+  it("sai kiểu nhẹ: chuẩn hoá thay vì lỗi", () => {
+    const out = parse({
+      criteria: [
+        {
+          scope: "ROLE",
+          seniority: "Senior",
+          items: [
+            { label: "Excel", importance: "7", kind: "Nice", keywords: "excel, pivot" },
+            { label: "x" }, // quá ngắn → bị bỏ
+            "rác",
+          ],
+        },
+        { scope: "role", items: [] }, // không có tiêu chí → bị bỏ
+      ],
+      guidelines: [{ title: "Bố cục", sections: [{ key: "Experience" }, { key: "photo" }] }],
+      roles: "không phải mảng",
+    });
+    expect(out.roles).toEqual([]);
+    expect(out.criteria).toHaveLength(1);
+    expect(out.criteria[0].seniority).toBe("senior");
+    expect(out.criteria[0].items).toEqual([
+      { label: "Excel", description: "", importance: 5, kind: "nice", keywords: ["excel", "pivot"], evidence: "" },
+    ]);
+    expect(out.guidelines[0].sections.map((s) => s.key)).toEqual(["experience"]);
+  });
+
+  it("cắt chuỗi quá dài, giới hạn số phần tử", () => {
+    const out = parse({ roles: Array.from({ length: 20 }, (_, i) => ({ name: `Vị trí ${i} ${"a".repeat(300)}` })) });
+    expect(out.roles).toHaveLength(10);
+    expect(out.roles[0].name.length).toBeLessThanOrEqual(160);
+  });
+
+  it("không phải object → lỗi (router thử lại)", () => {
+    expect(knowledgeExtractSchema.safeParse("xin chào").success).toBe(false);
+    expect(knowledgeExtractSchema.safeParse(null).success).toBe(false);
+  });
+});
+
+describe("so khớp tên không dấu / alias", () => {
+  it("vnKey bỏ dấu, gộp ký tự đặc biệt", () => {
+    expect(vnKey("Kế Toán  Tổng-hợp")).toBe("ke toan tong hop");
+    expect(vnKey("Đà Nẵng")).toBe("da nang");
+  });
+  it("matchField theo slug hoặc tên", () => {
+    expect(matchField("marketing", tax.fields)).toBe("f-mkt");
+    expect(matchField("Cong nghe thong tin", tax.fields)).toBe("f-it");
+    expect(matchField("tai-chinh", tax.fields)).toBeNull();
+    expect(matchField("", tax.fields)).toBeNull();
+  });
+  it("matchNamed khớp tên, slug, alias", () => {
+    expect(matchNamed({ name: "lap trinh vien backend" }, tax.roles)?.id).toBe("r-be");
+    expect(matchNamed({ name: "Backend Developer" }, tax.roles)?.id).toBe("r-be");
+    expect(matchNamed({ name: "backend-developer" }, tax.roles)?.id).toBe("r-be");
+    expect(matchNamed({ name: "Kỹ sư dữ liệu", aliases: ["General Accountant"] }, tax.roles)?.id).toBe("r-kt");
+    expect(matchNamed({ name: "fsoft" }, tax.companies)?.id).toBe("c-fpt");
+    expect(matchNamed({ name: "Viettel" }, tax.companies)).toBeNull();
+  });
+});
+
+describe("planDrafts", () => {
+  it("vị trí có sẵn → khớp id; vị trí mới → khoá tạm; tiêu chí trỏ tới vị trí mới trong lô", () => {
+    const out = parse({
+      roles: [
+        { name: "Backend Developer", field: "cong-nghe-thong-tin", keywords: ["Go"] },
+        { name: "Chuyên viên SEO", field: "Marketing" },
+      ],
+      criteria: [
+        { scope: "role", role: "chuyen-vien-seo", title: "Tiêu chí SEO", items: [item("Viết nội dung chuẩn SEO", 4)] },
+        { scope: "role", role: "backend-developer", items: [item("Thiết kế API", 5)] },
+      ],
+    });
+    const plan = planDrafts(out, ctx());
+    const [be, seo, c1, c2] = plan;
+    expect(be).toMatchObject({ entityType: "role", matchId: "r-be" });
+    expect(seo).toMatchObject({ entityType: "role", matchId: undefined });
+    expect(seo.payload.key).toBe("role:chuyen-vien-seo");
+    expect(seo.payload.entity.fieldId).toBe("f-mkt");
+    expect(c1.payload.refs).toEqual({ role: "role:chuyen-vien-seo" });
+    expect(c1.payload.refNames).toEqual({ role: "Chuyên viên SEO" });
+    expect(c1.payload.entity.roleId).toBe("");
+    expect(c2.payload.entity.roleId).toBe("r-be");
+    expect(c2.payload.refs).toBeUndefined();
+    expect(c2.title).toBe("Tiêu chí tuyển Backend Developer");
+  });
+
+  it("không đoán được ngành → để trống + cảnh báo (không tạo ngành mới)", () => {
+    const plan = planDrafts(parse({ roles: [{ name: "Thợ hàn", field: "co-khi" }] }), ctx());
+    expect(plan[0].payload.entity.fieldId).toBe("");
+    expect(plan[0].payload.warnings?.[0]).toMatch(/ngành/);
+  });
+
+  it("dùng gợi ý của biên tập viên khi AI không nêu đối tượng", () => {
+    const out = parse({
+      criteria: [{ scope: "role", items: [item("Thành thạo Excel")] }],
+      roles: [{ name: "Kế toán kho" }],
+    });
+    const plan = planDrafts(out, ctx({ hint: { roleId: "r-kt", fieldId: "f-it" } }));
+    expect(plan[0].payload.entity.fieldId).toBe("f-it");
+    expect(plan[1].payload.entity.roleId).toBe("r-kt");
+  });
+
+  it("công ty lấy link nguồn làm nguồn tham khảo; website sai bị bỏ", () => {
+    const out = parse({
+      companies: [
+        { name: "FSoft", website: "fpt.com" },
+        { name: "Công ty ABC", website: "https://abc.vn" },
+      ],
+    });
+    const plan = planDrafts(out, ctx({ source: { title: "Trang tuyển dụng ABC", url: "https://abc.vn/tuyen-dung" } }));
+    expect(plan[0].matchId).toBe("c-fpt");
+    expect(plan[0].payload.entity.website).toBe("");
+    expect(plan[1].payload.entity.website).toBe("https://abc.vn");
+    expect(plan[1].payload.entity.sources).toEqual([
+      { label: "Trang tuyển dụng ABC", url: "https://abc.vn/tuyen-dung" },
+    ]);
+    const noUrl = planDrafts(out, ctx());
+    expect(noUrl[1].payload.warnings?.join(" ")).toMatch(/link/);
+  });
+
+  it("tiêu chí công ty trỏ tới công ty mới trong lô", () => {
+    const out = parse({
+      companies: [{ name: "Công ty ABC" }],
+      criteria: [{ scope: "company", company: "Công ty ABC", items: [item("Tiếng Nhật N2", 5)] }],
+    });
+    const plan = planDrafts(out, ctx());
+    expect(plan[1].payload.refs).toEqual({ company: "company:cong-ty-abc" });
+    expect(plan[1].payload.entity.scope).toBe("COMPANY");
+  });
+
+  it("bỏ tiêu chí phân biệt đối xử và câu mẫu có số liệu", () => {
+    const out = parse({
+      criteria: [
+        { scope: "role", role: "backend-developer", items: [item("Nam, dưới 30 tuổi"), item("Thành thạo SQL")] },
+      ],
+      guidelines: [
+        {
+          role: "backend-developer",
+          sections: [{ key: "experience" }],
+          sampleLines: ["Phụ trách {{nhiem_vu}}, đạt {{ket_qua}}", "Tăng doanh thu 30% năm 2024", "Làm việc chăm chỉ"],
+        },
+      ],
+    });
+    const plan = planDrafts(out, ctx());
+    const items = plan[0].payload.entity.items as Array<{ label: string }>;
+    expect(items.map((i) => i.label)).toEqual(["Thành thạo SQL"]);
+    expect(plan[0].payload.warnings?.join(" ")).toMatch(/phân biệt/);
+    expect(plan[1].payload.entity.sampleLines).toEqual(["Phụ trách {{nhiem_vu}}, đạt {{ket_qua}}"]);
+    expect(plan[1].payload.entity.fieldId).toBe("f-it");
+    expect(plan[1].payload.entity.roleId).toBe("r-be");
+  });
+
+  it("gộp vị trí trùng tên trong cùng output", () => {
+    const plan = planDrafts(parse({ roles: [{ name: "Chuyên viên SEO" }, { name: "chuyen vien seo" }] }), ctx());
+    expect(plan).toHaveLength(1);
+  });
+});
+
+describe("sortForApproval", () => {
+  it("vị trí, công ty trước tiêu chí, bố cục; giữ thứ tự trong cùng loại", () => {
+    const drafts = [
+      { id: "1", entityType: "guideline" },
+      { id: "2", entityType: "criteria" },
+      { id: "3", entityType: "company" },
+      { id: "4", entityType: "role" },
+      { id: "5", entityType: "criteria" },
+      { id: "6", entityType: "role" },
+    ];
+    expect(sortForApproval(drafts).map((d) => d.id)).toEqual(["4", "6", "3", "2", "5", "1"]);
+  });
+});
+
+describe("mergeForUpdate", () => {
+  it("vị trí: giữ tên cũ, tên AI thành alias, hợp nhất từ khoá", () => {
+    const m = mergeForUpdate(
+      "role",
+      {
+        fieldId: "f-it",
+        name: "Lập trình viên Backend",
+        slug: "backend-developer",
+        aliases: ["Backend Developer"],
+        summary: "Cũ",
+        levels: ["junior"],
+        keywords: ["Node.js"],
+      },
+      {
+        fieldId: "f-mkt",
+        name: "Backend Engineer",
+        aliases: ["backend developer"],
+        summary: "",
+        levels: ["senior"],
+        keywords: ["Go", "node.js"],
+      },
+    );
+    expect(m).toMatchObject({
+      name: "Lập trình viên Backend",
+      slug: "backend-developer",
+      fieldId: "f-it",
+      summary: "Cũ",
+    });
+    expect(m.aliases).toEqual(["Backend Developer", "Backend Engineer"]);
+    expect(m.levels).toEqual(["junior", "senior"]);
+    expect(m.keywords).toEqual(["Node.js", "Go"]);
+  });
+  it("tiêu chí: cùng tên lấy bản AI, tiêu chí mới thêm cuối", () => {
+    const m = mergeForUpdate(
+      "criteria",
+      { scope: "ROLE", roleId: "r-be", title: "Cũ", items: [item("Thiết kế API", 3), item("Docker", 2)], keywords: [] },
+      {
+        scope: "ROLE",
+        roleId: "",
+        title: "Mới",
+        items: [item("thiet ke api", 5), item("Kubernetes", 4)],
+        keywords: ["k8s"],
+      },
+    );
+    expect(m.title).toBe("Cũ");
+    expect(m.roleId).toBe("r-be");
+    const items = m.items as Array<{ label: string; importance: number }>;
+    expect(items.map((i) => [i.label, i.importance])).toEqual([
+      ["Thiết kế API", 5],
+      ["Docker", 2],
+      ["Kubernetes", 4],
+    ]);
+  });
+  it("công ty: văn bản AI rỗng thì giữ bản cũ, hợp nhất nguồn", () => {
+    const m = mergeForUpdate(
+      "company",
+      { name: "ABC", overview: "Cũ", culture: "Văn hoá cũ", sources: [{ label: "Web", url: "https://abc.vn" }] },
+      { name: "ABC", overview: "Mới", culture: null, sources: [{ label: "Tuyển dụng", url: "https://abc.vn/jobs" }] },
+    );
+    expect(m).toMatchObject({ overview: "Mới", culture: "Văn hoá cũ" });
+    expect(m.sources).toHaveLength(2);
+  });
+});
+
+describe("diffEntity", () => {
+  const names = {
+    field: (id: string) => `F(${id})`,
+    role: (id: string) => `R(${id})`,
+    company: (id: string) => `C(${id})`,
+  };
+  it("chỉ trả trường thay đổi; danh sách có phần thêm/bớt", () => {
+    const rows = diffEntity(
+      "role",
+      { name: "A", fieldId: "f1", aliases: ["x"], levels: [], summary: "", keywords: ["k1", "k2"] },
+      { name: "A", fieldId: "f2", aliases: ["x"], levels: [], summary: "", keywords: ["k2", "k3"] },
+      names,
+    );
+    expect(rows.map((r) => r.key)).toEqual(["fieldId", "keywords"]);
+    expect(rows[0]).toMatchObject({ before: "F(f1)", after: "F(f2)" });
+    expect(rows[1]).toMatchObject({ added: ["k3"], removed: ["k1"] });
+  });
+  it("tiêu chí: đổi số sao hiện như bớt + thêm", () => {
+    const rows = diffEntity(
+      "criteria",
+      { scope: "ROLE", roleId: "r", items: [item("SQL", 3)] },
+      { scope: "ROLE", roleId: "r", items: [item("SQL", 5)] },
+      names,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].added?.[0]).toMatch(/5 sao/);
+  });
+});
+
+describe("prompt input", () => {
+  it("taxonomy chỉ có slug + tên", () => {
+    const t = taxonomyText(tax);
+    expect(t).toContain("backend-developer|Lập trình viên Backend|cong-nghe-thong-tin");
+    expect(t).toContain("fpt-software|FPT Software");
+    expect(t).not.toContain("r-be");
+  });
+  it("gợi ý biên tập viên", () => {
+    expect(hintText({ fieldId: "f-it", types: ["criteria"], note: "Tập trung kỹ năng" }, tax)).toBe(
+      "field=cong-nghe-thong-tin · extract only: criteria · note: Tập trung kỹ năng",
+    );
+    expect(hintText({}, tax)).toBe("none");
+  });
+  it("parseDraftPayload chịu dữ liệu lỗi", () => {
+    expect(parseDraftPayload(null)).toEqual({
+      entity: {},
+      key: undefined,
+      refs: undefined,
+      refNames: undefined,
+      warnings: [],
+    });
+    expect(parseDraftPayload({ entity: { a: 1 }, refs: { role: "role:x" } }).refs).toEqual({ role: "role:x" });
+  });
+});

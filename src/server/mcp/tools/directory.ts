@@ -185,7 +185,7 @@ export const getCompanyProfileTool = defineTool({
     const prov = provenanceFooter(
       [
         { label: `Hồ sơ ${profile.name}`, item: profile, alwaysReviewed: true },
-        ...companySets.map((x) => ({ label: `Tiêu chí "${x.title}"`, item: x })),
+        ...companySets.map((x) => ({ label: `Tiêu chí "${x.title}"`, item: x, alwaysReviewed: true })),
       ],
       disc.autoPublish,
     );
