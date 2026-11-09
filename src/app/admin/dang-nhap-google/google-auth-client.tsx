@@ -68,8 +68,9 @@ export function GoogleAuthClient({
   const [pending, setPending] = React.useState(false);
   const [reauth, setReauth] = React.useState(false);
 
+  const configured = summary.hasSecret || summary.envConfigured;
   const needsReauth =
-    summary.hasSecret && (Boolean(secret) || clientId !== summary.clientId || enabled !== summary.enabled);
+    configured && (Boolean(secret) || clientId !== summary.clientId || enabled !== summary.enabled);
 
   async function save(code?: string) {
     setPending(true);
@@ -177,7 +178,7 @@ export function GoogleAuthClient({
               </span>
               <Switch id="g-enabled" checked={enabled} onCheckedChange={(v) => setEnabled(Boolean(v))} />
             </label>
-            {summary.hasSecret && !has2fa ? (
+            {configured && !has2fa ? (
               <p className="text-xs text-warning-foreground">
                 Đổi cấu hình đã lưu cần mã 2FA.{" "}
                 <Link href="/admin/tai-khoan" className="font-semibold underline">

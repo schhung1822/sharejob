@@ -2,8 +2,8 @@ import "server-only";
 import type { McpKeyStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { decrypt, encrypt, hmac, randomToken } from "@/lib/crypto";
-import { redisConnection } from "@/server/queue";
 import { getSetting } from "@/server/settings";
+import { mcpRedis, redisCall } from "./redis";
 
 /**
  * Lõi khoá MCP - dùng chung cho trang ứng viên, Admin và endpoint /mcp.
@@ -62,49 +62,73 @@ export type ResolvedKey = {
 
 /* ---------------- cache ---------------- */
 
-const g = globalThis as unknown as { __mcpKeyCache?: Map<string, { at: number; value: ResolvedKey | null }> };
+/**
+ * Sau khi vô hiệu, khoá cache giữ "bia mộ" vài giây: request đã đọc DB TRƯỚC khi đổi trạng thái
+ * (vd ngay trước khi thu hồi) không thể ghi đè lại giá trị cũ vào cache trong 60 giây (ghi chỉ khi chưa có khoá).
+ */
+const TOMBSTONE = "__stale__";
+const TOMBSTONE_TTL_SEC = 5;
+
+type MemEntry = { at: number; value: ResolvedKey | null; tomb?: boolean };
+const g = globalThis as unknown as { __mcpKeyCache?: Map<string, MemEntry> };
 const memCache = (g.__mcpKeyCache ??= new Map());
 
+const cacheKey = (keyHash: string) => `mcp:key:${keyHash}`;
+
+function memLive(hit: MemEntry | undefined, now = Date.now()): MemEntry | undefined {
+  if (!hit) return undefined;
+  const ttl = (hit.tomb ? TOMBSTONE_TTL_SEC : CACHE_TTL_SEC) * 1000;
+  return now - hit.at > ttl ? undefined : hit;
+}
+
 async function cacheGet(keyHash: string): Promise<ResolvedKey | null | undefined> {
-  const redis = redisConnection();
+  const redis = mcpRedis();
   if (redis) {
     try {
-      const raw = await redis.get(`mcp:key:${keyHash}`);
-      if (raw === null) return undefined;
+      const raw = await redisCall(redis.get(cacheKey(keyHash)));
+      if (raw === null || raw === TOMBSTONE) return undefined;
       return raw === "null" ? null : (JSON.parse(raw) as ResolvedKey);
     } catch {
       return undefined;
     }
   }
-  const hit = memCache.get(keyHash);
-  if (!hit || Date.now() - hit.at > CACHE_TTL_SEC * 1000) return undefined;
-  return hit.value;
+  const hit = memLive(memCache.get(keyHash));
+  return !hit || hit.tomb ? undefined : hit.value;
 }
 
 async function cacheSet(keyHash: string, value: ResolvedKey | null) {
-  const redis = redisConnection();
+  const redis = mcpRedis();
   if (redis) {
     try {
-      await redis.set(`mcp:key:${keyHash}`, value ? JSON.stringify(value) : "null", "EX", CACHE_TTL_SEC);
+      // NX: không ghi đè "bia mộ" của một lần vô hiệu vừa xảy ra.
+      await redisCall(
+        redis.set(cacheKey(keyHash), value ? JSON.stringify(value) : "null", "EX", CACHE_TTL_SEC, "NX"),
+      );
     } catch {
       /* bỏ qua - cache chỉ để tăng tốc */
     }
     return;
   }
+  if (memLive(memCache.get(keyHash))?.tomb) return;
   if (memCache.size > 5000) memCache.clear();
   memCache.set(keyHash, { at: Date.now(), value });
 }
 
-/** Xoá cache của 1 key (theo id) hoặc mọi key của 1 user. Gọi sau khi đổi trạng thái key / user / xác minh. */
+/**
+ * Vô hiệu cache của 1 key (theo id) hoặc mọi key của 1 user. Gọi sau khi đổi trạng thái key / user / xác minh.
+ * Redis đang mất kết nối → chỉ vô hiệu được bộ nhớ tiến trình; tiến trình khác thấy thay đổi sau tối đa 60 giây.
+ */
 export async function invalidateKeyCache(where: { keyId?: string; userId?: string }) {
   const keys = await db.mcpKey.findMany({
     where: where.keyId ? { id: where.keyId } : { userId: where.userId },
     select: { keyHash: true },
   });
-  const redis = redisConnection();
+  const redis = mcpRedis();
+  const now = Date.now();
   for (const k of keys) {
-    memCache.delete(k.keyHash);
-    if (redis) await redis.del(`mcp:key:${k.keyHash}`).catch(() => undefined);
+    memCache.set(k.keyHash, { at: now, value: null, tomb: true });
+    if (redis)
+      await redisCall(redis.set(cacheKey(k.keyHash), TOMBSTONE, "EX", TOMBSTONE_TTL_SEC)).catch(() => undefined);
   }
 }
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { TRACK_EVENTS, isExcludedPath, type TrackEventName } from "@/server/tracking/events";
-import { currentConsent } from "./consent";
 
 /**
  * Bắn sự kiện đồng thời: dataLayer (GTM) + Meta Pixel + TikTok Pixel + bộ thu first-party /api/t.
@@ -87,8 +86,4 @@ export function track(
     });
   }
   return eventId;
-}
-
-export function hasMarketingConsent() {
-  return currentConsent().marketing;
 }

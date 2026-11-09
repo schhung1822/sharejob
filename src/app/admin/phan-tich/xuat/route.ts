@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     rows = [["Ngày", "Người dùng", "Phiên", "Lượt xem trang", "Đăng ký", "CV tạo"]];
     for (const p of d) rows.push([p.day, p.users, p.sessions, p.pageviews, p.signups, p.cvs]);
   } else if (type === "acquisition") {
-    const dim = (sp.acq && sp.acq in ACQ_DIMENSIONS ? sp.acq : "channel") as AcqDimension;
+    const dim = (sp.acq && Object.hasOwn(ACQ_DIMENSIONS, sp.acq) ? sp.acq : "channel") as AcqDimension;
     const d = await acquisition(r.current, dim, 500);
     rows = [[ACQ_DIMENSIONS[dim].label, "Phiên", "Người dùng", "Phiên tương tác", "Đăng ký", "CV tạo"]];
     for (const x of d)
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
     rows = [["Sự kiện", "Mã", "Số lần", "Người dùng"]];
     for (const x of d) rows.push([eventLabel(x.name), x.name, x.count, x.users]);
   } else if (type === "sources") {
-    const dim = (sp.dim && sp.dim in SOURCE_DIMENSIONS ? sp.dim : "channel") as SourceDimension;
+    const dim = (sp.dim && Object.hasOwn(SOURCE_DIMENSIONS, sp.dim) ? sp.dim : "channel") as SourceDimension;
     const d = await candidateSources(r.current, dim);
     rows = [[SOURCE_DIMENSIONS[dim].label, "Đăng ký", "Hoàn thiện hồ sơ", "Có CV", "Tổng CV", "Đồng ý nhận tin"]];
     for (const x of d)

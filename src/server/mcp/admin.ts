@@ -19,6 +19,7 @@ import { normalizeKeyLimits, zodIssuesToVi } from "@/server/mcp/admin-queries";
  */
 
 const idSchema = z.string().min(1).max(40);
+const STATUS_CHANGED = "Trạng thái khoá vừa thay đổi. Bạn tải lại trang rồi thử lại.";
 
 /** Lý do do admin nhập - bắt buộc, ngắn, không chứa email/SĐT/số giấy tờ. */
 const reasonSchema = z
@@ -64,10 +65,12 @@ export async function suspendKey(input: { id: string; reason: string }) {
     });
     if (!key) throw new ActionError("Không tìm thấy khoá.");
     if (key.status !== "ACTIVE") throw new ActionError("Chỉ tạm khoá được khoá đang hoạt động.");
-    await db.mcpKey.update({
-      where: { id: key.id },
+    // Có điều kiện trạng thái: không ghi đè khoá vừa bị thu hồi song song (rồi "mở khoá" thành ACTIVE).
+    const r = await db.mcpKey.updateMany({
+      where: { id: key.id, status: "ACTIVE" },
       data: { status: "SUSPENDED", statusReason: data.reason, statusChangedBy: admin.id, statusChangedAt: new Date() },
     });
+    if (r.count === 0) throw new ActionError(STATUS_CHANGED);
     await audit({
       actorId: admin.id,
       action: "mcp.key.suspend",
@@ -89,10 +92,11 @@ export async function unsuspendKey(input: { id: string }) {
     });
     if (!key) throw new ActionError("Không tìm thấy khoá.");
     if (key.status !== "SUSPENDED") throw new ActionError("Khoá này không ở trạng thái tạm khoá.");
-    await db.mcpKey.update({
-      where: { id: key.id },
+    const r = await db.mcpKey.updateMany({
+      where: { id: key.id, status: "SUSPENDED" },
       data: { status: "ACTIVE", statusReason: null, statusChangedBy: admin.id, statusChangedAt: new Date() },
     });
+    if (r.count === 0) throw new ActionError(STATUS_CHANGED);
     await audit({ actorId: admin.id, action: "mcp.key.unsuspend", targetType: "mcp_key", targetId: key.id });
     await afterKeyChange(key.id, key.userId);
   }, "Đã mở khoá.");
@@ -110,10 +114,11 @@ export async function revokeKey(input: { id: string; reason: string; code: strin
     });
     if (!key) throw new ActionError("Không tìm thấy khoá.");
     if (key.status === "REVOKED") throw new ActionError("Khoá đã bị thu hồi trước đó.");
-    await db.mcpKey.update({
-      where: { id: key.id },
+    const r = await db.mcpKey.updateMany({
+      where: { id: key.id, status: { not: "REVOKED" } },
       data: { status: "REVOKED", statusReason: data.reason, statusChangedBy: admin.id, statusChangedAt: new Date() },
     });
+    if (r.count === 0) throw new ActionError("Khoá đã bị thu hồi trước đó.");
     await audit({
       actorId: admin.id,
       action: "mcp.key.revoke",

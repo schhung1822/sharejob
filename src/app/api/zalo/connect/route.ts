@@ -29,5 +29,5 @@ export async function GET(req: Request) {
     path: "/api/zalo",
     maxAge: 600,
   });
-  return NextResponse.redirect(zaloPermissionUrl(oa.appId, challenge, state));
+  return NextResponse.redirect(await zaloPermissionUrl(oa.appId, challenge, state));
 }

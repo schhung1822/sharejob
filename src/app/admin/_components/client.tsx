@@ -7,7 +7,7 @@ import type { ActionResult } from "@/lib/action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
+import { cn, isNextNavigationError } from "@/lib/utils";
 
 /** Chạy server action, toast kết quả, refresh trang. */
 export function useAction() {
@@ -25,7 +25,8 @@ export function useAction() {
           toast.error(r.error);
         }
         return r;
-      } catch {
+      } catch (e) {
+        if (isNextNavigationError(e)) throw e; // action gọi redirect(): để router điều hướng
         toast.error("Không kết nối được máy chủ. Bạn thử lại nhé.");
         return { ok: false, error: "network" } as ActionResult<T>;
       } finally {

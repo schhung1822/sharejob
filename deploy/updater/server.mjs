@@ -23,6 +23,8 @@ const HISTORY_FILE = join(STATE_DIR, "history.jsonl");
 mkdirSync(STATE_DIR, { recursive: true });
 
 let child = null;
+let starting = false; // đã nhận POST /update, đang đọc body - chặn yêu cầu thứ hai chạy song song
+const MAX_BODY = 2000;
 
 function readState() {
   try {
@@ -41,6 +43,18 @@ function tail(file, lines) {
   } catch {
     return "";
   }
+}
+function readHistory() {
+  if (!existsSync(HISTORY_FILE)) return [];
+  const out = [];
+  for (const l of readFileSync(HISTORY_FILE, "utf8").trim().split("\n").filter(Boolean).slice(-10)) {
+    try {
+      out.push(JSON.parse(l));
+    } catch {
+      /* dòng hỏng (ghi dở) - bỏ qua thay vì làm sập bộ cập nhật */
+    }
+  }
+  return out.reverse();
 }
 function authorized(req) {
   const got = Buffer.from(String(req.headers["x-updater-token"] || ""));
@@ -102,25 +116,24 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", "http://updater");
   if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true });
   if (req.method === "GET" && url.pathname === "/status") {
-    const history = existsSync(HISTORY_FILE)
-      ? readFileSync(HISTORY_FILE, "utf8")
-          .trim()
-          .split("\n")
-          .filter(Boolean)
-          .slice(-10)
-          .map((l) => JSON.parse(l))
-          .reverse()
-      : [];
-    return send(res, 200, { ...readState(), running: Boolean(child), log: tail(LOG_FILE, 300), history });
+    return send(res, 200, { ...readState(), running: Boolean(child), log: tail(LOG_FILE, 300), history: readHistory() });
   }
   if (req.method === "POST" && url.pathname === "/update") {
-    if (child) return send(res, 409, { error: "Đang có một lần cập nhật chạy." });
+    // `starting`: hai yêu cầu gửi gần nhau không cùng qua được kiểm tra (startUpdate chạy khi đọc xong body)
+    if (child || starting) return send(res, 409, { error: "Đang có một lần cập nhật chạy." });
+    starting = true;
     let body = "";
-    req.on("data", (c) => (body += c.toString().slice(0, 2000)));
+    req.on("data", (c) => {
+      if (body.length < MAX_BODY) body += c.toString().slice(0, MAX_BODY - body.length);
+    });
+    req.on("error", () => {
+      starting = false;
+    });
     req.on("end", () => {
       let by = null;
       try {
-        by = JSON.parse(body || "{}").requestedBy || null;
+        const v = JSON.parse(body || "{}").requestedBy;
+        by = typeof v === "string" ? v.slice(0, 200) : null;
       } catch {
         /* bỏ qua */
       }
@@ -129,6 +142,8 @@ const server = http.createServer((req, res) => {
         send(res, 202, { started: true });
       } catch (e) {
         send(res, 500, { error: String(e && e.message ? e.message : e) });
+      } finally {
+        starting = false;
       }
     });
     return;

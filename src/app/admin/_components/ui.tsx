@@ -126,7 +126,3 @@ export function InfoRow({ label, children }: { label: string; children: React.Re
     </div>
   );
 }
-
-export function TableWrap({ children }: { children: React.ReactNode }) {
-  return <div className="-mx-5 overflow-x-auto px-5 md:-mx-6 md:px-6">{children}</div>;
-}

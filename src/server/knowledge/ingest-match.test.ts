@@ -390,6 +390,28 @@ describe("looksLikeCandidateCv", () => {
   });
 });
 
+describe("looksLikeCandidateCv - CV dạng tiêu đề mục (không có cụm 'làm việc' / 'work experience')", () => {
+  it("chặn CV tiếng Anh: SUMMARY / EXPERIENCE / EDUCATION / SKILLS + liên hệ đã che", () => {
+    const cv =
+      "Nguyen Van A\n[email] | [số điện thoại] | [liên kết cá nhân]\nSUMMARY\nBackend engineer.\nEXPERIENCE\nAcme Corp - Engineer (2020-2023)\nEDUCATION\nHUST\nSKILLS\nNode.js, SQL";
+    expect(looksLikeCandidateCv(cv)).toBe(true);
+  });
+  it("chặn CV tiếng Việt: KINH NGHIỆM / HỌC VẤN thành dòng riêng + SĐT", () => {
+    const cv = "Trần Thị B\nSĐT: 0912345678\n\nKINH NGHIỆM\nNhân viên kế toán - Công ty X\n\nHỌC VẤN:\nĐại học Kinh tế";
+    expect(looksLikeCandidateCv(cv)).toBe(true);
+  });
+  it("không chặn tin tuyển dụng có tiêu đề mục + email liên hệ", () => {
+    const jd =
+      "Tuyển Backend Developer\nMô tả công việc\n- Xây dựng API\nYêu cầu công việc\nKinh nghiệm\n- 2 năm Node.js\nHọc vấn\n- Đại học\nKỹ năng\n- SQL\nQuyền lợi\n- Lương tháng 13\nLiên hệ: [email]";
+    expect(looksLikeCandidateCv(jd)).toBe(false);
+  });
+  it("không chặn bài hướng dẫn bố cục CV (tiêu đề mục, không có liên hệ)", () => {
+    const guide =
+      "Bố cục CV chuẩn cho Backend\nMục tiêu nghề nghiệp\nViết 2-3 câu.\nKinh nghiệm\nMới nhất lên đầu.\nHọc vấn\nTrường, chuyên ngành.\nKỹ năng\nNhóm theo loại.\nDự án\nNêu vai trò.\nChứng chỉ\nCòn hiệu lực.";
+    expect(looksLikeCandidateCv(guide)).toBe(false);
+  });
+});
+
 describe("isPersonalProfileUrl / cleanSourceUrl", () => {
   it("chặn trang cá nhân, tài liệu cá nhân, link có email/SĐT", () => {
     for (const u of [

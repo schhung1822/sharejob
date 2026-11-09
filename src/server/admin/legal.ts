@@ -8,7 +8,7 @@ import { assertAdmin } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { hashContent, LEGAL_META } from "@/server/legal";
 import { interpolateLegal } from "@/server/settings";
-import { formatDate } from "@/lib/format";
+import { formatDate, isDayKey, vnDayStart } from "@/lib/format";
 import { sendTransactional } from "@/server/messaging/transactional";
 
 const TYPES = ["TERMS", "PRIVACY", "COOKIE", "AI_NOTICE", "MARKETING"] as const;
@@ -61,7 +61,11 @@ const draftSchema = z.object({
   content: z.string().min(50, "Nội dung quá ngắn").max(200_000),
   summary: z.string().trim().max(500).optional().nullable(),
   material: z.boolean().default(false),
-  effectiveAt: z.string().optional().nullable(),
+  effectiveAt: z
+    .string()
+    .optional()
+    .nullable()
+    .refine((v) => !v || isDayKey(v.slice(0, 10)), "Ngày hiệu lực không hợp lệ"),
 });
 
 export async function saveLegalDraft(input: z.input<typeof draftSchema>) {
@@ -78,7 +82,7 @@ export async function saveLegalDraft(input: z.input<typeof draftSchema>) {
       throw new ActionError("Thay đổi trọng yếu cần tóm tắt thay đổi để hiển thị cho người dùng.", {
         summary: "Bắt buộc",
       });
-    const effectiveAt = d.effectiveAt ? new Date(`${d.effectiveAt.slice(0, 10)}T00:00:00+07:00`) : null;
+    const effectiveAt = d.effectiveAt ? vnDayStart(d.effectiveAt.slice(0, 10)) : null;
     await db.legalDocument.update({
       where: { id: doc.id },
       data: {
@@ -106,9 +110,10 @@ export async function previewLegal(input: { content: string; version: string; ef
         effectiveAt: z.string().optional().nullable(),
       })
       .parse(input);
+    const eff = (d.effectiveAt && vnDayStart(d.effectiveAt.slice(0, 10))) || new Date();
     return interpolateLegal(d.content, {
       "doc.version": d.version,
-      "doc.effectiveAt": formatDate(d.effectiveAt ? new Date(d.effectiveAt) : new Date()),
+      "doc.effectiveAt": formatDate(eff),
     });
   });
 }

@@ -14,7 +14,7 @@ import {
 } from "./events";
 import { sendMetaEvent, type AdsEventInput } from "./meta-capi";
 import { sendTiktokEvent } from "./tiktok";
-import { hostOf } from "./channel";
+import { hostOf, stripUrlForAds } from "./channel";
 
 /**
  * Ghi sự kiện chuyển đổi phía server.
@@ -82,8 +82,8 @@ export async function forwardAdsEvent(
   const base: Omit<AdsEventInput, "eventName"> = {
     eventId,
     eventTime: Math.floor(Date.now() / 1000),
-    url: ctx.url,
-    referrer: ctx.referrer,
+    url: stripUrlForAds(ctx.url),
+    referrer: stripUrlForAds(ctx.referrer),
     ip: ctx.ip,
     userAgent: ctx.userAgent,
     fbp: ctx.fbp,

@@ -22,6 +22,7 @@ import {
   type Seniority,
 } from "./schema";
 import { redact } from "@/lib/redact";
+import { foldVi, slugify } from "@/lib/utils";
 import { lintCriterion, lintSampleLine } from "./lint";
 
 /* ---------------- Nhãn dùng chung (server + form Admin) ---------------- */
@@ -50,7 +51,7 @@ export const CANDIDATE_CV_MESSAGE =
   "Nội dung giống CV/hồ sơ cá nhân. Không gửi CV hay dữ liệu cá nhân của ứng viên lên AI - chỉ dùng tài liệu về ngành, vị trí, công ty.";
 
 /** Bỏ dấu + thường, giữ dấu câu (để nhận "[email]" đã che). */
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+const fold = foldVi;
 
 const phrase = (p: string) => new RegExp(`(?<![a-z0-9])${p.replace(/ /g, "\\s+")}(?![a-z0-9])`);
 
@@ -69,22 +70,94 @@ const EXPERIENCE = [phrase("kinh nghiem lam viec"), phrase("work experience")];
 const CONTACT = [
   /\[email\]/,
   /\[so dien thoai\]/,
+  /\[lien ket ca nhan\]/,
   phrase("dia chi"),
   /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/,
   /(?<!\d)(?:\+?84|0)\d{9,10}(?!\d)/,
 ];
 
+/** Dấu hiệu tin tuyển dụng (CV hiếm khi có ≥ 2 cụm này). */
+const JD_MARKERS = [
+  "mo ta cong viec",
+  "yeu cau cong viec",
+  "yeu cau ung vien",
+  "quyen loi",
+  "phuc loi",
+  "cach thuc ung tuyen",
+  "job description",
+  "requirements",
+  "responsibilities",
+  "benefits",
+  "how to apply",
+].map(phrase);
+
+/**
+ * Tiêu đề mục điển hình của CV - chỉ tính khi đứng THÀNH DÒNG RIÊNG (vd "KINH NGHIỆM", "EDUCATION"),
+ * không tính khi nằm trong câu ("Yêu cầu: 2 năm kinh nghiệm, học vấn đại học" của tin tuyển dụng).
+ */
+const CV_HEADINGS: Record<string, string[]> = {
+  education: ["hoc van", "trinh do hoc van", "education", "academic background"],
+  experience: [
+    "kinh nghiem",
+    "kinh nghiem lam viec",
+    "qua trinh cong tac",
+    "experience",
+    "work experience",
+    "professional experience",
+    "employment history",
+    "work history",
+  ],
+  skills: ["ky nang", "skills", "technical skills"],
+  objective: ["muc tieu", "muc tieu nghe nghiep", "objective", "summary", "profile", "about me", "gioi thieu ban than"],
+  certificates: ["chung chi", "certificates", "certifications"],
+  projects: ["du an", "projects"],
+  activities: ["hoat dong", "activities"],
+  references: ["nguoi tham chieu", "references"],
+  hobbies: ["so thich", "hobbies", "interests"],
+  languages: ["ngoai ngu", "languages"],
+};
+const HEADING_LOOKUP = new Map(
+  Object.entries(CV_HEADINGS).flatMap(([cat, list]) => list.map((h) => [h, cat] as const)),
+);
+
+/** Các nhóm tiêu đề mục CV xuất hiện thành dòng riêng. */
+function cvHeadingGroups(folded: string): Set<string> {
+  const found = new Set<string>();
+  for (const raw of folded.split("\n")) {
+    const line = raw
+      .replace(/^[\s#*>\-•·.\d)]+/, "")
+      .replace(/[\s:*_|]+$/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!line || line.length > 40) continue;
+    const cat = HEADING_LOOKUP.get(line);
+    if (cat) found.add(cat);
+  }
+  return found;
+}
+
 /**
  * Văn bản có giống CV / hồ sơ cá nhân của ứng viên không (chặn trước khi lưu và trước khi gửi AI).
- * CV khi: ≥ 2 dấu hiệu (Họ và tên, Ngày sinh, Curriculum Vitae, Mục tiêu nghề nghiệp, Thông tin cá nhân...)
- * hoặc đồng thời có mục Học vấn + Kinh nghiệm làm việc + thông tin liên hệ (đã che) / Địa chỉ.
+ * CV khi:
+ * - ≥ 2 dấu hiệu (Họ và tên, Ngày sinh, Curriculum Vitae, Mục tiêu nghề nghiệp, Thông tin cá nhân...); hoặc
+ * - có Học vấn + Kinh nghiệm làm việc + thông tin liên hệ (đã che) / Địa chỉ; hoặc
+ * - có thông tin liên hệ + các tiêu đề mục CV đứng thành dòng riêng (Học vấn + Kinh nghiệm, hoặc ≥ 3 nhóm:
+ *   Kỹ năng, Mục tiêu, Dự án, Chứng chỉ, Sở thích...) và không mang dáng tin tuyển dụng (Mô tả công việc,
+ *   Quyền lợi, Requirements, Benefits...).
+ * Bài hướng dẫn bố cục CV (tiêu đề mục nhưng không có liên hệ) không bị chặn.
  */
 export function looksLikeCandidateCv(text: string): boolean {
   const t = fold(text);
   const signals = CV_SIGNALS.filter((re) => re.test(t)).length;
   if (signals >= 2) return true;
-  return EDUCATION.some((re) => re.test(t)) && EXPERIENCE.some((re) => re.test(t)) && CONTACT.some((re) => re.test(t));
+  const contact = CONTACT.some((re) => re.test(t));
+  if (!contact) return false;
+  if (EDUCATION.some((re) => re.test(t)) && EXPERIENCE.some((re) => re.test(t))) return true;
+  if (JD_MARKERS.filter((re) => re.test(t)).length >= 2) return false;
+  const groups = cvHeadingGroups(t);
+  return (groups.has("education") && groups.has("experience")) || groups.size >= 3;
 }
+
 
 const ALWAYS_PERSONAL_HOSTS = new Set([
   "zalo.me",
@@ -179,18 +252,13 @@ export function hasPersonalData(entity: Record<string, unknown>): boolean {
 
 /** Khoá so khớp: không dấu, thường, chỉ chữ/số và khoảng trắng (giống `nameKey` trong write.ts). */
 export function vnKey(s: string): string {
-  return s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
-    .toLowerCase()
+  return foldVi(s)
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
 
 export function vnSlug(s: string): string {
-  return vnKey(s).replace(/ /g, "-").slice(0, 80).replace(/-+$/g, "");
+  return slugify(s, 80);
 }
 
 /* ---------------- Kiểu dữ liệu ---------------- */

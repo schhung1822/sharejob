@@ -87,16 +87,15 @@ function buildProviders(google: GoogleAuthConfig | null): NextAuthConfig["provid
   return providers;
 }
 
+/** Tìm tài khoản của phiên: ưu tiên khớp Google sub (ổn định), sau đó mới tới email - không để kết quả tuỳ thứ tự DB. */
 async function lookupUserId(sub: string | undefined, email: string | undefined) {
-  if (!sub && !email) return null;
-  const or = [] as Array<{ googleSub: string } | { emailHash: string }>;
-  if (sub) or.push({ googleSub: sub });
-  if (email) or.push({ emailHash: emailHash(email) });
-  const user = await db.user.findFirst({
-    where: { OR: or, status: { not: "DELETED" } },
-    select: { id: true, status: true },
-  });
-  return user;
+  const select = { id: true, status: true, sessionVersion: true } as const;
+  if (sub?.startsWith("google:")) {
+    const bySub = await db.user.findFirst({ where: { googleSub: sub, status: { not: "DELETED" } }, select });
+    if (bySub) return bySub;
+  }
+  if (!email) return null;
+  return db.user.findFirst({ where: { emailHash: emailHash(email), status: { not: "DELETED" } }, select });
 }
 
 // Khởi tạo theo từng yêu cầu để cấu hình Google lấy từ Admin (DB) có hiệu lực ngay, không cần khởi động lại
@@ -106,6 +105,11 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth(asy
   pages: { signIn: "/dang-nhap", error: "/dang-nhap" },
   providers: buildProviders(await loadGoogleConfig()),
   callbacks: {
+    // Tài khoản được nhận diện theo email: chỉ chấp nhận email Google đã xác minh
+    async signIn({ account, profile }) {
+      if (account?.provider === "google") return profile?.email_verified === true && Boolean(profile.email);
+      return true;
+    },
     async jwt({ token, account, user, trigger }) {
       if (account) {
         token.sub = account.provider === "google" ? `google:${account.providerAccountId}` : String(user?.id);
@@ -121,7 +125,11 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth(asy
         Date.now() - Number(token.checkedAt) > 60_000
       ) {
         const found = await lookupUserId(token.sub ?? undefined, token.email ?? undefined);
+        const hadUid = Boolean(token.uid);
         token.uid = found && found.status === "ACTIVE" ? found.id : undefined;
+        // Phiên bản phiên chỉ được ghi khi ĐĂNG NHẬP (hoặc vừa hoàn tất đăng ký) - không đồng bộ lại khi làm mới,
+        // để phiên cũ bị thu hồi (sessionVersion tăng) không tự "sống lại". Xem getAuthState().
+        if (found && (account || (!hadUid && token.uid))) token.sv = found.sessionVersion;
         token.locked = found?.status === "LOCKED";
         token.checkedAt = Date.now();
       }
@@ -138,6 +146,7 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth(asy
       (session as unknown as { pending: boolean }).pending = !token.uid;
       (session as unknown as { locked: boolean }).locked = Boolean(token.locked);
       (session as unknown as { authSub: string }).authSub = String(token.sub ?? "");
+      (session as unknown as { sv: number }).sv = Number(token.sv ?? 0);
       return session;
     },
   },

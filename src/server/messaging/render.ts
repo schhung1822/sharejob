@@ -41,8 +41,13 @@ export type RenderedEmail = {
 const hb = Handlebars.create();
 
 export function renderString(template: string, vars: Record<string, string>, opts: { html: boolean }): string {
+  // HTML: escape sẵn GIÁ TRỊ biến rồi render không escape → cả {{{bien}}} / {{&bien}} trong mẫu cũng không chèn
+  // được HTML từ dữ liệu người dùng (họ tên, ghi chú...) vào thân email.
+  const values = opts.html
+    ? Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, hb.escapeExpression(String(v ?? ""))]))
+    : vars;
   try {
-    return hb.compile(template, { noEscape: !opts.html, strict: false, knownHelpersOnly: true })(vars);
+    return hb.compile(template, { noEscape: true, strict: false, knownHelpersOnly: true })(values);
   } catch (e) {
     throw new Error(`Mẫu tin có lỗi cú pháp: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
   }

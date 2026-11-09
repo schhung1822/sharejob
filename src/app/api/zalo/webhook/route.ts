@@ -22,9 +22,14 @@ type ZaloEvent = {
 
 const REJECT_EVENTS = /reject|block|unfollow|refuse|opt_out|optout/i;
 
+const MAX_BYTES = 200_000;
+
 export async function POST(req: Request) {
+  // Chặn body lớn trước khi đọc vào bộ nhớ (endpoint công khai, chưa xác thực chữ ký).
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES)
+    return NextResponse.json({ ok: false }, { status: 413 });
   const raw = await req.text();
-  if (raw.length > 200_000) return NextResponse.json({ ok: false }, { status: 413 });
+  if (raw.length > MAX_BYTES) return NextResponse.json({ ok: false }, { status: 413 });
   let ev: ZaloEvent;
   try {
     ev = JSON.parse(raw) as ZaloEvent;
@@ -38,7 +43,8 @@ export async function POST(req: Request) {
     appId: oa.appId,
     rawBody: raw,
     timestamp: String(ev.timestamp ?? ""),
-    secret: decrypt(oa.secretKeyEnc),
+    // Zalo ký webhook bằng "OA Secret Key" (mục Webhook); bản cũ chưa nhập thì thử Secret key của ứng dụng
+    secret: decrypt(oa.webhookSecretEnc ?? oa.secretKeyEnc),
   });
   if (!valid) return NextResponse.json({ ok: false, error: "bad signature" }, { status: 401 });
 

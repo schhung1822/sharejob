@@ -4,9 +4,11 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { ActionError, runAction } from "@/lib/action";
-import { assertAdmin } from "@/server/auth/session";
+import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { FEEDBACK_STATUSES, TAG_COLORS } from "./constants";
+
+const optionalId = z.string().min(1).max(40).optional();
 
 /* ---------- Thẻ ứng viên ---------- */
 
@@ -19,14 +21,15 @@ export async function upsertTag(input: { id?: string; name: string; color: strin
   return runAction(async () => {
     const admin = await assertAdmin("candidates.edit");
     const data = tagSchema.parse(input);
+    const id = optionalId.parse(input.id || undefined);
     const dupe = await db.tag.findFirst({
-      where: { name: { equals: data.name, mode: "insensitive" }, NOT: input.id ? { id: input.id } : undefined },
+      where: { name: { equals: data.name, mode: "insensitive" }, NOT: id ? { id } : undefined },
     });
     if (dupe) throw new ActionError("Đã có thẻ cùng tên.", { name: "Đã có thẻ cùng tên" });
-    const tag = input.id ? await db.tag.update({ where: { id: input.id }, data }) : await db.tag.create({ data });
+    const tag = id ? await db.tag.update({ where: { id }, data }) : await db.tag.create({ data });
     await audit({
       actorId: admin.id,
-      action: input.id ? "tag.update" : "tag.create",
+      action: id ? "tag.update" : "tag.create",
       targetType: "tag",
       targetId: tag.id,
     });
@@ -47,13 +50,20 @@ export async function deleteTag(input: { id: string }) {
 
 /* ---------- CV & JD ---------- */
 
-export async function adminDeleteCv(input: { id: string }) {
+export async function adminDeleteCv(input: { id: string; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("candidates.delete");
-    const { id } = z.object({ id: z.string().min(1) }).parse(input);
-    const cv = await db.cvDocument.findUnique({ where: { id }, select: { userId: true } });
+    const { id, code } = z.object({ id: z.string().min(1).max(40), code: z.string().optional() }).parse(input);
+    // candidates.delete thuộc SENSITIVE_ACTIONS: xoá vĩnh viễn dữ liệu ứng viên cần mã 2FA
+    await assertReauth(admin.id, code);
+    const cv = await db.cvDocument.findUnique({ where: { id }, select: { userId: true, jdId: true } });
     if (!cv) throw new ActionError("CV không còn tồn tại.");
-    await db.cvDocument.delete({ where: { id } });
+    // Giống ứng viên tự xoá: JD không còn CV nào dùng thì xoá luôn (không để lại JD mồ côi)
+    await db.$transaction(async (tx) => {
+      await tx.cvDocument.delete({ where: { id } });
+      const others = await tx.cvDocument.count({ where: { jdId: cv.jdId } });
+      if (others === 0) await tx.jobDescription.delete({ where: { id: cv.jdId } });
+    });
     await audit({
       actorId: admin.id,
       action: "cv.delete",
@@ -66,7 +76,6 @@ export async function adminDeleteCv(input: { id: string }) {
 }
 
 /* ---------- Phản hồi nội dung ---------- */
-
 
 export async function setFeedbackStatus(input: { id: string; status: string }) {
   return runAction(async () => {
@@ -105,15 +114,14 @@ export async function upsertAnnouncement(input: z.input<typeof annSchema> & { id
   return runAction(async () => {
     const admin = await assertAdmin("content.manage");
     const d = annSchema.parse(input);
+    const id = optionalId.parse(input.id || undefined);
     const data = { ...d, startsAt: toDate(d.startsAt), endsAt: toDate(d.endsAt) };
     if (data.startsAt && data.endsAt && data.endsAt < data.startsAt)
       throw new ActionError("Thời điểm kết thúc phải sau thời điểm bắt đầu.");
-    const row = input.id
-      ? await db.announcement.update({ where: { id: input.id }, data })
-      : await db.announcement.create({ data });
+    const row = id ? await db.announcement.update({ where: { id }, data }) : await db.announcement.create({ data });
     await audit({
       actorId: admin.id,
-      action: input.id ? "announcement.update" : "announcement.create",
+      action: id ? "announcement.update" : "announcement.create",
       targetType: "announcement",
       targetId: row.id,
     });
@@ -146,12 +154,10 @@ export async function upsertHelpArticle(input: z.input<typeof helpSchema> & { id
   return runAction(async () => {
     const admin = await assertAdmin("content.manage");
     const data = helpSchema.parse(input);
+    const id = optionalId.parse(input.id || undefined);
     const dupe = await db.helpArticle.findUnique({ where: { routeKey: data.routeKey } });
-    if (dupe && dupe.id !== input.id)
-      throw new ActionError("Khoá trang này đã có hướng dẫn.", { routeKey: "Đã tồn tại" });
-    const row = input.id
-      ? await db.helpArticle.update({ where: { id: input.id }, data })
-      : await db.helpArticle.create({ data });
+    if (dupe && dupe.id !== id) throw new ActionError("Khoá trang này đã có hướng dẫn.", { routeKey: "Đã tồn tại" });
+    const row = id ? await db.helpArticle.update({ where: { id }, data }) : await db.helpArticle.create({ data });
     await audit({ actorId: admin.id, action: "help.save", targetType: "help", targetId: row.id });
     revalidatePath("/admin/noi-dung");
   }, "Đã lưu hướng dẫn.");

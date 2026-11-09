@@ -15,7 +15,7 @@ import { extractJdText } from "@/server/cv/jd-extract";
 import { MAX_JD_IMAGES, ocrJdImages } from "@/server/cv/jd-ocr";
 import { KNOWLEDGE_ENTITY_TYPES, type KnowledgeEntityType } from "./schema";
 import { isCompanyContent, publishGate } from "./write";
-import { approveKnowledgeDraft, type ApproveResult } from "./ingest";
+import { approveKnowledgeDraft, draftFreeWhere, EXTRACT_STALE_MS, type ApproveResult } from "./ingest";
 import {
   CANDIDATE_CV_MESSAGE,
   MIN_SOURCE_CHARS,
@@ -255,8 +255,9 @@ export async function rejectDraft(input: z.input<typeof rejectInput>) {
     const draft = await db.knowledgeDraft.findUnique({ where: { id: d.id }, select: { sourceId: true, status: true } });
     if (!draft) throw new ActionError("Bản nháp không còn tồn tại.");
     if (draft.status !== "PENDING") throw new ActionError("Bản nháp này đã được xử lý.");
-    await db.knowledgeDraft.update({
-      where: { id: d.id },
+    // Có điều kiện: không ghi đè bản nháp vừa được duyệt / đang được duyệt song song.
+    const r = await db.knowledgeDraft.updateMany({
+      where: { id: d.id, ...draftFreeWhere(new Date()) },
       data: {
         status: "REJECTED",
         reviewedBy: admin.id,
@@ -264,6 +265,7 @@ export async function rejectDraft(input: z.input<typeof rejectInput>) {
         note: d.note ? redactText(d.note) : null,
       },
     });
+    if (r.count === 0) throw new ActionError("Bản nháp vừa được xử lý hoặc đang được duyệt. Bạn tải lại trang.");
     await audit({ actorId: admin.id, action: "knowledge.draft.reject", targetType: "knowledge_draft", targetId: d.id });
     done(draft.sourceId);
   }, "Đã từ chối bản nháp.");
@@ -330,8 +332,6 @@ export async function approveAll(input: z.input<typeof approveAllInput>) {
 
 /* ---------------- Nguồn: chạy lại / xoá ---------------- */
 
-const STALE_MS = 10 * 60_000;
-
 export async function retrySource(input: { id: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("knowledge.manage");
@@ -343,10 +343,22 @@ export async function retrySource(input: { id: string }) {
     if (!s) throw new ActionError("Nguồn không còn tồn tại.");
     if (!s.rawText.trim())
       throw new ActionError("Văn bản nguồn đã được xoá theo thời hạn lưu trữ. Bạn thêm lại nguồn.");
-    const since = (s.processedAt ?? s.createdAt).getTime();
-    if ((s.status === "PENDING" || s.status === "PROCESSING") && Date.now() - since < STALE_MS)
-      throw new ActionError("Nguồn đang được xử lý. Bạn đợi thêm ít phút.");
-    await db.knowledgeSource.update({ where: { id: sourceId }, data: { status: "PENDING", error: null } });
+    // Đổi trạng thái có điều kiện (nguyên tử): đang xử lý và chưa quá hạn → không chạy lại.
+    const stale = new Date(Date.now() - EXTRACT_STALE_MS);
+    const r = await db.knowledgeSource.updateMany({
+      where: {
+        id: sourceId,
+        OR: [
+          { status: { in: ["DONE", "FAILED"] } },
+          {
+            status: { in: ["PENDING", "PROCESSING"] },
+            OR: [{ processedAt: { lt: stale } }, { processedAt: null, createdAt: { lt: stale } }],
+          },
+        ],
+      },
+      data: { status: "PENDING", error: null },
+    });
+    if (r.count === 0) throw new ActionError("Nguồn đang được xử lý. Bạn đợi thêm ít phút.");
     await enqueue("knowledge.extract", { sourceId });
     await audit({
       actorId: admin.id,

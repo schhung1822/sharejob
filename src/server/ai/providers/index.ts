@@ -24,7 +24,7 @@ const openaiCompatible: AiProviderAdapter = {
       },
       cfg.timeoutMs,
     );
-    const raw = await res.text();
+    const raw = res.text;
     if (!res.ok) throw errorFromStatus(res.status, raw);
     let json: {
       choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
@@ -67,7 +67,7 @@ const anthropic: AiProviderAdapter = {
       },
       cfg.timeoutMs,
     );
-    const raw = await res.text();
+    const raw = res.text;
     if (!res.ok) throw errorFromStatus(res.status, raw);
     let json: {
       content?: Array<{ type: string; text?: string }>;

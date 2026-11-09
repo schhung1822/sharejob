@@ -133,7 +133,12 @@ function ProviderDialog({
     setErrors({});
   }, [open, initial]);
   const up = (k: keyof typeof EMPTY, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
-  const needsCode = !initial || Boolean(f.apiKey);
+  // Khớp máy chủ: đổi baseUrl/giao thức cũng cần 2FA (API key cũ sẽ được gửi tới địa chỉ mới)
+  const needsCode =
+    !initial ||
+    Boolean(f.apiKey) ||
+    f.type !== initial.type ||
+    f.baseUrl.trim().replace(/\/+$/, "") !== initial.baseUrl.replace(/\/+$/, "");
   const n = (s: string) => s.replace(/[^\d.]/g, "");
   return (
     <ResponsiveDialog
@@ -371,6 +376,7 @@ export function ProvidersClient({
   const router = useRouter();
   const [dlg, setDlg] = React.useState<{ open: boolean; row: ProviderRow | null }>({ open: false, row: null });
   const [del, setDel] = React.useState<ProviderRow | null>(null);
+  const [enabling, setEnabling] = React.useState<ProviderRow | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
 
   const act = async (key: string, fn: () => Promise<Parameters<typeof toastResult>[0]>, quiet = false) => {
@@ -504,7 +510,7 @@ export function ProvidersClient({
                       aria-label={`Bật ${p.name}`}
                       disabled={busy !== null}
                       onCheckedChange={(v) =>
-                        act(`e${p.id}`, () => toggleAiProvider({ id: p.id, enabled: Boolean(v) }))
+                        v ? setEnabling(p) : act(`e${p.id}`, () => toggleAiProvider({ id: p.id, enabled: false }))
                       }
                     />
                     <Button variant="outline" size="sm" disabled={busy === `t${p.id}`} onClick={() => test(p)}>
@@ -580,6 +586,21 @@ export function ProvidersClient({
         onOpenChange={(o) => setDlg((s) => ({ ...s, open: o }))}
         initial={dlg.row}
         presets={presets}
+      />
+      <ConfirmDialog
+        open={Boolean(enabling)}
+        onOpenChange={(o) => !o && setEnabling(null)}
+        destructive={false}
+        reauth
+        title={`Bật nhà cung cấp "${enabling?.name ?? ""}"?`}
+        description="JD (đã che thông tin liên hệ) sẽ được gửi tới nhà cung cấp này theo thứ tự chạy. Bạn nên bấm Kiểm tra sau khi bật."
+        confirmLabel="Bật nhà cung cấp"
+        onConfirm={async (code) => {
+          if (!enabling) return;
+          const r = await toggleAiProvider({ id: enabling.id, enabled: true, code: code ?? "" });
+          if (toastResult(r)) router.refresh();
+          else return false;
+        }}
       />
       <ConfirmDialog
         open={Boolean(del)}

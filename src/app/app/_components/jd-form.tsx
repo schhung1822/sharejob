@@ -22,6 +22,8 @@ import { cn } from "@/lib/utils";
 const MAX_FILE = 5 * 1024 * 1024;
 const MAX_IMAGE = 8 * 1024 * 1024;
 const MAX_IMAGES = 6;
+/** Server action nhận tối đa 8MB mỗi lần gửi (next.config) - cả lô ảnh phải nằm trong giới hạn này. */
+const MAX_IMAGES_TOTAL = 7.5 * 1024 * 1024;
 const isImage = (f: File) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name);
 
 /**
@@ -44,6 +46,10 @@ export function JdForm({ compact = false, maxChars = 15000 }: { compact?: boolea
     if (list.filter(isImage).length > MAX_IMAGES) toast.info(`Chỉ đọc ${MAX_IMAGES} ảnh đầu tiên.`);
     if (imgs.some((f) => f.size > MAX_IMAGE)) {
       toast.error("Mỗi ảnh tối đa 8MB.");
+      return;
+    }
+    if (imgs.reduce((s, f) => s + f.size, 0) > MAX_IMAGES_TOTAL) {
+      toast.error("Tổng dung lượng ảnh mỗi lần tối đa khoảng 7MB. Bạn chọn ít ảnh hơn hoặc nén ảnh nhé.");
       return;
     }
     setOcring(imgs.length);

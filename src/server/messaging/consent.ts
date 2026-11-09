@@ -18,6 +18,9 @@ export async function contactHashes(userId: string, channel: Channel): Promise<s
   return c.phone ? [phoneHash(c.phone)] : [];
 }
 
+/** Lý do chặn do chính người dùng rút đồng ý - được gỡ khi họ đồng ý lại. */
+export const USER_OPT_OUT_REASONS = ["web", "unsubscribe", "zalo"] as const;
+
 /**
  * Đổi trạng thái đồng ý nhận tin marketing. Mỗi thay đổi ghi ConsentRecord theo phiên bản
  * văn bản MARKETING hiện hành; rút đồng ý → thêm Suppression; đồng ý lại → gỡ Suppression.
@@ -41,7 +44,11 @@ export async function setMarketingConsent(
     await recordConsent(userId, ch.channel === "EMAIL" ? "MARKETING_EMAIL" : "MARKETING_ZNS", ch.granted, doc);
     const hashes = await contactHashes(userId, ch.channel);
     if (ch.granted) {
-      await db.suppression.deleteMany({ where: { channel: ch.channel, valueHash: { in: hashes } } });
+      // Chỉ gỡ chặn do người dùng tự huỷ đăng ký; giữ chặn do bounce/khiếu nại/yêu cầu xoá "không liên hệ lại"
+      // (địa chỉ có thể của người khác - email công việc không được xác minh).
+      await db.suppression.deleteMany({
+        where: { channel: ch.channel, valueHash: { in: hashes }, reason: { in: [...USER_OPT_OUT_REASONS] } },
+      });
     } else {
       for (const h of hashes) {
         await db.suppression.upsert({
@@ -61,4 +68,3 @@ export async function setMarketingConsent(
   });
   return { email: updated.marketingEmail, zns: updated.marketingZns };
 }
-

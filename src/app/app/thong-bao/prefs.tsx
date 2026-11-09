@@ -9,6 +9,9 @@ import { toastResult } from "@/components/dialogs";
 import { Switch } from "@/components/ui/switch";
 import { Icon } from "@/components/icon";
 
+/** Lỗi mạng khi gọi server action (không để promise bị từ chối không xử lý). */
+const NET_ERROR = { ok: false as const, error: "Không kết nối được máy chủ. Bạn thử lại nhé.", fieldErrors: undefined };
+
 export function NotificationPrefs({
   initial,
   email,
@@ -25,7 +28,7 @@ export function NotificationPrefs({
     const next = { ...state, [k]: v };
     setState(next);
     setPending(k);
-    const r = await updateMyMarketingPrefs(next);
+    const r = await updateMyMarketingPrefs(next).catch(() => NET_ERROR);
     setPending(null);
     if (!toastResult(r)) setState(prev);
     else setState(r.data);

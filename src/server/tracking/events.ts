@@ -69,11 +69,14 @@ export type ConsentState = { analytics: boolean; marketing: boolean };
 
 /** cookie_consent = "necessary|analytics|marketing" (chỉ chứa nhóm đã đồng ý). */
 export function parseConsent(raw: string | null | undefined): ConsentState {
-  const parts = new Set(
-    decodeURIComponent(raw ?? "")
-      .split(/[|,]/)
-      .map((s) => s.trim()),
-  );
+  let decoded = "";
+  try {
+    decoded = decodeURIComponent(raw ?? "");
+  } catch {
+    // Cookie hỏng (%E0%A4%A...): coi như chưa đồng ý thay vì ném lỗi 500 ở bộ thu công khai
+    return { analytics: false, marketing: false };
+  }
+  const parts = new Set(decoded.split(/[|,]/).map((s) => s.trim()));
   return { analytics: parts.has("analytics"), marketing: parts.has("marketing") };
 }
 

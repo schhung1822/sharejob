@@ -32,7 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Icon } from "@/components/icon";
 import type { ActionResult } from "@/lib/action";
-import { cn } from "@/lib/utils";
+import { cn, isNextNavigationError } from "@/lib/utils";
 
 function useIsSmall() {
   const [small, setSmall] = React.useState(false);
@@ -134,6 +134,8 @@ export function ConfirmDialog({
   const [typed, setTyped] = React.useState("");
   const [code, setCode] = React.useState("");
   const [pending, setPending] = React.useState(false);
+  // Chặn bấm 2 lần trước khi state `pending` kịp render (double-submit thao tác nguy hiểm)
+  const running = React.useRef(false);
   React.useEffect(() => {
     if (!open) {
       setTyped("");
@@ -158,11 +160,18 @@ export function ConfirmDialog({
             disabled={!ready || pending}
             className={destructive ? "bg-destructive text-white hover:bg-destructive/90" : undefined}
             onClick={async () => {
+              if (running.current) return;
+              running.current = true;
               setPending(true);
               try {
                 const r = await onConfirm(reauth ? code : undefined);
                 if (r !== false) onOpenChange(false);
+              } catch (e) {
+                if (isNextNavigationError(e)) throw e;
+                // Server action lỗi mạng / ném lỗi: báo người dùng, giữ hộp thoại để thử lại
+                toast.error("Không kết nối được máy chủ. Bạn thử lại nhé.");
               } finally {
+                running.current = false;
                 setPending(false);
               }
             }}

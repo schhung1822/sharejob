@@ -1,7 +1,6 @@
 import {
   Activity01Icon,
   AiBrain01Icon,
-  BubbleChatIcon,
   DashboardSquare01Icon,
   File01Icon,
   Files01Icon,
@@ -344,4 +343,3 @@ export const ADMIN_TABS = [
 ];
 
 export const MENU_ICON = Menu01Icon;
-export const FEEDBACK_ICON = BubbleChatIcon;

@@ -3,6 +3,7 @@ import { requireAdmin } from "@/server/auth/session";
 import { ROLE_PERMISSIONS, can } from "@/server/auth/rbac";
 import { activeAnnouncements } from "@/server/content/announcements";
 import { db } from "@/lib/db";
+import { OPEN_DSR } from "@/server/privacy/dsr";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const viewer = await requireAdmin();
   const [announcements, dsrOpen, knowledgeDrafts] = await Promise.all([
     activeAnnouncements("ADMIN"),
-    db.dataSubjectRequest.count({ where: { status: { in: ["RECEIVED", "ACKNOWLEDGED", "IN_PROGRESS", "EXTENDED"] } } }),
+    can(viewer.admin.role, "dsr.manage") ? db.dataSubjectRequest.count({ where: { status: { in: OPEN_DSR } } }) : 0,
     can(viewer.admin.role, "knowledge.manage") ? db.knowledgeDraft.count({ where: { status: "PENDING" } }) : 0,
   ]);
   return (

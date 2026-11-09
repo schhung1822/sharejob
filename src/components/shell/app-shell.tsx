@@ -178,7 +178,7 @@ export function AppShell({
         />
         <main className="flex min-w-0 flex-1 flex-col gap-6 px-1 md:px-2">{children}</main>
       </div>
-      <BottomTabs area={area} pathname={pathname} />
+      <BottomTabs area={area} pathname={pathname} groups={groups} />
       <HelpPanel open={helpOpen} onOpenChange={setHelpOpen} helpKey={current?.helpKey ?? `${area}.default`} />
       <CommandMenu open={cmdOpen} onOpenChange={setCmdOpen} groups={groups} area={area} isAdmin={user.isAdmin} />
     </SidebarProvider>
@@ -442,9 +442,11 @@ function Ticker({ items }: { items: ShellAnnouncement[] }) {
   );
 }
 
-function BottomTabs({ area, pathname }: { area: "candidate" | "admin"; pathname: string }) {
+function BottomTabs({ area, pathname, groups }: { area: "candidate" | "admin"; pathname: string; groups: NavGroup[] }) {
   const { setOpenMobile } = useSidebar();
-  const tabs = area === "admin" ? ADMIN_TABS : CANDIDATE_TABS;
+  // Chỉ hiện tab có mục menu tương ứng đã qua lọc quyền / tính năng (vd viewer không có "Chiến dịch")
+  const allowed = new Set(groups.flatMap((g) => g.items.map((it) => it.href)));
+  const tabs = (area === "admin" ? ADMIN_TABS : CANDIDATE_TABS).filter((t) => allowed.has(t.href));
   return (
     <nav
       aria-label="Điều hướng nhanh"
@@ -491,10 +493,14 @@ function HelpPanel({
   const [data, setData] = React.useState<{ title: string; content: string } | null | undefined>(undefined);
   React.useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     setData(undefined);
     getHelpArticle(helpKey)
-      .then((d) => setData(d))
-      .catch(() => setData(null));
+      .then((d) => !cancelled && setData(d))
+      .catch(() => !cancelled && setData(null));
+    return () => {
+      cancelled = true;
+    };
   }, [open, helpKey]);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

@@ -4,23 +4,32 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { emailHash, nameTokenQuery, phoneHash } from "@/lib/crypto";
 import { VN_PHONE } from "@/server/profile/schema";
+import { isDayKey, vnDayEnd, vnDayStart } from "@/lib/format";
 
 /**
  * Bộ lọc ứng viên dùng chung: danh sách admin, phân khúc chiến dịch, xuất CSV.
  * Tìm kiếm theo tên/email/SĐT dùng HMAC (không giải mã hàng loạt).
  */
+/** Ngày YYYY-MM-DD (có thể kèm phần giờ ISO - chỉ dùng phần ngày, theo giờ Việt Nam). Sai định dạng → bỏ qua. */
+const dayString = z
+  .string()
+  .trim()
+  .transform((v) => (isDayKey(v.slice(0, 10)) ? v.slice(0, 10) : undefined))
+  .optional();
+const idList = z.array(z.string().max(64)).max(200).optional();
+
 export const candidateFilterSchema = z.object({
   q: z.string().trim().max(120).optional(),
-  fieldIds: z.array(z.string()).optional(),
-  schoolIds: z.array(z.string()).optional(),
-  tagIds: z.array(z.string()).optional(),
+  fieldIds: idList,
+  schoolIds: idList,
+  tagIds: idList,
   status: z.array(z.enum(["ACTIVE", "LOCKED"])).optional(),
   marketingEmail: z.boolean().optional(),
   marketingZns: z.boolean().optional(),
   hasProfile: z.boolean().optional(),
   city: z.string().trim().max(60).optional(),
-  createdFrom: z.string().optional(), // ISO date
-  createdTo: z.string().optional(),
+  createdFrom: dayString, // YYYY-MM-DD giờ VN
+  createdTo: dayString,
   minCv: z.number().int().min(0).optional(),
   minYears: z.number().int().min(0).optional(),
   isAdmin: z.boolean().optional(),
@@ -57,8 +66,11 @@ export async function buildCandidateWhere(input: CandidateFilter): Promise<Prism
   if (f.hasProfile === true) and.push({ profile: { isComplete: true } });
   if (f.hasProfile === false) and.push({ OR: [{ profile: null }, { profile: { isComplete: false } }] });
   if (f.city) and.push({ profile: { city: { contains: f.city, mode: "insensitive" } } });
-  if (f.createdFrom) and.push({ createdAt: { gte: new Date(f.createdFrom) } });
-  if (f.createdTo) and.push({ createdAt: { lte: new Date(`${f.createdTo.slice(0, 10)}T23:59:59.999+07:00`) } });
+  // Cả hai mốc theo giờ Việt Nam (trước đây "từ ngày" bị hiểu là 00:00 UTC = 07:00 giờ VN → sót người đăng ký sáng sớm).
+  const from = f.createdFrom ? vnDayStart(f.createdFrom) : null;
+  const to = f.createdTo ? vnDayEnd(f.createdTo) : null;
+  if (from) and.push({ createdAt: { gte: from } });
+  if (to) and.push({ createdAt: { lte: to } });
   if (f.minYears) and.push({ profile: { yearsExperience: { gte: f.minYears } } });
   if (f.isAdmin === true) and.push({ admin: { isNot: null } });
   if (f.isAdmin === false) and.push({ admin: null });

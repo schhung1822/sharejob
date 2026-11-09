@@ -10,6 +10,24 @@ import {
   pickFreeSlug,
   publishGate,
 } from "./write";
+import { companyDataSchema } from "./schema";
+
+describe("companyDataSchema - link chỉ http(s)", () => {
+  const base = { name: "Công ty A" };
+  it("từ chối javascript:/data: ở website và nguồn", () => {
+    expect(companyDataSchema.safeParse({ ...base, website: "javascript:alert(1)" }).success).toBe(false);
+    expect(
+      companyDataSchema.safeParse({ ...base, sources: [{ label: "x", url: "data:text/html,hi" }] }).success,
+    ).toBe(false);
+  });
+  it("nhận https, chuỗi rỗng, null", () => {
+    expect(companyDataSchema.safeParse({ ...base, website: " https://a.vn " }).data?.website).toBe("https://a.vn");
+    expect(companyDataSchema.safeParse({ ...base, website: "" }).success).toBe(true);
+    expect(companyDataSchema.safeParse({ ...base, website: null, sources: [{ label: "x", url: "" }] }).success).toBe(
+      true,
+    );
+  });
+});
 
 describe("knowledgeSlug", () => {
   it("bỏ dấu tiếng Việt và ký tự đặc biệt", () => {

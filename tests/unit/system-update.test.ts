@@ -106,8 +106,9 @@ describe("tiến độ cập nhật và IP người dùng", () => {
   });
 
   it("chỉ tin CF-Connecting-IP khi TRUST_CF_HEADERS=true", () => {
+    // X-Forwarded-For: lấy phần tử cuối (do proxy gần nhất thêm) - phần tử đầu client tự gửi được
     const h = new Headers({ "cf-connecting-ip": "1.1.1.1", "x-forwarded-for": "9.9.9.9, 10.0.0.1" });
-    expect(clientIp(h)).toBe("9.9.9.9");
+    expect(clientIp(h)).toBe("10.0.0.1");
     vi.stubEnv("TRUST_CF_HEADERS", "true");
     expect(clientIp(h)).toBe("1.1.1.1");
   });

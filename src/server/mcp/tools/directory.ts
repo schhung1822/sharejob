@@ -7,7 +7,7 @@ import {
   listRoles,
   searchCompanies,
 } from "@/server/knowledge/query";
-import { clip, clipBlock, errorResult, joinList, moreNote, stars, textResult } from "../format";
+import { clip, clipBlock, errorResult, joinList, moreNote, safeHttpUrl, stars, textResult } from "../format";
 import {
   companyFooter,
   defineTool,
@@ -112,7 +112,10 @@ export const searchCompaniesTool = defineTool({
       );
     }
     const lines = items.map((c) => {
-      const meta = joinList([c.fieldName && `ngành ${c.fieldName}`, c.size && `quy mô ${c.size}`, c.website], " · ");
+      const meta = joinList(
+        [c.fieldName && `ngành ${c.fieldName}`, c.size && `quy mô ${c.size}`, safeHttpUrl(c.website)],
+        " · ",
+      );
       const overview = c.overview ? `\n  ${clip(c.overview, 180)}` : "";
       return `- **${c.name}** (\`${c.slug}\`)${meta ? ` · ${meta}` : ""}${provenanceMark(c, disc.autoPublish, true)}${overview}`;
     });
@@ -150,7 +153,7 @@ export const getCompanyProfileTool = defineTool({
       [
         profile.fieldName && `Ngành: ${profile.fieldName}`,
         profile.size && `Quy mô: ${profile.size}`,
-        profile.website && `Website: ${profile.website}`,
+        safeHttpUrl(profile.website) && `Website: ${safeHttpUrl(profile.website)}`,
         profile.aliases.length ? `Tên khác: ${profile.aliases.join(", ")}` : null,
       ],
       " · ",
@@ -174,7 +177,12 @@ export const getCompanyProfileTool = defineTool({
     }
     if (disc.showSources && profile.sources.length) {
       parts.push(
-        `### Nguồn tham khảo\n${profile.sources.map((s) => `- ${s.label}${s.url ? `: ${s.url}` : ""}`).join("\n")}`,
+        `### Nguồn tham khảo\n${profile.sources
+          .map((s) => {
+            const url = safeHttpUrl(s.url);
+            return `- ${clip(s.label, 120)}${url ? `: ${url}` : ""}`;
+          })
+          .join("\n")}`,
       );
     }
     if (parts.length <= 2) parts.push("_Hồ sơ công ty chưa có nội dung chi tiết._");

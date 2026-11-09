@@ -15,6 +15,10 @@ x-app: &app
       GIT_SHA: ${GIT_SHA:-unknown}
       BUILD_TIME: ${BUILD_TIME:-unknown}
   restart: unless-stopped
+  # init: tini làm PID 1 để chuyển tiếp SIGTERM tới tiến trình node (pnpm không tự chuyển);
+  # đủ thời gian cho worker hoàn tất job đang chạy (worker chờ tối đa 25 giây)
+  init: true
+  stop_grace_period: 30s
   env_file: .env
   environment:
     DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/ai_cv

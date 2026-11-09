@@ -7,7 +7,9 @@ import { getViewer } from "@/server/auth/session";
 export async function getHelpArticle(routeKey: string) {
   const viewer = await getViewer();
   if (!viewer) return null;
-  const key = routeKey.slice(0, 80);
+  const key = String(routeKey).slice(0, 80);
+  // Hướng dẫn trang quản trị chỉ trả cho quản trị viên
+  if (key.startsWith("admin") && !viewer.admin) return null;
   const article =
     (await db.helpArticle.findUnique({ where: { routeKey: key } })) ??
     (await db.helpArticle.findUnique({

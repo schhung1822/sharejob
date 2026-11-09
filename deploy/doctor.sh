@@ -64,8 +64,10 @@ elif [[ -n "$LOCAL443" ]]; then bad "Proxy trên máy trả https://$DOMAIN về
 else say "  Cổng 443 trên máy không trả lời cho $DOMAIN"; fi
 
 # ---- 4. Từ Internet (DNS thật)
-PUB_HDR=$(curl -s --noproxy '*' --max-time 15 -D - -o /tmp/aicv-doctor.$$ "https://$DOMAIN/api/health" 2>/dev/null || true)
-PUB=$(cat /tmp/aicv-doctor.$$ 2>/dev/null || true); rm -f /tmp/aicv-doctor.$$
+# mktemp (không dùng tên đoán trước /tmp/...$$ - chạy bằng root, tránh bị symlink ghi đè file khác)
+PUB_TMP=$(mktemp)
+PUB_HDR=$(curl -s --noproxy '*' --max-time 15 -D - -o "$PUB_TMP" "https://$DOMAIN/api/health" 2>/dev/null || true)
+PUB=$(cat "$PUB_TMP" 2>/dev/null || true); rm -f "$PUB_TMP"
 VIA_CF=0; grep -qi '^cf-ray:' <<<"$PUB_HDR" && VIA_CF=1
 RESOLVED=$(getent ahostsv4 "$DOMAIN" | awk '{print $1}' | sort -u | tr '\n' ' ')
 PUBLIC_IP=$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)

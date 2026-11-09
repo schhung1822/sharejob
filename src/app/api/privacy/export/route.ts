@@ -13,7 +13,21 @@ export async function GET() {
   const viewer = await getViewer();
   if (!viewer) return NextResponse.json({ error: "Bạn cần đăng nhập." }, { status: 401 });
 
-  const [user, profile, jobs, cvs, consents, requests, messages, mcpKeys, mcpUsage, otpCodes] = await Promise.all([
+  const [
+    user,
+    profile,
+    jobs,
+    cvs,
+    consents,
+    requests,
+    messages,
+    mcpKeys,
+    mcpUsage,
+    otpCodes,
+    feedbacks,
+    acquisition,
+    analytics,
+  ] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } } } }),
     getProfile(viewer.id),
     db.jobDescription.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" } }),
@@ -64,6 +78,33 @@ export async function GET() {
       take: 200,
       select: { channel: true, targetEnc: true, createdAt: true, expiresAt: true, consumedAt: true },
     }),
+    db.contentFeedback.findMany({
+      where: { userId: viewer.id },
+      orderBy: { createdAt: "desc" },
+      select: { message: true, status: true, createdAt: true, cvDocumentId: true },
+    }),
+    db.acquisition.findUnique({ where: { userId: viewer.id } }),
+    // Sự kiện phân tích gắn với tài khoản (chỉ có khi bạn đồng ý cookie Phân tích).
+    db.analyticsEvent.findMany({
+      where: { userId: viewer.id },
+      orderBy: { ts: "desc" },
+      take: 5000,
+      select: {
+        ts: true,
+        name: true,
+        path: true,
+        title: true,
+        referrerHost: true,
+        channel: true,
+        utmSource: true,
+        utmMedium: true,
+        utmCampaign: true,
+        device: true,
+        browser: true,
+        os: true,
+        country: true,
+      },
+    }),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
 
@@ -78,6 +119,7 @@ export async function GET() {
       lastLoginAt: user.lastLoginAt,
       marketingEmail: user.marketingEmail,
       marketingZns: user.marketingZns,
+      tags: user.tags.map((t) => t.tag.name),
     },
     verification: {
       emailVerifiedAt: user.emailVerifiedAt,
@@ -149,6 +191,27 @@ export async function GET() {
       completedAt: r.completedAt,
       note: r.resolutionNote,
     })),
+    feedback: feedbacks.map((f) => ({
+      message: f.message,
+      status: f.status,
+      cvId: f.cvDocumentId,
+      at: f.createdAt,
+    })),
+    signupSource: acquisition
+      ? {
+          channel: acquisition.channel,
+          utmSource: acquisition.utmSource,
+          utmMedium: acquisition.utmMedium,
+          utmCampaign: acquisition.utmCampaign,
+          utmTerm: acquisition.utmTerm,
+          utmContent: acquisition.utmContent,
+          clickIdType: acquisition.clickIdType,
+          referrerHost: acquisition.referrerHost,
+          landingPath: acquisition.landingPath,
+          firstSeenAt: acquisition.firstSeenAt,
+        }
+      : null,
+    analyticsEvents: analytics,
     messages: messages.map((m) => ({
       channel: m.channel,
       purpose: m.purpose,

@@ -5,15 +5,9 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { normalizeVi } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
+import { slugify } from "@/lib/utils";
 import { assertAdmin } from "@/server/auth/session";
 import { audit } from "@/server/audit";
-
-function slugify(s: string) {
-  return normalizeVi(s)
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
-}
 
 const keywordList = z
   .union([z.array(z.string()), z.string()])
@@ -37,7 +31,7 @@ export async function upsertField(input: z.input<typeof fieldSchema> & { id?: st
   return runAction(async () => {
     const admin = await assertAdmin("catalog.manage");
     const d = fieldSchema.parse(input);
-    const slug = slugify(d.slug || d.name);
+    const slug = slugify(d.slug || d.name, 60);
     if (!slug) throw new ActionError("Tên lĩnh vực chưa hợp lệ.", { name: "Tên chưa hợp lệ" });
     const dupe = await db.fieldCategory.findFirst({
       where: {
@@ -227,6 +221,15 @@ export async function reviewPending(input: z.input<typeof reviewSchema>) {
       const admin = await assertAdmin("catalog.manage");
       const d = reviewSchema.parse(input);
       if (d.decision === "merge" && !d.mergeIntoId) throw new ActionError("Chọn mục để gộp vào.");
+      if (d.decision === "merge" && d.mergeIntoId === d.id)
+        throw new ActionError("Không thể gộp một mục vào chính nó.");
+      if (d.decision === "merge" && d.kind !== "skill") {
+        const target =
+          d.kind === "field"
+            ? await db.fieldCategory.findFirst({ where: { id: d.mergeIntoId, status: "ACTIVE" }, select: { id: true } })
+            : await db.school.findFirst({ where: { id: d.mergeIntoId, status: "ACTIVE" }, select: { id: true } });
+        if (!target) throw new ActionError("Mục gộp vào không tồn tại hoặc chưa được duyệt.");
+      }
       if (d.kind === "field") {
         if (d.decision === "approve")
           await db.fieldCategory.update({ where: { id: d.id }, data: { status: "ACTIVE" } });

@@ -39,6 +39,18 @@ const providerInput = z.object({
   code: z.string().optional(),
 });
 
+/**
+ * Lưu nhà cung cấp cần mã 2FA khi: thêm mới, đổi API key, hoặc đổi baseUrl/type của bản ghi có sẵn -
+ * nếu không, người có quyền ai.config (chưa xác thực lại) có thể trỏ baseUrl về máy chủ của họ và nhận API key cũ.
+ */
+function needsReauth(
+  existing: { baseUrl: string; type: string } | null,
+  next: { apiKey?: string; baseUrl: string; type: string },
+): boolean {
+  if (!existing || next.apiKey) return true;
+  return existing.baseUrl.replace(/\/+$/, "") !== next.baseUrl || existing.type !== next.type;
+}
+
 function keyHint(key: string): string {
   return key.length > 8 ? `${key.slice(0, 3)}••••${key.slice(-4)}` : "••••";
 }
@@ -57,12 +69,17 @@ export async function saveAiProvider(input: z.input<typeof providerInput>) {
     const admin = await assertAdmin("ai.config");
     const d = providerInput.parse(input);
     if (!d.id && !d.apiKey) throw new ActionError("Nhập API key.", { apiKey: "Nhập API key" });
-    // Thêm mới hoặc đổi khoá API là thao tác nhạy cảm
-    if (!d.id || d.apiKey) await assertReauth(admin.id, d.code);
+    const baseUrl = d.baseUrl.replace(/\/+$/, "");
+    const existing = d.id
+      ? await db.aiProvider.findUnique({ where: { id: d.id }, select: { baseUrl: true, type: true } })
+      : null;
+    if (d.id && !existing) throw new ActionError("Không tìm thấy nhà cung cấp.");
+    // Thêm mới, đổi khoá API, hoặc đổi địa chỉ/giao thức (khoá cũ sẽ được gửi tới địa chỉ mới) là thao tác nhạy cảm
+    if (needsReauth(existing, { apiKey: d.apiKey, baseUrl, type: d.type })) await assertReauth(admin.id, d.code);
     const data = {
       name: d.name,
       type: d.type,
-      baseUrl: d.baseUrl.replace(/\/+$/, ""),
+      baseUrl,
       model: d.model,
       timeoutMs: d.timeoutMs,
       maxRetries: d.maxRetries,
@@ -110,11 +127,12 @@ export async function saveAiProvider(input: z.input<typeof providerInput>) {
 export async function moveAiProvider(input: { id: string; direction: "up" | "down" }) {
   return runAction(async () => {
     const admin = await assertAdmin("ai.config");
+    const { id, direction } = z.object({ id: z.string().min(1).max(40), direction: z.enum(["up", "down"]) }).parse(input);
     const list = await db.aiProvider.findMany({
       orderBy: [{ role: "asc" }, { priority: "asc" }, { createdAt: "asc" }],
     });
-    const i = list.findIndex((p) => p.id === input.id);
-    const j = input.direction === "up" ? i - 1 : i + 1;
+    const i = list.findIndex((p) => p.id === id);
+    const j = direction === "up" ? i - 1 : i + 1;
     if (i < 0 || j < 0 || j >= list.length) return null;
     [list[i], list[j]] = [list[j], list[i]];
     await db.$transaction(
@@ -126,27 +144,31 @@ export async function moveAiProvider(input: { id: string; direction: "up" | "dow
       actorId: admin.id,
       action: "aiProvider.reorder",
       targetType: "aiProvider",
-      targetId: input.id,
-      meta: { direction: input.direction },
+      targetId: id,
+      meta: { direction },
     });
     revalidatePath("/admin/ai");
     return null;
   }, "Đã đổi thứ tự chạy.");
 }
 
-export async function toggleAiProvider(input: { id: string; enabled: boolean }) {
+export async function toggleAiProvider(input: { id: string; enabled: boolean; code?: string }) {
   return runAction(
     async () => {
       const admin = await assertAdmin("ai.config");
-      const id = z.string().parse(input.id);
+      const { id, enabled } = z
+        .object({ id: z.string().min(1).max(40), enabled: z.boolean() })
+        .parse({ id: input.id, enabled: input.enabled });
+      // Bật lại nhà cung cấp (VD bị tự tắt do lỗi xác thực) sẽ đưa lưu lượng JD tới đó - cần 2FA; tắt thì không
+      if (enabled) await assertReauth(admin.id, input.code);
       await db.aiProvider.update({
         where: { id },
-        data: { enabled: Boolean(input.enabled), ...(input.enabled ? { disabledReason: null } : {}) },
+        data: { enabled, ...(enabled ? { disabledReason: null } : {}) },
       });
-      if (input.enabled) resetCircuit(id);
+      if (enabled) resetCircuit(id);
       await audit({
         actorId: admin.id,
-        action: input.enabled ? "aiProvider.enable" : "aiProvider.disable",
+        action: enabled ? "aiProvider.enable" : "aiProvider.disable",
         targetType: "aiProvider",
         targetId: id,
       });
@@ -191,8 +213,9 @@ export async function testAiProvider(input: { id: string }) {
 export async function resetAiCircuit(input: { id: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("ai.config");
-    resetCircuit(z.string().parse(input.id));
-    await audit({ actorId: admin.id, action: "aiProvider.resetCircuit", targetType: "aiProvider", targetId: input.id });
+    const id = z.string().min(1).max(40).parse(input.id);
+    resetCircuit(id);
+    await audit({ actorId: admin.id, action: "aiProvider.resetCircuit", targetType: "aiProvider", targetId: id });
     revalidatePath("/admin/ai");
     return null;
   }, "Đã mở lại nhà cung cấp.");
@@ -206,6 +229,7 @@ const promptInput = z.object({
   content: z.string().trim().min(20, "Nội dung prompt quá ngắn").max(40_000),
   note: z.string().trim().max(300).optional(),
   activate: z.boolean().default(false),
+  code: z.string().optional(),
 });
 
 const REQUIRED_VARS: Record<string, string[]> = {
@@ -218,6 +242,8 @@ export async function createPromptVersion(input: z.input<typeof promptInput>) {
   return runAction(async () => {
     const admin = await assertAdmin("ai.config");
     const d = promptInput.parse(input);
+    // Kích hoạt ngay = đổi hành vi AI đang chạy thật → cần 2FA (lưu bản nháp thì không)
+    if (d.activate) await assertReauth(admin.id, d.code);
     const missing = REQUIRED_VARS[d.key].filter((v) => !d.content.includes(v));
     if (missing.length)
       throw new ActionError(`Prompt thiếu biến bắt buộc: ${missing.join(", ")}`, {
@@ -251,10 +277,12 @@ export async function createPromptVersion(input: z.input<typeof promptInput>) {
   }, "Đã tạo phiên bản prompt mới.");
 }
 
-export async function activatePrompt(input: { id: string }) {
+export async function activatePrompt(input: { id: string; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("ai.config");
-    const p = await db.prompt.findUnique({ where: { id: z.string().parse(input.id) } });
+    const id = z.string().min(1).max(40).parse(input.id);
+    await assertReauth(admin.id, input.code);
+    const p = await db.prompt.findUnique({ where: { id } });
     if (!p) throw new ActionError("Không tìm thấy prompt.");
     await db.$transaction([
       db.prompt.updateMany({ where: { key: p.key }, data: { isActive: false } }),

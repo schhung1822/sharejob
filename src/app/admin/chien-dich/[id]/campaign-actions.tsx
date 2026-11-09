@@ -48,11 +48,12 @@ export function CampaignActions({ id, status }: { id: string; status: string }) 
       <ConfirmDialog
         open={dialog === "cancel"}
         onOpenChange={(o) => !o && setDialog(null)}
+        reauth
         title="Huỷ chiến dịch?"
         description="Các tin chưa gửi sẽ bị bỏ qua. Tin đã gửi không thu hồi được."
         confirmLabel="Huỷ chiến dịch"
-        onConfirm={async () => {
-          const r = await cancelCampaign({ id });
+        onConfirm={async (code) => {
+          const r = await cancelCampaign({ id, code: code ?? "" });
           if (toastResult(r)) router.refresh();
           else return false;
         }}
@@ -60,11 +61,12 @@ export function CampaignActions({ id, status }: { id: string; status: string }) 
       <ConfirmDialog
         open={dialog === "delete"}
         onOpenChange={(o) => !o && setDialog(null)}
+        reauth
         title="Xoá chiến dịch?"
         description="Chiến dịch và cấu hình sẽ bị xoá. Nhật ký gửi (nếu có) vẫn được giữ."
         confirmLabel="Xoá chiến dịch"
-        onConfirm={async () => {
-          const r = await deleteCampaign({ id });
+        onConfirm={async (code) => {
+          const r = await deleteCampaign({ id, code: code ?? "" });
           if (toastResult(r)) router.push("/admin/chien-dich");
           else return false;
         }}

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hmac } from "@/lib/crypto";
+import { toDateInputValue } from "@/lib/format";
 import { classifyChannel, hostOf } from "./channel";
 import { isBot, parseUa } from "./ua";
 import type { ConsentState } from "./events";
@@ -58,7 +59,7 @@ export function newId(): string {
 }
 
 function vnDateKey(d = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
+  return toDateInputValue(d);
 }
 
 export function anonymousVisitorId(ip: string | null, ua: string | null, d = new Date()): string {

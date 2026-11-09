@@ -1,3 +1,4 @@
+import { foldVi } from "@/lib/utils";
 import type { Seniority } from "./schema";
 
 /**
@@ -47,9 +48,7 @@ export type JdMatchResult<R extends KbRole = KbRole, F extends KbField = KbField
 /* ---------------- chuẩn hoá ---------------- */
 
 /** Bỏ dấu tiếng Việt, chữ thường. */
-export function foldVi(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
-}
+export { foldVi };
 
 /** Tách từ sau khi bỏ dấu. Giữ `+ # .` trong từ (c++, c#, node.js, .net). */
 export function tokenize(s: string): string[] {

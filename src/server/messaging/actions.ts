@@ -18,6 +18,7 @@ import { renderEmail, SAMPLE_VARS, validateTemplate } from "./render";
 import { deliver, loadTemplate, renderContext } from "./send";
 import { verifyUnsubscribeToken } from "./unsubscribe";
 import { refreshZaloToken, syncZnsTemplates } from "./zns";
+import { hitRateLimit } from "@/server/rate-limit";
 
 /* ============ Chiến dịch ============ */
 
@@ -105,15 +106,29 @@ export async function saveCampaign(input: z.input<typeof campaignInput>) {
   );
 }
 
-export async function launchCampaign(input: { id: string; code: string; scheduledAt?: string | null }) {
+const launchInput = z.object({
+  id: z.string().min(1),
+  code: z.string().optional(),
+  scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
+});
+
+export async function launchCampaign(input: z.input<typeof launchInput>) {
   return runAction(async () => {
     const admin = await assertAdmin("campaigns.send");
-    await assertReauth(admin.id, input.code);
-    const c = await db.campaign.findUnique({ where: { id: z.string().parse(input.id) } });
+    const d = launchInput.parse(input);
+    await assertReauth(admin.id, d.code);
+    const c = await db.campaign.findUnique({ where: { id: d.id } });
     if (!c || c.status !== "DRAFT") throw new ActionError("Chỉ phát được chiến dịch đang ở trạng thái nháp.");
     await validateCampaignTemplate(c.templateId, c.channel, c.purpose);
-    const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : c.scheduledAt;
-    await db.campaign.update({ where: { id: c.id }, data: { status: "SCHEDULED", scheduledAt } });
+    const scheduledAt = d.scheduledAt ? new Date(d.scheduledAt) : c.scheduledAt;
+    if (d.scheduledAt && scheduledAt && scheduledAt.getTime() < Date.now() - 60_000)
+      throw new ActionError("Thời điểm gửi đã qua.");
+    // Chuyển DRAFT → SCHEDULED nguyên tử: bấm hai lần không xếp hai job phát
+    const moved = await db.campaign.updateMany({
+      where: { id: c.id, status: "DRAFT" },
+      data: { status: "SCHEDULED", scheduledAt },
+    });
+    if (moved.count === 0) throw new ActionError("Chiến dịch đã được phát.");
     await enqueue(
       "campaign.dispatch",
       { campaignId: c.id },
@@ -125,9 +140,10 @@ export async function launchCampaign(input: { id: string; code: string; schedule
   }, "Đã lên lịch chiến dịch.");
 }
 
-export async function cancelCampaign(input: { id: string }) {
+export async function cancelCampaign(input: { id: string; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("campaigns.send");
+    await assertReauth(admin.id, input.code);
     const id = z.string().parse(input.id);
     const r = await db.campaign.updateMany({
       where: { id, status: { in: ["DRAFT", "SCHEDULED", "SENDING"] } },
@@ -140,9 +156,10 @@ export async function cancelCampaign(input: { id: string }) {
   }, "Đã huỷ chiến dịch. Các tin chưa gửi sẽ bị bỏ qua.");
 }
 
-export async function deleteCampaign(input: { id: string }) {
+export async function deleteCampaign(input: { id: string; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("campaigns.send");
+    await assertReauth(admin.id, input.code);
     const id = z.string().parse(input.id);
     const c = await db.campaign.findUnique({ where: { id } });
     if (!c) throw new ActionError("Không tìm thấy chiến dịch.");
@@ -217,9 +234,15 @@ export async function previewTemplate(input: { templateId: string }) {
   });
 }
 
-export async function sendTestMessage(input: { templateId: string; phone?: string }) {
+/** Gửi thử: tối đa mỗi ngày cho mỗi quản trị viên (ZNS tốn phí, gửi được tới số bất kỳ). */
+const TEST_SEND_PER_DAY = 20;
+
+export async function sendTestMessage(input: { templateId: string; phone?: string; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("campaigns.send");
+    await assertReauth(admin.id, input.code);
+    const rl = await hitRateLimit(`msgtest:${admin.id}`, "day", TEST_SEND_PER_DAY, { refundOnReject: true });
+    if (!rl.ok) throw new ActionError(`Bạn đã gửi thử ${TEST_SEND_PER_DAY} lần hôm nay. Bạn thử lại vào ngày mai nhé.`);
     const t = await loadTemplate({ id: z.string().parse(input.templateId) });
     if (!t) throw new ActionError("Không tìm thấy mẫu tin.");
     let to: { email?: string; phone?: string; name?: string | null };
@@ -253,6 +276,7 @@ export async function sendTestMessage(input: { templateId: string; phone?: strin
 
 const segmentInput = z.object({
   id: z.string().optional(),
+  code: z.string().optional(),
   name: z.string().trim().min(2, "Nhập tên phân khúc").max(100),
   filter: candidateFilterSchema,
 });
@@ -261,6 +285,7 @@ export async function saveSegment(input: z.input<typeof segmentInput>) {
   return runAction(async () => {
     const admin = await assertAdmin("campaigns.send");
     const d = segmentInput.parse(input);
+    await assertReauth(admin.id, d.code);
     const s = d.id
       ? await db.segment.update({ where: { id: d.id }, data: { name: d.name, filter: d.filter as object } })
       : await db.segment.create({ data: { name: d.name, filter: d.filter as object, createdBy: admin.id } });
@@ -275,9 +300,10 @@ export async function saveSegment(input: z.input<typeof segmentInput>) {
   }, "Đã lưu phân khúc.");
 }
 
-export async function deleteSegment(input: { id: string }) {
+export async function deleteSegment(input: { id: string; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("campaigns.send");
+    await assertReauth(admin.id, input.code);
     const id = z.string().parse(input.id);
     await db.segment.delete({ where: { id } });
     await audit({ actorId: admin.id, action: "segment.delete", targetType: "segment", targetId: id });
@@ -310,6 +336,7 @@ const templateInput = z
     znsTemplateRefId: z.string().nullable().default(null),
     paramMapping: z.record(z.string(), z.string().max(200)).default({}),
     enabled: z.boolean().default(true),
+    code: z.string().optional(),
   })
   .superRefine((d, ctx) => {
     if (d.channel === "EMAIL") {
@@ -330,6 +357,8 @@ const templateInput = z
 export async function saveMessageTemplate(input: z.input<typeof templateInput>) {
   return runAction(async () => {
     const admin = await assertAdmin("messaging.config");
+    // Mẫu giao dịch tự gửi tới mọi người dùng - sửa nội dung cần xác thực lại (chống lừa đảo khi lộ phiên admin)
+    await assertReauth(admin.id, input.code);
     const d = templateInput.parse(input);
     const data = {
       name: d.name,
@@ -362,9 +391,10 @@ export async function saveMessageTemplate(input: z.input<typeof templateInput>) 
   }, "Đã lưu mẫu tin.");
 }
 
-export async function deleteMessageTemplate(input: { id: string }) {
+export async function deleteMessageTemplate(input: { id: string; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("messaging.config");
+    await assertReauth(admin.id, input.code);
     const t = await db.messageTemplate.findUnique({
       where: { id: z.string().parse(input.id) },
       include: { _count: { select: { campaigns: true } } },
@@ -450,9 +480,10 @@ async function normalizeChannelOrder(orderedIds: string[]) {
   await db.$transaction(orderedIds.map((id, i) => db.emailChannel.update({ where: { id }, data: { priority: i } })));
 }
 
-export async function setDefaultEmailChannel(input: { id: string }) {
+export async function setDefaultEmailChannel(input: { id: string; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("messaging.config");
+    await assertReauth(admin.id, input.code);
     const id = z.string().parse(input.id);
     await db.$transaction([
       db.emailChannel.updateMany({ data: { isDefault: false } }),
@@ -464,9 +495,10 @@ export async function setDefaultEmailChannel(input: { id: string }) {
   }, "Đã đặt làm kênh mặc định.");
 }
 
-export async function moveEmailChannel(input: { id: string; direction: "up" | "down" }) {
+export async function moveEmailChannel(input: { id: string; direction: "up" | "down"; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("messaging.config");
+    await assertReauth(admin.id, input.code);
     const list = await db.emailChannel.findMany({ orderBy: [{ priority: "asc" }, { createdAt: "asc" }] });
     const i = list.findIndex((c) => c.id === input.id);
     const j = input.direction === "up" ? i - 1 : i + 1;
@@ -479,10 +511,11 @@ export async function moveEmailChannel(input: { id: string; direction: "up" | "d
   });
 }
 
-export async function toggleEmailChannel(input: { id: string; enabled: boolean }) {
+export async function toggleEmailChannel(input: { id: string; enabled: boolean; code?: string }) {
   return runAction(
     async () => {
       const admin = await assertAdmin("messaging.config");
+      await assertReauth(admin.id, input.code);
       await db.emailChannel.update({
         where: { id: z.string().parse(input.id) },
         data: { enabled: Boolean(input.enabled) },
@@ -546,6 +579,7 @@ const zaloInput = z.object({
   appId: z.string().trim().min(3, "Nhập App ID").max(60),
   oaId: z.string().trim().max(60).optional(),
   secretKey: z.string().trim().max(200).optional(),
+  webhookSecret: z.string().trim().max(200).optional(),
   refreshToken: z.string().trim().max(2000).optional(),
   enabled: z.boolean().default(true),
   code: z.string().optional(),
@@ -564,6 +598,7 @@ export async function saveZaloOa(input: z.input<typeof zaloInput>) {
       oaId: d.oaId || null,
       enabled: d.enabled,
       ...(d.secretKey ? { secretKeyEnc: encrypt(d.secretKey) } : {}),
+      ...(d.webhookSecret ? { webhookSecretEnc: encrypt(d.webhookSecret) } : {}),
       ...(d.refreshToken
         ? { refreshTokenEnc: encrypt(d.refreshToken), accessTokenEnc: null, tokenExpiresAt: null }
         : {}),
@@ -610,9 +645,10 @@ export async function testZaloOa(input: { id: string }) {
   }, "Token Zalo OA hợp lệ.");
 }
 
-export async function syncZaloTemplates(input: { id: string }) {
+export async function syncZaloTemplates(input: { id: string; code?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("messaging.config");
+    await assertReauth(admin.id, input.code);
     const id = z.string().parse(input.id);
     let r: { synced: number };
     try {

@@ -83,7 +83,11 @@ while :; do
   ask_secret "GitHub token classic (ghp_...)"; GH_TOKEN="$REPLY"
   ask "Repository (owner/tên)" "$DEFAULT_REPO"; GH_REPO="$REPLY"
   ask "Nhánh triển khai" "$DEFAULT_BRANCH"; GH_BRANCH="$REPLY"
-  code=$(curl -s -o /dev/null -w '%{http_code}' -u "$GH_USER:$GH_TOKEN" "https://api.github.com/repos/$GH_REPO/branches/$GH_BRANCH" || true)
+  if [[ ! "$GH_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then warn "Repository có dạng owner/ten-repo."; continue; fi
+  if [[ ! "$GH_BRANCH" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ || "$GH_BRANCH" == *..* ]]; then warn "Tên nhánh không hợp lệ."; continue; fi
+  # Token đưa vào header qua stdin (không nằm trong dòng lệnh - `ps` không thấy)
+  code=$(printf 'Authorization: Basic %s\n' "$(printf '%s:%s' "$GH_USER" "$GH_TOKEN" | base64 | tr -d '\n')" |
+    curl -s -o /dev/null -w '%{http_code}' -H @- "https://api.github.com/repos/$GH_REPO/branches/$GH_BRANCH" || true)
   case "$code" in
     200) ok "Token đọc được $GH_REPO (nhánh $GH_BRANCH)"; break ;;
     401) warn "Token không hợp lệ hoặc đã hết hạn." ;;
@@ -92,20 +96,24 @@ while :; do
   esac
 done
 AUTH_HEADER="Authorization: Basic $(printf '%s:%s' "$GH_USER" "$GH_TOKEN" | base64 | tr -d '\n')"
+# Token qua biến môi trường của riêng lệnh git (không nằm trong dòng lệnh, không ghi vào .git/config)
+git_auth() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="$AUTH_HEADER" git "$@"; }
 
 ask "Thư mục cài đặt" "$DEFAULT_DIR"; APP_DIR="$REPLY"
+[[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ ]] || die "Thư mục cài đặt phải là đường dẫn tuyệt đối, chỉ gồm chữ, số, . _ - /"
 if [[ -d "$APP_DIR/.git" ]]; then
   ok "Đã có mã nguồn tại $APP_DIR - cập nhật lên bản mới nhất"
   git -C "$APP_DIR" remote set-url origin "https://github.com/$GH_REPO.git"
-  git -C "$APP_DIR" -c "http.extraHeader=$AUTH_HEADER" fetch -q origin "$GH_BRANCH"
+  git_auth -C "$APP_DIR" fetch -q origin "$GH_BRANCH"
   git -C "$APP_DIR" checkout -q -B "$GH_BRANCH" "origin/$GH_BRANCH"
 else
   mkdir -p "$(dirname "$APP_DIR")"
-  git -c "http.extraHeader=$AUTH_HEADER" clone -q --branch "$GH_BRANCH" "https://github.com/$GH_REPO.git" "$APP_DIR"
+  git_auth clone -q --branch "$GH_BRANCH" "https://github.com/$GH_REPO.git" "$APP_DIR"
   ok "Đã tải mã nguồn vào $APP_DIR"
 fi
 cd "$APP_DIR"
 mkdir -p deploy/generated deploy/certs deploy/state backups
+chmod 700 backups deploy/certs # bản sao lưu DB/.env/cấu hình và khoá chứng chỉ: chỉ root
 
 # ---------------------------------------------------------------- Domain
 title "3. Domain và SSL"
@@ -132,7 +140,12 @@ say "  ${c_b}2${c_0}) Trỏ domain về IP VPS qua Cloudflare proxy (đám mây 
 say "  ${c_b}3${c_0}) Trỏ domain thẳng về IP VPS - SSL Let's Encrypt tự động"
 while :; do ask "Lựa chọn (1/2/3)" "1"; [[ "$REPLY" =~ ^[123]$ ]] && break; done
 MODE="$REPLY"
-ask "Domain (VD: ai.gioithieu.vn)"; DOMAIN="${REPLY#http*://}"; DOMAIN="${DOMAIN%%/*}"
+while :; do
+  ask "Domain (VD: ai.gioithieu.vn)"; DOMAIN="${REPLY#http*://}"; DOMAIN="${DOMAIN%%/*}"
+  # Domain được ghi vào cấu hình Nginx/Caddy/Traefik và .env - chỉ nhận tên miền hợp lệ
+  [[ "$DOMAIN" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] && break
+  warn "Domain chưa đúng định dạng (chỉ chữ, số, dấu - và dấu chấm)."
+done
 PUBLIC_IP=$(curl -fsS4 --max-time 5 https://api.ipify.org || echo "")
 OLD_WEB_PORT=$(grep -E '^WEB_PORT=' .env 2>/dev/null | cut -d= -f2 || true)
 WEB_PORT="${OLD_WEB_PORT:-$(free_port 3100)}"
@@ -169,6 +182,22 @@ check_dns_direct() {
   return 0
 }
 
+# Dải IP Cloudflare (lấy mới, lỗi mạng thì dùng danh sách dự phòng). Dùng để CHỈ tin CF-Connecting-IP
+# khi yêu cầu thật sự đi qua Cloudflare - ai gọi thẳng IP VPS không giả được IP (rate limit, nhật ký đồng ý).
+CF_FALLBACK_V4="173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22"
+CF_FALLBACK_V6="2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32"
+cf_ranges() {
+  if [[ -z "${CF_RANGES:-}" ]]; then
+    local v4 v6
+    v4=$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v4 | tr '\n' ' ' || true)
+    v6=$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v6 | tr '\n' ' ' || true)
+    [[ "$v4" =~ ^[0-9./\ ]+$ ]] || v4="$CF_FALLBACK_V4"
+    [[ "$v6" =~ ^[0-9a-fA-F:./\ ]+$ ]] || v6="$CF_FALLBACK_V6"
+    CF_RANGES="$(echo $v4 $v6)"
+  fi
+  printf '%s' "$CF_RANGES"
+}
+
 # ---- Proxy có sẵn trên VPS: Nginx (cài trên máy) ----
 setup_host_nginx() {
   local conf_dir site ssl_dir="/etc/nginx/ssl/ai-cv" v6_80="" v6_443=""
@@ -179,15 +208,25 @@ setup_host_nginx() {
     conf_dir=/etc/nginx/sites-available; else conf_dir=/etc/nginx/conf.d; mkdir -p "$conf_dir"; fi
   site="$conf_dir/ai-cv-$DOMAIN.conf"
   [[ -f "$site" ]] && cp "$site" "backups/nginx-$DOMAIN-$(date +%s).conf.bak"
-  local common="
-    client_max_body_size 10m;
-    location / {
-        proxy_pass http://127.0.0.1:$WEB_PORT;
-        proxy_http_version 1.1;
+  # IP thật của người dùng: KHÔNG nối X-Forwarded-For do client gửi (app đọc IP đầu tiên → giả được).
+  # Qua Cloudflare: realip chỉ tin CF-Connecting-IP khi kết nối đến từ dải IP Cloudflare.
+  local realip="" r
+  if [[ "$MODE" == "2" ]]; then
+    for r in $(cf_ranges); do realip+="    set_real_ip_from $r;"$'\n'; done
+    realip+="    real_ip_header CF-Connecting-IP;"
+  fi
+  local fwd="
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header CF-Connecting-IP \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;"
+  local common="
+    client_max_body_size 10m;
+$realip
+    location / {
+        proxy_pass http://127.0.0.1:$WEB_PORT;
+        proxy_http_version 1.1;$fwd
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection \"upgrade\";
         proxy_read_timeout 120s;
@@ -196,11 +235,7 @@ setup_host_nginx() {
     location = /mcp {
         access_log off;
         proxy_pass http://127.0.0.1:$WEB_PORT;
-        proxy_http_version 1.1;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_http_version 1.1;$fwd
         proxy_read_timeout 60s;
     }"
   if [[ "$MODE" == "2" ]]; then
@@ -262,7 +297,10 @@ setup_host_caddy() {
   [[ -f "$cf" ]] || die "Không thấy $cf."
   cp "$cf" "backups/Caddyfile-host-$(date +%s).bak"
   if [[ "$MODE" == "2" ]]; then mkdir -p "$ssl_dir"; read_origin_cert "$ssl_dir/$DOMAIN"; chown -R caddy:caddy "$ssl_dir" 2>/dev/null || true
-    tls_line="	tls $ssl_dir/$DOMAIN.pem $ssl_dir/$DOMAIN.key"; else check_dns_direct; fi
+    tls_line="	tls $ssl_dir/$DOMAIN.pem $ssl_dir/$DOMAIN.key"
+    # Chỉ giữ CF-Connecting-IP khi yêu cầu đến từ Cloudflare (gọi thẳng IP VPS không giả được IP)
+    tls_line+=$'\n'"	@not_cf not remote_ip $(cf_ranges)"$'\n'"	request_header @not_cf -CF-Connecting-IP"
+  else check_dns_direct; fi
   sed -i "/^# >>> ai-cv $DOMAIN/,/^# <<< ai-cv $DOMAIN/d" "$cf"
   cat >> "$cf" <<EOF
 
@@ -372,13 +410,11 @@ case "$MODE" in
       PROFILES="proxy"; PROXY_KIND="own-caddy"
       if [[ "$MODE" == "2" ]]; then
         read_origin_cert deploy/certs/origin
-        CF_V4=$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v4 | tr '\n' ' ' || true)
-        CF_V6=$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v6 | tr '\n' ' ' || true)
         cat > deploy/generated/Caddyfile <<EOF
 # Tạo bởi deploy/install.sh - Cloudflare proxy + Origin Certificate
 {
 	servers {
-		trusted_proxies static ${CF_V4:-173.245.48.0/20} ${CF_V6}
+		trusted_proxies static $(cf_ranges)
 		client_ip_headers CF-Connecting-IP X-Forwarded-For
 	}
 }
@@ -387,7 +423,10 @@ $DOMAIN {
 	tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin.key
 	encode zstd gzip
 	header -Server
-	reverse_proxy web:3000
+	# {client_ip} = CF-Connecting-IP chỉ khi kết nối đến từ Cloudflare; gọi thẳng IP VPS thì là IP thật
+	reverse_proxy web:3000 {
+		header_up CF-Connecting-IP {client_ip}
+	}
 }
 
 http://$DOMAIN {

@@ -62,13 +62,24 @@ export function errorFromStatus(status: number, body: string): AiError {
   return new AiError("bad_request", `Yêu cầu không hợp lệ (${status}${suffix})`, status);
 }
 
-export async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+/**
+ * fetch + đọc toàn bộ thân phản hồi trong CÙNG một hạn thời gian: nhà cung cấp trả header nhanh rồi
+ * stream thân rất chậm cũng bị cắt đúng timeoutMs (trước đây chỉ phần chờ header có hạn).
+ */
+export async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<{ ok: boolean; status: number; text: string }> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...init, signal: ctrl.signal });
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, text };
   } catch (e) {
-    if (e instanceof Error && e.name === "AbortError") throw new AiError("timeout", `Quá ${timeoutMs} ms`);
+    if (ctrl.signal.aborted || (e instanceof Error && e.name === "AbortError"))
+      throw new AiError("timeout", `Quá ${timeoutMs} ms`);
     throw new AiError("server", `Không kết nối được: ${e instanceof Error ? e.message : String(e)}`);
   } finally {
     clearTimeout(t);

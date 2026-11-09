@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { ActionError, runAction } from "@/lib/action";
 import { assertUser } from "@/server/auth/session";
@@ -30,6 +31,11 @@ function expiryFrom(days: number): Date | null {
   return days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
 }
 
+/** Advisory lock theo user cho mọi thao tác tạo khoá (giữ tới hết transaction). */
+async function lockUserKeys(tx: Prisma.TransactionClient, userId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`mcp-keys:${userId}`}))`;
+}
+
 async function connectionUrl(key: string) {
   return mcpConnectionUrl(await mcpEndpointUrl(), key);
 }
@@ -39,27 +45,31 @@ export async function createMyKey() {
     const viewer = await assertUser();
     await assertEligible(viewer.id);
     const cfg = await getSetting("mcp");
-    const [suspended, active] = await Promise.all([
-      db.mcpKey.count({ where: { userId: viewer.id, status: "SUSPENDED" } }),
-      db.mcpKey.count({ where: { userId: viewer.id, status: "ACTIVE" } }),
-    ]);
-    if (suspended > 0) throw new ActionError("Khoá của bạn đang bị tạm khoá. Liên hệ hỗ trợ.");
-    if (active >= cfg.maxKeysPerUser)
-      throw new ActionError(
-        cfg.maxKeysPerUser === 1
-          ? "Bạn đã có khoá MCP. Dùng Tạo lại khoá nếu muốn đổi khoá mới."
-          : `Bạn đã có đủ ${cfg.maxKeysPerUser} khoá MCP. Thu hồi bớt khoá cũ trước khi tạo thêm.`,
-      );
     const g = generateKey();
-    const row = await db.mcpKey.create({
-      data: {
-        userId: viewer.id,
-        prefix: g.prefix,
-        keyHash: g.keyHash,
-        keyEnc: g.keyEnc,
-        expiresAt: expiryFrom(cfg.keyExpiryDays),
-      },
-      select: { id: true },
+    // Khoá theo user: 2 lần bấm "Tạo khoá" song song không thể vượt maxKeysPerUser / lách kiểm tra tạm khoá.
+    const row = await db.$transaction(async (tx) => {
+      await lockUserKeys(tx, viewer.id);
+      const [suspended, active] = await Promise.all([
+        tx.mcpKey.count({ where: { userId: viewer.id, status: "SUSPENDED" } }),
+        tx.mcpKey.count({ where: { userId: viewer.id, status: "ACTIVE" } }),
+      ]);
+      if (suspended > 0) throw new ActionError("Khoá của bạn đang bị tạm khoá. Liên hệ hỗ trợ.");
+      if (active >= cfg.maxKeysPerUser)
+        throw new ActionError(
+          cfg.maxKeysPerUser === 1
+            ? "Bạn đã có khoá MCP. Dùng Tạo lại khoá nếu muốn đổi khoá mới."
+            : `Bạn đã có đủ ${cfg.maxKeysPerUser} khoá MCP. Thu hồi bớt khoá cũ trước khi tạo thêm.`,
+        );
+      return tx.mcpKey.create({
+        data: {
+          userId: viewer.id,
+          prefix: g.prefix,
+          keyHash: g.keyHash,
+          keyEnc: g.keyEnc,
+          expiresAt: expiryFrom(cfg.keyExpiryDays),
+        },
+        select: { id: true },
+      });
     });
     await invalidateKeyCache({ keyId: row.id });
     await audit({ actorId: viewer.id, action: "mcp.key.create", targetType: "mcp_key", targetId: row.id });
@@ -85,6 +95,7 @@ export async function regenerateMyKey(input: z.input<typeof keyIdSchema>) {
     const g = generateKey();
     const now = new Date();
     const created = await db.$transaction(async (tx) => {
+      await lockUserKeys(tx, viewer.id);
       const revoked = await tx.mcpKey.updateMany({
         where: { id: old.id, userId: viewer.id, status: "ACTIVE" },
         data: {

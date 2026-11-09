@@ -27,6 +27,9 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SchoolCombobox } from "./school-combobox";
 
+/** Lỗi mạng khi gọi server action (không để promise bị từ chối không xử lý). */
+const NET_ERROR = { ok: false as const, error: "Không kết nối được máy chủ. Bạn thử lại nhé.", fieldErrors: undefined };
+
 type Edu = {
   schoolId: string | null;
   schoolName: string;
@@ -291,7 +294,9 @@ export function ProfileForm({
     e.preventDefault();
     setPending(true);
     setErrors({});
-    const r = await saveProfileAction({ profile: toPayload(v), avatar: avatarChanged ? avatar : undefined });
+    const r = await saveProfileAction({ profile: toPayload(v), avatar: avatarChanged ? avatar : undefined }).catch(
+      () => NET_ERROR,
+    );
     setPending(false);
     if (!r.ok) {
       setErrors(r.fieldErrors ?? {});
@@ -523,7 +528,7 @@ export function ProfileForm({
                       if (e.key === "Escape") setFieldDraft(null);
                       if (e.key !== "Enter") return;
                       e.preventDefault();
-                      const r = await suggestFieldAction(fieldDraft);
+                      const r = await suggestFieldAction(fieldDraft).catch(() => NET_ERROR);
                       if (!r.ok) return void toast.error(r.error);
                       toast.success(r.data.pending ? "Đã gửi đề xuất - admin sẽ duyệt." : "Đã chọn lĩnh vực có sẵn.");
                       setFields((fs) =>

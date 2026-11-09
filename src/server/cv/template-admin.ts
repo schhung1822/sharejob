@@ -7,7 +7,7 @@ import { ActionError, runAction } from "@/lib/action";
 import { assertAdmin } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { SAMPLE_CONTENT } from "./sample";
-import { validateTemplateHtml } from "./renderer";
+import { validateTemplateCss, validateTemplateHtml } from "./renderer";
 import { clampDesign, parseTemplate, renderWithTemplate } from "./templates-repo";
 import { designTokensSchema, templateManifestSchema } from "./types";
 import { isSafeAccent } from "./validator";
@@ -53,11 +53,8 @@ export type TemplateDraft = z.input<typeof draftSchema>;
 function checkDraft(d: z.output<typeof draftSchema>) {
   const v = validateTemplateHtml(d.html);
   if (!v.ok) throw new ActionError(v.error, { html: v.error });
-  if (/@import|url\(\s*['"]?(https?:|\/\/)/i.test(d.css))
-    throw new ActionError("CSS không được tải tài nguyên từ bên ngoài (@import, url(http...)).", {
-      css: "Không tải tài nguyên ngoài",
-    });
-  if (/<\/style/i.test(d.css)) throw new ActionError("CSS không hợp lệ.", { css: "Không được chứa </style>" });
+  const cssCheck = validateTemplateCss(d.css);
+  if (!cssCheck.ok) throw new ActionError(cssCheck.error, { css: cssCheck.error });
   const unsafe = d.designTokens.palette.filter((c) => !isSafeAccent(c));
   if (unsafe.length)
     throw new ActionError(`Màu ${unsafe.join(", ")} chưa đủ tương phản (cần ≥ 4.5:1 trên nền trắng).`, {

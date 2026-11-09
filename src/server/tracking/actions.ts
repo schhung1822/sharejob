@@ -6,6 +6,7 @@ import { encrypt } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
 import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { audit } from "@/server/audit";
+import { appBaseUrl } from "@/server/mcp/url";
 import {
   GTM_ID_RE,
   META_PIXEL_RE,
@@ -135,7 +136,7 @@ export async function sendTrackingTestEvent(input: { kind: "meta" | "tiktok" }) 
     const viewer = await assertAdmin("settings.manage");
     const kind = z.enum(["meta", "tiktok"]).parse(input.kind);
     const { config, metaToken, tiktokToken } = await getServerSecrets();
-    const origin = process.env.APP_URL ?? "http://localhost:3000";
+    const origin = (await appBaseUrl()) || "http://localhost:3000";
     const event = {
       eventId: `test_${newId()}`,
       eventTime: Math.floor(Date.now() / 1000),

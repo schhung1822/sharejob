@@ -30,17 +30,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/icon";
 import { EmptyState } from "@/components/page";
-import { ConfirmDialog, MoreMenu, ResponsiveDialog } from "@/components/dialogs";
+import { ConfirmDialog, MoreMenu, ReauthField, ResponsiveDialog } from "@/components/dialogs";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CandidateFilter } from "@/server/candidates/filter";
-import {
-  deleteCandidates,
-  exportCandidatesCsv,
-  saveSegment,
-  setCandidatesLocked,
-  tagCandidates,
-} from "@/server/admin/candidates";
+import { deleteCandidates, exportCandidatesCsv, setCandidatesLocked, tagCandidates } from "@/server/admin/candidates";
+import { saveSegment } from "@/server/messaging/actions";
 import { Combobox } from "../_components/combobox";
 import { downloadText, Field, TextField, useAction } from "../_components/client";
 import { Pagination, TagChip, ToneBadge } from "../_components/ui";
@@ -109,6 +104,7 @@ export function CandidatesView({
   const [exportOpen, setExportOpen] = React.useState<null | "selected" | "filter">(null);
   const [segOpen, setSegOpen] = React.useState(false);
   const [segName, setSegName] = React.useState("");
+  const [segCode, setSegCode] = React.useState("");
   const { pending, run } = useAction();
 
   React.useEffect(() => setSelected(new Set()), [rows]);
@@ -403,7 +399,11 @@ export function CandidatesView({
                         />
                       </td>
                       <td className="px-3 py-3">
-                        <Link prefetch={false} href={`/admin/ung-vien/${r.id}`} className="group flex items-center gap-3">
+                        <Link
+                          prefetch={false}
+                          href={`/admin/ung-vien/${r.id}`}
+                          className="group flex items-center gap-3"
+                        >
                           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
                             {initials(r.name)}
                           </span>
@@ -476,7 +476,11 @@ export function CandidatesView({
                       setSelected(n);
                     }}
                   />
-                  <Link prefetch={false} href={`/admin/ung-vien/${r.id}`} className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <Link
+                    prefetch={false}
+                    href={`/admin/ung-vien/${r.id}`}
+                    className="flex min-w-0 flex-1 flex-col gap-1.5"
+                  >
                     <span className="flex flex-wrap items-center gap-2 font-semibold">
                       {r.name}
                       {r.status === "LOCKED" ? <ToneBadge tone="danger">Đã khoá</ToneBadge> : null}
@@ -552,12 +556,13 @@ export function CandidatesView({
             <Button
               variant="brand"
               size="lg"
-              disabled={pending || segName.trim().length < 2}
+              disabled={pending || segName.trim().length < 2 || segCode.length !== 6}
               onClick={async () => {
-                const r = await run(() => saveSegment({ name: segName, filter }), { refresh: false });
+                const r = await run(() => saveSegment({ name: segName, filter, code: segCode }), { refresh: false });
                 if (r.ok) {
                   setSegOpen(false);
                   setSegName("");
+                  setSegCode("");
                 }
               }}
             >
@@ -573,6 +578,7 @@ export function CandidatesView({
           onChange={(e) => setSegName(e.target.value)}
           placeholder="VD: Digital Marketing - đồng ý email"
         />
+        <ReauthField value={segCode} onChange={setSegCode} />
       </ResponsiveDialog>
     </div>
   );

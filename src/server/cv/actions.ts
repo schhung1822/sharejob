@@ -11,7 +11,7 @@ import { assertUser } from "@/server/auth/session";
 import { enqueue } from "@/server/queue";
 import { getProfile } from "@/server/profile/repo";
 import { jdAnalysisSchema } from "@/server/ai/schemas";
-import { createCvFromJd, renderCvDocument } from "./pipeline";
+import { consumeBuildQuota, createCvFromJd, readOriginalContent, renderCvDocument } from "./pipeline";
 import { extractJdText } from "./jd-extract";
 import { ocrJdImages } from "./jd-ocr";
 import { clampDesign, getTemplate } from "./templates-repo";
@@ -109,8 +109,13 @@ export async function buildCvAction(cvId: string) {
     if (cv.status === "BUILDING" || cv.status === "ANALYZING") return { status: cv.status };
     const profile = await getProfile(viewer.id);
     if (!profile?.isComplete) throw new ActionError("Bạn cần hoàn thiện hồ sơ trước khi tạo CV.");
-    await db.cvDocument.update({ where: { id: cv.id }, data: { status: "BUILDING", error: null } });
-    await enqueue("cv.build", { cvId: cv.id });
+    await consumeBuildQuota(viewer.id);
+    // Chuyển trạng thái có điều kiện: bấm 2 lần / 2 tab cùng lúc chỉ đưa 1 job vào hàng đợi
+    const claimed = await db.cvDocument.updateMany({
+      where: { id: cv.id, status: { notIn: ["BUILDING", "ANALYZING"] } },
+      data: { status: "BUILDING", error: null },
+    });
+    if (claimed.count === 1) await enqueue("cv.build", { cvId: cv.id });
     return { status: "BUILDING" as const };
   });
 }
@@ -119,13 +124,18 @@ export async function retryCvAction(cvId: string) {
   return runAction(async () => {
     const viewer = await assertUser();
     const cv = await ownCv(viewer.id, cvId);
+    // Đang xử lý: không đưa thêm job (tránh gọi AI trùng); đã xong: không tạo lại (sẽ xoá bản sửa tay)
+    if (cv.status === "ANALYZING" || cv.status === "BUILDING") return { status: cv.status };
+    if (cv.status === "READY") throw new ActionError("CV đã tạo xong.");
     const analysed = jdAnalysisSchema.safeParse(cv.analysis).success;
-    await db.cvDocument.update({
-      where: { id: cv.id },
-      data: { status: analysed ? "BUILDING" : "ANALYZING", error: null },
+    await consumeBuildQuota(viewer.id);
+    const next = analysed ? ("BUILDING" as const) : ("ANALYZING" as const);
+    const claimed = await db.cvDocument.updateMany({
+      where: { id: cv.id, status: cv.status },
+      data: { status: next, error: null },
     });
-    await enqueue(analysed ? "cv.build" : "cv.analyze", { cvId: cv.id });
-    return { status: analysed ? ("BUILDING" as const) : ("ANALYZING" as const) };
+    if (claimed.count === 1) await enqueue(analysed ? "cv.build" : "cv.analyze", { cvId: cv.id });
+    return { status: next };
   });
 }
 
@@ -156,7 +166,13 @@ const settingsSchema = z.object({
   cvId: id,
   summaryIndex: z.number().int().min(0).max(2).optional(),
   design: cvDesignStateSchema.partial().optional(),
-  title: z.string().trim().min(1).max(140).optional(),
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(140)
+    .refine((v) => !containsIdNumber(v), ID_NUMBER_MESSAGE)
+    .optional(),
 });
 
 export async function updateCvSettingsAction(input: z.input<typeof settingsSchema>) {
@@ -190,6 +206,11 @@ export async function saveCvContentAction(input: z.input<typeof contentInput>) {
     if (cv.status !== "READY") throw new ActionError("CV chưa sẵn sàng.");
     const idHit = findIdNumberPath(data.content, new Set(["avatar"]));
     if (idHit !== null) throw new ActionError(ID_NUMBER_MESSAGE, { [idHit]: ID_NUMBER_MESSAGE });
+    // Ảnh đại diện chỉ được giữ nguyên (ảnh đã nén ở máy chủ) hoặc bỏ đi - không nhận URL/chuỗi tuỳ ý
+    // (sẽ nằm trong <img src> khi xem trước và khi Chromium render PDF).
+    const avatar = data.content.profile.avatar;
+    if (avatar && avatar !== readOriginalContent(cv)?.profile.avatar)
+      throw new ActionError("Ảnh đại diện không hợp lệ. Bạn đổi ảnh trong Hồ sơ nhé.");
     await db.cvDocument.update({ where: { id: cv.id }, data: { overridesEnc: encryptJson(data.content) } });
     revalidatePath(`/app/cv/${cv.id}`);
     return { ok: true };

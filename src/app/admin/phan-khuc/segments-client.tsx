@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Add01Icon, Delete02Icon, Edit02Icon, FilterIcon, SentIcon } from "@hugeicons/core-free-icons";
 import type { CandidateFilter } from "@/server/candidates/filter";
 import type { FilterOptions } from "@/server/messaging/options";
 import { countSegment, deleteSegment, saveSegment } from "@/server/messaging/actions";
 import { PageHeader, EmptyState, Panel } from "@/components/page";
-import { ConfirmDialog, ResponsiveDialog, toastResult } from "@/components/dialogs";
+import { ConfirmDialog, ReauthField, ResponsiveDialog, toastResult } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Icon } from "@/components/icon";
@@ -28,9 +29,14 @@ export function useLiveCount(filter: CandidateFilter, enabled = true) {
     if (!enabled) return;
     setLoading(true);
     const t = setTimeout(async () => {
-      const r = await countSegment({ filter: JSON.parse(key) });
-      if (r.ok) setCount(r.data);
-      setLoading(false);
+      try {
+        const r = await countSegment({ filter: JSON.parse(key) });
+        if (r.ok) setCount(r.data);
+      } catch {
+        /* lỗi mạng: giữ số liệu cũ */
+      } finally {
+        setLoading(false);
+      }
     }, 400);
     return () => clearTimeout(t);
   }, [key, enabled]);
@@ -53,8 +59,10 @@ function SegmentEditor({
   const [filter, setFilter] = React.useState<CandidateFilter>(initial?.filter ?? {});
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [pending, setPending] = React.useState(false);
+  const [code, setCode] = React.useState("");
   React.useEffect(() => {
     if (open) {
+      setCode("");
       setName(initial?.name ?? "");
       setFilter(initial?.filter ?? {});
       setErrors({});
@@ -76,11 +84,18 @@ function SegmentEditor({
           <Button
             variant="brand"
             size="lg"
-            disabled={pending}
+            disabled={pending || code.length !== 6}
             onClick={async () => {
               setPending(true);
-              const r = await saveSegment({ id: initial?.id, name, filter });
-              setPending(false);
+              let r: Awaited<ReturnType<typeof saveSegment>>;
+              try {
+                r = await saveSegment({ id: initial?.id, name, filter, code });
+              } catch {
+                toast.error("Không kết nối được máy chủ. Bạn thử lại nhé.");
+                return;
+              } finally {
+                setPending(false);
+              }
               if (!r.ok) setErrors(r.fieldErrors ?? {});
               if (toastResult(r)) {
                 onOpenChange(false);
@@ -103,6 +118,7 @@ function SegmentEditor({
           />
         </Field>
         <FilterBuilder value={filter} onChange={setFilter} options={options} />
+        <ReauthField value={code} onChange={setCode} />
         <div
           className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-muted px-4 py-3 text-sm"
           aria-live="polite"
@@ -204,12 +220,13 @@ export function SegmentsClient({ segments, options }: { segments: Row[]; options
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(o) => !o && setDeleting(null)}
+        reauth
         title={`Xoá phân khúc "${deleting?.name ?? ""}"?`}
         description="Chỉ xoá điều kiện đã lưu. Ứng viên và chiến dịch đã gửi không bị ảnh hưởng."
         confirmLabel="Xoá phân khúc"
-        onConfirm={async () => {
+        onConfirm={async (code) => {
           if (!deleting) return;
-          const r = await deleteSegment({ id: deleting.id });
+          const r = await deleteSegment({ id: deleting.id, code: code ?? "" });
           if (toastResult(r)) router.refresh();
           else return false;
         }}

@@ -1,19 +1,20 @@
 import "server-only";
 import nodemailer from "nodemailer";
+import { appBaseUrl } from "@/server/mcp/url";
 import type { GmailConfig } from "../channels";
 import type { OutgoingEmail } from "../email";
 
 /** Gmail API: scope tối thiểu gmail.send (+ openid email để biết tài khoản đã kết nối). */
 export const GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.send", "openid", "email"];
 
-export function gmailRedirectUri(): string {
-  return `${(process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/api/messaging/gmail/callback`;
+export async function gmailRedirectUri(): Promise<string> {
+  return `${(await appBaseUrl()) || "http://localhost:3000"}/api/messaging/gmail/callback`;
 }
 
-export function gmailAuthUrl(clientId: string, state: string): string {
+export async function gmailAuthUrl(clientId: string, state: string): Promise<string> {
   const p = new URLSearchParams({
     client_id: clientId,
-    redirect_uri: gmailRedirectUri(),
+    redirect_uri: await gmailRedirectUri(),
     response_type: "code",
     scope: GMAIL_SCOPES.join(" "),
     access_type: "offline",
@@ -49,7 +50,7 @@ export async function exchangeGmailCode(cfg: Pick<GmailConfig, "clientId" | "cli
     code,
     client_id: cfg.clientId,
     client_secret: cfg.clientSecret,
-    redirect_uri: gmailRedirectUri(),
+    redirect_uri: await gmailRedirectUri(),
     grant_type: "authorization_code",
   });
   let accountEmail: string | undefined;

@@ -74,7 +74,8 @@ export const profileSchema = z.object({
     .number()
     .int()
     .min(1940)
-    .max(new Date().getFullYear() - 16, "Bạn cần từ đủ 16 tuổi")
+    // Tính lại mỗi lần kiểm tra (không chốt năm lúc khởi động máy chủ)
+    .refine((y) => y <= new Date().getFullYear() - 16, "Bạn cần từ đủ 16 tuổi")
     .nullable()
     .default(null),
   targetTitle: z.string().trim().min(2, "Nhập chức danh mục tiêu").max(120),

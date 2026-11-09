@@ -2,13 +2,13 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { AdminRole } from "@prisma/client";
-import { verify as verifyTotp } from "otplib";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { decrypt, decryptOptional } from "@/lib/crypto";
 import { can, type Permission } from "./rbac";
 import { ActionError } from "@/lib/action";
 import { needsReconsent } from "@/server/legal";
+import { checkTotp, TOTP_MESSAGES } from "./totp";
 
 export type Viewer = {
   id: string;
@@ -19,10 +19,18 @@ export type Viewer = {
   hasProfile: boolean;
 };
 
+/** Bản ghi người dùng của phiên - đọc 1 lần mỗi yêu cầu (dùng chung cho getAuthState và getViewer). */
+const loadSessionUser = cache((id: string) =>
+  db.user.findUnique({
+    where: { id },
+    include: { admin: true, profile: { select: { id: true, isComplete: true } } },
+  }),
+);
+
 export const getAuthState = cache(async () => {
   const session = await auth();
   if (!session?.user?.email) return { state: "anonymous" as const };
-  const s = session as unknown as { pending: boolean; locked: boolean; authSub: string };
+  const s = session as unknown as { pending: boolean; locked: boolean; authSub: string; sv?: number };
   if (s.locked) return { state: "locked" as const, email: session.user.email };
   if (s.pending || !session.user.id)
     return {
@@ -32,16 +40,20 @@ export const getAuthState = cache(async () => {
       image: session.user.image ?? null,
       authSub: s.authSub,
     };
+  // JWT chỉ làm mới trạng thái mỗi 60 giây: kiểm tra lại DB để tài khoản vừa bị khoá/xoá không còn là "user"
+  // (tránh vòng chuyển hướng /dang-nhap ↔ /bat-dau và để khoá tài khoản có hiệu lực ngay).
+  const user = await loadSessionUser(session.user.id);
+  if (user?.status === "LOCKED") return { state: "locked" as const, email: session.user.email };
+  if (!user || user.status !== "ACTIVE") return { state: "anonymous" as const };
+  // Phiên đã bị thu hồi (đổi mật khẩu, tắt 2FA, đổi quyền, khoá...) → coi như chưa đăng nhập
+  if (user.sessionVersion !== Number(s.sv ?? 0)) return { state: "anonymous" as const };
   return { state: "user" as const, userId: session.user.id };
 });
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const st = await getAuthState();
   if (st.state !== "user") return null;
-  const user = await db.user.findUnique({
-    where: { id: st.userId },
-    include: { admin: true, profile: { select: { id: true, isComplete: true } } },
-  });
+  const user = await loadSessionUser(st.userId);
   if (!user || user.status !== "ACTIVE") return null;
   return {
     id: user.id,
@@ -100,8 +112,7 @@ export async function assertReauth(userId: string, code: string | null | undefin
   const member = await db.adminMember.findUnique({ where: { userId } });
   if (!member?.totpEnabled || !member.totpSecretEnc)
     throw new ActionError("Bạn cần bật xác thực 2 bước tại Admin › Tài khoản của tôi trước khi làm thao tác này.");
-  const token = String(code ?? "").replace(/\s/g, "");
-  if (!/^\d{6}$/.test(token)) throw new ActionError("Mã xác thực gồm 6 chữ số.");
-  const result = await verifyTotp({ secret: decrypt(member.totpSecretEnc), token, epochTolerance: 30 });
-  if (!result.valid) throw new ActionError("Mã xác thực không đúng hoặc đã hết hạn.");
+  // Có giới hạn số lần sai và chống dùng lại cùng một mã (xem ./totp.ts)
+  const result = await checkTotp(userId, decrypt(member.totpSecretEnc), code);
+  if (result !== "ok") throw new ActionError(TOTP_MESSAGES[result]);
 }

@@ -102,7 +102,7 @@ export default async function AdminCvPage({
                         {showPii ? (name ?? email) : maskEmail(email)}
                       </Link>{" "}
                       · {c.template?.name ?? "Chưa chọn mẫu"} · {formatDateTime(c.createdAt)} · JD{" "}
-                      {c.jd.source === "file" ? "từ file" : "dán"}
+                      {c.jd.source === "file" ? "từ file" : c.jd.source === "image" ? "từ ảnh" : "dán"}
                       {c.jd.redactions ? ` · đã che ${c.jd.redactions} thông tin liên hệ` : ""}
                     </p>
                     {a ? (

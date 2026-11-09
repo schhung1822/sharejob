@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Prisma, type KnowledgeStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { normalizeVi } from "@/lib/crypto";
+import { slugify } from "@/lib/utils";
 import { ActionError } from "@/lib/action";
 import { can } from "@/server/auth/rbac";
 import { invalidateKnowledgeCache } from "./query";
@@ -109,13 +110,9 @@ function resultingStatus(opts: KnowledgeWriteOpts, current: KnowledgeStatus | nu
 
 /* ---------------- Tiện ích thuần ---------------- */
 
-/** Slug không dấu, giống `slugify` của Danh mục (normalizeVi). */
+/** Slug không dấu (tối đa 80 ký tự), dùng chung `slugify` của Danh mục. */
 export function knowledgeSlug(s: string): string {
-  return normalizeVi(s)
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80)
-    .replace(/-+$/g, "");
+  return slugify(s, 80);
 }
 
 /** Chọn slug còn trống: `base`, rồi `base-2`, `base-3`... */

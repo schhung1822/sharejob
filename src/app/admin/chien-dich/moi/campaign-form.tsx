@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Mail01Icon, Message01Icon, SentIcon, InformationCircleIcon } from "@hugeicons/core-free-icons";
@@ -124,6 +125,7 @@ export function CampaignForm({
   const [preview, setPreview] = React.useState<Preview | null>(null);
   const [testPhone, setTestPhone] = React.useState("");
   const [confirm, setConfirm] = React.useState(false);
+  const [testOpen, setTestOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
   const filter: CandidateFilter =
@@ -138,9 +140,14 @@ export function CampaignForm({
   React.useEffect(() => {
     setAudLoading(true);
     const t = setTimeout(async () => {
-      const r = await previewAudience({ channel, purpose, filter: JSON.parse(filterKey) });
-      if (r.ok) setAudience(r.data);
-      setAudLoading(false);
+      try {
+        const r = await previewAudience({ channel, purpose, filter: JSON.parse(filterKey) });
+        if (r.ok) setAudience(r.data);
+      } catch {
+        /* lỗi mạng: giữ số liệu cũ */
+      } finally {
+        setAudLoading(false);
+      }
     }, 350);
     return () => clearTimeout(t);
   }, [channel, purpose, filterKey]);
@@ -151,7 +158,9 @@ export function CampaignForm({
       return;
     }
     let alive = true;
-    previewTemplate({ templateId }).then((r) => alive && setPreview(r));
+    previewTemplate({ templateId })
+      .then((r) => alive && setPreview(r))
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -161,17 +170,24 @@ export function CampaignForm({
 
   const submit = async (launch: boolean, code?: string) => {
     setBusy(true);
-    const r = await saveCampaign({
-      name,
-      channel,
-      purpose,
-      templateId,
-      filter,
-      scheduledAt: scheduledIso,
-      launch,
-      code,
-    });
-    setBusy(false);
+    let r: Awaited<ReturnType<typeof saveCampaign>>;
+    try {
+      r = await saveCampaign({
+        name,
+        channel,
+        purpose,
+        templateId,
+        filter,
+        scheduledAt: scheduledIso,
+        launch,
+        code,
+      });
+    } catch {
+      toast.error("Không kết nối được máy chủ. Bạn thử lại nhé.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
     if (!r.ok) setErrors(r.fieldErrors ?? {});
     if (toastResult(r)) {
       router.push(`/admin/chien-dich/${r.data.id}`);
@@ -517,16 +533,7 @@ export function CampaignForm({
                     onChange={(e) => setTestPhone(e.target.value)}
                   />
                 ) : null}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    toastResult(await sendTestMessage({ templateId, phone: testPhone }));
-                    setBusy(false);
-                  }}
-                >
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => setTestOpen(true)}>
                   Gửi thử cho tôi
                 </Button>
               </div>
@@ -548,6 +555,23 @@ export function CampaignForm({
         }
         confirmLabel="Xác nhận gửi"
         onConfirm={(code) => submit(true, code)}
+      />
+      <ConfirmDialog
+        open={testOpen}
+        onOpenChange={setTestOpen}
+        destructive={false}
+        reauth
+        title="Gửi tin thử?"
+        description={
+          channel === "ZNS"
+            ? "Tin ZNS thử được gửi tới số bạn nhập và có tính phí theo bảng giá Zalo."
+            : "Email thử được gửi tới hộp thư của bạn."
+        }
+        confirmLabel="Gửi thử"
+        onConfirm={async (code) => {
+          const r = await sendTestMessage({ templateId, phone: testPhone, code: code ?? "" });
+          return toastResult(r);
+        }}
       />
     </>
   );

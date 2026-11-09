@@ -10,7 +10,8 @@ import { invalidateKeyCache } from "@/server/mcp/keys";
 /**
  * Xoá tài khoản ứng viên.
  * - Xoá cứng User → cascade: hồ sơ, lĩnh vực/trường, JD, CV (kèm nội dung đã mã hoá), thẻ, quyền admin.
- * - Giữ lại (đã tách danh tính, userId = null, chỉ còn subjectRef): ConsentRecord, DataSubjectRequest, MessageLog, AuditLog.
+ * - Giữ lại (đã tách danh tính, userId = null, chỉ còn subjectRef): ConsentRecord, DataSubjectRequest, MessageLog, AuditLog
+ *   (targetId user → subjectRef). Xoá: ContentFeedback (văn bản tự do). AnalyticsEvent bỏ userId.
  * - Không có file trên đĩa: PDF được dựng lại khi tải, nên xoá DB là đủ. Bản sao lưu hết hạn theo chu kỳ.
  */
 
@@ -105,9 +106,21 @@ export async function eraseUserJob(userId: string, requestId?: string): Promise<
   await db.dataSubjectRequest.updateMany({ where: { userId }, data: { subjectRef: ref } });
 
   // Gửi xác nhận trước khi xoá (địa chỉ truyền thẳng vì sau đó không còn dữ liệu liên hệ).
-  if (email) await sendTransactional(userId, "account_deleted", {}, { toEmail: email });
+  // Job có thể chạy lại (retry) sau khi đã gửi - không gửi trùng.
+  const notified = await db.messageLog.findFirst({
+    where: { userId, templateKey: "account_deleted" },
+    select: { id: true },
+  });
+  if (email && !notified) await sendTransactional(userId, "account_deleted", {}, { toEmail: email });
 
   await detachUserFromAnalytics(userId);
+  // Phản hồi nội dung là văn bản tự do người dùng viết (có thể chứa dữ liệu cá nhân) - FK chỉ SetNull nên xoá tay.
+  await db.contentFeedback.deleteMany({ where: { userId } });
+  // Nhật ký kiểm toán giữ lại nhưng thay userId (đối tượng) bằng pseudonym.
+  await db.auditLog.updateMany({
+    where: { targetType: "user", targetId: userId },
+    data: { targetType: "subject", targetId: ref },
+  });
   const mcpKeys = await db.mcpKey.findMany({ where: { userId }, select: { id: true } });
   await invalidateKeyCache({ userId });
   await purgeMcpRedis(mcpKeys.map((k) => k.id));

@@ -1,6 +1,7 @@
 import "server-only";
 import { Queue, type JobsOptions } from "bullmq";
 import IORedis from "ioredis";
+import { errorSummary } from "@/lib/utils";
 
 /**
  * Hàng đợi BullMQ. Tên job và payload khai báo trong JobMap.
@@ -18,7 +19,6 @@ export type JobMap = {
   "knowledge.extract": { sourceId: string };
 };
 export type JobName = keyof JobMap;
-export type JobHandler<N extends JobName> = (data: JobMap[N]) => Promise<void>;
 
 export const QUEUE_NAME = "ai-cv";
 
@@ -49,18 +49,26 @@ export async function enqueue<N extends JobName>(name: N, data: JobMap[N], opts:
     });
     return;
   }
-  // Chế độ inline
-  const delay = typeof opts.delay === "number" ? opts.delay : 0;
-  setTimeout(() => {
+  // Chế độ inline (dev/test): không retry, mất lịch hẹn khi khởi động lại tiến trình
+  const delay = typeof opts.delay === "number" && opts.delay > 0 ? opts.delay : 0;
+  scheduleInline(Date.now() + delay, () => {
     void (async () => {
       try {
         const { runJob } = await import("@/server/jobs");
         await runJob(name, data);
       } catch (e) {
-        console.error(`[queue:inline] ${name} lỗi:`, e instanceof Error ? e.message : e);
+        console.error(`[queue:inline] ${name} lỗi: ${errorSummary(e)}`);
       }
     })();
-  }, delay);
+  });
+}
+
+/** setTimeout tối đa ~24,8 ngày (2^31-1 ms); vượt quá thì Node chạy NGAY - chia nhỏ để hẹn giờ xa vẫn đúng. */
+const MAX_TIMEOUT = 2_147_483_647;
+function scheduleInline(at: number, fn: () => void) {
+  const wait = at - Date.now();
+  if (wait > MAX_TIMEOUT) setTimeout(() => scheduleInline(at, fn), MAX_TIMEOUT);
+  else setTimeout(fn, Math.max(0, wait));
 }
 
 export async function queueStats() {

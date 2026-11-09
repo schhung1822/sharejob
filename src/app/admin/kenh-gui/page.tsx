@@ -4,6 +4,7 @@ import { decryptJson } from "@/lib/crypto";
 import { describeChannel } from "@/server/messaging/channels";
 import { gmailRedirectUri } from "@/server/messaging/drivers/gmail";
 import { zaloRedirectUri } from "@/server/messaging/zns";
+import { appBaseUrl } from "@/server/mcp/url";
 import { ChannelsClient, type EmailRow, type ZaloRow } from "./channels-client";
 
 export const metadata = { title: "Kênh gửi" };
@@ -69,6 +70,7 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
     oaId: o.oaId,
     enabled: o.enabled,
     hasToken: Boolean(o.refreshTokenEnc),
+    hasWebhookSecret: Boolean(o.webhookSecretEnc),
     tokenExpiresAt: o.tokenExpiresAt?.toISOString() ?? null,
     lastError: o.lastError,
     templates: o.templates.map((t) => ({
@@ -81,15 +83,17 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
       syncedAt: t.syncedAt.toISOString(),
     })),
   }));
-  const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  // Chỉ để hiển thị cho admin (dán vào Google/Zalo) - được dùng host của request khi chưa cấu hình địa chỉ
+  const base = (await appBaseUrl({ allowRequestHost: true })) || "http://localhost:3000";
+  const [gmailRedirect, zaloRedirect] = await Promise.all([gmailRedirectUri(), zaloRedirectUri()]);
   return (
     <ChannelsClient
       emails={emailRows}
       zalos={zaloRows}
       notice={notice ?? null}
       urls={{
-        gmailRedirect: gmailRedirectUri(),
-        zaloRedirect: zaloRedirectUri(),
+        gmailRedirect,
+        zaloRedirect,
         zaloWebhook: `${base}/api/zalo/webhook`,
       }}
     />

@@ -3,8 +3,7 @@ import { Prisma, type McpKeyStatus } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { decryptOptional, emailHash, maskEmail, maskPhone, nameTokenQuery } from "@/lib/crypto";
-import { formatNumber, toDateInputValue } from "@/lib/format";
-import { startOfVnDay } from "@/server/messaging/window";
+import { formatNumber, startOfVnDay, toDateInputValue, vnDayEnd, vnDayStart } from "@/lib/format";
 import { getSetting } from "@/server/settings";
 
 /**
@@ -110,8 +109,8 @@ export function normalizeKeyLimits(input: unknown, now: Date = new Date()) {
   if (v.expiresAt) {
     if (v.expiresAt < vnDayKey(now))
       return { ok: false as const, fieldErrors: { expiresAt: "Ngày hết hạn phải từ hôm nay trở đi." } };
-    expiresAt = new Date(`${v.expiresAt}T23:59:59.999+07:00`);
-    if (Number.isNaN(expiresAt.getTime()))
+    expiresAt = vnDayEnd(v.expiresAt);
+    if (!expiresAt)
       return { ok: false as const, fieldErrors: { expiresAt: "Ngày hết hạn chưa đúng định dạng." } };
   }
   return {
@@ -457,8 +456,9 @@ async function resolveLogScope(p: LogParams): Promise<LogScope> {
   if ((LOG_STATUSES as readonly string[]).includes(p.status ?? "")) s.status = p.status as LogStatus;
   if (p.client) s.client = p.client;
   if (p.method) s.method = p.method;
-  if (p.from && DATE_RE.test(p.from)) s.from = new Date(`${p.from}T00:00:00+07:00`);
-  if (p.to && DATE_RE.test(p.to)) s.to = new Date(`${p.to}T23:59:59.999+07:00`);
+  // Ngày sai (vd 2026-02-31) → bỏ qua bộ lọc thay vì tạo Date lệch / Invalid Date
+  if (p.from) s.from = vnDayStart(p.from) ?? undefined;
+  if (p.to) s.to = vnDayEnd(p.to) ?? undefined;
   const q = p.q?.trim();
   if (q) {
     if (q.includes("@")) {

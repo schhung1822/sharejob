@@ -12,11 +12,19 @@ import { ActionError } from "@/lib/action";
 
 export const MAX_JD_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_JD_IMAGES = 6;
+/** Trần số điểm ảnh sau khi phóng to (tesseract tốn CPU/RAM theo diện tích ảnh). */
+export const MAX_OCR_OUTPUT_PIXELS = 16_000_000;
+/** Số ảnh tối đa đang chờ OCR trên tiến trình - hàng chờ đầy thì báo bận thay vì treo request. */
+export const MAX_OCR_QUEUE = 12;
 export const JD_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff"];
 
 const LANGS = ["vie", "eng"] as const;
 type OcrWorker = Awaited<ReturnType<typeof import("tesseract.js").createWorker>>;
-const g = globalThis as unknown as { __aicvOcr?: Promise<OcrWorker>; __aicvOcrQueue?: Promise<unknown> };
+const g = globalThis as unknown as {
+  __aicvOcr?: Promise<OcrWorker>;
+  __aicvOcrQueue?: Promise<unknown>;
+  __aicvOcrPending?: number;
+};
 
 /** Gom dữ liệu ngôn ngữ (đóng gói sẵn trong node_modules, không tải từ Internet) vào một thư mục. */
 async function langDir() {
@@ -61,9 +69,9 @@ async function prepare(buf: Buffer): Promise<Buffer> {
   const img = sharp(buf, { limitInputPixels: 40_000_000, failOn: "error" }).rotate();
   const meta = await img.metadata();
   const w = meta.autoOrient?.width ?? meta.width ?? 0;
-  if (!w) throw new ActionError("Ảnh không hợp lệ.");
-  // Chữ trong screenshot điện thoại thường nhỏ: đưa chiều rộng về khoảng 1600-2400px
-  const width = w < 1600 ? Math.min(w * 2, 2400) : Math.min(w, 2400);
+  const h = meta.autoOrient?.height ?? meta.height ?? 0;
+  if (!w || !h) throw new ActionError("Ảnh không hợp lệ.");
+  const width = ocrTargetWidth(w, h);
   return img
     .resize({ width, withoutEnlargement: false })
     .flatten({ background: "#ffffff" })
@@ -73,9 +81,27 @@ async function prepare(buf: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
+/**
+ * Chiều rộng ảnh đưa vào OCR. Chữ trong screenshot điện thoại thường nhỏ: đưa chiều rộng về khoảng 1600-2400px,
+ * nhưng không để ảnh dài (VD 1000×40000) phóng to thành hàng trăm triệu điểm ảnh.
+ */
+export function ocrTargetWidth(w: number, h: number): number {
+  const wanted = w < 1600 ? Math.min(w * 2, 2400) : Math.min(w, 2400);
+  const maxByArea = Math.floor(Math.sqrt((MAX_OCR_OUTPUT_PIXELS * w) / h));
+  return Math.max(1, Math.min(wanted, maxByArea));
+}
+
 /** Chạy tuần tự (1 worker) để không làm nghẽn CPU máy chủ khi nhiều người tải ảnh cùng lúc. */
 function serial<T>(fn: () => Promise<T>): Promise<T> {
-  const run = (g.__aicvOcrQueue ?? Promise.resolve()).catch(() => {}).then(fn);
+  if ((g.__aicvOcrPending ?? 0) >= MAX_OCR_QUEUE)
+    throw new ActionError("Hệ thống đang đọc nhiều ảnh. Bạn thử lại sau ít phút, hoặc dán nội dung JD nhé.");
+  g.__aicvOcrPending = (g.__aicvOcrPending ?? 0) + 1;
+  const run = (g.__aicvOcrQueue ?? Promise.resolve())
+    .catch(() => {})
+    .then(fn)
+    .finally(() => {
+      g.__aicvOcrPending = Math.max(0, (g.__aicvOcrPending ?? 1) - 1);
+    });
   g.__aicvOcrQueue = run.catch(() => {});
   return run;
 }

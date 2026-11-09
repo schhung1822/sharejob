@@ -23,6 +23,9 @@ import { saveTrackingGeneral, saveTrackingToken, sendTrackingTestEvent } from "@
 import type { TrackingStatus } from "@/server/tracking/config";
 import { formatDateTime } from "@/lib/format";
 
+/** Lỗi mạng khi gọi server action (không để promise bị từ chối không xử lý). */
+const NET_ERROR = { ok: false as const, error: "Không kết nối được máy chủ. Bạn thử lại nhé.", fieldErrors: undefined };
+
 type General = {
   firstPartyEnabled: boolean;
   gtmEnabled: boolean;
@@ -143,7 +146,7 @@ export function TrackingForm({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    const r = await saveTrackingGeneral(v);
+    const r = await saveTrackingGeneral(v).catch(() => NET_ERROR);
     setSaving(false);
     setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
     if (toastResult(r)) router.refresh();
@@ -155,7 +158,7 @@ export function TrackingForm({
       return;
     }
     setTesting(kind);
-    const r = await sendTrackingTestEvent({ kind });
+    const r = await sendTrackingTestEvent({ kind }).catch(() => NET_ERROR);
     setTesting(null);
     toastResult(r);
     router.refresh();

@@ -2,9 +2,9 @@ import { after } from "next/server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { clientIp } from "@/lib/client-ip";
 import { DENY_REASONS, resolveKey, type DenyReason, type ResolvedKey } from "@/server/mcp/keys";
-import { hitRateLimit } from "@/server/mcp/rate-limit";
+import { hitRateLimit } from "@/server/rate-limit";
 import { buildMcpServer } from "@/server/mcp/server";
-import { extractMeta, outcome, recordUsage, uaName, type UsageInput } from "@/server/mcp/usage";
+import { extractMeta, ipHashOf, outcome, recordUsage, uaName, type UsageInput } from "@/server/mcp/usage";
 import { appBaseUrl } from "@/server/mcp/url";
 import { getSetting } from "@/server/settings";
 
@@ -17,6 +17,10 @@ export const dynamic = "force-dynamic";
  */
 
 const MAX_BODY_BYTES = 1_000_000;
+/** Số thông điệp tối đa trong 1 batch JSON-RPC (SDK cho 100; MCP 2025-06-18 đã bỏ batch). */
+const MAX_BATCH = 20;
+/** Số lần xác thực thất bại tối đa mỗi phút theo IP (và theo key bị từ chối) - quá thì 429, không ghi nhật ký. */
+const AUTH_FAIL_PER_MINUTE = 30;
 
 const BASE_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -129,7 +133,9 @@ async function handlePost(req: Request, started: number): Promise<Response> {
   } catch {
     parseError = true;
   }
-  const meta = parseError ? { method: "unknown", tool: null, client: null, toolCalls: 0 } : extractMeta(parsed);
+  const meta = parseError
+    ? { method: "unknown", tool: null, client: null, toolCalls: 0, messages: 1 }
+    : extractMeta(parsed);
 
   const cfg = await getSetting("mcp");
   let rawKey = new URL(req.url).searchParams.get("key");
@@ -156,16 +162,34 @@ async function handlePost(req: Request, started: number): Promise<Response> {
     );
 
   if (!auth.ok) {
-    if (auth.key) log(auth.key, { status: "denied", errorCode: auth.reason });
+    if (auth.reason === "disabled") return rpcError(DENY_STATUS.disabled, -32001, DENY_REASONS.disabled);
+    // Chặn dò key / spam bằng key bị từ chối: đếm theo IP và theo key; quá ngưỡng → 429, không ghi nhật ký
+    // (mỗi request bị từ chối có key sẽ thành 1 dòng McpUsageLog).
+    const ipHash = ipHashOf(ip);
+    const [byIp, byKey] = await Promise.all([
+      ipHash ? hitRateLimit(`authfail:${ipHash}`, "minute", AUTH_FAIL_PER_MINUTE) : null,
+      auth.key ? hitRateLimit(`denied:${auth.key.keyId}`, "minute", AUTH_FAIL_PER_MINUTE) : null,
+    ]);
+    if (byIp && !byIp.ok)
+      return rpcError(429, -32002, "Quá nhiều yêu cầu bị từ chối. Thử lại sau ít phút.", {
+        "Retry-After": String(byIp.retryAfterSec),
+      });
+    if (auth.key && byKey?.ok !== false) log(auth.key, { status: "denied", errorCode: auth.reason });
     return rpcError(DENY_STATUS[auth.reason], -32001, DENY_REASONS[auth.reason]);
   }
   const key = auth.key;
 
-  // Hạn mức: phút cho mọi request, ngày chỉ cho tools/call
+  if (Array.isArray(parsed) && parsed.length > MAX_BATCH) {
+    log(key, { status: "error", errorCode: "batch_too_large" });
+    return rpcError(400, -32600, `Mỗi yêu cầu gửi tối đa ${MAX_BATCH} thông điệp JSON-RPC.`);
+  }
+
+  // Hạn mức: phút cho mọi thông điệp (batch tính theo số thông điệp), ngày chỉ cho tools/call
   const perMinute = key.perMinuteLimit ?? cfg.perMinuteLimit;
-  const minute = await hitRateLimit(key.keyId, "minute", perMinute);
+  const minute = await hitRateLimit(key.keyId, "minute", perMinute, { amount: meta.messages });
   if (!minute.ok) {
-    log(key, { status: "rate_limited", errorCode: "minute_limit" });
+    // Client spam liên tục: chỉ ghi vài dòng đầu mỗi phút, không để nhật ký phình theo tốc độ spam.
+    if (minute.count <= perMinute + AUTH_FAIL_PER_MINUTE) log(key, { status: "rate_limited", errorCode: "minute_limit" });
     return rpcError(
       429,
       -32002,

@@ -5,7 +5,7 @@ import { requireAdmin } from "@/server/auth/session";
 import { can } from "@/server/auth/rbac";
 import { KNOWLEDGE_ENTITY_TYPES, type KnowledgeEntityType } from "@/server/knowledge/schema";
 import { readEntityForEdit } from "@/server/knowledge/write";
-import { parseHint } from "@/server/knowledge/ingest";
+import { EXTRACT_STALE_MS, parseHint } from "@/server/knowledge/ingest";
 import {
   SOURCE_INPUT_LABELS,
   SOURCE_KIND_LABELS,
@@ -22,7 +22,6 @@ import { ReviewClient, type DraftView, type SourceView } from "./review-client";
 export const metadata = { title: "Duyệt bản nháp tri thức" };
 export const dynamic = "force-dynamic";
 
-const STALE_MS = 10 * 60_000;
 const isType = (s: string): s is KnowledgeEntityType => (KNOWLEDGE_ENTITY_TYPES as readonly string[]).includes(s);
 
 function resultHref(type: KnowledgeEntityType, id: string, title: string): string {
@@ -82,7 +81,8 @@ export default async function SourceReviewPage({ params }: { params: Promise<{ i
             title: d.title,
             status: d.status,
             note: d.note,
-            reviewed: d.reviewedAt
+            // PENDING có reviewedAt = đang được giữ chỗ duyệt, chưa phải đã duyệt
+            reviewed: d.reviewedAt && d.status !== "PENDING"
               ? [formatRelative(d.reviewedAt, now), d.reviewedBy ? people.get(d.reviewedBy) : null]
                   .filter(Boolean)
                   .join(" · ")
@@ -128,7 +128,7 @@ export default async function SourceReviewPage({ params }: { params: Promise<{ i
     aiNotes: hint.result?.notes || null,
     provider: hint.result?.provider || null,
     autoPublished: hint.result?.autoPublished ?? 0,
-    canRetry: !busy || now.getTime() - since > STALE_MS,
+    canRetry: !busy || now.getTime() - since > EXTRACT_STALE_MS,
   };
 
   return (

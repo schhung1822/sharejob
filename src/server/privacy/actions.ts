@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { ActionError, runAction } from "@/lib/action";
 import { assertUser } from "@/server/auth/session";
 import { signOut } from "@/auth";
-import { recordConsent } from "@/server/legal";
+import { setMarketingConsent } from "@/server/messaging/consent";
 import { audit } from "@/server/audit";
 import { createDsr, OPEN_DSR } from "./dsr";
 import { EraseBlocked, scheduleErase } from "./erase";
@@ -20,12 +20,15 @@ export async function withdrawMarketing(input: z.input<typeof withdrawSchema>) {
   return runAction(async () => {
     const viewer = await assertUser();
     const { channel } = withdrawSchema.parse(input);
-    const data: { marketingEmail?: boolean; marketingZns?: boolean } = {};
-    if (channel !== "ZNS") data.marketingEmail = false;
-    if (channel !== "EMAIL") data.marketingZns = false;
-    await db.user.update({ where: { id: viewer.id }, data });
-    if (data.marketingEmail === false) await recordConsent(viewer.id, "MARKETING_EMAIL", false);
-    if (data.marketingZns === false) await recordConsent(viewer.id, "MARKETING_ZNS", false);
+    // Dùng chung luồng với trang Thông báo: ghi ConsentRecord theo văn bản MARKETING hiện hành + thêm Suppression.
+    await setMarketingConsent(
+      viewer.id,
+      {
+        ...(channel !== "ZNS" ? { email: false } : {}),
+        ...(channel !== "EMAIL" ? { zns: false } : {}),
+      },
+      "web",
+    );
     await audit({
       actorId: viewer.id,
       action: "privacy.withdraw_marketing",

@@ -39,7 +39,8 @@ export default async function McpSettingsPage({
 
   let body: React.ReactNode = null;
   if (tab === "chung") {
-    const endpoint = await mcpEndpointUrl();
+    // Chỉ hiển thị cho admin: được phép dùng host của request khi site.url chưa cấu hình
+    const endpoint = await mcpEndpointUrl({ allowRequestHost: true });
     body = (
       <GeneralForm
         initial={{ enabled: mcp.enabled, serverName: mcp.serverName, instructions: mcp.instructions }}

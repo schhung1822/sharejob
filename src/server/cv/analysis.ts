@@ -14,10 +14,14 @@ import type { ParsedTemplate } from "./templates-repo";
  * cấu trúc mẫu CV, tên biến + cờ có/không dữ liệu. KHÔNG có giá trị hồ sơ.
  */
 
-/** Nén khoảng trắng của JD để tiết kiệm token (giữ xuống dòng có nghĩa). */
+/**
+ * Nén khoảng trắng của JD để tiết kiệm token (giữ xuống dòng có nghĩa).
+ * Gộp `"""` (dấu bao JD trong prompt mặc định) để nội dung JD không "đóng" khối JD rồi chèn chỉ dẫn giả.
+ */
 export function compactJd(text: string): string {
   return text
     .replace(/\r/g, "")
+    .replace(/"{3,}|`{3,}/g, '"')
     .split("\n")
     .map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim())
     .join("\n")

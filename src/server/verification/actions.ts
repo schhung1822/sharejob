@@ -110,14 +110,14 @@ export async function sendPhoneOtp(input: z.input<typeof phoneSchema>) {
   return runAction(async () => {
     const viewer = await assertUser();
     const { phone } = phoneSchema.parse(input);
-    const hash = phoneHash(phone);
-    const owner = await db.user.findFirst({ where: { verifiedPhoneHash: hash }, select: { id: true } });
-    if (owner && owner.id !== viewer.id)
-      throw new ActionError("Số điện thoại này đã được xác minh ở tài khoản khác.", {
-        phone: "Số này đã được xác minh ở tài khoản khác.",
-      });
-    if (owner && owner.id === viewer.id)
-      throw new ActionError("Số điện thoại này đã được xác minh cho tài khoản của bạn.");
+    // Chỉ báo khi là SĐT của chính tài khoản này. KHÔNG báo "đã xác minh ở tài khoản khác" ở bước gửi:
+    // bước này chưa chứng minh người dùng giữ số, nên sẽ thành công cụ dò SĐT nào đã đăng ký dịch vụ.
+    // Số trùng bị chặn ở bước nhập mã (ràng buộc unique → thông báo sau khi đã chứng minh giữ số).
+    const mine = await db.user.findFirst({
+      where: { id: viewer.id, verifiedPhoneHash: phoneHash(phone) },
+      select: { id: true },
+    });
+    if (mine) throw new ActionError("Số điện thoại này đã được xác minh cho tài khoản của bạn.");
     await ensurePhoneConsent(viewer.id);
     return sendOtp(viewer.id, "ZNS", phone);
   }, "Đã gửi mã xác minh qua Zalo.");

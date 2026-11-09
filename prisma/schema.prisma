@@ -38,6 +38,8 @@ model User {
   phoneVerifiedAt   DateTime?
   verifiedPhoneEnc  String?
   verifiedPhoneHash String?    @unique
+  /// Tăng lên để thu hồi mọi phiên đăng nhập (JWT) hiện có: đổi mật khẩu, tắt 2FA, đổi quyền, khoá tài khoản
+  sessionVersion    Int        @default(0)
 
   profile           CandidateProfile?
   admin             AdminMember?
@@ -383,18 +385,20 @@ model EmailChannel {
 }
 
 model ZaloOa {
-  id              String    @id @default(cuid())
-  name            String
-  oaId            String?
-  appId           String
-  secretKeyEnc    String
-  accessTokenEnc  String?
-  refreshTokenEnc String?
-  tokenExpiresAt  DateTime?
-  enabled         Boolean   @default(true)
-  lastError       String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id               String    @id @default(cuid())
+  name             String
+  oaId             String?
+  appId            String
+  secretKeyEnc     String
+  /// "OA Secret Key" ở mục Webhook (Zalo for Developers) - dùng xác thực X-ZEvent-Signature; khác Secret key của ứng dụng
+  webhookSecretEnc String?
+  accessTokenEnc   String?
+  refreshTokenEnc  String?
+  tokenExpiresAt   DateTime?
+  enabled          Boolean   @default(true)
+  lastError        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   templates ZnsTemplate[]
 }

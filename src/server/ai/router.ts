@@ -106,6 +106,28 @@ async function logCall(data: {
   });
 }
 
+/** JSON + Zod; lỗi → mô tả ngắn (đường dẫn + thông điệp Zod, không chứa nội dung output). */
+function parseOutput<T>(
+  text: string,
+  schema: z.ZodType<T>,
+): { success: true; data: T } | { success: false; issue: string } {
+  let json: unknown;
+  try {
+    json = extractJson(text);
+  } catch {
+    return { success: false, issue: "Kết quả không phải JSON hợp lệ" };
+  }
+  const parsed = schema.safeParse(json);
+  if (parsed.success) return { success: true, data: parsed.data };
+  return {
+    success: false,
+    issue: parsed.error.issues
+      .slice(0, 3)
+      .map((i) => `${i.path.join(".")}: ${i.message}`)
+      .join("; "),
+  };
+}
+
 export async function callAi<T>(
   input: AiSafeInput,
   schema: z.ZodType<T>,
@@ -133,9 +155,9 @@ export async function callAi<T>(
         const raw = await adapter.complete(current, provider);
         const latencyMs = Date.now() - started;
         const cost = costOf(provider, raw.tokensIn, raw.tokensOut);
-        const json = extractJson(raw.text);
-        const parsed = schema.safeParse(json);
+        const parsed = parseOutput(raw.text, schema);
         if (!parsed.success) {
+          // Ghi cả lượt trả về không phải JSON: đã tốn token, phải tính vào chi phí/ngân sách ngày
           await logCall({
             provider,
             task: input.task,
@@ -145,10 +167,7 @@ export async function callAi<T>(
             cost,
             status: "failed",
             errorKind: "bad_output",
-            errorMessage: parsed.error.issues
-              .slice(0, 3)
-              .map((i) => `${i.path.join(".")}: ${i.message}`)
-              .join("; "),
+            errorMessage: parsed.issue,
             failoverFrom: previous,
             cvDocumentId: opts.cvDocumentId,
           });
@@ -156,10 +175,7 @@ export async function callAi<T>(
           current = buildAiSafeInput({
             task: input.task,
             system: input.system,
-            user: `${input.user}\n\nLẦN TRƯỚC KẾT QUẢ SAI ĐỊNH DẠNG (${parsed.error.issues
-              .slice(0, 3)
-              .map((i) => `${i.path.join(".")}: ${i.message}`)
-              .join("; ")}). Hãy trả lại JSON đúng schema.`,
+            user: `${input.user}\n\nLẦN TRƯỚC KẾT QUẢ SAI ĐỊNH DẠNG (${parsed.issue}). Hãy trả lại JSON đúng schema.`,
           });
           if (attempt === maxSchemaTries - 1) throw new AiError("bad_output", "Sai schema sau khi thử lại");
           continue;

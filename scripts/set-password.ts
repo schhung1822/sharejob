@@ -39,6 +39,8 @@ function generate(): string {
   }
   const pw = generate();
   await setAdminPassword(user.id, pw);
+  // Đặt lại mật khẩu (thường khi nghi bị lộ) → đăng xuất mọi phiên đang có
+  await db.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
   await audit({ actorId: user.id, action: "admin.password.reset_cli", targetType: "user", targetId: user.id });
   const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   console.log(`\nĐã đặt mật khẩu cho ${email}:\n\n  ${pw}\n`);

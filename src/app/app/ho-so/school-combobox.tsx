@@ -11,6 +11,9 @@ import { Icon } from "@/components/icon";
 import { searchSchoolsAction, suggestSchoolAction } from "@/server/profile/actions";
 import { cn } from "@/lib/utils";
 
+/** Lỗi mạng khi gọi server action (không để promise bị từ chối không xử lý). */
+const NET_ERROR = { ok: false as const, error: "Không kết nối được máy chủ. Bạn thử lại nhé.", fieldErrors: undefined };
+
 type Option = { id: string; name: string; shortName: string | null; city: string | null; pending: boolean };
 
 /** Chọn trường từ danh mục (tìm kiếm không dấu). Không có thì đề xuất trường mới để admin duyệt. */
@@ -35,7 +38,7 @@ export function SchoolCombobox({
     let alive = true;
     setLoading(true);
     const t = setTimeout(async () => {
-      const r = await searchSchoolsAction(q);
+      const r = await searchSchoolsAction(q).catch(() => NET_ERROR);
       if (!alive) return;
       setItems(r.ok ? r.data : []);
       setLoading(false);
@@ -47,7 +50,7 @@ export function SchoolCombobox({
   }, [q, open]);
 
   async function suggest() {
-    const r = await suggestSchoolAction(q);
+    const r = await suggestSchoolAction(q).catch(() => NET_ERROR);
     if (!r.ok) return void toast.error(r.error);
     toast.success(r.data.pending ? "Đã gửi đề xuất - admin sẽ duyệt trường này." : "Đã chọn trường có sẵn.");
     onChange({ schoolId: r.data.id, schoolName: r.data.name });

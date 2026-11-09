@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import { toastResult } from "@/components/dialogs";
 
+/** Lỗi mạng khi gọi server action (không để promise bị từ chối không xử lý). */
+const NET_ERROR = { ok: false as const, error: "Không kết nối được máy chủ. Bạn thử lại nhé.", fieldErrors: undefined };
+
 export function UnsubscribeForm({
   token,
   channel,
@@ -44,7 +47,7 @@ export function UnsubscribeForm({
       onSubmit={async (e) => {
         e.preventDefault();
         setPending(true);
-        const r = await confirmUnsubscribe({ token, email, zns });
+        const r = await confirmUnsubscribe({ token, email, zns }).catch(() => NET_ERROR);
         setPending(false);
         if (toastResult(r)) setDone(true);
       }}

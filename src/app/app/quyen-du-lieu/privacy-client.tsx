@@ -14,12 +14,15 @@ import { Icon } from "@/components/icon";
 import { ConfirmDialog, toastResult } from "@/components/dialogs";
 import { deleteMyAccount, submitDataRequest, withdrawMarketing } from "@/server/privacy/actions";
 
+/** Lỗi mạng khi gọi server action (không để promise bị từ chối không xử lý). */
+const NET_ERROR = { ok: false as const, error: "Không kết nối được máy chủ. Bạn thử lại nhé.", fieldErrors: undefined };
+
 export function PrivacyActions({ marketingEmail, marketingZns }: { marketingEmail: boolean; marketingZns: boolean }) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
   const withdraw = async (channel: "EMAIL" | "ZNS" | "ALL") => {
     setPending(true);
-    const r = await withdrawMarketing({ channel });
+    const r = await withdrawMarketing({ channel }).catch(() => NET_ERROR);
     setPending(false);
     if (toastResult(r)) router.refresh();
   };
@@ -85,7 +88,7 @@ export function RequestForm() {
       onSubmit={async (e) => {
         e.preventDefault();
         setPending(true);
-        const r = await submitDataRequest({ type, details });
+        const r = await submitDataRequest({ type, details }).catch(() => NET_ERROR);
         setPending(false);
         if (toastResult(r)) {
           setDetails("");

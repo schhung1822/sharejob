@@ -1,9 +1,10 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { listActiveTemplates } from "@/server/cv/templates-repo";
+import { mcpRedis, redisCall } from "@/server/mcp/redis";
 import { normalizePhrase } from "./jd-match";
 import {
-  companySourcesSchema,
+  companySourceSchema,
   criterionItemSchema,
   guidelineSectionSchema,
   SECTION_KEYS,
@@ -17,8 +18,9 @@ import {
 /**
  * Lớp đọc kho tri thức cho MCP. CHỈ đọc bản `PUBLISHED` (ngành: FieldCategory `ACTIVE`).
  * Không đọc bất kỳ dữ liệu ứng viên nào.
- * Danh sách được cache trong tiến trình 60 giây (admin xuất bản → tối đa 60 giây sau MCP mới thấy,
- * hoặc gọi invalidateKnowledgeCache()).
+ * Danh sách được cache trong tiến trình 60 giây. invalidateKnowledgeCache() xoá cache tiến trình hiện tại và
+ * tăng số phiên bản trong Redis → tiến trình khác (web nhiều instance, worker tự xuất bản) thấy thay đổi
+ * trong ~1 giây. Không có Redis → tối đa 60 giây.
  */
 
 const CACHE_TTL_MS = 60_000;
@@ -92,21 +94,58 @@ type Snapshot = {
 /* ---------------- cache ---------------- */
 
 type CacheEntry<T> = { at: number; value: Promise<T> };
-const g = globalThis as unknown as { __knowledgeCache?: Map<string, CacheEntry<unknown>> };
+const g = globalThis as unknown as {
+  __knowledgeCache?: Map<string, CacheEntry<unknown>>;
+  __knowledgeVersion?: { seen: string | null; checkedAt: number };
+};
 const cacheStore = (g.__knowledgeCache ??= new Map());
+const version = (g.__knowledgeVersion ??= { seen: null, checkedAt: 0 });
+
+const VERSION_KEY = "knowledge:cache:version";
+/** Mỗi tiến trình đọc số phiên bản trong Redis tối đa 1 lần/giây. */
+const VERSION_CHECK_MS = 1000;
 
 function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
   const hit = cacheStore.get(key) as CacheEntry<T> | undefined;
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value;
   const value = load();
-  cacheStore.set(key, { at: Date.now(), value });
-  value.catch(() => cacheStore.delete(key));
+  const entry = { at: Date.now(), value };
+  cacheStore.set(key, entry);
+  // Lỗi tải → bỏ entry này (không xoá nhầm entry mới hơn đã thay vào).
+  value.catch(() => {
+    if (cacheStore.get(key) === entry) cacheStore.delete(key);
+  });
   return value;
 }
 
-/** Xoá cache tri thức (gọi sau khi admin xuất bản / sửa / lưu trữ). */
+/** Tiến trình khác vừa thay đổi tri thức (số phiên bản trong Redis đổi) → xoá cache tiến trình này. */
+async function syncVersion(): Promise<void> {
+  const now = Date.now();
+  if (now - version.checkedAt < VERSION_CHECK_MS) return;
+  version.checkedAt = now;
+  const redis = mcpRedis();
+  if (!redis) return;
+  try {
+    const v = await redisCall(redis.get(VERSION_KEY));
+    if (v !== version.seen) {
+      if (version.seen !== null || v !== null) cacheStore.clear();
+      version.seen = v;
+    }
+  } catch {
+    /* Redis lỗi: dùng TTL 60 giây */
+  }
+}
+
+/** Xoá cache tri thức (gọi sau khi admin xuất bản / sửa / lưu trữ) - cả ở các tiến trình khác qua Redis. */
 export function invalidateKnowledgeCache() {
   cacheStore.clear();
+  const redis = mcpRedis();
+  if (!redis) return;
+  void redisCall(redis.incr(VERSION_KEY))
+    .then((v) => {
+      version.seen = String(v);
+    })
+    .catch(() => console.error("[knowledge]", "cache_version_bump_failed"));
 }
 
 /* ---------------- tải dữ liệu ---------------- */
@@ -242,7 +281,8 @@ async function loadSnapshot(): Promise<Snapshot> {
   };
 }
 
-function snapshot(): Promise<Snapshot> {
+async function snapshot(): Promise<Snapshot> {
+  await syncVersion();
   return cached("snapshot", loadSnapshot);
 }
 
@@ -424,9 +464,13 @@ export async function getCompanyProfile(id: string) {
     },
   });
   if (!row) return null;
-  const sources = companySourcesSchema.safeParse(row.sources ?? []);
+  // Từng nguồn một: 1 nguồn sai dạng (dữ liệu cũ) không làm mất các nguồn hợp lệ còn lại.
+  const sources = (Array.isArray(row.sources) ? row.sources : []).flatMap((x) => {
+    const p = companySourceSchema.safeParse(x);
+    return p.success ? [p.data] : [];
+  });
   const field = await getIndustry(row.fieldId);
-  return { ...row, fieldName: field?.name ?? null, sources: sources.success ? sources.data : [] };
+  return { ...row, fieldName: field?.name ?? null, sources: sources.slice(0, 10) };
 }
 
 /* ---------------- tiêu chí ---------------- */
@@ -649,7 +693,8 @@ export async function getGuideline(opts: {
 
 export type TemplateSummary = { id: string; slug: string; name: string; description: string | null };
 
-export function listTemplates(): Promise<TemplateSummary[]> {
+export async function listTemplates(): Promise<TemplateSummary[]> {
+  await syncVersion();
   return cached("templates", async () =>
     (await listActiveTemplates()).map((t) => ({ id: t.id, slug: t.slug, name: t.name, description: t.description })),
   );

@@ -46,8 +46,12 @@ if [[ -z "$GH_USER" || -z "$GH_TOKEN" || -z "$GH_REPO" ]]; then
   echo "Thiếu GITHUB_USERNAME / GITHUB_TOKEN / GITHUB_REPO trong .env" >&2
   exit 1
 fi
+# Chặn giá trị lạ trong .env bị hiểu thành tuỳ chọn của git (VD nhánh bắt đầu bằng "-")
+[[ "$GH_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "GITHUB_REPO không hợp lệ (dạng owner/ten-repo)" >&2; exit 1; }
+[[ "$GH_BRANCH" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "$GH_BRANCH" != *..* ]] || { echo "GITHUB_BRANCH không hợp lệ" >&2; exit 1; }
 AUTH_HEADER="Authorization: Basic $(printf '%s:%s' "$GH_USER" "$GH_TOKEN" | base64 | tr -d '\n')"
-git_auth() { git -c "http.extraHeader=$AUTH_HEADER" "$@"; }
+# Token truyền qua biến môi trường của riêng lệnh git (không nằm trong dòng lệnh - `ps` không thấy, không ghi vào .git/config)
+git_auth() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="$AUTH_HEADER" git "$@"; }
 compose() { docker compose --project-directory "$APP_DIR" "$@"; }
 
 git config --global --add safe.directory "$APP_DIR" >/dev/null 2>&1 || true
@@ -68,7 +72,9 @@ git log --oneline "$PREV..$TARGET" | head -n 30 | sed 's/^/    · /' || true
 
 step 2 "Sao lưu cơ sở dữ liệu"
 BACKUP="$APP_DIR/backups/db-$(date +%Y%m%d-%H%M%S)-${PREV:0:7}.sql.gz"
-if compose exec -T postgres pg_dump -U postgres -d ai_cv | gzip > "$BACKUP"; then
+# Bản sao lưu chứa toàn bộ DB (dữ liệu đã mã hoá, hash, cấu hình): chỉ root đọc được
+chmod 700 "$APP_DIR/backups"
+if (umask 077 && compose exec -T postgres pg_dump -U postgres -d ai_cv | gzip > "$BACKUP"); then
   info "Đã lưu $(du -h "$BACKUP" | cut -f1) vào ${BACKUP#"$APP_DIR"/}"
 else
   echo "Không sao lưu được cơ sở dữ liệu - dừng cập nhật." >&2

@@ -39,7 +39,7 @@ export default async function CampaignDetailPage({
     db.messageLog.findMany({ where, orderBy: { createdAt: "asc" }, skip: (page - 1) * PAGE, take: PAGE }),
     db.messageLog.count({ where }),
     db.messageLog.count({ where: { campaignId: c.id, status: "delivered" } }),
-    db.messageLog.count({ where: { campaignId: c.id, status: "queued" } }),
+    db.messageLog.count({ where: { campaignId: c.id, status: { in: ["queued", "sending"] } } }),
     getFilterOptions(),
   ]);
   const parsed = candidateFilterSchema.safeParse(c.filter ?? {});
@@ -109,7 +109,8 @@ export default async function CampaignDetailPage({
         actions={
           <nav aria-label="Lọc trạng thái" className="flex flex-wrap gap-1">
             {STATUS_FILTERS.map((s) => (
-              <Link prefetch={false}
+              <Link
+                prefetch={false}
                 key={s}
                 href={`?${new URLSearchParams(s === "all" ? {} : { status: s }).toString()}`}
                 className={cn(

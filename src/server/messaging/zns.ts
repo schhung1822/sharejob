@@ -1,9 +1,10 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { ZaloOa } from "@prisma/client";
 import { db } from "@/lib/db";
 import { decrypt, decryptOptional, encrypt, normalizePhone } from "@/lib/crypto";
 import { redactText } from "@/lib/redact";
+import { appBaseUrl } from "@/server/mcp/url";
 
 /**
  * Zalo OA - ZNS.
@@ -20,8 +21,8 @@ export function toZaloPhone(phone: string): string {
   return local.startsWith("0") ? `84${local.slice(1)}` : local;
 }
 
-export function zaloRedirectUri(): string {
-  return `${(process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/api/zalo/callback`;
+export async function zaloRedirectUri(): Promise<string> {
+  return `${(await appBaseUrl()) || "http://localhost:3000"}/api/zalo/callback`;
 }
 
 export function pkcePair() {
@@ -30,8 +31,13 @@ export function pkcePair() {
   return { verifier, challenge };
 }
 
-export function zaloPermissionUrl(appId: string, challenge: string, state: string): string {
-  const p = new URLSearchParams({ app_id: appId, redirect_uri: zaloRedirectUri(), code_challenge: challenge, state });
+export async function zaloPermissionUrl(appId: string, challenge: string, state: string): Promise<string> {
+  const p = new URLSearchParams({
+    app_id: appId,
+    redirect_uri: await zaloRedirectUri(),
+    code_challenge: challenge,
+    state,
+  });
   return `${OAUTH}/permission?${p.toString()}`;
 }
 
@@ -82,7 +88,15 @@ export async function exchangeZaloCode(oa: ZaloOa, code: string, verifier: strin
   await storeTokens(oa.id, t);
 }
 
-export async function refreshZaloToken(oa: ZaloOa): Promise<string> {
+function validAccessToken(oa: Pick<ZaloOa, "accessTokenEnc" | "tokenExpiresAt">): string | null {
+  const token = decryptOptional(oa.accessTokenEnc);
+  return token && oa.tokenExpiresAt && oa.tokenExpiresAt.getTime() > Date.now() + 120_000 ? token : null;
+}
+
+/** Đang làm mới token theo OA - gộp các lời gọi đồng thời trong tiến trình (refresh token Zalo chỉ dùng 1 lần). */
+const refreshing = new Map<string, Promise<string>>();
+
+async function doRefresh(oa: ZaloOa): Promise<string> {
   const refresh = decryptOptional(oa.refreshTokenEnc);
   if (!refresh) throw new Error("OA chưa có refresh token. Bấm Kết nối OA hoặc nhập refresh token.");
   try {
@@ -90,16 +104,36 @@ export async function refreshZaloToken(oa: ZaloOa): Promise<string> {
     await storeTokens(oa.id, t);
     return t.accessToken;
   } catch (e) {
+    // Tiến trình khác (worker khác) có thể vừa làm mới xong bằng chính refresh token này → dùng token mới của nó.
+    const latest = await db.zaloOa.findUnique({ where: { id: oa.id } });
+    const fresh = latest && latest.refreshTokenEnc !== oa.refreshTokenEnc ? validAccessToken(latest) : null;
+    if (fresh) return fresh;
     const msg = redactText(e instanceof Error ? e.message : String(e)).slice(0, 300);
     await db.zaloOa.update({ where: { id: oa.id }, data: { lastError: msg } });
     throw e;
   }
 }
 
+export async function refreshZaloToken(oa: ZaloOa): Promise<string> {
+  const inflight = refreshing.get(oa.id);
+  if (inflight) return inflight;
+  const p = (async () => {
+    // Đọc lại từ DB: `oa` có thể là bản cũ (refresh token đã bị dùng ở lần làm mới trước).
+    const latest = (await db.zaloOa.findUnique({ where: { id: oa.id } })) ?? oa;
+    return doRefresh(latest);
+  })().finally(() => refreshing.delete(oa.id));
+  refreshing.set(oa.id, p);
+  return p;
+}
+
 export async function getAccessToken(oa: ZaloOa): Promise<string> {
-  const token = decryptOptional(oa.accessTokenEnc);
-  if (token && oa.tokenExpiresAt && oa.tokenExpiresAt.getTime() > Date.now() + 120_000) return token;
-  return refreshZaloToken(oa);
+  const token = validAccessToken(oa);
+  if (token) return token;
+  // Bản `oa` truyền vào có thể cũ: xem DB đã có token còn hạn chưa trước khi làm mới.
+  const latest = await db.zaloOa.findUnique({ where: { id: oa.id } });
+  const fresh = latest ? validAccessToken(latest) : null;
+  if (fresh) return fresh;
+  return refreshZaloToken(latest ?? oa);
 }
 
 async function apiGet<T>(oa: ZaloOa, path: string): Promise<T> {
@@ -194,6 +228,7 @@ export function verifyZaloSignature(input: {
   const expected = createHash("sha256")
     .update(`${input.appId}${input.rawBody}${input.timestamp}${input.secret}`)
     .digest("hex");
-  const got = input.header.replace(/^mac=/, "").trim().toLowerCase();
-  return got === expected;
+  const got = Buffer.from(input.header.replace(/^mac=/, "").trim().toLowerCase());
+  const want = Buffer.from(expected);
+  return got.length === want.length && timingSafeEqual(got, want);
 }

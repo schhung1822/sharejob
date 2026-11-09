@@ -130,11 +130,32 @@ export const settingSchemas = {
 export type SettingKey = keyof typeof settingSchemas;
 export type Settings<K extends SettingKey> = z.infer<(typeof settingSchemas)[K]>;
 
+/**
+ * Đọc giá trị đã lưu theo schema. Nếu có trường không hợp lệ (vd schema mới siết giới hạn), chỉ trường đó
+ * về mặc định - KHÔNG bỏ cả nhóm (trước đây 1 trường sai làm mất toàn bộ cấu hình, vd `mcp.enabled`).
+ */
+export function parseSettingValue<K extends SettingKey>(key: K, raw: unknown): Settings<K> {
+  const schema = settingSchemas[key] as unknown as z.ZodObject<Record<string, z.ZodType>>;
+  const parsed = schema.safeParse(raw ?? {});
+  if (parsed.success) return parsed.data as Settings<K>;
+  const obj = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const kept: Record<string, unknown> = {};
+  const dropped: string[] = [];
+  for (const [field, fieldSchema] of Object.entries(schema.shape)) {
+    if (!(field in obj)) continue;
+    if (fieldSchema.safeParse(obj[field]).success) kept[field] = obj[field];
+    else dropped.push(field);
+  }
+  // Chỉ in tên trường (không in giá trị)
+  console.warn(`[settings] "${key}": trường không hợp lệ dùng mặc định - ${dropped.join(", ") || "(toàn nhóm)"}`);
+  const retry = schema.safeParse(kept);
+  return (retry.success ? retry.data : schema.parse({})) as Settings<K>;
+}
+
+/** Cache theo từng request (React `cache`); ngoài request (worker) mỗi lần gọi đọc DB. */
 export const getSetting = cache(async <K extends SettingKey>(key: K): Promise<Settings<K>> => {
   const row = await db.setting.findUnique({ where: { key } });
-  const schema = settingSchemas[key];
-  const parsed = schema.safeParse(row?.value ?? {});
-  return (parsed.success ? parsed.data : schema.parse({})) as Settings<K>;
+  return parseSettingValue(key, row?.value);
 });
 
 export async function getAllSettings() {

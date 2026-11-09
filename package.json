@@ -2,6 +2,7 @@
   "name": "ai-cv",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@10.28.0",
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
@@ -81,5 +82,11 @@
   },
   "prisma": {
     "seed": "tsx prisma/seed/index.ts"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss@<8.5.23": "^8.5.23",
+      "deepmerge-ts@<8.0.0": "^8.0.0"
+    }
   }
 }

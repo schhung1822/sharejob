@@ -1,5 +1,6 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
+import { foldVi } from "@/lib/utils";
 
 /**
  * Mã hoá PII cấp trường - AES-256-GCM.
@@ -29,11 +30,20 @@ export function encrypt(plain: string): string {
   return `v${version}:${iv.toString("base64")}:${tag.toString("base64")}:${enc.toString("base64")}`;
 }
 
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+
 export function decrypt(payload: string): string {
   const [v, ivB, tagB, encB] = payload.split(":");
   if (!v?.startsWith("v") || !ivB || !tagB || encB === undefined) throw new Error("Dữ liệu mã hoá không hợp lệ");
-  const decipher = createDecipheriv("aes-256-gcm", keyFor(Number(v.slice(1))), Buffer.from(ivB, "base64"));
-  decipher.setAuthTag(Buffer.from(tagB, "base64"));
+  const version = Number(v.slice(1));
+  const iv = Buffer.from(ivB, "base64");
+  const tag = Buffer.from(tagB, "base64");
+  // Bắt buộc tag đủ 16 byte: GCM chấp nhận tag ngắn (4-15 byte) nếu không chỉ định - dễ bị giả mạo.
+  if (!Number.isInteger(version) || version < 1 || iv.length !== IV_BYTES || tag.length !== TAG_BYTES)
+    throw new Error("Dữ liệu mã hoá không hợp lệ");
+  const decipher = createDecipheriv("aes-256-gcm", keyFor(version), iv, { authTagLength: TAG_BYTES });
+  decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(Buffer.from(encB, "base64")), decipher.final()]).toString("utf8");
 }
 
@@ -60,18 +70,22 @@ export function hmac(value: string): string {
   return createHmac("sha256", Buffer.from(key, "base64")).update(value).digest("hex");
 }
 
+/** Bỏ dấu + chữ thường + trim (giữ tên export cho nơi gọi cũ). */
 export function normalizeVi(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase().trim();
+  return foldVi(s).trim();
 }
 
 export function emailHash(email: string): string {
   return hmac(`email:${email.trim().toLowerCase()}`);
 }
 
+/** Chuẩn hoá SĐT Việt Nam về dạng nội địa 0xxxxxxxxx (+84 / 84 / 0084 / "+84 0..." đều về cùng một dạng → cùng hash). */
 export function normalizePhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.startsWith("84")) return `0${digits.slice(2)}`;
-  return digits;
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("0084")) digits = digits.slice(2);
+  if (!digits.startsWith("84")) return digits;
+  const rest = digits.slice(2);
+  return rest.startsWith("0") ? rest : `0${rest}`;
 }
 
 export function phoneHash(phone: string): string {

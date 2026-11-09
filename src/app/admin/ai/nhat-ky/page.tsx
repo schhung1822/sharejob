@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCurrency, formatDate, formatDateTime, formatDuration, formatNumber } from "@/lib/format";
 import { ToneBadge } from "@/app/admin/chien-dich/_components/badges";
+import { parsePage } from "@/app/admin/_components/ui";
 import { CostChart } from "./cost-chart";
 
 export const metadata = { title: "Nhật ký AI" };
@@ -38,7 +39,7 @@ export default async function AiLogsPage({
 }) {
   await requireAdmin("ai.config");
   const sp = await searchParams;
-  const page = Math.max(1, Number(sp.trang) || 1);
+  const page = parsePage(sp.trang);
   const where: Prisma.AiCallLogWhereInput = {
     ...(sp.provider ? { providerName: sp.provider } : {}),
     ...(sp.task ? { task: sp.task } : {}),

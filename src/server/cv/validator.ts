@@ -32,6 +32,49 @@ const ALLOWED_CAPS = new Set(["CV", "AI", "IT", "HR", "KPI", "B2B", "B2C"]);
 
 export type ValidationResult = { ok: true } | { ok: false; reason: string };
 
+/**
+ * Số liệu viết bằng chữ ("five years", "ba năm", "gấp đôi", "phần trăm") - cũng là dữ kiện bịa như chữ số.
+ * Tiếng Việt chỉ chặn số + đơn vị (vì "một", "ba", "năm" có nghĩa khác); tiếng Anh chặn số từ "two" trở lên.
+ */
+const EN_NUMBER_WORDS =
+  /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|decades?|double[ds]?|tripled?|twice|percent|percentage)\b|\bone\s+(year|month|decade)/i;
+const VI_NUMBER_PHRASE =
+  /(?:^|[^\p{L}])(một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười|mươi|chục|trăm|nghìn|ngàn|vạn|triệu|tỷ|tỉ)\s+(năm|tháng|tuần|ngày|người|nhân sự|thành viên|dự án|khách hàng|sản phẩm|đối tác|lần|giải|chứng chỉ)(?![\p{L}])|phần trăm|gấp (đôi|ba|bốn|nhiều)|hàng (chục|trăm|nghìn|ngàn|triệu)/iu;
+
+/** Chữ số (mọi hệ: ٣, ５, Ⅲ, ½), ký hiệu %/@, đường dẫn, số viết bằng chữ ngoài biến. */
+function factualTokenIn(free: string): string | null {
+  if (/\p{N}/u.test(free)) return "có chữ số ngoài biến";
+  if (/[%％‰@＠]|https?:|www\.|\.(com|vn|net|org|io)\b/i.test(free)) return "có ký hiệu/đường dẫn ngoài biến";
+  if (EN_NUMBER_WORDS.test(free) || VI_NUMBER_PHRASE.test(free)) return "có số liệu viết bằng chữ ngoài biến";
+  return null;
+}
+
+/**
+ * Tên riêng ngoài biến: từ viết hoa không ở đầu câu, từ viết hoa giữa từ ("iPhone", "McKinsey"),
+ * hoặc từ viết HOA toàn bộ ("AWS") kể cả ở đầu câu - trừ ALLOWED_CAPS.
+ * Tách từ theo mọi ký tự không phải chữ/số để không lách được bằng "tại:Google" hay "và—Google".
+ */
+function properNounIn(text: string): string | null {
+  for (const sentence of text.split(/(?<=[.!?;:…])\s+/)) {
+    const words = sentence.match(/[\p{L}\p{M}\p{N}+#]+/gu) ?? [];
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i].normalize("NFC");
+      if (w.length < 2 || ALLOWED_CAPS.has(w)) continue;
+      const upperStart = /^\p{Lu}/u.test(w);
+      const innerUpper = /\p{Ll}\p{Lu}/u.test(w);
+      const allUpper = upperStart && !/\p{Ll}/u.test(w);
+      if ((i > 0 && upperStart) || innerUpper || allUpper) return w;
+    }
+  }
+  return null;
+}
+
+/** Tiêu đề mục / nhóm kỹ năng do AI đặt: không số liệu, không ký hiệu/đường dẫn, không cú pháp biến. */
+export function isSafeHeading(title: string, maxChars = 40): boolean {
+  const t = title.trim();
+  return Boolean(t) && t.length <= maxChars && !/[{}<>]/.test(t) && factualTokenIn(t) === null;
+}
+
 export function validateTemplateString(
   tpl: string,
   opts: { maxChars: number; jdTerms: string[]; available?: Record<string, boolean> },
@@ -43,23 +86,13 @@ export function validateTemplateString(
     if (!isAllowedVariable(v)) return { ok: false, reason: `biến không được phép: ${v}` };
     if (opts.available && opts.available[v] === false) return { ok: false, reason: `biến không có dữ liệu: ${v}` };
   }
-  if (/\{\{|\}\}/.test(tpl.replace(PLACEHOLDER_RE, ""))) return { ok: false, reason: "cú pháp biến sai" };
+  if (/[{}]/.test(tpl.replace(PLACEHOLDER_RE, ""))) return { ok: false, reason: "cú pháp biến sai" };
   const free = tpl.replace(PLACEHOLDER_RE, " ");
-  if (/\d/.test(free)) return { ok: false, reason: "có chữ số ngoài biến" };
-  if (/%|@|https?:|www\./i.test(free)) return { ok: false, reason: "có ký hiệu/đường dẫn ngoài biến" };
-  // Tên riêng viết hoa giữa câu
-  const sentences = free.split(/(?<=[.!?;:])\s+/);
-  for (const s of sentences) {
-    const words = s
-      .trim()
-      .split(/[\s,()/-]+/)
-      .filter(Boolean);
-    for (let i = 1; i < words.length; i++) {
-      const w = words[i].replace(/[^\p{L}0-9+#]/gu, "");
-      if (w.length > 1 && /^\p{Lu}/u.test(w) && !ALLOWED_CAPS.has(w))
-        return { ok: false, reason: `tên riêng ngoài biến: ${w}` };
-    }
-  }
+  const factual = factualTokenIn(free);
+  if (factual) return { ok: false, reason: factual };
+  // Tên riêng viết hoa: biến được thay bằng một từ thường để từ ngay sau biến không bị coi là "đầu câu"
+  const proper = properNounIn(tpl.replace(PLACEHOLDER_RE, " bien "));
+  if (proper) return { ok: false, reason: `tên riêng ngoài biến: ${proper}` };
   // Từ khoá kỹ năng/công cụ của JD không được viết thẳng
   const freeNorm = norm(free);
   for (const t of opts.jdTerms) {
@@ -174,12 +207,11 @@ export function sanitizeBlueprint(
   const titles: Partial<Record<SectionKey, string>> = {};
   for (const [k, v] of Object.entries(bp?.sectionTitles ?? {})) {
     const t = String(v ?? "").trim();
-    if (t && t.length <= 40 && !/\d|\{\{/.test(t)) titles[k as SectionKey] = t;
+    if (isSafeHeading(t)) titles[k as SectionKey] = t;
+    else if (t) rejected.push({ field: `sectionTitles.${k}`, reason: "tiêu đề có số liệu/ký hiệu" });
   }
 
-  const groups = (bp?.skillGroups ?? [])
-    .filter((g) => g.title && !/\d|\{\{/.test(g.title) && g.title.length <= 40)
-    .slice(0, 5);
+  const groups = (bp?.skillGroups ?? []).filter((g) => isSafeHeading(g.title)).slice(0, 5);
 
   const suggested = bp?.design ?? ctx.analysis.designSuggestion;
   const accent = isSafeAccent(suggested.accentColor) ? suggested.accentColor : ctx.tokens.defaultAccent;

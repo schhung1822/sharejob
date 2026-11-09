@@ -14,6 +14,9 @@ import {
 } from "@/server/tracking/events";
 import { forwardAdsEvent } from "@/server/tracking/server-events";
 import { hostOf } from "@/server/tracking/channel";
+import { hitRateLimit } from "@/server/rate-limit";
+import { hmac } from "@/lib/crypto";
+import { appBaseUrl } from "@/server/mcp/url";
 
 /** Bộ thu sự kiện first-party. Không lưu IP; chỉ đặt cookie định danh khi người dùng đồng ý Phân tích. */
 
@@ -31,7 +34,10 @@ const bodySchema = z.object({
     .string()
     .regex(/^[A-Za-z0-9_-]{8,64}$/)
     .optional(),
-  path: z.string().max(500),
+  path: z
+    .string()
+    .max(500)
+    .regex(/^\/(?!\/)/, "Đường dẫn phải bắt đầu bằng /"),
   title: str(200),
   referrer: str(500),
   utm: z
@@ -39,13 +45,41 @@ const bodySchema = z.object({
     .optional(),
   clickIdType: z.enum(["gclid", "fbclid", "ttclid"]).optional(),
   engagementMs: z.number().int().min(0).max(3_600_000).optional(),
-  value: z.number().finite().optional(),
+  value: z.number().finite().min(-1e9).max(1e9).optional(),
   props: z.record(z.string().max(40), z.union([z.string().max(200), z.number(), z.boolean()])).optional(),
 });
 
+/** Hạn mức mỗi IP (đã băm) mỗi phút - endpoint công khai, mỗi lượt ghi 1 dòng DB và có thể gọi Meta/TikTok. */
+const RATE_PER_MINUTE = 120;
+
+/** Đọc body tối đa `max` byte (kể cả khi không có Content-Length / chunked). null = quá lớn. */
+async function readLimited(req: NextRequest, max: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > max) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 export async function POST(req: NextRequest) {
-  const raw = await req.text();
-  if (raw.length > MAX_BYTES) return new NextResponse(null, { status: 413 });
+  const raw = await readLimited(req, MAX_BYTES);
+  if (raw === null) return new NextResponse(null, { status: 413 });
+  const ip = clientIp(req.headers);
+  if (ip) {
+    const rl = await hitRateLimit(`t:${hmac(`ratelimit|${ip}`).slice(0, 32)}`, "minute", RATE_PER_MINUTE);
+    if (!rl.ok) return new NextResponse(null, { status: 429, headers: { "retry-after": String(rl.retryAfterSec) } });
+  }
   let json: unknown;
   try {
     json = JSON.parse(raw);
@@ -66,7 +100,6 @@ export async function POST(req: NextRequest) {
     const session = await auth().catch(() => null);
     userId = session?.user?.id || null;
   }
-  const ip = clientIp(req.headers);
   const ctx = {
     ip,
     userAgent: req.headers.get("user-agent"),
@@ -96,7 +129,7 @@ export async function POST(req: NextRequest) {
   });
 
   if (consent.marketing && body.eventId && isTrackEvent(body.name)) {
-    const origin = process.env.APP_URL ?? req.nextUrl.origin;
+    const origin = (await appBaseUrl()) || req.nextUrl.origin;
     await forwardAdsEvent(
       {
         ...ctx,

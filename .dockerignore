@@ -13,3 +13,6 @@ deploy/certs
 deploy/generated
 storage
 *.log
+*.pem
+secrets
+.claude/settings.local.json

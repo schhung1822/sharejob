@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getViewer } from "@/server/auth/session";
 import { renderCvDocument } from "@/server/cv/pipeline";
-import { htmlToPdf } from "@/server/cv/pdf";
+import { htmlToPdf, PdfBusyError } from "@/server/cv/pdf";
 import { normalizeVi } from "@/lib/crypto";
 import { can } from "@/server/auth/rbac";
 import { audit } from "@/server/audit";
@@ -16,6 +16,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const viewer = await getViewer();
   if (!viewer) return NextResponse.json({ error: "Bạn cần đăng nhập." }, { status: 401 });
+  if (!/^[a-z0-9]{10,40}$/i.test(id)) return NextResponse.json({ error: "Không tìm thấy CV." }, { status: 404 });
   const cv = await db.cvDocument.findUnique({ where: { id } });
   if (!cv) return NextResponse.json({ error: "Không tìm thấy CV." }, { status: 404 });
   const isOwner = cv.userId === viewer.id;
@@ -46,6 +47,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       },
     });
   } catch (e) {
+    if (e instanceof PdfBusyError)
+      return NextResponse.json(
+        { error: "Hệ thống đang tạo nhiều PDF. Bạn thử lại sau ít giây nhé." },
+        { status: 503, headers: { "retry-after": "10" } },
+      );
     console.error("[pdf]", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "Không tạo được PDF. Bạn thử lại sau ít phút nhé." }, { status: 500 });
   }

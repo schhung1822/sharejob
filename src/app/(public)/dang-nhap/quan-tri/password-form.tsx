@@ -11,6 +11,7 @@ const MESSAGES: Record<string, string> = {
   totp_required: "Tài khoản đã bật xác thực 2 bước. Nhập mã 6 số từ ứng dụng xác thực.",
   totp_invalid: "Mã xác thực không đúng hoặc đã hết hạn.",
   locked: "Nhập sai quá nhiều lần. Tài khoản tạm khoá 15 phút, bạn thử lại sau nhé.",
+  rate_limited: "Có quá nhiều lần đăng nhập từ mạng của bạn. Bạn thử lại sau 15 phút nhé.",
 };
 
 export function AdminPasswordForm() {
@@ -33,7 +34,7 @@ export function AdminPasswordForm() {
           setCode("");
           setTimeout(() => codeRef.current?.focus(), 0);
         }
-        if (r.error === "invalid" || r.error === "locked") setPassword("");
+        if (r.error === "invalid" || r.error === "locked" || r.error === "rate_limited") setPassword("");
         setError(r.error);
       }
     });

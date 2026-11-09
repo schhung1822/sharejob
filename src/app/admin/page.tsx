@@ -5,7 +5,15 @@ import { requireAdmin } from "@/server/auth/session";
 import { can } from "@/server/auth/rbac";
 import { EmptyState, KpiCard, KpiGrid, PageHeader, Panel, PrimaryLink } from "@/components/page";
 import { Icon } from "@/components/icon";
-import { addDays, formatCurrency, formatNumber, formatPercent, formatRelative } from "@/lib/format";
+import {
+  addDays,
+  formatCurrency,
+  formatNumber,
+  formatPercent,
+  formatRelative,
+  startOfVnDay,
+  toDateInputValue as vnDay,
+} from "@/lib/format";
 import { OPEN_DSR } from "@/server/privacy/dsr";
 import { TrendChart } from "./_components/trend-chart";
 import { ToneBadge } from "./_components/ui";
@@ -14,14 +22,6 @@ export const metadata = { title: "Tổng quan" };
 export const dynamic = "force-dynamic";
 
 const SUBJECT_THRESHOLD = 100_000;
-
-function vnDay(d: Date) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
-}
-
-function startOfVnDay(d = new Date()) {
-  return new Date(`${vnDay(d)}T00:00:00+07:00`);
-}
 
 async function dailyCounts(table: "User" | "CvDocument", since: Date) {
   const rows =
@@ -83,7 +83,10 @@ export default async function AdminDashboard() {
       where: { status: { in: OPEN_DSR } },
       select: { dueAt: true, extendedDueAt: true, acknowledgedAt: true, acknowledgeDue: true },
     }),
-    db.consentRecord.groupBy({ by: ["subjectRef"] }).then((r) => r.length),
+    // Đếm ở DB (groupBy sẽ kéo toàn bộ subjectRef về bộ nhớ - tới hàng trăm nghìn dòng)
+    db.$queryRaw<Array<{ c: bigint }>>`SELECT count(DISTINCT "subjectRef") AS c FROM "ConsentRecord"`.then((r) =>
+      Number(r[0]?.c ?? 0),
+    ),
     db.aiCallLog.aggregate({ where: { createdAt: { gte: today } }, _sum: { cost: true } }),
     db.aiProvider.count({ where: { enabled: true } }),
     db.emailChannel.count({ where: { enabled: true } }),

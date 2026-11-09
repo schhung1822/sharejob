@@ -117,3 +117,18 @@ export function hostOf(url: string | null | undefined): string | null {
     return null;
   }
 }
+
+/**
+ * Chỉ gửi origin + đường dẫn cho Meta/TikTok: query/hash có thể chứa token (huỷ đăng ký, đăng nhập, khoá MCP)
+ * hoặc dữ liệu cá nhân.
+ */
+export function stripUrlForAds(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return null;
+  }
+}

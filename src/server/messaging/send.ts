@@ -6,10 +6,12 @@ import { redactText } from "@/lib/redact";
 import { enqueue } from "@/server/queue";
 import { getSetting } from "@/server/settings";
 import { getContact } from "@/server/profile/repo";
+import { appBaseUrl } from "@/server/mcp/url";
 import { sendEmail } from "./email";
 import { buildZnsData, firstNameOf, renderEmail, type RenderContext } from "./render";
 import { unsubscribeUrls } from "./unsubscribe";
 import { sendZns, type ZnsParam } from "./zns";
+import { isWithinWindow, nextSendTime } from "./window";
 
 /**
  * Lõi gửi tin. Nội dung được render tại thời điểm gửi (không lưu thân tin, không log PII).
@@ -24,7 +26,8 @@ export async function renderContext(): Promise<RenderContext> {
     getSetting("company"),
     getSetting("messaging"),
   ]);
-  const url = (process.env.APP_URL ?? site.url).replace(/\/+$/, "");
+  // Link trong tin gửi đi: không dùng Host của request (host-header injection)
+  const url = ((await appBaseUrl()) || site.url).replace(/\/+$/, "");
   return {
     site: { name: site.name, url },
     company: { name: company.name, address: company.address, email: company.email },
@@ -172,13 +175,44 @@ async function isSuppressed(channel: Channel, toHash: string): Promise<boolean> 
   return Boolean(await db.suppression.findUnique({ where: { channel_valueHash: { channel, valueHash: toHash } } }));
 }
 
-/** Job "message.send": gửi tin đã xếp hàng. Không ném lỗi (tránh gửi trùng khi retry). */
+/** Hash địa chỉ nhận tin HIỆN TẠI của người dùng (có thể đã đổi email/SĐT sau lúc xếp hàng). */
+async function currentTargetHash(userId: string, channel: Channel): Promise<string | null> {
+  const c = await getContact(userId);
+  if (channel === "EMAIL") return c.email ? emailHash(c.email) : null;
+  return c.phone ? phoneHash(c.phone) : null;
+}
+
+/** Tin marketing rơi ra ngoài khung giờ (do giãn tốc độ gửi): dời sang đầu khung kế tiếp, rải trong 15 phút. */
+const WINDOW_JITTER_MS = 15 * 60_000;
+
+/**
+ * Job "message.send": gửi tin đã xếp hàng. Không ném lỗi sau khi đã gọi nhà cung cấp (tránh gửi trùng khi retry).
+ * Chuyển trạng thái queued → sending nguyên tử: job chạy lại (stalled/retry) không gửi lần hai.
+ */
 export async function sendMessageJob(logId: string, vars: Record<string, string> = {}): Promise<void> {
   const log = await db.messageLog.findUnique({
     where: { id: logId },
     include: { campaign: true, user: { select: { status: true, marketingEmail: true, marketingZns: true } } },
   });
   if (!log || log.status !== "queued") return;
+
+  // NĐ 91/2020: kiểm tra khung giờ tại thời điểm gửi, không chỉ lúc phát chiến dịch.
+  if (log.purpose === "MARKETING") {
+    const s = await getSetting("messaging");
+    const now = new Date();
+    if (!isWithinWindow(now, s.windowStart, s.windowEnd)) {
+      const at = nextSendTime(now, s.windowStart, s.windowEnd);
+      const delay = at.getTime() - now.getTime() + Math.floor(Math.random() * WINDOW_JITTER_MS);
+      await enqueue("message.send", { logId, vars }, { delay });
+      return;
+    }
+  }
+
+  const claimed = await db.messageLog.updateMany({
+    where: { id: log.id, status: "queued" },
+    data: { status: "sending" },
+  });
+  if (claimed.count === 0) return;
 
   const finish = async (
     status: "sent" | "failed" | "skipped",
@@ -196,18 +230,29 @@ export async function sendMessageJob(logId: string, vars: Record<string, string>
     if (log.campaignId) await bumpCampaign(log.campaignId, status);
   };
 
-  if (log.campaign?.status === "CANCELLED") return finish("skipped", { error: "Chiến dịch đã huỷ" });
-  if (!log.userId || !log.user || log.user.status !== "ACTIVE")
-    return finish("skipped", { error: "Tài khoản không còn hoạt động" });
-  if (log.purpose === "MARKETING") {
-    const consented = log.channel === "EMAIL" ? log.user.marketingEmail : log.user.marketingZns;
-    if (!consented) return finish("skipped", { error: "Người nhận đã rút đồng ý" });
-    if (await isSuppressed(log.channel, log.toHash)) return finish("skipped", { error: "Đã huỷ đăng ký" });
+  let template: TemplateWithZns | null;
+  try {
+    if (log.campaign?.status === "CANCELLED") return await finish("skipped", { error: "Chiến dịch đã huỷ" });
+    if (!log.userId || !log.user || log.user.status !== "ACTIVE")
+      return await finish("skipped", { error: "Tài khoản không còn hoạt động" });
+    if (log.purpose === "MARKETING") {
+      const consented = log.channel === "EMAIL" ? log.user.marketingEmail : log.user.marketingZns;
+      if (!consented) return await finish("skipped", { error: "Người nhận đã rút đồng ý" });
+      const current = await currentTargetHash(log.userId, log.channel);
+      if (
+        (await isSuppressed(log.channel, log.toHash)) ||
+        (current && current !== log.toHash && (await isSuppressed(log.channel, current)))
+      )
+        return await finish("skipped", { error: "Đã huỷ đăng ký" });
+    }
+    template = log.campaign
+      ? await loadTemplate({ id: log.campaign.templateId })
+      : await loadTemplate({ key: log.templateKey ?? undefined });
+  } catch (e) {
+    // Lỗi trước khi gửi (DB tạm lỗi): trả về hàng đợi để BullMQ thử lại.
+    await db.messageLog.updateMany({ where: { id: log.id, status: "sending" }, data: { status: "queued" } });
+    throw e;
   }
-
-  const template = log.campaign
-    ? await loadTemplate({ id: log.campaign.templateId })
-    : await loadTemplate({ key: log.templateKey ?? undefined });
   if (!template) return finish("failed", { error: "Không tìm thấy mẫu tin" });
 
   try {
@@ -216,6 +261,29 @@ export async function sendMessageJob(logId: string, vars: Record<string, string>
   } catch (e) {
     await finish("failed", { error: safeError(e) });
   }
+}
+
+/** Tin ở trạng thái "sending" lâu hơn mốc này coi như tiến trình gửi bị gián đoạn. */
+export const STUCK_SENDING_MS = 3 * 86_400_000;
+
+/**
+ * Bảo trì: tin kẹt "sending" (worker chết giữa lúc gửi) → "failed", KHÔNG gửi lại tự động (có thể đã tới người nhận).
+ * MessageLog không có updatedAt nên dùng createdAt với mốc rộng (chiến dịch lớn có thể giãn nhiều giờ).
+ */
+export async function failStuckSending(now = new Date()): Promise<number> {
+  const stuck = await db.messageLog.findMany({
+    where: { status: "sending", createdAt: { lt: new Date(now.getTime() - STUCK_SENDING_MS) } },
+    select: { id: true, campaignId: true },
+    take: 5000,
+  });
+  for (const l of stuck) {
+    const r = await db.messageLog.updateMany({
+      where: { id: l.id, status: "sending" },
+      data: { status: "failed", error: "Tiến trình gửi bị gián đoạn - không rõ tin đã tới người nhận hay chưa" },
+    });
+    if (r.count && l.campaignId) await bumpCampaign(l.campaignId, "failed");
+  }
+  return stuck.length;
 }
 
 async function bumpCampaign(campaignId: string, status: "sent" | "failed" | "skipped") {

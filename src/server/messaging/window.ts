@@ -2,6 +2,7 @@
  * Khung giờ gửi tin marketing (giờ Việt Nam, UTC+7 cố định) và mốc thời gian dùng cho giới hạn tần suất.
  * Hàm thuần - không phụ thuộc DB, có unit test.
  */
+import { startOfVnDay } from "@/lib/format";
 
 const VN_OFFSET_MIN = 7 * 60;
 const DAY_MS = 86_400_000;
@@ -42,11 +43,8 @@ export function nextSendTime(now: Date, start: string, end: string): Date {
   return t;
 }
 
-/** 00:00 hôm nay theo giờ VN (dạng Date UTC). */
-export function startOfVnDay(now: Date): Date {
-  const shifted = now.getTime() + VN_OFFSET_MIN * 60_000;
-  return new Date(Math.floor(shifted / DAY_MS) * DAY_MS - VN_OFFSET_MIN * 60_000);
-}
+/** 00:00 hôm nay theo giờ VN (dạng Date UTC) - dùng chung helper trong lib/format. */
+export { startOfVnDay };
 
 /** Mốc 7 ngày gần nhất (tính cả hôm nay). */
 export function startOfVnWeekWindow(now: Date): Date {

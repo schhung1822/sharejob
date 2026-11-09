@@ -24,7 +24,8 @@ export function resolveRange(sp: RangeParams): {
   let key = sp.range ?? "28d";
   let fromDay: string;
   let toDay: string;
-  if (key === "custom" && sp.from && sp.to && DAY_RE.test(sp.from) && DAY_RE.test(sp.to) && sp.from <= sp.to) {
+  const validDay = (d: string | undefined): d is string => Boolean(d && DAY_RE.test(d) && !Number.isNaN(Date.parse(d)));
+  if (key === "custom" && validDay(sp.from) && validDay(sp.to) && sp.from <= sp.to) {
     fromDay = sp.from;
     toDay = sp.to > today ? today : sp.to;
     // giới hạn 400 ngày

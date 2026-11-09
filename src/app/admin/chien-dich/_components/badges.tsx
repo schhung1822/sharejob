@@ -46,6 +46,7 @@ export const CAMPAIGN_STATUS: Record<string, { label: string; tone: Tone }> = {
 
 export const MESSAGE_STATUS: Record<string, { label: string; tone: Tone }> = {
   queued: { label: "Đang chờ", tone: "info" },
+  sending: { label: "Đang gửi", tone: "warning" },
   sent: { label: "Đã gửi", tone: "success" },
   delivered: { label: "Đã nhận", tone: "success" },
   failed: { label: "Lỗi", tone: "danger" },

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { errorSummary, isNextNavigationError } from "@/lib/utils";
 
 /** Lỗi hiển thị được cho người dùng (tiếng Việt). Mọi lỗi khác bị thay bằng thông báo chung. */
 export class ActionError extends Error {
@@ -28,9 +29,7 @@ export async function runAction<T>(fn: () => Promise<T>, successMessage?: string
     const data = await fn();
     return { ok: true, data, message: successMessage };
   } catch (e) {
-    if (e && typeof e === "object" && "digest" in e && String((e as { digest: unknown }).digest).startsWith("NEXT_")) {
-      throw e; // redirect()/notFound() của Next
-    }
+    if (isNextNavigationError(e)) throw e; // redirect()/notFound() của Next
     if (e instanceof ActionError) return { ok: false, error: e.message, fieldErrors: e.fieldErrors };
     if (e instanceof z.ZodError) {
       return {
@@ -39,14 +38,7 @@ export async function runAction<T>(fn: () => Promise<T>, successMessage?: string
         fieldErrors: zodFieldErrors(e),
       };
     }
-    console.error("[action]", e instanceof Error ? e.message : e);
+    console.error("[action]", errorSummary(e, 300));
     return { ok: false, error: "Có lỗi xảy ra. Bạn thử lại sau ít phút nhé." };
   }
-}
-
-export function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown): T {
-  const r = schema.safeParse(data);
-  if (!r.success)
-    throw new ActionError("Thông tin chưa hợp lệ. Bạn kiểm tra lại các trường được đánh dấu.", zodFieldErrors(r.error));
-  return r.data;
 }

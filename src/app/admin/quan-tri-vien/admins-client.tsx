@@ -20,7 +20,7 @@ type Member = {
   since: string;
   lastLogin: string;
 };
-type Invite = { id: string; email: string; role: string; at: string };
+type Invite = { id: string; email: string; role: string; at: string; expired: boolean };
 type Role = { id: string; label: string; perms: string[] };
 
 export function AdminsManager({
@@ -96,13 +96,15 @@ export function AdminsManager({
         <section className="rounded-2xl border bg-card p-5">
           <h2 className="mb-3 font-semibold">Lời mời đang chờ</h2>
           <p className="mb-3 text-sm text-muted-foreground">
-            Người được mời đăng nhập bằng Google với đúng email này để nhận quyền.
+            Người được mời đăng nhập bằng Google với đúng email này để nhận quyền. Lời mời hết hạn sau 7 ngày - mời
+            lại để gia hạn.
           </p>
           <ul className="divide-y rounded-xl border">
             {invites.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
                 <span className="flex-1 truncate">{i.email}</span>
                 <ToneBadge>{label(i.role)}</ToneBadge>
+                {i.expired ? <ToneBadge tone="warning">Hết hạn</ToneBadge> : null}
                 <span className="text-xs text-muted-foreground">{i.at}</span>
                 <Button
                   variant="ghost"

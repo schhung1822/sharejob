@@ -2,10 +2,10 @@ import "server-only";
 import { db } from "@/lib/db";
 import { hmac } from "@/lib/crypto";
 import { audit } from "@/server/audit";
-import { redisConnection } from "@/server/queue";
 import { getSetting } from "@/server/settings";
 import { invalidateKeyCache } from "./keys";
 import { vnDateKey } from "./rate-limit";
+import { mcpRedis, redisCall } from "./redis";
 
 /**
  * Nhật ký gọi MCP (chỉ metadata - KHÔNG lưu tham số, nội dung, key hay URL) + phát hiện chia sẻ key
@@ -36,6 +36,8 @@ export function ipHashOf(ip: string | null | undefined): string | null {
 const AUTO_SUSPEND_REASON = "Dùng từ quá nhiều địa chỉ IP trong 24 giờ";
 /** Không có Redis: chỉ đếm IP trong DB mỗi N request của 1 key. */
 const DB_CHECK_EVERY = 20;
+/** Sau khi admin mở lại key: không tự khoá lại trong khoảng này. */
+const ADMIN_GRACE_MS = 86_400_000;
 
 const g = globalThis as unknown as { __mcpAbuseCounter?: Map<string, number> };
 const abuseCounter = (g.__mcpAbuseCounter ??= new Map());
@@ -80,21 +82,23 @@ export async function recordUsage(input: UsageInput): Promise<void> {
 
 /** Số IP khác nhau đã dùng key trong ngày (Redis) / 24 giờ (DB). null = bỏ qua lần này. */
 async function distinctIps(keyId: string, ipHash: string): Promise<number | null> {
-  const redis = redisConnection();
+  const redis = mcpRedis();
   if (redis) {
     const k = `mcp:ips:${keyId}:${vnDateKey()}`;
     try {
-      const res = await redis
-        .multi()
-        .sadd(k, ipHash)
-        .expire(k, 2 * 86_400)
-        .scard(k)
-        .exec();
+      const res = await redisCall(
+        redis
+          .multi()
+          .sadd(k, ipHash)
+          .expire(k, 2 * 86_400)
+          .scard(k)
+          .exec(),
+      );
       const v = res?.[2]?.[1];
       return typeof v === "number" ? v : Number(v) || null;
     } catch {
       console.error("[mcp]", "abuse_redis_error");
-      return null;
+      // rơi xuống đếm trong DB (thưa hơn)
     }
   }
   const n = (abuseCounter.get(keyId) ?? 0) + 1;
@@ -108,14 +112,27 @@ async function distinctIps(keyId: string, ipHash: string): Promise<number | null
   return rows.length;
 }
 
-/** Vượt `mcp.maxIpsPerDay` và bật `autoSuspendOnAbuse` → tạm khoá key (statusChangedBy "system"). */
+/**
+ * Vượt `mcp.maxIpsPerDay` và bật `autoSuspendOnAbuse` → tạm khoá key (statusChangedBy "system").
+ * Key vừa được quản trị viên mở lại trong 24 giờ thì KHÔNG tự khoá lại: tập IP của ngày vẫn còn đầy,
+ * nếu không có ngoại lệ này request kế tiếp sẽ khoá lại ngay sau khi admin mở. Admin vẫn thấy cảnh báo "nghi lạm dụng".
+ */
 export async function checkAbuse(keyId: string, ipHash: string): Promise<boolean> {
   const count = await distinctIps(keyId, ipHash);
   if (count === null) return false;
   const cfg = await getSetting("mcp");
   if (count <= cfg.maxIpsPerDay || !cfg.autoSuspendOnAbuse) return false;
   const res = await db.mcpKey.updateMany({
-    where: { id: keyId, status: "ACTIVE" },
+    where: {
+      id: keyId,
+      status: "ACTIVE",
+      OR: [
+        { statusChangedAt: null },
+        { statusChangedAt: { lt: new Date(Date.now() - ADMIN_GRACE_MS) } },
+        { statusChangedBy: null },
+        { statusChangedBy: "system" },
+      ],
+    },
     data: {
       status: "SUSPENDED",
       statusChangedBy: "system",
@@ -142,7 +159,15 @@ export async function checkAbuse(keyId: string, ipHash: string): Promise<boolean
 
 /* ---------------- metadata để ghi nhật ký (chỉ tên, không tham số) ---------------- */
 
-export type RpcMeta = { method: string; tool: string | null; client: string | null; toolCalls: number };
+export type RpcMeta = {
+  method: string;
+  tool: string | null;
+  client: string | null;
+  /** Số `tools/call` trong request (batch có thể nhiều) - tính hạn mức ngày. */
+  toolCalls: number;
+  /** Số thông điệp JSON-RPC trong request (batch = độ dài mảng) - tính hạn mức phút. */
+  messages: number;
+};
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -154,7 +179,7 @@ const TOOL_RE = /^[a-z0-9_-]{1,64}$/;
 /** Lấy method, tên tool, tên client - không bao giờ lấy arguments. */
 export function extractMeta(body: unknown): RpcMeta {
   const messages = Array.isArray(body) ? body : [body];
-  const meta: RpcMeta = { method: "unknown", tool: null, client: null, toolCalls: 0 };
+  const meta: RpcMeta = { method: "unknown", tool: null, client: null, toolCalls: 0, messages: messages.length };
   let first = true;
   for (const m of messages) {
     if (!isRecord(m) || typeof m.method !== "string") continue;

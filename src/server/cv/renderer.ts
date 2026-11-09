@@ -39,16 +39,70 @@ function compile(html: string) {
   return fn;
 }
 
+/** Giải mã thực thể HTML dạng số / vài thực thể tên hay dùng để lách bộ lọc (VD `jav&#97;script:`). */
+function decodeHtmlEntities(s: string): string {
+  return s
+    .replace(/&#x([0-9a-f]+);?/gi, (_m, h: string) => safeChar(parseInt(h, 16)))
+    .replace(/&#(\d+);?/g, (_m, d: string) => safeChar(Number(d)))
+    .replace(/&(colon|tab|newline|lpar|rpar|sol|period);/gi, (_m, n: string) => NAMED_ENTITIES[n.toLowerCase()] ?? "");
+}
+const NAMED_ENTITIES: Record<string, string> = {
+  colon: ":",
+  tab: "\t",
+  newline: "\n",
+  lpar: "(",
+  rpar: ")",
+  sol: "/",
+  period: ".",
+};
+function safeChar(code: number): string {
+  return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
+}
+
+/** Giải mã escape CSS (`\72` → `r`, `\(` → `(`) để không lách được bằng `u\72l(` hay `\@import`. */
+function decodeCssEscapes(s: string): string {
+  return s
+    .replace(/\\([0-9a-f]{1,6})\s?/gi, (_m, h: string) => safeChar(parseInt(h, 16)))
+    .replace(/\\([^\n0-9a-f])/gi, "$1");
+}
+
+/** Bỏ khoảng trắng/ký tự điều khiển mà trình duyệt bỏ qua trong scheme URL (`java\tscript:`). */
+const squash = (s: string) => s.replace(/[\s\p{Cc}]+/gu, "");
+
+const BLOCKED_TAGS = /<\s*\/?\s*(script|iframe|object|embed|frame|frameset|portal|applet|base|meta|link|form|style)\b/i;
+const BLOCKED_SCHEMES = /(javascript|vbscript|livescript):|data:text\/html|data:image\/svg/i;
+/** Tải tài nguyên ngoài (http, //host, file:) qua thuộc tính HTML. */
+const REMOTE_ATTR = /\b(src|srcset|poster|background|href|action|formaction|xlink:href|data)\s*=\s*["']?\s*(https?:|\/\/|\\\\|file:|ftp:)/i;
+/** `url(...)` không phải data: (CSS nội tuyến hoặc CSS mẫu). */
+const NON_DATA_URL = /url\(\s*["']?\s*(?!data:(image\/(png|jpe?g|webp|gif)|font\/))/i;
+
 export function validateTemplateHtml(html: string): { ok: true } | { ok: false; error: string } {
   try {
     hb.precompile(html);
     if (/\{\{\{|\{\{\s*&/.test(html)) return { ok: false, error: "Không dùng {{{ }}} hoặc {{& }} - dữ liệu phải luôn được escape." };
-    if (/<script|javascript:|on\w+\s*=|<iframe|<object|<embed/i.test(html))
-      return { ok: false, error: "Template không được chứa script, iframe hoặc thuộc tính sự kiện (on...)." };
+    const decoded = decodeHtmlEntities(html);
+    if (BLOCKED_TAGS.test(decoded) || /<script|on\w+\s*=|\bsrcdoc\s*=/i.test(decoded) || BLOCKED_SCHEMES.test(squash(decoded)))
+      return {
+        ok: false,
+        error:
+          "Template không được chứa script, iframe, form, meta/base/link/style, thuộc tính sự kiện (on...) hoặc liên kết javascript:.",
+      };
+    if (REMOTE_ATTR.test(decoded) || NON_DATA_URL.test(decodeCssEscapes(decoded)))
+      return { ok: false, error: "Template không được tải tài nguyên từ bên ngoài (http, //, file:). Dùng ảnh data: nếu cần." };
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message.split("\n")[0] : "Cú pháp template lỗi" };
   }
+}
+
+/** CSS của mẫu: không tải tài nguyên ngoài, không thoát khỏi thẻ <style>, không biểu thức cũ của IE/Firefox. */
+export function validateTemplateCss(css: string): { ok: true } | { ok: false; error: string } {
+  if (/<\/?\s*style|<\s*script|<!--/i.test(css)) return { ok: false, error: "CSS không được chứa </style>, <script> hoặc <!--." };
+  const decoded = decodeCssEscapes(css);
+  if (/@import|expression\s*\(|-moz-binding|behavior\s*:/i.test(decoded) || NON_DATA_URL.test(decoded))
+    return { ok: false, error: "CSS không được tải tài nguyên từ bên ngoài (@import, url(...) không phải data:)." };
+  if (/<\/?\s*style|<\s*script/i.test(decoded)) return { ok: false, error: "CSS không được chứa </style> hoặc <script>." };
+  return { ok: true };
 }
 
 const LABELS = {

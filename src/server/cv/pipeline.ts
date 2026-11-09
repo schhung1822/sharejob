@@ -6,9 +6,11 @@ import { db } from "@/lib/db";
 import { decryptJson, encryptJson } from "@/lib/crypto";
 import { redact } from "@/lib/redact";
 import { ActionError } from "@/lib/action";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, startOfVnDay } from "@/lib/format";
+import { appBaseUrl } from "@/server/mcp/url";
 import { getSetting } from "@/server/settings";
 import { enqueue } from "@/server/queue";
+import { hitRateLimit } from "@/server/rate-limit";
 import { getProfile } from "@/server/profile/repo";
 import { profileSchema } from "@/server/profile/schema";
 import { jdAnalysisSchema, type JdAnalysis } from "@/server/ai/schemas";
@@ -28,12 +30,8 @@ import {
 import { cvContentSchema, cvDesignStateSchema, type CvContent, type CvDesignState, type MatchReport } from "./types";
 
 export const MIN_JD_CHARS = 80;
-
-function vnDayStart(): Date {
-  const d = new Date(Date.now() + 7 * 3600_000);
-  d.setUTCHours(0, 0, 0, 0);
-  return new Date(d.getTime() - 7 * 3600_000);
-}
+/** Số lần tạo/tạo lại CV (mỗi lần gọi AI lập khung) mỗi ngày = maxCvPerDay × hệ số này. */
+export const BUILD_QUOTA_FACTOR = 5;
 
 /** Tạo CV mới từ JD: che thông tin liên hệ, lưu JD, đưa vào hàng đợi phân tích. */
 export async function createCvFromJd(
@@ -46,10 +44,14 @@ export async function createCvFromJd(
   if (text.length < MIN_JD_CHARS)
     throw new ActionError(`JD quá ngắn. Bạn dán đầy đủ mô tả công việc (ít nhất ${MIN_JD_CHARS} ký tự) nhé.`);
   if (text.length > cfg.maxJdChars) throw new ActionError(`JD quá dài (tối đa ${formatNumber(cfg.maxJdChars)} ký tự).`);
-  const today = await db.cvDocument.count({ where: { userId, createdAt: { gte: vnDayStart() } } });
-  if (today >= cfg.maxCvPerDay)
-    throw new ActionError(`Bạn đã tạo ${cfg.maxCvPerDay} CV hôm nay. Bạn quay lại vào ngày mai nhé.`);
+  const today = await db.cvDocument.count({ where: { userId, createdAt: { gte: startOfVnDay() } } });
+  const limitMsg = `Bạn đã tạo ${cfg.maxCvPerDay} CV hôm nay. Bạn quay lại vào ngày mai nhé.`;
+  if (today >= cfg.maxCvPerDay) throw new ActionError(limitMsg);
   await assertNotOwnProfile(userId, text);
+  // Bộ đếm nguyên tử theo ngày (Redis INCR, không Redis thì bộ nhớ tiến trình): đếm DB ở trên không chặn được
+  // nhiều yêu cầu song song, cũng không chặn được việc xoá CV rồi tạo lại để lách hạn mức (mỗi lần tốn một lượt AI).
+  const quota = await hitRateLimit(`cv:create:${userId}`, "day", cfg.maxCvPerDay, { refundOnReject: true });
+  if (!quota.ok) throw new ActionError(limitMsg);
   const r = redact(text);
   const hash = createHash("sha256").update(r.text).digest("hex");
   const cv = await db.$transaction(async (tx) => {
@@ -60,6 +62,15 @@ export async function createCvFromJd(
   });
   await enqueue("cv.analyze", { cvId: cv.id });
   return cv.id;
+}
+
+/** Mỗi lần tạo lại / thử lại tốn một lượt gọi AI - giới hạn theo ngày để không bị spam tốn chi phí. */
+export async function consumeBuildQuota(userId: string): Promise<void> {
+  const cfg = await getSetting("ai");
+  const r = await hitRateLimit(`cv:build:${userId}`, "day", cfg.maxCvPerDay * BUILD_QUOTA_FACTOR, {
+    refundOnReject: true,
+  });
+  if (!r.ok) throw new ActionError("Bạn đã tạo lại CV nhiều lần hôm nay. Bạn quay lại vào ngày mai nhé.");
 }
 
 function friendlyError(e: unknown): string {
@@ -82,8 +93,9 @@ function pickTemplate(templates: ParsedTemplate[], analysis: JdAnalysis): Parsed
 
 export async function analyzeJob(cvId: string): Promise<void> {
   const cv = await db.cvDocument.findUnique({ where: { id: cvId }, include: { jd: true } });
-  if (!cv || cv.status === "READY") return;
-  await db.cvDocument.update({ where: { id: cvId }, data: { status: "ANALYZING", error: null } });
+  // Chỉ chạy khi CV đang chờ phân tích: job lặp lại (BullMQ retry/stalled, bấm Thử lại 2 lần) không được
+  // ghi đè CV đã chọn mẫu, đang tạo hoặc đã xong.
+  if (!cv || cv.status !== "ANALYZING") return;
   try {
     const analysis = await analyzeJd(cv.jd.redactedText, cvId);
     const templates = await listActiveTemplates();
@@ -95,8 +107,8 @@ export async function analyzeJob(cvId: string): Promise<void> {
           accentColor: isSafeAccent(suggestion.accentColor) ? suggestion.accentColor : tpl.tokens.defaultAccent,
         })
       : null;
-    await db.cvDocument.update({
-      where: { id: cvId },
+    const done = await db.cvDocument.updateMany({
+      where: { id: cvId, status: "ANALYZING" },
       data: {
         status: "WAITING_TEMPLATE",
         analysis: analysis as object,
@@ -105,15 +117,22 @@ export async function analyzeJob(cvId: string): Promise<void> {
         design: (design ?? undefined) as object | undefined,
       },
     });
-    await db.jobDescription.update({ where: { id: cv.jdId }, data: { title: analysis.jobTitle.slice(0, 140) } });
+    if (done.count === 0) return;
+    await db.jobDescription.updateMany({ where: { id: cv.jdId }, data: { title: analysis.jobTitle.slice(0, 140) } });
   } catch (e) {
-    await db.cvDocument.update({ where: { id: cvId }, data: { status: "FAILED", error: friendlyError(e) } });
+    await markFailed(cvId, "ANALYZING", e);
   }
+}
+
+/** Đánh dấu lỗi chỉ khi CV vẫn ở trạng thái của job (không đè CV đã xong / đã bị xoá). */
+async function markFailed(cvId: string, from: "ANALYZING" | "BUILDING", e: unknown) {
+  await db.cvDocument.updateMany({ where: { id: cvId, status: from }, data: { status: "FAILED", error: friendlyError(e) } });
 }
 
 export async function buildJob(cvId: string): Promise<void> {
   const cv = await db.cvDocument.findUnique({ where: { id: cvId } });
-  if (!cv) return;
+  // Job lặp lại sau khi CV đã xong không được chạy lại: sẽ xoá bản sửa tay của ứng viên và gửi email trùng.
+  if (!cv || cv.status !== "BUILDING") return;
   try {
     const analysis = jdAnalysisSchema.safeParse(cv.analysis);
     if (!analysis.success) throw new ActionError("Chưa có kết quả phân tích JD. Bạn bấm Thử lại nhé.");
@@ -148,8 +167,8 @@ export async function buildJob(cvId: string): Promise<void> {
       analysis.data.criteria,
     );
     const { rejected, ...blueprint } = sanitized;
-    await db.cvDocument.update({
-      where: { id: cvId },
+    const saved = await db.cvDocument.updateMany({
+      where: { id: cvId, status: "BUILDING" },
       data: {
         status: "READY",
         templateId: tpl.id,
@@ -163,12 +182,13 @@ export async function buildJob(cvId: string): Promise<void> {
         error: null,
       },
     });
-    const base = process.env.APP_URL ?? "";
+    if (saved.count === 0) return; // job khác đã hoàn tất hoặc CV đã bị xoá - không gửi email trùng
+    const base = await appBaseUrl();
     await sendTransactional(cv.userId, "cv_ready", { cvTitle: cv.title, link: `${base}/app/cv/${cvId}` });
     const { trackServerEvent } = await import("@/server/tracking/server-events");
     await trackServerEvent("cv_created", { userId: cv.userId, eventId: `cvc_${cvId}`, props: { template: tpl.slug } });
   } catch (e) {
-    await db.cvDocument.update({ where: { id: cvId }, data: { status: "FAILED", error: friendlyError(e) } });
+    await markFailed(cvId, "BUILDING", e);
   }
 }
 

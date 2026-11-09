@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { decryptOptional } from "@/lib/crypto";
 import { requireAdmin } from "@/server/auth/session";
 import { EmptyState, PageHeader } from "@/components/page";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, vnDayEnd, vnDayStart } from "@/lib/format";
 import { Pagination, parsePage, ToneBadge } from "../_components/ui";
 import { AuditFilters } from "./audit-filters";
 
@@ -27,12 +27,10 @@ export default async function AuditPage({
   if (sp.actor === "system") where.actorId = null;
   else if (sp.actor) where.actorId = sp.actor;
   if (sp.target) where.targetId = sp.target;
-  if (sp.from || sp.to) {
-    where.createdAt = {
-      ...(sp.from ? { gte: new Date(`${sp.from}T00:00:00+07:00`) } : {}),
-      ...(sp.to ? { lte: new Date(`${sp.to}T23:59:59.999+07:00`) } : {}),
-    };
-  }
+  // Ngày sai định dạng (sửa tay trên URL) → bỏ qua thay vì lỗi truy vấn
+  const from = sp.from ? vnDayStart(sp.from) : null;
+  const to = sp.to ? vnDayEnd(sp.to) : null;
+  if (from || to) where.createdAt = { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) };
 
   const [total, logs, actions, admins] = await Promise.all([
     db.auditLog.count({ where }),
@@ -97,7 +95,8 @@ export default async function AuditPage({
                       )}
                     </td>
                     <td className="px-3 py-2.5">
-                      <Link prefetch={false}
+                      <Link
+                        prefetch={false}
                         href={`/admin/nhat-ky?action=${encodeURIComponent(l.action)}`}
                         className="font-mono text-xs hover:text-primary"
                       >
@@ -107,7 +106,11 @@ export default async function AuditPage({
                     <td className="px-3 py-2.5 text-xs">
                       {l.targetType ? (
                         l.targetType === "user" && l.targetId ? (
-                          <Link prefetch={false} href={`/admin/ung-vien/${l.targetId}`} className="font-mono hover:text-primary">
+                          <Link
+                            prefetch={false}
+                            href={`/admin/ung-vien/${l.targetId}`}
+                            className="font-mono hover:text-primary"
+                          >
                             user · {l.targetId.slice(-8)}
                           </Link>
                         ) : (

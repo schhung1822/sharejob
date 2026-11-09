@@ -68,7 +68,11 @@ export async function saveProfile(userId: string, profile: Profile, avatar?: str
     new Set(profile.education.map((e) => e.schoolId).filter((x): x is string => Boolean(x))),
   );
   const validFields = await db.fieldCategory.findMany({ where: { id: { in: fieldIds } }, select: { id: true } });
-  const validSchools = await db.school.findMany({ where: { id: { in: schoolIds } }, select: { id: true } });
+  // Chỉ liên kết trường ACTIVE hoặc mục chờ duyệt do chính người dùng đề xuất (bỏ qua mục bị từ chối / của người khác).
+  const validSchools = await db.school.findMany({
+    where: { id: { in: schoolIds }, OR: [{ status: "ACTIVE" }, { status: "PENDING", suggestedBy: userId }] },
+    select: { id: true },
+  });
   const common = {
     fullNameEnc: encrypt(fullName),
     nameTokens: nameTokens(fullName),

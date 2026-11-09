@@ -107,14 +107,33 @@ function failureMessage(e: unknown): string {
 
 /* ---------------- Job knowledge.extract ---------------- */
 
+/** Nguồn ở trạng thái Đang xử lý quá lâu (job chết giữa chừng) → được nhận lại / chạy lại. */
+export const EXTRACT_STALE_MS = 10 * 60_000;
+
 /**
  * Đọc nguồn → AI → tạo bản nháp. Không ném lỗi ra ngoài (tránh BullMQ thử lại vô hạn):
  * lỗi được ghi vào nguồn (FAILED + thông điệp an toàn) để admin bấm "Chạy lại".
  */
 export async function extractKnowledgeJob(sourceId: string): Promise<void> {
+  // Nhận việc nguyên tử: job trùng (bấm Chạy lại 2 lần, BullMQ chạy lại job "stalled") không chạy song song
+  // → không gọi AI 2 lần, không tự xuất bản trùng. `processedAt` của nguồn PROCESSING = lúc bắt đầu xử lý.
+  const now = new Date();
+  const claimed = await db.knowledgeSource.updateMany({
+    where: {
+      id: sourceId,
+      OR: [
+        { status: "PENDING" },
+        {
+          status: "PROCESSING",
+          OR: [{ processedAt: null }, { processedAt: { lt: new Date(now.getTime() - EXTRACT_STALE_MS) } }],
+        },
+      ],
+    },
+    data: { status: "PROCESSING", error: null, processedAt: now },
+  });
+  if (claimed.count === 0) return;
   const source = await db.knowledgeSource.findUnique({ where: { id: sourceId } });
-  if (!source || (source.status !== "PENDING" && source.status !== "PROCESSING")) return;
-  await db.knowledgeSource.update({ where: { id: sourceId }, data: { status: "PROCESSING", error: null } });
+  if (!source) return;
 
   const hint = parseHint(source.hint);
   try {
@@ -283,7 +302,48 @@ const isType = (s: string): s is KnowledgeEntityType => (KNOWLEDGE_ENTITY_TYPES 
 const asRecord = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? { ...(v as Record<string, unknown>) } : {};
 
+/** Giữ chỗ duyệt 1 bản nháp tối đa chừng này (tiến trình chết giữa chừng → người khác duyệt lại được). */
+export const APPROVE_LEASE_MS = 2 * 60_000;
+
+/** Điều kiện "chưa ai đang duyệt": bản nháp chờ, chưa có giữ chỗ hoặc giữ chỗ đã quá hạn. */
+export function draftFreeWhere(now: Date) {
+  return {
+    status: "PENDING" as const,
+    OR: [{ reviewedAt: null }, { reviewedAt: { lt: new Date(now.getTime() - APPROVE_LEASE_MS) } }],
+  };
+}
+
+/**
+ * Duyệt 1 bản nháp. Giữ chỗ nguyên tử (`reviewedAt` = mốc giữ chỗ khi còn PENDING) TRƯỚC khi ghi vào kho:
+ * 2 lần duyệt song song (bấm 2 lần, 2 admin, Duyệt tất cả + duyệt lẻ, 2 tiêu chí cùng kéo theo 1 vị trí mới)
+ * không thể tạo 2 thực thể trùng. Lỗi → nhả chỗ.
+ */
 export async function approveKnowledgeDraft(draftId: string, opts: ApproveOpts): Promise<ApproveResult> {
+  const leaseAt = new Date();
+  const claim = await db.knowledgeDraft.updateMany({
+    where: { id: draftId, ...draftFreeWhere(leaseAt) },
+    data: { reviewedAt: leaseAt, reviewedBy: opts.actorId },
+  });
+  if (claim.count === 0) {
+    const cur = await db.knowledgeDraft.findUnique({ where: { id: draftId }, select: { status: true } });
+    if (!cur) throw new ActionError("Bản nháp không còn tồn tại.");
+    if (cur.status !== "PENDING") throw new ActionError("Bản nháp này đã được xử lý.");
+    throw new ActionError("Bản nháp đang được duyệt (có thể bởi người khác). Bạn đợi một chút rồi tải lại trang.");
+  }
+  try {
+    return await approveClaimedDraft(draftId, leaseAt, opts);
+  } catch (e) {
+    await db.knowledgeDraft
+      .updateMany({
+        where: { id: draftId, status: "PENDING", reviewedAt: leaseAt },
+        data: { reviewedAt: null, reviewedBy: null },
+      })
+      .catch(() => undefined);
+    throw e;
+  }
+}
+
+async function approveClaimedDraft(draftId: string, leaseAt: Date, opts: ApproveOpts): Promise<ApproveResult> {
   const draft = await db.knowledgeDraft.findUnique({ where: { id: draftId } });
   if (!draft) throw new ActionError("Bản nháp không còn tồn tại.");
   if (draft.status !== "PENDING") throw new ActionError("Bản nháp này đã được xử lý.");
@@ -359,7 +419,7 @@ export async function approveKnowledgeDraft(draftId: string, opts: ApproveOpts):
   });
 
   const claimed = await db.knowledgeDraft.updateMany({
-    where: { id: draft.id, status: "PENDING" },
+    where: { id: draft.id, status: "PENDING", reviewedAt: leaseAt },
     data: {
       status: "APPROVED",
       resultId: id,

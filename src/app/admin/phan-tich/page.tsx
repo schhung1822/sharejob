@@ -46,7 +46,7 @@ export default async function AnalyticsPage({
   await requireAdmin("dashboard.view");
   const sp = await searchParams;
   const r = resolveRange(sp);
-  const acqDim: AcqDimension = sp.acq && sp.acq in ACQ_DIMENSIONS ? (sp.acq as AcqDimension) : "channel";
+  const acqDim: AcqDimension = sp.acq && Object.hasOwn(ACQ_DIMENSIONS, sp.acq) ? (sp.acq as AcqDimension) : "channel";
   const techDim: TechDimension = TECH_TABS.some((t) => t.key === sp.tech) ? (sp.tech as TechDimension) : "device";
 
   const [ov, prevOv, series, prevSeries, rt, acq, pg, tc, ev, fn] = await Promise.all([

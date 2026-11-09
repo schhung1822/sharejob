@@ -7,6 +7,9 @@ import { getSetting } from "@/server/settings";
 import { selectRecipients, SKIP_REASON_LABELS, type AudienceResult, type AudienceUser } from "./audience";
 import { nextSendTime, startOfVnDay, startOfVnWeekWindow, throttleDelay } from "./window";
 
+/** Trạng thái MessageLog tính vào giới hạn tần suất (đã/đang/sắp gửi). */
+const COUNTED_STATUSES = ["queued", "sending", "sent", "delivered"] as const;
+
 /** Tính tập người nhận (dùng cho xem trước và khi phát chiến dịch). */
 export async function computeAudience(
   channel: Channel,
@@ -36,32 +39,18 @@ export async function computeAudience(
     .filter((h): h is string => Boolean(h));
   const settings = await getSetting("messaging");
   const now = new Date();
+  const marketingSince = (since: Date) =>
+    db.messageLog.groupBy({
+      by: ["userId"],
+      where: { purpose: "MARKETING", status: { in: [...COUNTED_STATUSES] }, createdAt: { gte: since } },
+      _count: { _all: true },
+    });
   const [supp, day, week] = await Promise.all([
     hashes.length
       ? db.suppression.findMany({ where: { channel, valueHash: { in: hashes } }, select: { valueHash: true } })
       : Promise.resolve([]),
-    purpose === "MARKETING"
-      ? db.messageLog.groupBy({
-          by: ["userId"],
-          where: {
-            purpose: "MARKETING",
-            status: { in: ["queued", "sent", "delivered"] },
-            createdAt: { gte: startOfVnDay(now) },
-          },
-          _count: { _all: true },
-        })
-      : Promise.resolve([]),
-    purpose === "MARKETING"
-      ? db.messageLog.groupBy({
-          by: ["userId"],
-          where: {
-            purpose: "MARKETING",
-            status: { in: ["queued", "sent", "delivered"] },
-            createdAt: { gte: startOfVnWeekWindow(now) },
-          },
-          _count: { _all: true },
-        })
-      : Promise.resolve([]),
+    purpose === "MARKETING" ? marketingSince(startOfVnDay(now)) : Promise.resolve([]),
+    purpose === "MARKETING" ? marketingSince(startOfVnWeekWindow(now)) : Promise.resolve([]),
   ]);
   const toMap = (rows: Array<{ userId: string | null; _count: { _all: number } }>) =>
     new Map(rows.filter((r) => r.userId).map((r) => [r.userId as string, r._count._all]));

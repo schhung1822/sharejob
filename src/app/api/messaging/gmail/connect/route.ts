@@ -31,5 +31,5 @@ export async function GET(req: Request) {
     path: "/api/messaging/gmail",
     maxAge: 600,
   });
-  return NextResponse.redirect(gmailAuthUrl(cfg.clientId, state));
+  return NextResponse.redirect(await gmailAuthUrl(cfg.clientId, state));
 }

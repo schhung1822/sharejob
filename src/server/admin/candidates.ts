@@ -5,7 +5,9 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { decryptOptional } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
+import type { AdminRole } from "@prisma/client";
 import { assertAdmin, assertReauth } from "@/server/auth/session";
+import { can } from "@/server/auth/rbac";
 import { audit } from "@/server/audit";
 import { invalidateKeyCache } from "@/server/mcp/keys";
 import { buildCandidateWhere, candidateFilterSchema } from "@/server/candidates/filter";
@@ -13,6 +15,19 @@ import { EraseBlocked, scheduleErase } from "@/server/privacy/erase";
 import { formatDate } from "@/lib/format";
 
 const ids = z.array(z.string().min(1)).min(1, "Chọn ít nhất 1 ứng viên").max(500);
+
+/**
+ * Tài khoản quản trị viên chỉ được khoá/xoá bởi người có quyền quản lý quản trị viên (chủ sở hữu) -
+ * tránh "Hỗ trợ" khoá "Quản trị" hay "Quản trị" xoá chủ sở hữu thứ hai qua màn hình Ứng viên.
+ */
+async function assertCanManageAdminTargets(role: AdminRole, userIds: string[], verb: string) {
+  if (can(role, "admins.manage") || userIds.length === 0) return;
+  const admins = await db.adminMember.count({ where: { userId: { in: userIds } } });
+  if (admins > 0)
+    throw new ActionError(
+      `Danh sách có tài khoản quản trị viên. Chỉ chủ sở hữu được ${verb} tài khoản quản trị tại Admin › Quản trị viên.`,
+    );
+}
 
 export async function tagCandidates(input: { userIds: string[]; tagId: string; remove?: boolean }) {
   return runAction(
@@ -51,6 +66,7 @@ export async function setCandidatesLocked(input: { userIds: string[]; locked: bo
       const admin = await assertAdmin("candidates.edit");
       const data = z.object({ userIds: ids, locked: z.boolean() }).parse(input);
       const targets = data.userIds.filter((id) => id !== admin.id);
+      await assertCanManageAdminTargets(admin.admin.role, targets, "khoá/mở khoá");
       const owners = await db.adminMember.findMany({
         where: { userId: { in: targets }, role: "OWNER" },
         select: { userId: true },
@@ -58,7 +74,8 @@ export async function setCandidatesLocked(input: { userIds: string[]; locked: bo
       if (data.locked && owners.length) throw new ActionError("Không thể khoá tài khoản chủ sở hữu.");
       const r = await db.user.updateMany({
         where: { id: { in: targets }, status: { not: "DELETED" } },
-        data: { status: data.locked ? "LOCKED" : "ACTIVE" },
+        // Khoá → thu hồi mọi phiên: mở khoá lại cũng không làm phiên cũ "sống lại"
+        data: data.locked ? { status: "LOCKED", sessionVersion: { increment: 1 } } : { status: "ACTIVE" },
       });
       // Khoá MCP của các tài khoản này có hiệu lực ngay (cache xác thực key 60 giây)
       for (const id of targets) await invalidateKeyCache({ userId: id });
@@ -83,6 +100,7 @@ export async function deleteCandidates(input: { userIds: string[]; code: string;
       .object({ userIds: ids, reason: z.string().trim().max(300).optional() })
       .parse({ userIds: input.userIds, reason: input.reason });
     if (data.userIds.includes(admin.id)) throw new ActionError("Bạn không thể tự xoá tài khoản của mình ở đây.");
+    await assertCanManageAdminTargets(admin.admin.role, data.userIds, "xoá");
     let done = 0;
     const blocked: string[] = [];
     for (const userId of data.userIds) {
@@ -174,19 +192,4 @@ export async function exportCandidatesCsv(input: { filter?: unknown; userIds?: s
       filename: `ung-vien-${new Date().toISOString().slice(0, 10)}.csv`,
     };
   }, "Đã xuất dữ liệu.");
-}
-
-export async function saveSegment(input: { name: string; filter: unknown }) {
-  return runAction(async () => {
-    const admin = await assertAdmin("campaigns.send");
-    const data = z
-      .object({ name: z.string().trim().min(2, "Nhập tên phân khúc").max(80), filter: candidateFilterSchema })
-      .parse(input);
-    const seg = await db.segment.create({
-      data: { name: data.name, filter: data.filter as object, createdBy: admin.id },
-    });
-    await audit({ actorId: admin.id, action: "segment.create", targetType: "segment", targetId: seg.id });
-    revalidatePath("/admin/phan-khuc");
-    return { id: seg.id };
-  }, "Đã lưu phân khúc.");
 }

@@ -68,3 +68,10 @@ Mã hoá: `lib/crypto.ts` - AES-256-GCM, IV ngẫu nhiên, lưu `v{keyVersion}:{
 3. Thêm email/SĐT hash vào `Suppression` nếu người dùng yêu cầu không liên hệ lại.
 4. Backup: hết hạn tự nhiên theo chu kỳ (mặc định 30 ngày) - ghi rõ trong Chính sách bảo mật.
 5. Ghi `DataSubjectRequest` + `AuditLog`.
+
+## 6. Bảo mật nền tảng
+
+- **Header HTTP** (`next.config.ts`): mọi đường dẫn có `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy` (tắt camera, micro, vị trí, thanh toán, USB, Topics) và `Strict-Transport-Security` (chỉ production). Trang HTML (trừ `/api/**`, `/mcp`) thêm `Content-Security-Policy` mức nền và `Referrer-Policy: strict-origin-when-cross-origin`. Header trong `next.config` **ghi đè** header cùng tên do route handler đặt, nên `/api/**` và `/mcp` được loại ra để giữ CSP `sandbox` của `/api/mau-cv/[id]/xem-truoc` và `Referrer-Policy: no-referrer` của `/mcp`.
+- **CSP mức nền**: `script-src 'self' 'unsafe-inline' https:` (Next chèn script inline; GTM - chỉ tải sau khi đồng ý cookie - có thể tải thẻ bên thứ ba), `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`, `form-action 'self' https://accounts.google.com`. iframe `srcDoc` (xem trước CV/email) kế thừa CSP này. Muốn chặt hơn: middleware sinh nonce + `'strict-dynamic'` (mọi trang phải render động).
+- **Worker** (`src/worker.ts`): payload job chỉ chứa id; mặc định 3 lần thử, backoff mũ 5 giây - handler phải idempotent. Job bảo trì hằng ngày không retry. Dừng an toàn khi nhận SIGTERM (chờ job đang chạy tối đa 25 giây, sau đó BullMQ coi job dở là "stalled" và chạy lại).
+- **Log lỗi**: dùng `errorSummary()` (`src/lib/utils.ts`) - chỉ tên/mã lỗi + dòng đầu; message lỗi Prisma liệt kê nguyên tham số truy vấn (có thể chứa PII) ở các dòng sau.

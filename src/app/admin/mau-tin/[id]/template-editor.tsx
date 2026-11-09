@@ -76,17 +76,22 @@ export function TemplateEditor({
   const [previewErr, setPreviewErr] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
   const [del, setDel] = React.useState(false);
+  const [confirmSave, setConfirmSave] = React.useState(false);
   const bodyRef = React.useRef<HTMLTextAreaElement>(null);
   const zns = znsTemplates.find((z) => z.id === znsId) ?? null;
 
   React.useEffect(() => {
     if (channel !== "EMAIL") return;
     const t = setTimeout(async () => {
-      const r = await previewEmailDraft({ subject, bodyHtml: body, purpose });
-      if (r.ok) {
-        setPreview(r.data);
-        setPreviewErr(null);
-      } else setPreviewErr(r.error);
+      try {
+        const r = await previewEmailDraft({ subject, bodyHtml: body, purpose });
+        if (r.ok) {
+          setPreview(r.data);
+          setPreviewErr(null);
+        } else setPreviewErr(r.error);
+      } catch {
+        setPreviewErr("Không kết nối được máy chủ để xem trước.");
+      }
     }, 500);
     return () => clearTimeout(t);
   }, [subject, body, purpose, channel]);
@@ -104,24 +109,32 @@ export function TemplateEditor({
     });
   };
 
-  const save = async () => {
+  /** Lưu cần mã 2FA (mẫu giao dịch được gửi tự động tới mọi người dùng). Trả true để đóng hộp xác nhận. */
+  const save = async (code: string): Promise<boolean> => {
     setPending(true);
-    const r = await saveMessageTemplate({
-      id: initial?.id,
-      name,
-      channel,
-      purpose,
-      subject,
-      bodyHtml: body,
-      znsTemplateRefId: znsId,
-      paramMapping: mapping,
-      enabled,
-    });
-    setPending(false);
-    setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
-    if (toastResult(r)) {
-      if (!initial) router.replace(`/admin/mau-tin/${r.data.id}`);
-      else router.refresh();
+    try {
+      const r = await saveMessageTemplate({
+        id: initial?.id,
+        name,
+        channel,
+        purpose,
+        subject,
+        bodyHtml: body,
+        znsTemplateRefId: znsId,
+        paramMapping: mapping,
+        enabled,
+        code,
+      });
+      setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
+      if (toastResult(r)) {
+        if (!initial) router.replace(`/admin/mau-tin/${r.data.id}`);
+        else router.refresh();
+        return true;
+      }
+      // Lỗi ở trường nhập: đóng hộp xác nhận để bạn thấy lỗi trên form
+      return !r.ok && Object.keys(r.fieldErrors ?? {}).length > 0;
+    } finally {
+      setPending(false);
     }
   };
 
@@ -145,7 +158,7 @@ export function TemplateEditor({
           />
         }
         action={
-          <Button variant="brand" size="lg" onClick={save} disabled={pending}>
+          <Button variant="brand" size="lg" onClick={() => setConfirmSave(true)} disabled={pending}>
             {pending ? "Đang lưu..." : "Lưu mẫu tin"}
           </Button>
         }
@@ -379,14 +392,29 @@ export function TemplateEditor({
         ) : null}
       </div>
       <ConfirmDialog
+        open={confirmSave}
+        onOpenChange={setConfirmSave}
+        destructive={false}
+        reauth
+        title="Lưu mẫu tin?"
+        description={
+          locked
+            ? "Mẫu hệ thống được gửi tự động tới người dùng. Nhập mã xác thực 2 bước để lưu thay đổi."
+            : "Nhập mã xác thực 2 bước để lưu mẫu tin."
+        }
+        confirmLabel="Lưu mẫu tin"
+        onConfirm={(code) => save(code ?? "")}
+      />
+      <ConfirmDialog
         open={del}
         onOpenChange={setDel}
+        reauth
         title="Xoá mẫu tin?"
         description="Mẫu đã dùng trong chiến dịch không xoá được - bạn có thể tắt mẫu thay vì xoá."
         confirmLabel="Xoá mẫu"
-        onConfirm={async () => {
+        onConfirm={async (code) => {
           if (!initial) return;
-          const r = await deleteMessageTemplate({ id: initial.id });
+          const r = await deleteMessageTemplate({ id: initial.id, code: code ?? "" });
           if (toastResult(r)) router.push("/admin/mau-tin");
           else return false;
         }}

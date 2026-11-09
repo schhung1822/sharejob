@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Add01Icon, PlayIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { activatePrompt, createPromptVersion, runJdAnalysisTest } from "@/server/ai-config/actions";
 import { PageHeader, Panel } from "@/components/page";
-import { ConfirmDialog, MoreMenu, ResponsiveDialog, toastResult } from "@/components/dialogs";
+import { ConfirmDialog, MoreMenu, ReauthField, ResponsiveDialog, toastResult } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -97,6 +97,7 @@ function NewVersionDialog({
   const [content, setContent] = React.useState(base.content);
   const [note, setNote] = React.useState("");
   const [activate, setActivate] = React.useState(false);
+  const [code, setCode] = React.useState("");
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [pending, setPending] = React.useState(false);
   React.useEffect(() => {
@@ -105,6 +106,7 @@ function NewVersionDialog({
       setContent(base.content);
       setNote("");
       setActivate(false);
+      setCode("");
       setErrors({});
     }
   }, [open, base]);
@@ -123,7 +125,7 @@ function NewVersionDialog({
           <Button
             variant="brand"
             size="lg"
-            disabled={pending}
+            disabled={pending || (activate && code.length !== 6)}
             onClick={async () => {
               setPending(true);
               const r = await createPromptVersion({
@@ -132,6 +134,7 @@ function NewVersionDialog({
                 content,
                 note,
                 activate,
+                code: activate ? code : undefined,
               });
               setPending(false);
               setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
@@ -198,6 +201,7 @@ function NewVersionDialog({
           <Checkbox id="pv-activate" checked={activate} onCheckedChange={(v) => setActivate(v === true)} />
           Kích hoạt ngay sau khi lưu
         </label>
+        {activate ? <ReauthField value={code} onChange={setCode} /> : null}
       </div>
     </ResponsiveDialog>
   );
@@ -420,6 +424,7 @@ export function PromptsClient({
         open={Boolean(activating)}
         onOpenChange={(o) => !o && setActivating(null)}
         destructive={false}
+        reauth
         title={`Kích hoạt prompt v${activating?.version ?? ""}?`}
         description={`${
           promptKey === "knowledge_extract"
@@ -427,9 +432,9 @@ export function PromptsClient({
             : "Mọi lượt tạo CV mới sẽ dùng phiên bản này."
         } Bạn có thể quay lại phiên bản cũ bất cứ lúc nào.`}
         confirmLabel="Kích hoạt"
-        onConfirm={async () => {
+        onConfirm={async (code) => {
           if (!activating) return;
-          const r = await activatePrompt({ id: activating.id });
+          const r = await activatePrompt({ id: activating.id, code: code ?? "" });
           if (toastResult(r)) router.refresh();
           else return false;
         }}

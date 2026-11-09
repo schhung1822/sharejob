@@ -4,6 +4,7 @@ import { addDays, formatRelative } from "@/lib/format";
 import { requireAdmin } from "@/server/auth/session";
 import { can } from "@/server/auth/rbac";
 import { getSetting } from "@/server/settings";
+import { EXTRACT_STALE_MS } from "@/server/knowledge/ingest";
 import {
   SOURCE_INPUT_LABELS,
   SOURCE_KIND_LABELS,
@@ -18,7 +19,6 @@ export const metadata = { title: "Nhập liệu bằng AI" };
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 20;
-const STALE_MS = 10 * 60_000;
 
 const FILTERS: Record<string, Prisma.KnowledgeSourceWhereInput> = {
   "cho-duyet": { status: "DONE", drafts: { some: { status: "PENDING" } } },
@@ -96,7 +96,7 @@ export default async function IngestPage({
       rejected: count(s.id, "REJECTED"),
       createdLabel: formatRelative(s.createdAt, now),
       createdBy: s.createdBy ? (names.get(s.createdBy) ?? null) : null,
-      canRetry: !busyNow || now.getTime() - since > STALE_MS,
+      canRetry: !busyNow || now.getTime() - since > EXTRACT_STALE_MS,
     };
   });
 

@@ -40,7 +40,10 @@ function findChromium(): string | undefined {
   return undefined;
 }
 
-const g = globalThis as unknown as { __cvBrowser?: Promise<Browser> };
+const g = globalThis as unknown as {
+  __cvBrowser?: Promise<Browser>;
+  __cvPdfSlots?: { active: number; waiting: Array<() => void> };
+};
 
 async function browser(): Promise<Browser> {
   if (g.__cvBrowser) {
@@ -56,16 +59,60 @@ async function browser(): Promise<Browser> {
   return g.__cvBrowser;
 }
 
-export async function htmlToPdf(html: string): Promise<Buffer> {
-  const b = await browser();
-  const ctx = await b.newContext({ javaScriptEnabled: false, offline: true });
-  try {
-    const page = await ctx.newPage();
-    await page.setContent(html, { waitUntil: "load", timeout: 30_000 });
-    await page.emulateMedia({ media: "print" });
-    const pdf = await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
-    return Buffer.from(pdf);
-  } finally {
-    await ctx.close();
+/** Số trang PDF render đồng thời / số yêu cầu được chờ (mỗi trang Chromium tốn ~50-150MB RAM). */
+export const PDF_MAX_CONCURRENT = 2;
+export const PDF_MAX_QUEUED = 20;
+const PDF_TIMEOUT_MS = 30_000;
+
+export class PdfBusyError extends Error {
+  constructor() {
+    super("Máy chủ đang bận tạo PDF");
   }
+}
+
+const pool = (g.__cvPdfSlots ??= { active: 0, waiting: [] });
+
+/** Giới hạn số lần render đồng thời; hàng chờ đầy → PdfBusyError (không xếp hàng vô hạn). */
+export async function withPdfSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (pool.active >= PDF_MAX_CONCURRENT) {
+    if (pool.waiting.length >= PDF_MAX_QUEUED) throw new PdfBusyError();
+    await new Promise<void>((resolve) => pool.waiting.push(resolve));
+  } else {
+    pool.active++;
+  }
+  try {
+    return await fn();
+  } finally {
+    const next = pool.waiting.shift();
+    if (next) next();
+    else pool.active--;
+  }
+}
+
+/** Chỉ cho tài nguyên nhúng sẵn (data:/blob:/about:) - chặn http(s), file://, ws... (SSRF, đọc file máy chủ). */
+export function isAllowedPdfResource(url: string): boolean {
+  return /^(data|blob|about):/i.test(url);
+}
+
+export async function htmlToPdf(html: string): Promise<Buffer> {
+  return withPdfSlot(async () => {
+    const b = await browser();
+    const ctx = await b.newContext({ javaScriptEnabled: false, offline: true, serviceWorkers: "block" });
+    // page.pdf() không có tham số timeout: quá hạn thì đóng context để lời gọi đang treo bị huỷ và trả slot
+    const killer = setTimeout(() => void ctx.close().catch(() => {}), PDF_TIMEOUT_MS * 2);
+    try {
+      ctx.setDefaultTimeout(PDF_TIMEOUT_MS);
+      await ctx.route("**/*", (route) =>
+        isAllowedPdfResource(route.request().url()) ? route.continue() : route.abort("blockedbyclient"),
+      );
+      const page = await ctx.newPage();
+      await page.setContent(html, { waitUntil: "load", timeout: PDF_TIMEOUT_MS });
+      await page.emulateMedia({ media: "print" });
+      const pdf = await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
+      return Buffer.from(pdf);
+    } finally {
+      clearTimeout(killer);
+      await ctx.close().catch(() => {});
+    }
+  });
 }

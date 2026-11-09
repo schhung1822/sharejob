@@ -3,6 +3,7 @@ import { decryptOptional } from "@/lib/crypto";
 import { requireAdmin } from "@/server/auth/session";
 import { ROLE_LABELS, ROLE_PERMISSIONS } from "@/server/auth/rbac";
 import { formatDate, formatRelative } from "@/lib/format";
+import { inviteExpired } from "@/server/auth/login";
 import { AdminsManager } from "./admins-client";
 
 export const metadata = { title: "Quản trị viên" };
@@ -56,7 +57,13 @@ export default async function AdminsPage() {
         since: formatDate(m.createdAt),
         lastLogin: m.user.lastLoginAt ? formatRelative(m.user.lastLoginAt) : "chưa đăng nhập",
       }))}
-      invites={invites.map((i) => ({ id: i.id, email: i.email, role: i.role, at: formatDate(i.createdAt) }))}
+      invites={invites.map((i) => ({
+        id: i.id,
+        email: i.email,
+        role: i.role,
+        at: formatDate(i.createdAt),
+        expired: inviteExpired(i.createdAt),
+      }))}
       roles={(["OWNER", "ADMIN", "SUPPORT", "VIEWER"] as const).map((r) => ({
         id: r,
         label: ROLE_LABELS[r],

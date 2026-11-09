@@ -1,14 +1,14 @@
 "use server";
 
 import { z } from "zod";
-import { ID_NUMBER_MESSAGE, findIdNumberPath } from "@/lib/sensitive-id";
+import { ID_NUMBER_MESSAGE, containsIdNumber, findIdNumberPath } from "@/lib/sensitive-id";
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { normalizeVi } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
 import { assertUser } from "@/server/auth/session";
-import { getProfile, saveProfile } from "./repo";
+import { saveProfile } from "./repo";
 import { profileSchema } from "./schema";
 import { compressAvatar } from "./avatar";
 import { trackServerEvent } from "@/server/tracking/server-events";
@@ -83,7 +83,9 @@ export async function searchSchoolsAction(query: string) {
   });
 }
 
-const suggestSchema = z.string().trim().min(3, "Tên quá ngắn").max(160, "Tên quá dài");
+/** Ô đề xuất là văn bản tự do (admin đọc) - chặn số giấy tờ tuỳ thân như mọi ô tự do khác. */
+const noIdNumber = (s: z.ZodString) => s.refine((v) => !containsIdNumber(v), ID_NUMBER_MESSAGE);
+const suggestSchema = noIdNumber(z.string().trim().min(3, "Tên quá ngắn").max(160, "Tên quá dài"));
 
 async function pendingCount(userId: string) {
   const [s, f] = await Promise.all([
@@ -114,7 +116,7 @@ export async function suggestSchoolAction(name: string) {
 export async function suggestFieldAction(name: string) {
   return runAction(async () => {
     const viewer = await assertUser();
-    const clean = z.string().trim().min(2, "Tên quá ngắn").max(60, "Tên quá dài").parse(name);
+    const clean = noIdNumber(z.string().trim().min(2, "Tên quá ngắn").max(60, "Tên quá dài")).parse(name);
     const norm = normalizeVi(clean);
     const all = await db.fieldCategory.findMany({
       where: { status: { not: "REJECTED" } },
@@ -135,13 +137,4 @@ export async function suggestFieldAction(name: string) {
     });
     return { id: f.id, name: f.name, pending: true };
   }, "Đã gửi đề xuất lĩnh vực - admin sẽ duyệt.");
-}
-
-/** Dùng cho form sửa nhanh ở bước 3 của wizard. */
-export async function getMyProfileCompleteness() {
-  return runAction(async () => {
-    const viewer = await assertUser();
-    const p = await getProfile(viewer.id);
-    return { completeness: p?.completeness ?? 0, isComplete: Boolean(p?.isComplete) };
-  });
 }

@@ -64,6 +64,7 @@ export type ZaloRow = {
   oaId: string | null;
   enabled: boolean;
   hasToken: boolean;
+  hasWebhookSecret: boolean;
   tokenExpiresAt: string | null;
   lastError: string | null;
   templates: Array<{
@@ -169,24 +170,33 @@ function EmailDialog({
             disabled={pending || code.length !== 6}
             onClick={async () => {
               setPending(true);
-              const r = await saveEmailChannel({
-                id: initial?.id,
-                name: f.name,
-                driver,
-                fromName: f.fromName,
-                fromEmail: f.fromEmail,
-                enabled: f.enabled,
-                smtp:
-                  driver === "SMTP"
-                    ? { host: f.host, port: Number(f.port), secure: f.secure, user: f.user, pass: f.pass || undefined }
-                    : undefined,
-                gmail:
-                  driver === "GMAIL_OAUTH"
-                    ? { clientId: f.clientId, clientSecret: f.clientSecret || undefined }
-                    : undefined,
-                code,
-              });
+              const r = await safeCall(() =>
+                saveEmailChannel({
+                  id: initial?.id,
+                  name: f.name,
+                  driver,
+                  fromName: f.fromName,
+                  fromEmail: f.fromEmail,
+                  enabled: f.enabled,
+                  smtp:
+                    driver === "SMTP"
+                      ? {
+                          host: f.host,
+                          port: Number(f.port),
+                          secure: f.secure,
+                          user: f.user,
+                          pass: f.pass || undefined,
+                        }
+                      : undefined,
+                  gmail:
+                    driver === "GMAIL_OAUTH"
+                      ? { clientId: f.clientId, clientSecret: f.clientSecret || undefined }
+                      : undefined,
+                  code,
+                }),
+              );
               setPending(false);
+              if (!r) return;
               setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
               if (toastResult(r)) {
                 onOpenChange(false);
@@ -334,7 +344,15 @@ function ZaloDialog({
   initial: ZaloRow | null;
 }) {
   const router = useRouter();
-  const [f, setF] = React.useState({ name: "", appId: "", oaId: "", secretKey: "", refreshToken: "", enabled: true });
+  const [f, setF] = React.useState({
+    name: "",
+    appId: "",
+    oaId: "",
+    secretKey: "",
+    webhookSecret: "",
+    refreshToken: "",
+    enabled: true,
+  });
   const [code, setCode] = React.useState("");
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [pending, setPending] = React.useState(false);
@@ -345,6 +363,7 @@ function ZaloDialog({
       appId: initial?.appId ?? "",
       oaId: initial?.oaId ?? "",
       secretKey: "",
+      webhookSecret: "",
       refreshToken: "",
       enabled: initial?.enabled ?? true,
     });
@@ -369,17 +388,21 @@ function ZaloDialog({
             disabled={pending || code.length !== 6}
             onClick={async () => {
               setPending(true);
-              const r = await saveZaloOa({
-                id: initial?.id,
-                name: f.name,
-                appId: f.appId,
-                oaId: f.oaId,
-                secretKey: f.secretKey || undefined,
-                refreshToken: f.refreshToken || undefined,
-                enabled: f.enabled,
-                code,
-              });
+              const r = await safeCall(() =>
+                saveZaloOa({
+                  id: initial?.id,
+                  name: f.name,
+                  appId: f.appId,
+                  oaId: f.oaId,
+                  secretKey: f.secretKey || undefined,
+                  webhookSecret: f.webhookSecret || undefined,
+                  refreshToken: f.refreshToken || undefined,
+                  enabled: f.enabled,
+                  code,
+                }),
+              );
               setPending(false);
+              if (!r) return;
               setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
               if (toastResult(r)) {
                 onOpenChange(false);
@@ -423,6 +446,25 @@ function ZaloDialog({
           />
         </Field>
         <Field
+          label="OA Secret Key của Webhook"
+          htmlFor="z-wh"
+          error={errors.webhookSecret}
+          hint={
+            initial?.hasWebhookSecret
+              ? "Đã lưu - để trống nếu giữ nguyên"
+              : "Trong Zalo for Developers › Webhook. Cần để xác thực thông báo trạng thái tin ZNS."
+          }
+          className="sm:col-span-2"
+        >
+          <Input
+            id="z-wh"
+            type="password"
+            value={f.webhookSecret}
+            onChange={(e) => up("webhookSecret", e.target.value)}
+            autoComplete="new-password"
+          />
+        </Field>
+        <Field
           label="Refresh token (tuỳ chọn)"
           htmlFor="z-rt"
           hint="Có thể bỏ trống rồi bấm Kết nối OA để uỷ quyền trực tiếp."
@@ -453,6 +495,16 @@ function ZaloDialog({
 
 /* ---------------- Trang ---------------- */
 
+/** Gọi server action, bắt lỗi mạng (không để promise bị từ chối không xử lý). */
+async function safeCall<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch {
+    toast.error("Không kết nối được máy chủ. Bạn thử lại nhé.");
+    return null;
+  }
+}
+
 export function ChannelsClient({
   emails,
   zalos,
@@ -470,6 +522,13 @@ export function ChannelsClient({
   const [delEmail, setDelEmail] = React.useState<EmailRow | null>(null);
   const [delZalo, setDelZalo] = React.useState<ZaloRow | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
+  // Thao tác đổi cấu hình gửi cần mã 2FA: hỏi mã rồi mới chạy
+  const [gate, setGate] = React.useState<{
+    key: string;
+    title: string;
+    label: string;
+    fn: (code: string) => Promise<Parameters<typeof toastResult>[0]>;
+  } | null>(null);
 
   React.useEffect(() => {
     if (!notice) return;
@@ -480,9 +539,16 @@ export function ChannelsClient({
 
   const run = async (key: string, fn: () => Promise<Parameters<typeof toastResult>[0]>) => {
     setBusy(key);
-    const r = await fn();
-    setBusy(null);
-    if (toastResult(r)) router.refresh();
+    try {
+      const r = await fn();
+      if (toastResult(r)) router.refresh();
+      return r.ok;
+    } catch {
+      toast.error("Không kết nối được máy chủ. Bạn thử lại nhé.");
+      return false;
+    } finally {
+      setBusy(null);
+    }
   };
 
   return (
@@ -529,7 +595,14 @@ export function ChannelsClient({
                   size="icon-xs"
                   aria-label="Lên"
                   disabled={i === 0}
-                  onClick={() => run(`mv${c.id}`, () => moveEmailChannel({ id: c.id, direction: "up" }))}
+                  onClick={() =>
+                    setGate({
+                      key: `mv${c.id}`,
+                      title: `Đưa kênh "${c.name}" lên trước?`,
+                      label: "Đổi thứ tự",
+                      fn: (code) => moveEmailChannel({ id: c.id, direction: "up", code }),
+                    })
+                  }
                 >
                   <Icon icon={ArrowUp01Icon} />
                 </Button>
@@ -538,7 +611,14 @@ export function ChannelsClient({
                   size="icon-xs"
                   aria-label="Xuống"
                   disabled={i === emails.length - 1}
-                  onClick={() => run(`mv${c.id}`, () => moveEmailChannel({ id: c.id, direction: "down" }))}
+                  onClick={() =>
+                    setGate({
+                      key: `mv${c.id}`,
+                      title: `Đưa kênh "${c.name}" xuống sau?`,
+                      label: "Đổi thứ tự",
+                      fn: (code) => moveEmailChannel({ id: c.id, direction: "down", code }),
+                    })
+                  }
                 >
                   <Icon icon={ArrowDown01Icon} />
                 </Button>
@@ -572,7 +652,12 @@ export function ChannelsClient({
                     id={`en-${c.id}`}
                     checked={c.enabled}
                     onCheckedChange={(v) =>
-                      run(`en${c.id}`, () => toggleEmailChannel({ id: c.id, enabled: Boolean(v) }))
+                      setGate({
+                        key: `en${c.id}`,
+                        title: v ? `Bật kênh "${c.name}"?` : `Tắt kênh "${c.name}"?`,
+                        label: v ? "Bật kênh" : "Tắt kênh",
+                        fn: (code) => toggleEmailChannel({ id: c.id, enabled: Boolean(v), code }),
+                      })
                     }
                   />
                   <span className="sr-only">Bật kênh {c.name}</span>
@@ -599,7 +684,13 @@ export function ChannelsClient({
                       ? [
                           {
                             label: "Đặt làm mặc định",
-                            onSelect: () => run(`d${c.id}`, () => setDefaultEmailChannel({ id: c.id })),
+                            onSelect: () =>
+                              setGate({
+                                key: `d${c.id}`,
+                                title: `Đặt "${c.name}" làm kênh mặc định?`,
+                                label: "Đặt mặc định",
+                                fn: (code) => setDefaultEmailChannel({ id: c.id, code }),
+                              }),
                           },
                         ]
                       : []),
@@ -676,7 +767,14 @@ export function ChannelsClient({
                       variant="outline"
                       size="sm"
                       disabled={!o.hasToken || busy === `zs${o.id}`}
-                      onClick={() => run(`zs${o.id}`, () => syncZaloTemplates({ id: o.id }))}
+                      onClick={() =>
+                        setGate({
+                          key: `zs${o.id}`,
+                          title: `Đồng bộ template ZNS của "${o.name}"?`,
+                          label: "Đồng bộ",
+                          fn: (code) => syncZaloTemplates({ id: o.id, code }),
+                        })
+                      }
                     >
                       <Icon icon={RefreshIcon} /> {busy === `zs${o.id}` ? "Đang đồng bộ..." : "Đồng bộ template"}
                     </Button>
@@ -741,6 +839,20 @@ export function ChannelsClient({
         open={zaloDlg.open}
         onOpenChange={(o) => setZaloDlg((s) => ({ ...s, open: o }))}
         initial={zaloDlg.row}
+      />
+      <ConfirmDialog
+        open={Boolean(gate)}
+        onOpenChange={(o) => !o && setGate(null)}
+        destructive={false}
+        reauth
+        title={gate?.title ?? ""}
+        description="Thao tác thay đổi cấu hình gửi tin - nhập mã xác thực 2 bước để tiếp tục."
+        confirmLabel={gate?.label ?? "Xác nhận"}
+        onConfirm={async (code) => {
+          if (!gate) return;
+          const g = gate;
+          return run(g.key, () => g.fn(code ?? ""));
+        }}
       />
       <ConfirmDialog
         open={Boolean(delEmail)}

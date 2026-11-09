@@ -76,10 +76,11 @@ export function CvRowActions({ id, title }: { id: string; title: string }) {
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
+        reauth
         title="Xoá CV này?"
         description="CV và nội dung đã ghép sẽ bị xoá vĩnh viễn. Hồ sơ ứng viên không bị ảnh hưởng."
         confirmLabel="Xoá CV"
-        onConfirm={async () => (await run(() => adminDeleteCv({ id }))).ok}
+        onConfirm={async (code) => (await run(() => adminDeleteCv({ id, code: code ?? "" }))).ok}
       />
     </>
   );

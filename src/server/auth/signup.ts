@@ -6,6 +6,9 @@ import { emailHash, encrypt, encryptOptional } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
 import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { clientIp } from "@/lib/client-ip";
+import { addAttempt } from "@/server/auth/attempts";
 import { signIn, unstable_update } from "@/auth";
 import { getAuthState, getViewer } from "@/server/auth/session";
 import { getPublishedDoc, needsReconsent, recordConsent } from "@/server/legal";
@@ -32,9 +35,11 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
 
     const hash = emailHash(st.email);
     const exists = await db.user.findUnique({ where: { emailHash: hash } });
-    if (exists && exists.status !== "DELETED")
-      throw new ActionError("Email này đã có tài khoản. Bạn đăng nhập lại nhé.");
-    if (exists?.status === "DELETED") await db.user.delete({ where: { id: exists.id } });
+    // Tài khoản cũ đang chờ job xoá (status DELETED): KHÔNG xoá tắt ở đây - job privacy.erase còn phải tách
+    // danh tính bản ghi đồng ý/yêu cầu dữ liệu, gửi xác nhận và đóng yêu cầu xoá. Job chạy xong thì đăng ký lại được.
+    if (exists?.status === "DELETED")
+      throw new ActionError("Tài khoản cũ của email này đang được xoá. Bạn thử đăng ký lại sau ít phút nhé.");
+    if (exists) throw new ActionError("Email này đã có tài khoản. Bạn đăng nhập lại nhé.");
 
     // Đăng nhập Google / link một lần gửi qua email = email đã được xác minh (dùng cho tính năng MCP)
     const verification = await getSetting("verification");
@@ -113,6 +118,9 @@ export async function loginLinkSignIn(formData: FormData) {
 }
 
 const PW_ERRORS = new Set(["invalid", "totp_required", "totp_invalid", "locked"]);
+/** Giới hạn theo IP cho form đăng nhập mật khẩu (bổ sung cho khoá theo tài khoản): chống dò nhiều email và tải CPU scrypt. */
+const PW_IP_LIMIT = 30;
+const PW_IP_WINDOW_SEC = 15 * 60;
 
 /**
  * Đăng nhập quản trị bằng email + mật khẩu (+ mã 2FA). Thành công → chuyển tới /admin;
@@ -123,6 +131,8 @@ export async function adminPasswordSignIn(input: {
   password: string;
   code?: string;
 }): Promise<{ error: string }> {
+  const ip = clientIp(await headers()) ?? "unknown";
+  if ((await addAttempt(`auth:pw:ip:${ip}`, PW_IP_WINDOW_SEC)) > PW_IP_LIMIT) return { error: "rate_limited" };
   try {
     await signIn("admin-password", {
       email: String(input?.email ?? "").slice(0, 200),

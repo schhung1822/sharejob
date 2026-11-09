@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { toDateInputValue } from "@/lib/format";
 import { SERVER_VISITOR } from "./collect";
 
 /**
@@ -15,7 +16,7 @@ export type DateRange = { from: Date; to: Date; days: string[] };
 
 /** Chuỗi YYYY-MM-DD theo giờ VN. */
 export function vnDay(d: Date): string {
-  return new Date(d.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
+  return toDateInputValue(d);
 }
 
 /** Từ ngày (YYYY-MM-DD, giờ VN) đến ngày (bao gồm) → khoảng UTC [from, to). */

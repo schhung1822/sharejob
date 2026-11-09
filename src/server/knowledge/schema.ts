@@ -66,9 +66,27 @@ export const guidelineSectionSchema = z.object({
 export type GuidelineSection = z.infer<typeof guidelineSectionSchema>;
 export const guidelineSectionsSchema = z.array(guidelineSectionSchema).max(SECTION_KEYS.length);
 
+/**
+ * Link http(s). `z.string().url()` của Zod chấp nhận mọi scheme (javascript:, data:, file:...) nên phải
+ * giới hạn scheme - link này hiển thị cho admin và trả về cho ứng dụng AI của người dùng qua MCP.
+ */
+const httpUrl = (max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine((v) => {
+      try {
+        const u = new URL(v);
+        return (u.protocol === "http:" || u.protocol === "https:") && Boolean(u.hostname);
+      } catch {
+        return false;
+      }
+    }, message);
+
 export const companySourceSchema = z.object({
   label: shortText(120).min(1, "Nhập tên nguồn"),
-  url: z.string().trim().url("Link chưa đúng định dạng (bắt đầu bằng https://)").max(500).optional().or(z.literal("")),
+  url: httpUrl(500, "Link chưa đúng định dạng (bắt đầu bằng https://)").optional().or(z.literal("")),
 });
 export const companySourcesSchema = z.array(companySourceSchema).max(10);
 
@@ -90,7 +108,7 @@ export const companyDataSchema = z.object({
   slug: shortText(80).optional(),
   aliases: stringList(10, 120).default([]),
   fieldId: z.string().optional().nullable(),
-  website: z.string().trim().url("Website chưa đúng định dạng").max(300).optional().or(z.literal("")).nullable(),
+  website: httpUrl(300, "Website chưa đúng định dạng (bắt đầu bằng https://)").optional().or(z.literal("")).nullable(),
   size: shortText(60).optional().nullable(),
   overview: shortText(3000).optional().nullable(),
   culture: shortText(3000).optional().nullable(),

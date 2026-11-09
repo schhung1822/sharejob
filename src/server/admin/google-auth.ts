@@ -16,7 +16,7 @@ const schema = z.object({
   code: z.string().max(10).optional(),
 });
 
-/** Lưu cấu hình đăng nhập Google. Lần đầu không cần 2FA (chủ sở hữu có thể chưa bật); thay secret đã có thì cần 2FA. */
+/** Lưu cấu hình đăng nhập Google. Lần đầu (chưa có cấu hình nào) không cần 2FA; thay cấu hình đang chạy thì cần 2FA. */
 export async function saveGoogleAuthAction(input: z.input<typeof schema>) {
   return runAction(async () => {
     const admin = await assertAdmin("settings.manage");
@@ -28,8 +28,9 @@ export async function saveGoogleAuthAction(input: z.input<typeof schema>) {
       throw new ActionError("Client Secret chưa đúng định dạng.", {
         clientSecret: "Client Secret chưa đúng định dạng",
       });
+    // Đã có cấu hình đang chạy (trong Admin hoặc .env) thì mọi thay đổi đều cần 2FA
     if (
-      current.hasSecret &&
+      (current.hasSecret || current.envConfigured) &&
       (data.clientSecret || data.clientId !== current.clientId || data.enabled !== current.enabled)
     ) {
       await assertReauth(admin.id, data.code);

@@ -1,4 +1,5 @@
 import "server-only";
+import { subMonths } from "date-fns";
 import { purgeOldAnalytics } from "@/server/tracking/retention";
 import { sendTransactional } from "@/server/messaging/transactional";
 import { db } from "@/lib/db";
@@ -7,15 +8,45 @@ import { audit } from "@/server/audit";
 import { getSetting } from "@/server/settings";
 import { scheduleErase } from "@/server/privacy/erase";
 import { OPEN_DSR } from "@/server/privacy/dsr";
+import { appBaseUrl } from "@/server/mcp/url";
 import { addDays, formatDate } from "@/lib/format";
+import { errorSummary } from "@/lib/utils";
 
 const SLA_PREFIX = "[SLA] ";
 const INACTIVE_PREFIX = "[Lưu trữ] ";
+/** Trạng thái tin cảnh báo được coi là "đã báo" (skipped = tài khoản không có kênh liên hệ nào để báo). */
+const WARNED_STATUSES = ["sent", "delivered", "skipped"];
+/** Xoá theo lô để không khoá bảng lâu; phần còn lại xử lý ở lần chạy sau. */
+const DELETE_BATCH = 5_000;
+const MAX_BATCHES = 200;
 
-function monthsAgo(n: number) {
-  const d = new Date();
-  d.setUTCMonth(d.getUTCMonth() - n);
-  return d;
+/** Xoá theo lô: `findIds` trả tối đa `take` id cần xoá, `del` xoá các id đó. */
+async function deleteInBatches(
+  findIds: (take: number) => Promise<Array<{ id: string }>>,
+  del: (ids: string[]) => Promise<{ count: number }>,
+): Promise<number> {
+  let total = 0;
+  for (let i = 0; i < MAX_BATCHES; i++) {
+    const rows = await findIds(DELETE_BATCH);
+    if (!rows.length) break;
+    total += (await del(rows.map((r) => r.id))).count;
+    if (rows.length < DELETE_BATCH) break;
+  }
+  return total;
+}
+
+/**
+ * Được xoá vì không hoạt động khi lần cảnh báo gần nhất (`messageLogs[0]`, đã gửi) diễn ra SAU lần hoạt động
+ * cuối và cách `now` ít nhất 30 ngày. Tránh xoá ngay người từng được cảnh báo, quay lại, rồi lại không hoạt động.
+ */
+export function warnedBeforeDeletion(
+  u: { lastLoginAt: Date | null; createdAt: Date; messageLogs: Array<{ createdAt: Date }> },
+  now: Date,
+): boolean {
+  const warnedAt = u.messageLogs[0]?.createdAt;
+  if (!warnedAt) return false;
+  const lastActive = u.lastLoginAt ?? u.createdAt;
+  return warnedAt > lastActive && warnedAt <= addDays(now, -30);
 }
 
 /**
@@ -23,127 +54,190 @@ function monthsAgo(n: number) {
  * 1. Xoá IP/user agent khỏi nhật ký quá hạn lưu trữ.
  * 2. Xoá nhật ký gửi tin quá hạn.
  * 3. Xoá bằng chứng đồng ý của tài khoản đã xoá sau thời hạn lưu (consentYears).
- * 4. Tài khoản không hoạt động quá retention.inactiveMonths: báo admin trước 30 ngày, quá hạn thì xoá.
+ * 4. Tài khoản không hoạt động quá retention.inactiveMonths: báo trước 30 ngày, quá hạn thì xoá.
  * 5. Nhắc yêu cầu dữ liệu sắp đến hạn / quá hạn trên ticker admin.
  * 6. MCP: xoá nhật ký gọi MCP quá `mcp.logRetentionDays`, xoá mã OTP cũ hơn 7 ngày.
  * 7. Nhập liệu AI: xoá văn bản nguồn thô + bản nháp chưa duyệt/từ chối quá `knowledge.rawRetentionDays`.
+ *
+ * Mỗi bước độc lập: lỗi một bước không chặn các bước còn lại; cuối cùng ghi AuditLog rồi mới ném lỗi
+ * (job hiện "failed" trong hàng đợi). Job lập lịch không retry nên không gửi cảnh báo trùng.
  */
 export async function dailyMaintenance(): Promise<void> {
   const r = await getSetting("retention");
   const now = new Date();
+  const failures: string[] = [];
+  const step = async <T>(name: string, fallback: T, fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (e) {
+      failures.push(name);
+      console.error(`[maintenance] ${name}`, errorSummary(e));
+      return fallback;
+    }
+  };
 
-  const securityCut = monthsAgo(r.securityLogMonths);
-  const auditScrub = await db.auditLog.updateMany({
-    where: { createdAt: { lt: securityCut }, ip: { not: null } },
-    data: { ip: null },
+  // date-fns subMonths: 31/3 - 1 tháng = 28|29/2 (setUTCMonth sẽ tràn sang 3/3)
+  const securityCut = subMonths(now, r.securityLogMonths);
+  const auditIpScrubbed = await step("audit-ip", 0, async () => {
+    const res = await db.auditLog.updateMany({
+      where: { createdAt: { lt: securityCut }, ip: { not: null } },
+      data: { ip: null },
+    });
+    return res.count;
   });
 
-  const msgCut = monthsAgo(r.messageLogMonths);
-  const msgDel = await db.messageLog.deleteMany({ where: { createdAt: { lt: msgCut } } });
+  const msgCut = subMonths(now, r.messageLogMonths);
+  const messageLogsDeleted = await step("message-logs", 0, () =>
+    deleteInBatches(
+      (take) => db.messageLog.findMany({ where: { createdAt: { lt: msgCut } }, select: { id: true }, take }),
+      (ids) => db.messageLog.deleteMany({ where: { id: { in: ids } } }),
+    ),
+  );
 
-  const consentCut = monthsAgo(r.consentYears * 12);
-  const consentDel = await db.consentRecord.deleteMany({ where: { userId: null, createdAt: { lt: consentCut } } });
-  const consentScrub = await db.consentRecord.updateMany({
-    where: { createdAt: { lt: consentCut }, OR: [{ ip: { not: null } }, { userAgent: { not: null } }] },
-    data: { ip: null, userAgent: null },
+  const consentCut = subMonths(now, r.consentYears * 12);
+  const consentsDeleted = await step("consent-delete", 0, async () => {
+    const res = await db.consentRecord.deleteMany({ where: { userId: null, createdAt: { lt: consentCut } } });
+    return res.count;
+  });
+  const consentsScrubbed = await step("consent-scrub", 0, async () => {
+    const res = await db.consentRecord.updateMany({
+      where: { createdAt: { lt: consentCut }, OR: [{ ip: { not: null } }, { userAgent: { not: null } }] },
+      data: { ip: null, userAgent: null },
+    });
+    return res.count;
   });
 
   // Tài khoản không hoạt động (không áp dụng cho quản trị viên):
-  // - còn ≤ 30 ngày tới hạn: gửi email cảnh báo (1 lần mỗi 90 ngày)
-  // - quá hạn VÀ đã được cảnh báo ≥ 30 ngày trước: xoá
-  const inactiveCut = monthsAgo(r.inactiveMonths);
+  // - còn ≤ 30 ngày tới hạn: gửi email cảnh báo (1 lần mỗi 90 ngày; lần gửi lỗi được thử lại hôm sau)
+  // - quá hạn VÀ đã được cảnh báo ≥ 30 ngày trước (sau lần đăng nhập cuối): xoá
+  const inactiveCut = subMonths(now, r.inactiveMonths);
   const warnCut = addDays(inactiveCut, 30);
   const inactiveBefore = (d: Date) => ({
     status: "ACTIVE" as const,
     admin: null,
     OR: [{ lastLoginAt: { lt: d } }, { lastLoginAt: null, createdAt: { lt: d } }],
   });
-  const toWarn = await db.user.findMany({
-    where: {
-      ...inactiveBefore(warnCut),
-      messageLogs: { none: { templateKey: "inactive_warning", createdAt: { gte: addDays(now, -90) } } },
-    },
-    select: { id: true },
-    take: 500,
+  const soon = await step("inactive-warn", 0, async () => {
+    const toWarn = await db.user.findMany({
+      where: {
+        ...inactiveBefore(warnCut),
+        messageLogs: {
+          none: { templateKey: "inactive_warning", createdAt: { gte: addDays(now, -90) }, status: { not: "failed" } },
+        },
+      },
+      select: { id: true },
+      take: 500,
+    });
+    const deleteDate = formatDate(addDays(now, 30));
+    const link = `${await appBaseUrl()}/dang-nhap`;
+    for (const u of toWarn) {
+      try {
+        await sendTransactional(u.id, "inactive_warning", { deleteDate, link });
+      } catch (e) {
+        console.error("[maintenance] inactive warning", errorSummary(e));
+      }
+    }
+    return toWarn.length;
   });
-  const deleteDate = formatDate(addDays(now, 30));
-  const base = process.env.APP_URL ?? "";
-  for (const u of toWarn) {
-    await sendTransactional(u.id, "inactive_warning", { deleteDate, link: `${base}/dang-nhap` });
-  }
-  const toDelete = await db.user.findMany({
-    where: {
-      ...inactiveBefore(inactiveCut),
-      messageLogs: { some: { templateKey: "inactive_warning", createdAt: { lt: addDays(now, -30) } } },
-    },
-    select: { id: true },
-    take: 500,
+
+  const inactiveErased = await step("inactive-erase", 0, async () => {
+    const warned = { templateKey: "inactive_warning", status: { in: WARNED_STATUSES } };
+    const candidates = await db.user.findMany({
+      where: {
+        ...inactiveBefore(inactiveCut),
+        messageLogs: { some: { ...warned, createdAt: { lt: addDays(now, -30) } } },
+      },
+      select: {
+        id: true,
+        lastLoginAt: true,
+        createdAt: true,
+        messageLogs: { where: warned, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+      },
+      take: 500,
+    });
+    let erased = 0;
+    for (const u of candidates) {
+      if (!warnedBeforeDeletion(u, now)) continue;
+      try {
+        await scheduleErase(u.id, { reason: "inactive", actorId: null });
+        erased++;
+      } catch (e) {
+        console.error("[maintenance] inactive erase", errorSummary(e));
+      }
+    }
+    return erased;
   });
-  for (const u of toDelete) {
-    await scheduleErase(u.id, { reason: "inactive", actorId: null }).catch(() => undefined);
-  }
-  const soon = toWarn.length;
-  const analyticsPurged = await purgeOldAnalytics(now);
+
+  const analyticsPurged = await step("analytics", 0, () => purgeOldAnalytics(now));
   const mcp = await purgeMcpData(now);
   const knowledge = await purgeKnowledgeSources(now);
+  // Tin "đang gửi" bị kẹt quá lâu (worker chết giữa chừng) → đánh dấu lỗi, không tự gửi lại (tránh gửi trùng)
+  const stuckSendingFailed = await step("stuck-sending", 0, async () => {
+    const { failStuckSending } = await import("@/server/messaging/send");
+    return failStuckSending(now);
+  });
 
-  // Ticker cảnh báo cho admin - thay thế cảnh báo tự động cũ
-  await db.announcement.deleteMany({
-    where: {
-      audience: "ADMIN",
-      OR: [{ message: { startsWith: SLA_PREFIX } }, { message: { startsWith: INACTIVE_PREFIX } }],
-    },
-  });
-  const open = await db.dataSubjectRequest.findMany({
-    where: { status: { in: OPEN_DSR } },
-    select: { dueAt: true, extendedDueAt: true, acknowledgedAt: true, acknowledgeDue: true },
-  });
-  const in3 = addDays(now, 3);
-  const overdue = open.filter((d) => (d.extendedDueAt ?? d.dueAt) < now).length;
-  const dueSoon = open.filter((d) => {
-    const due = d.extendedDueAt ?? d.dueAt;
-    return due >= now && due <= in3;
-  }).length;
-  const ackLate = open.filter((d) => !d.acknowledgedAt && d.acknowledgeDue < now).length;
-  if (overdue || dueSoon || ackLate) {
+  // Ticker cảnh báo cho admin - thay thế cảnh báo tự động cũ (xoá + tạo trong 1 transaction)
+  const dsr = await step("admin-ticker", { overdue: 0, dueSoon: 0 }, async () => {
+    const open = await db.dataSubjectRequest.findMany({
+      where: { status: { in: OPEN_DSR } },
+      select: { dueAt: true, extendedDueAt: true, acknowledgedAt: true, acknowledgeDue: true },
+    });
+    const in3 = addDays(now, 3);
+    const overdue = open.filter((d) => (d.extendedDueAt ?? d.dueAt) < now).length;
+    const dueSoon = open.filter((d) => {
+      const due = d.extendedDueAt ?? d.dueAt;
+      return due >= now && due <= in3;
+    }).length;
+    const ackLate = open.filter((d) => !d.acknowledgedAt && d.acknowledgeDue < now).length;
     const parts = [
       overdue ? `${overdue} yêu cầu dữ liệu quá hạn` : null,
       ackLate ? `${ackLate} yêu cầu chưa phản hồi đúng hạn 2 ngày làm việc` : null,
       dueSoon ? `${dueSoon} yêu cầu đến hạn trong 3 ngày` : null,
     ].filter(Boolean);
-    await db.announcement.create({
-      data: { message: `${SLA_PREFIX}${parts.join(" · ")}`, level: "warning", audience: "ADMIN" },
-    });
-  }
-  if (soon > 0) {
-    await db.announcement.create({
-      data: {
+    const fresh: Prisma.AnnouncementCreateInput[] = [];
+    if (parts.length) fresh.push({ message: `${SLA_PREFIX}${parts.join(" · ")}`, level: "warning", audience: "ADMIN" });
+    if (soon > 0)
+      fresh.push({
         message: `${INACTIVE_PREFIX}${soon} tài khoản sẽ bị xoá trong 30 ngày tới do không hoạt động`,
         level: "info",
         audience: "ADMIN",
-      },
-    });
-  }
+      });
+    await db.$transaction([
+      db.announcement.deleteMany({
+        where: {
+          audience: "ADMIN",
+          OR: [{ message: { startsWith: SLA_PREFIX } }, { message: { startsWith: INACTIVE_PREFIX } }],
+        },
+      }),
+      ...fresh.map((data) => db.announcement.create({ data })),
+    ]);
+    return { overdue, dueSoon };
+  });
 
   await audit({
     actorLabel: "system",
     action: "maintenance.daily",
+    ip: null,
     meta: {
-      auditIpScrubbed: auditScrub.count,
-      messageLogsDeleted: msgDel.count,
-      consentsDeleted: consentDel.count,
-      consentsScrubbed: consentScrub.count,
-      inactiveErased: toDelete.length,
+      auditIpScrubbed,
+      messageLogsDeleted,
+      consentsDeleted,
+      consentsScrubbed,
+      inactiveErased,
       inactiveSoon: soon,
       analyticsPurged,
       mcpLogsDeleted: mcp.logsDeleted,
       verificationCodesDeleted: mcp.codesDeleted,
       knowledgeSourcesScrubbed: knowledge.sourcesScrubbed,
       knowledgeDraftsDeleted: knowledge.draftsDeleted,
-      dsrOverdue: overdue,
-      dsrDueSoon: dueSoon,
+      stuckSendingFailed,
+      dsrOverdue: dsr.overdue,
+      dsrDueSoon: dsr.dueSoon,
+      ...(failures.length ? { failedSteps: failures } : {}),
     },
   });
+  if (failures.length) throw new Error(`Bảo trì lỗi ở bước: ${failures.join(", ")}`);
 }
 
 /**
@@ -155,8 +249,11 @@ async function purgeMcpData(now: Date): Promise<{ logsDeleted: number; codesDele
   let codesDeleted = 0;
   try {
     const cfg = await getSetting("mcp");
-    const r = await db.mcpUsageLog.deleteMany({ where: { createdAt: { lt: addDays(now, -cfg.logRetentionDays) } } });
-    logsDeleted = r.count;
+    const cut = addDays(now, -cfg.logRetentionDays);
+    logsDeleted = await deleteInBatches(
+      (take) => db.mcpUsageLog.findMany({ where: { createdAt: { lt: cut } }, select: { id: true }, take }),
+      (ids) => db.mcpUsageLog.deleteMany({ where: { id: { in: ids } } }),
+    );
   } catch (e) {
     console.error("[maintenance] mcp logs", e instanceof Error ? e.message : "unknown");
   }

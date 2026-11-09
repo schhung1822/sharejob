@@ -144,10 +144,45 @@ export function addDays(from: Date, days: number): Date {
   return d;
 }
 
-const dateInputFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+const dateInputFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
 /** Ngày dạng yyyy-MM-dd theo giờ Việt Nam - dùng cho <input type="date"> và so sánh ngày. */
 export function toDateInputValue(d: DateInput): string {
   const date = toDate(d);
   return date ? dateInputFmt.format(date) : "";
+}
+
+/* ---- Mốc ngày theo giờ Việt Nam (UTC+7, không có giờ mùa hè) ---- */
+
+const VN_OFFSET_MS = 7 * 3_600_000;
+const DAY_MS = 86_400_000;
+const DAY_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** 00:00 giờ VN của ngày chứa `d` (dạng Date UTC). */
+export function startOfVnDay(d: Date = new Date()): Date {
+  return new Date(Math.floor((d.getTime() + VN_OFFSET_MS) / DAY_MS) * DAY_MS - VN_OFFSET_MS);
+}
+
+/** Chuỗi yyyy-MM-dd hợp lệ (có thật trên lịch)? */
+export function isDayKey(v: unknown): v is string {
+  if (typeof v !== "string") return false;
+  const m = DAY_KEY_RE.exec(v);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
+/** "yyyy-MM-dd" (giờ VN) → 00:00:00.000 giờ VN. Chuỗi sai định dạng → null. */
+export function vnDayStart(day: string): Date | null {
+  return isDayKey(day) ? new Date(`${day}T00:00:00+07:00`) : null;
+}
+
+/** "yyyy-MM-dd" (giờ VN) → 23:59:59.999 giờ VN (mốc `lte` cho bộ lọc "đến ngày"). Chuỗi sai → null. */
+export function vnDayEnd(day: string): Date | null {
+  return isDayKey(day) ? new Date(`${day}T23:59:59.999+07:00`) : null;
 }

@@ -30,7 +30,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
   await requireAdmin("dashboard.view");
   const sp = await searchParams;
   const r = resolveRange({ ...sp, compare: "0" });
-  const dim: SourceDimension = sp.dim && sp.dim in SOURCE_DIMENSIONS ? (sp.dim as SourceDimension) : "channel";
+  const dim: SourceDimension =
+    sp.dim && Object.hasOwn(SOURCE_DIMENSIONS, sp.dim) ? (sp.dim as SourceDimension) : "channel";
   const [rows, byChannel, dailyRows] = await Promise.all([
     candidateSources(r.current, dim),
     dim === "channel" ? Promise.resolve(null) : candidateSources(r.current, "channel"),

@@ -44,6 +44,41 @@ export function moreNote(remaining: number, hint: string): string {
   return remaining > 0 ? `\n_Còn ${remaining} mục nữa. ${hint}_` : "";
 }
 
+/**
+ * Ký tự ẩn có thể giấu chỉ dẫn cho AI của người dùng: điều khiển C0/C1 (trừ \t \n), soft hyphen,
+ * zero-width / định hướng (bidi), word joiner, BOM, Unicode "tag" (U+E0000-E007F, "ASCII smuggling").
+ */
+const HIDDEN_CHARS =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu;
+
+/**
+ * Trung hoà nội dung tri thức (admin / AI nhập liệu soạn) trước khi trả cho ứng dụng AI của người dùng:
+ * - bỏ ký tự ẩn, chú thích HTML `<!-- -->`, thẻ HTML (nội dung bị ẩn khi client render markdown);
+ * - ảnh markdown `![..](url)` → link thường (client tự tải ảnh = rò rỉ dữ liệu hội thoại qua URL);
+ * - link markdown có scheme khác http(s) (javascript:, data:...) bị phá cú pháp.
+ * Output do chính server dựng không dùng các cú pháp này nên không bị ảnh hưởng.
+ */
+export function neutralize(text: string): string {
+  return text
+    .replace(HIDDEN_CHARS, "")
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+    .replace(/<\/?[a-zA-Z][^<>]*>/g, "")
+    .replace(/!\[/g, "[")
+    .replace(/\]\(\s*(?!https?:)([a-zA-Z][a-zA-Z0-9+.-]*:)/g, "] ($1");
+}
+
+/** URL chỉ khi là http(s) hợp lệ (dữ liệu cũ trong DB có thể chưa qua kiểm tra scheme). */
+export function safeHttpUrl(url: string | null | undefined): string | null {
+  const t = (url ?? "").trim();
+  if (!t) return null;
+  try {
+    const u = new URL(t);
+    return u.protocol === "http:" || u.protocol === "https:" ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Giữ kết quả ≤ MAX_OUTPUT_CHARS, cắt ở ranh giới dòng. */
 export function finalize(md: string, max = MAX_OUTPUT_CHARS): string {
   const t = md.replace(/\n{3,}/g, "\n\n").trim();
@@ -59,14 +94,15 @@ export function finalize(md: string, max = MAX_OUTPUT_CHARS): string {
  * `meta` → `_meta` của CallToolResult (vd nguồn gốc nội dung).
  */
 export function textResult(md: string, opts: { footer?: string; meta?: Record<string, unknown> } = {}): CallToolResult {
-  const footer = opts.footer?.trim() ? `\n\n${opts.footer.trim()}` : "";
-  const text = `${finalize(md, MAX_OUTPUT_CHARS - footer.length)}${footer}`;
+  const f = opts.footer ? neutralize(opts.footer).trim() : "";
+  const footer = f ? `\n\n${f}` : "";
+  const text = `${finalize(neutralize(md), MAX_OUTPUT_CHARS - footer.length)}${footer}`;
   return { content: [{ type: "text", text }], ...(opts.meta ? { _meta: opts.meta } : {}) };
 }
 
 /** Lỗi đầu vào / không tìm thấy - kèm gợi ý tool nên gọi. */
 export function errorResult(message: string, hint?: string): CallToolResult {
-  return { content: [{ type: "text", text: finalize(hint ? `${message}\n${hint}` : message) }], isError: true };
+  return { content: [{ type: "text", text: finalize(neutralize(hint ? `${message}\n${hint}` : message)) }], isError: true };
 }
 
 /** Link tuyệt đối về site (baseUrl không có "/" cuối). */
