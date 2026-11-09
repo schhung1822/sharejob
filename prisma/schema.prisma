@@ -539,6 +539,7 @@ enum ConsentType {
   AGE_16
   MARKETING_EMAIL
   MARKETING_ZNS
+  PHONE_VERIFICATION // đồng ý xử lý SĐT để xác minh tài khoản (Kết nối AI / MCP)
 }
 
 model ConsentRecord {

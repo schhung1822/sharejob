@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 const TYPE_LABEL: Record<string, string> = {
   MARKETING_EMAIL: "Email giới thiệu",
   MARKETING_ZNS: "Tin Zalo (ZNS) giới thiệu",
+  PHONE_VERIFICATION: "Xác minh số điện thoại",
 };
 
 export default async function NotificationsPage() {

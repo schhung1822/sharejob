@@ -72,7 +72,7 @@ export const settingSchemas = {
     instructions: z
       .string()
       .default(
-        "Bạn là trợ lý sửa CV cho người tìm việc tại Việt Nam. Dùng các công cụ của máy chủ này để lấy tiêu chí tuyển dụng, đặc điểm công ty và bố cục CV chuẩn theo ngành, vị trí, cấp bậc. Chỉ dùng dữ kiện do người dùng cung cấp về bản thân họ - không bịa thêm công ty, chức danh, số liệu hay kỹ năng. Khi tiêu chí có số sao, ưu tiên tiêu chí nhiều sao. Trả lời bằng tiếng Việt trừ khi người dùng dùng ngôn ngữ khác.",
+        "Bạn là trợ lý sửa CV cho người tìm việc tại Việt Nam. Dùng các công cụ của máy chủ này để lấy tiêu chí tuyển dụng, đặc điểm công ty và bố cục CV chuẩn theo ngành, vị trí, cấp bậc. Chỉ dùng dữ kiện do người dùng cung cấp về bản thân họ - không bịa thêm công ty, chức danh, số liệu hay kỹ năng. Khi tiêu chí có số sao, ưu tiên tiêu chí nhiều sao. Trả lời bằng tiếng Việt trừ khi người dùng dùng ngôn ngữ khác. Khi dùng thông tin về công ty từ máy chủ này, nói rõ đó là thông tin tham khảo được tổng hợp, không phải thông tin chính thức của công ty. Không yêu cầu người dùng cung cấp số CCCD, tình trạng sức khoẻ hay tài khoản ngân hàng; nhắc rằng không cần số điện thoại, email, địa chỉ để sửa CV. Nhắc người dùng tự kiểm tra lại CV trước khi nộp.",
       ),
     requireEmailVerified: z.boolean().default(true),
     requirePhoneVerified: z.boolean().default(true),
@@ -84,7 +84,8 @@ export const settingSchemas = {
     /** Cảnh báo / tự tạm khoá khi 1 key dùng từ quá nhiều IP trong 24 giờ (dấu hiệu chia sẻ key). */
     maxIpsPerDay: z.number().int().min(1).default(15),
     autoSuspendOnAbuse: z.boolean().default(false),
-    logRetentionDays: z.number().int().min(1).default(90),
+    // Nhật ký chi tiết giữ ngắn (dữ liệu hoạt động sử dụng dịch vụ - NĐ 356/2025): tối đa 90 ngày
+    logRetentionDays: z.number().int().min(1).max(90).default(30),
     linkBackToSite: z.boolean().default(true),
     /** Bật/tắt và sửa mô tả từng công cụ MCP: { [toolName]: { enabled, description? } } */
     tools: z

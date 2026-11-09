@@ -1,6 +1,7 @@
 ---
 type: ai_notice
-version: 1.0.0
+version: 1.1.0
+summary: Bổ sung thông tin về Kết nối AI (MCP) và tri thức tuyển dụng biên soạn có hỗ trợ của AI.
 material: false
 ---
 
@@ -25,4 +26,10 @@ Bạn. Mọi đề xuất đều được hiển thị để bạn xem trước,
 Đề xuất có thể chưa chính xác hoặc chưa phù hợp. Bạn nên kiểm tra kỹ CV trước khi nộp. Báo nội dung không phù hợp qua nút "Báo lỗi nội dung" trên trang xem trước CV hoặc email {{company.email}}.
 
 ## 5. Nhà cung cấp AI
-Hệ thống có thể dùng một hoặc nhiều nhà cung cấp sau, tự chuyển sang nhà cung cấp dự phòng khi có lỗi: {{ai.providerList}}. Các nhà cung cấp này chỉ nhận nội dung JD đã che thông tin liên hệ.
+Hệ thống có thể dùng một hoặc nhiều nhà cung cấp sau, tự chuyển sang nhà cung cấp dự phòng khi có lỗi: {{ai.providerList}}. Các nhà cung cấp này chỉ nhận nội dung JD đã che thông tin liên hệ và tài liệu nguồn về ngành/công ty do biên tập viên nhập - không có dữ liệu của bạn.
+
+## 6. Kết nối AI (MCP)
+Khi bạn tự kết nối ứng dụng AI của mình (Claude, ChatGPT, Gemini...), câu trả lời bạn nhận được do **ứng dụng AI đó** tạo ra; {{site.name}} chỉ cung cấp tri thức tuyển dụng tham khảo và không gửi dữ liệu hồ sơ của bạn cho ứng dụng đó. Đây là nội dung được hỗ trợ bởi AI, có thể chưa chính xác - bạn tự kiểm tra và chỉ ghi thông tin đúng sự thật về bạn trước khi nộp CV.
+
+## 7. Tri thức tuyển dụng biên soạn có hỗ trợ của AI
+Một phần tri thức tuyển dụng được biên tập viên soạn với sự hỗ trợ của AI từ tài liệu nguồn công khai. AI chỉ tạo bản nháp; biên tập viên kiểm tra, sửa và duyệt trước khi xuất bản. Nội dung này được ghi chú "Biên soạn với hỗ trợ của AI" kèm ngày duyệt.

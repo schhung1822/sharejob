@@ -97,3 +97,12 @@
 3. Vị trí máy chủ và kho lưu trữ (trong/ngoài Việt Nam).
 4. Có thu phí không (ảnh hưởng Luật TMĐT, điều khoản thanh toán/hoàn tiền).
 5. Có chia sẻ hồ sơ ứng viên cho nhà tuyển dụng không (hiện **không** - nếu có cần consent riêng).
+
+## Bổ sung 09/11/2026 - tính năng Kết nối AI (MCP)
+
+- **NĐ 142/2026/NĐ-CP** (hướng dẫn Luật AI, hiệu lực 01/05/2026), Điều 18: thông báo và gắn nhãn nội dung do AI tạo/chỉnh sửa. Nội dung người dùng tự tạo bằng ứng dụng AI của họ cho mục đích cá nhân không thuộc diện "cung cấp ra công cộng"; tri thức tuyển dụng do AI hỗ trợ soạn và cung cấp cho mọi người dùng nên ghi chú "Biên soạn với hỗ trợ của AI" kèm ngày duyệt.
+- **QĐ 33/2026/QĐ-TTg** (danh mục hệ thống AI rủi ro cao, hiệu lực 15/08/2026): 6 lĩnh vực (giáo dục, dân tộc - tôn giáo, y tế, ngân hàng, tố tụng, giao thông) - **không có tuyển dụng/việc làm**; nhận định rủi ro thấp/trung bình giữ nguyên.
+- **Luật 91/2025 Điều 19**: các trường hợp xử lý không cần đồng ý là danh sách đóng; không có căn cứ "lợi ích chính đáng" chung như GDPR. Xác minh SĐT dùng **sự đồng ý riêng** (ConsentType `PHONE_VERIFICATION`, ô không tích sẵn). Các dòng cũ trong Chính sách bảo mật mục 3 còn dùng "lợi ích chính đáng" cần luật sư chọn lại căn cứ.
+- **NĐ 356/2025, danh mục dữ liệu nhạy cảm mục 11** ("dữ liệu theo dõi hành vi và hoạt động sử dụng dịch vụ... trên không gian mạng"): nhật ký sử dụng MCP theo người dùng có thể thuộc nhóm này → giữ ngắn (mặc định 30, tối đa 90 ngày), hạn chế người xem. Ảnh hưởng tới điều kiện miễn trừ DPIA/CTIA của doanh nghiệp nhỏ - cần luật sư kết luận.
+- **Thông tin về doanh nghiệp có thật** (BLDS 2015 Điều 34 áp dụng tương ứng cho pháp nhân; Luật SHTT về sưu tập dữ liệu và trích dẫn; BLLĐ 2019 cấm tiêu chí phân biệt đối xử): chỉ đăng thông tin có nguồn kiểm chứng, ghi "thông tin tham khảo, không phải thông tin chính thức", có kênh yêu cầu đính chính/gỡ (ToS 4a), không chép nguyên văn, không tiêu chí phân biệt đối xử.
+- **Luật ANM 116/2025**: chưa có nghị định hướng dẫn số tháng lưu nhật ký truy cập; hệ thống hiện chỉ lưu IP đã băm cho MCP - cần quyết định có chủ đích khi có hướng dẫn.

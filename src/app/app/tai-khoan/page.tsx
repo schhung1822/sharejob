@@ -49,6 +49,7 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   AGE_16: "Xác nhận đủ 16 tuổi",
   MARKETING_EMAIL: "Nhận email giới thiệu",
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
+  PHONE_VERIFICATION: "Xác minh số điện thoại",
 };
 
 function StatusBadge({ status }: { status: CvStatus }) {

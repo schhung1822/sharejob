@@ -74,7 +74,7 @@ export const DEFAULT_MCP_PROMPTS: McpPromptDef[] = [
     content: `Tôi muốn sửa CV để ứng tuyển vị trí trong JD dưới đây.
 1. Gọi analyze_jd với JD để xác định ngành, vị trí, cấp bậc.
 2. Gọi get_hiring_criteria và get_cv_layout cho vị trí/cấp bậc đó (thêm công ty nếu JD nêu tên công ty và có hồ sơ).
-3. Hỏi tôi CV hiện tại nếu tôi chưa gửi.
+3. Hỏi tôi CV hiện tại nếu tôi chưa gửi (nhắc tôi có thể bỏ số điện thoại, email, địa chỉ trước khi dán).
 4. So sánh CV với tiêu chí (ưu tiên tiêu chí nhiều sao): chỉ ra điểm thiếu, điểm cần làm nổi bật, từ khoá nên thêm.
 5. Viết lại từng mục theo bố cục chuẩn. Chỉ dùng dữ kiện có trong CV của tôi - chỗ nào thiếu số liệu thì để [cần bổ sung] và hỏi tôi, không tự bịa.
 

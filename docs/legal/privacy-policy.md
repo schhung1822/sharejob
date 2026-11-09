@@ -1,6 +1,7 @@
 ---
 type: privacy
-version: 1.0.0
+version: 1.1.0
+summary: Bổ sung dữ liệu và mục đích xử lý cho tính năng Kết nối AI (MCP): số điện thoại xác minh qua Zalo ZNS, khoá kết nối, nhật ký sử dụng (không lưu nội dung, IP được băm) và thời hạn lưu; làm rõ ứng dụng AI do bạn tự kết nối xử lý dữ liệu theo chính sách riêng của họ; AI hỗ trợ biên tập viên soạn tri thức tuyển dụng. Tính năng chỉ áp dụng khi bạn tự sử dụng.
 material: true
 ---
 
@@ -25,13 +26,15 @@ Chính sách này giải thích cách {{company.name}} ("chúng tôi") thu thậ
 | Mô tả công việc (JD) | Nội dung JD bạn gửi | Bạn cung cấp |
 | CV đã tạo | Nội dung và file CV | Hệ thống tạo từ dữ liệu của bạn |
 | Đồng ý & liên lạc | Lịch sử đồng ý, tuỳ chọn nhận tin, trạng thái gửi email/ZNS | Hệ thống ghi nhận |
-| Xác minh tài khoản | Email đăng nhập đã xác minh, số điện thoại bạn xác minh qua mã OTP gửi bằng Zalo (ZNS), thời điểm xác minh | Bạn cung cấp |
+| Xác minh tài khoản | Email đăng nhập đã xác minh, số điện thoại bạn xác minh qua mã OTP gửi bằng Zalo (ZNS), thời điểm xác minh. Mỗi số chỉ xác minh cho một tài khoản; số xác minh lưu riêng, không hiện trên CV | Bạn cung cấp |
 | Kết nối AI (MCP) | Khoá kết nối (lưu ở dạng mã hoá và băm), thời điểm tạo/dùng, tên ứng dụng AI đã kết nối, công cụ được gọi, trạng thái, địa chỉ IP đã băm một chiều. **Không lưu** nội dung bạn gửi qua ứng dụng AI (JD, câu hỏi) | Tự động, khi bạn dùng tính năng Kết nối AI |
 | Kỹ thuật | Địa chỉ IP, loại trình duyệt, thời điểm đăng nhập, nhật ký bảo mật | Tự động |
 | Nguồn đăng ký | Kênh và chiến dịch đưa bạn đến website (tham số UTM như utm_source, utm_campaign; trang giới thiệu; loại mã nhấp quảng cáo), trang đầu tiên bạn truy cập | Tự động, khi bạn tạo tài khoản |
 | Phân tích truy cập | Trang đã xem, thời gian tương tác, loại thiết bị/trình duyệt/hệ điều hành, quốc gia (nếu có). Khi bạn **chưa** đồng ý cookie phân tích: chỉ đếm ẩn danh bằng mã xoay theo ngày, không đặt cookie, không lưu IP, không gắn với tài khoản. Khi bạn **đã** đồng ý: dùng cookie định danh ngẫu nhiên để đếm lượt quay lại và gắn với tài khoản | Tự động |
 
 Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thông tin sức khoẻ, tài khoản ngân hàng/thẻ, mật khẩu tài khoản định danh điện tử, hay dữ liệu theo dõi hành vi cho mục đích quảng cáo **khi bạn chưa đồng ý cookie Quảng cáo**. Vui lòng không nhập các thông tin này vào CV.
+
+Nhật ký sử dụng Kết nối AI và nhật ký bảo mật có thể thuộc nhóm "dữ liệu về hoạt động sử dụng dịch vụ trên không gian mạng" (dữ liệu cá nhân nhạy cảm theo Nghị định 356/2025/NĐ-CP). Chúng tôi chỉ dùng các nhật ký này để tính hạn mức, phát hiện lạm dụng và xử lý sự cố; chỉ nhân sự được phân quyền mới xem được; nhật ký chi tiết của Kết nối AI giữ tối đa {{mcp.logRetentionDays}} ngày.
 
 ## 3. Mục đích và căn cứ xử lý
 
@@ -41,7 +44,8 @@ Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thô
 | Tạo CV phù hợp với JD bạn chọn | Sự đồng ý của bạn; thực hiện hợp đồng dịch vụ |
 | Gửi thông báo giao dịch (CV đã sẵn sàng, xác nhận yêu cầu, cảnh báo bảo mật, thay đổi điều khoản) | Thực hiện hợp đồng dịch vụ |
 | Gửi email/ZNS giới thiệu cơ hội việc làm, sự kiện, tính năng mới | Theo đồng ý của bạn khi chấp nhận Điều khoản dịch vụ lúc đăng ký (mục 7.2); bạn có thể huỷ từng kênh bất cứ lúc nào tại Tài khoản › Thông báo hoặc qua liên kết trong tin |
-| Xác minh email và số điện thoại trước khi cấp khoá Kết nối AI (MCP); chống tạo nhiều tài khoản, chia sẻ khoá và lạm dụng | Sự đồng ý của bạn khi dùng tính năng; lợi ích chính đáng được pháp luật cho phép |
+| Xác minh email và số điện thoại trước khi cấp khoá Kết nối AI (MCP); bảo đảm mỗi số điện thoại chỉ xác minh cho một tài khoản | Sự đồng ý của bạn, ghi nhận khi bạn tích ô đồng ý và gửi mã tại trang Kết nối AI; bạn rút lại bằng cách gỡ số đã xác minh (khoá MCP sẽ ngừng hoạt động) |
+| Phát hiện chia sẻ hoặc lạm dụng khoá MCP (đếm số địa chỉ IP đã băm dùng một khoá trong 24 giờ; vượt ngưỡng có thể **tự động** tạm khoá) và giới hạn lượt dùng | Thực hiện thoả thuận giữa bạn và chúng tôi (Điều khoản dịch vụ mục 4a) |
 | Cung cấp tri thức tuyển dụng cho ứng dụng AI bạn tự kết nối (MCP) và giới hạn lượt dùng | Thực hiện hợp đồng dịch vụ |
 | Bảo đảm an ninh hệ thống, phòng chống gian lận | Nghĩa vụ pháp lý; lợi ích chính đáng được pháp luật cho phép |
 | Thống kê tổng hợp, ẩn danh để cải thiện dịch vụ | Dữ liệu đã ẩn danh hoá |
@@ -52,7 +56,7 @@ Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thô
 
 ## 4. Trí tuệ nhân tạo và dữ liệu của bạn
 
-- Hệ thống dùng AI **chỉ để phân tích nội dung JD** và đề xuất cấu trúc, tiêu chí, cách trình bày, màu sắc cho CV.
+- Hệ thống dùng AI để (1) phân tích nội dung JD và đề xuất cấu trúc, tiêu chí, cách trình bày, màu sắc cho CV; (2) hỗ trợ biên tập viên soạn bản nháp tri thức tuyển dụng từ tài liệu nguồn công khai (không chứa dữ liệu của người dùng).
 - **Chúng tôi không gửi dữ liệu cá nhân của bạn** (họ tên, email, số điện thoại, trường học, kinh nghiệm, kỹ năng...) **tới bất kỳ nhà cung cấp AI nào**. Trước khi gửi JD, hệ thống tự động che các thông tin liên hệ có trong JD.
 - Dữ liệu của bạn được ghép vào CV trên máy chủ của chúng tôi, sau khi AI trả kết quả.
 - AI không được phép thêm kinh nghiệm hay thông tin bạn không cung cấp. Bạn luôn xem trước, chỉnh sửa và quyết định cuối cùng về nội dung CV.
@@ -60,7 +64,7 @@ Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thô
 
 **Kết nối AI (MCP).** Khi bạn tự kết nối ứng dụng AI của mình (ví dụ Claude, ChatGPT, Gemini) bằng khoá MCP:
 
-- Máy chủ MCP của chúng tôi **chỉ cung cấp tri thức tuyển dụng chung** (tiêu chí theo ngành, vị trí, công ty; bố cục CV; mẫu CV). Nó **không đọc và không gửi hồ sơ hay CV của bạn** trên hệ thống.
+- Máy chủ MCP của chúng tôi **chỉ cung cấp tri thức tuyển dụng chung** (tiêu chí theo ngành, vị trí, công ty; bố cục CV; mẫu CV). Nó **không đọc và không gửi hồ sơ hay CV của bạn** trên hệ thống. Tri thức về công ty là thông tin tham khảo do chúng tôi tổng hợp, không phải thông tin chính thức của công ty đó.
 - Nội dung bạn tự nhập vào ứng dụng AI (ví dụ CV, JD) do **nhà cung cấp ứng dụng AI đó** xử lý theo chính sách của họ - chúng tôi không kiểm soát việc này. Bạn cân nhắc trước khi chia sẻ thông tin cá nhân với ứng dụng AI.
 - Khi ứng dụng AI gửi JD cho công cụ phân tích của chúng tôi, JD được che thông tin liên hệ, xử lý ngay trong bộ nhớ và **không được lưu**.
 - Khoá MCP như mật khẩu: bạn có thể tạo lại hoặc thu hồi bất cứ lúc nào tại trang Kết nối AI.
@@ -76,8 +80,9 @@ Chúng tôi chỉ chia sẻ trong phạm vi cần thiết với bên xử lý d�
 | {{vendor.hosting}} | Máy chủ, cơ sở dữ liệu, lưu trữ file | Toàn bộ dữ liệu ở dạng mã hoá |
 | Google LLC | Đăng nhập; gửi email (nếu dùng Gmail) | Thông tin tài khoản Google; địa chỉ email người nhận và nội dung email |
 | {{vendor.smtp}} | Gửi email | Địa chỉ email, nội dung email |
-| Công ty Cổ phần VNG (Zalo) | Gửi tin ZNS, mã xác minh (OTP) | Số điện thoại, nội dung tin |
-| Nhà cung cấp AI | Phân tích JD | **Chỉ nội dung JD đã che thông tin liên hệ - không có dữ liệu của bạn** |
+| Công ty Cổ phần VNG (Zalo) | Gửi tin ZNS; gửi mã xác minh (OTP) khi bạn xác minh số điện thoại | Số điện thoại, nội dung tin (gồm mã OTP) |
+| Nhà cung cấp AI | Phân tích JD; hỗ trợ soạn tri thức tuyển dụng | JD đã che thông tin liên hệ; tài liệu nguồn về ngành/công ty do biên tập viên nhập - **không có dữ liệu của bạn** |
+| Ứng dụng AI do bạn tự kết nối (ví dụ Anthropic - Claude, OpenAI - ChatGPT, Google - Gemini) | Bên thứ ba độc lập do bạn lựa chọn, **không phải** bên xử lý của chúng tôi | Từ chúng tôi: chỉ tri thức tuyển dụng, không chứa dữ liệu cá nhân của bạn. Dữ liệu bạn tự nhập vào ứng dụng đó do bạn trực tiếp cung cấp cho họ |
 | Google LLC (Google Tag Manager và công cụ Google được cấu hình trong đó) | Phân tích, đo lường | Chỉ khi bạn đồng ý: dữ liệu trình duyệt, trang đã xem, cookie của Google |
 | Meta Platforms Ireland Ltd. (Facebook) | Đo lường quảng cáo (Pixel, Conversions API) | Chỉ khi bạn đồng ý cookie Quảng cáo: địa chỉ IP, trình duyệt, cookie _fbp/_fbc, tên sự kiện và mã sự kiện (đăng ký, tạo CV...). Email/SĐT đã mã hoá một chiều (SHA-256) **chỉ** được gửi nếu chúng tôi bật tính năng này và đã cập nhật chính sách |
 | TikTok Pte. Ltd. | Đo lường quảng cáo (Pixel, Events API) | Như Meta, với cookie _ttp |
@@ -89,6 +94,7 @@ Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có th�
 - Dữ liệu được lưu tại: {{data.location}}.
 - Nếu dữ liệu được lưu trữ hoặc xử lý ngoài Việt Nam, chúng tôi thực hiện các thủ tục chuyển dữ liệu cá nhân ra nước ngoài theo quy định và áp dụng biện pháp bảo vệ tương đương.
 - Google, Meta và TikTok xử lý dữ liệu ở nước ngoài. Dữ liệu chỉ được chuyển cho họ khi bạn đồng ý cookie Phân tích hoặc Quảng cáo tương ứng.
+- **Kết nối AI (MCP):** ứng dụng AI bạn tự kết nối thường do doanh nghiệp nước ngoài cung cấp và xử lý dữ liệu ở nước ngoài. Máy chủ MCP của chúng tôi chỉ gửi cho ứng dụng đó tri thức tuyển dụng chung, không gửi dữ liệu cá nhân của bạn, nên chúng tôi không chuyển dữ liệu cá nhân của bạn ra nước ngoài qua tính năng này. Nội dung bạn tự nhập vào ứng dụng AI (ví dụ CV) do bạn chuyển trực tiếp cho nhà cung cấp đó theo điều khoản của họ.
 
 ## 7. Thời hạn lưu trữ
 
@@ -98,9 +104,11 @@ Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có th�
 | Bằng chứng đồng ý, nhật ký yêu cầu quyền dữ liệu | {{retention.consentYears}} năm kể từ khi chấm dứt, ở dạng đã tách khỏi danh tính khi có thể |
 | Nhật ký bảo mật (IP, đăng nhập) | {{retention.securityLogMonths}} tháng |
 | Nhật ký gửi tin | {{retention.messageLogMonths}} tháng |
-| Mã xác minh (OTP) | Hết hiệu lực sau vài phút; bản ghi (đã băm) xoá sau 7 ngày |
+| Mã xác minh (OTP) | Mã hết hiệu lực sau {{verification.otpTtlMinutes}} phút; bản ghi xác minh (mã đã băm, email/số điện thoại đang xác minh ở dạng mã hoá, IP đã băm) xoá sau 7 ngày |
 | Nhật ký sử dụng Kết nối AI (MCP) | {{mcp.logRetentionDays}} ngày |
-| Khoá MCP, trạng thái xác minh | Đến khi bạn thu hồi khoá hoặc xoá tài khoản |
+| Số điện thoại đã xác minh | Đến khi bạn đổi số, gỡ số hoặc xoá tài khoản |
+| Khoá MCP | Khoá bị thu hồi ngừng hoạt động ngay; thông tin mô tả khoá (tên, tiền tố, ngày tạo/thu hồi, lý do, số lượt) giữ đến khi bạn xoá tài khoản |
+| Danh sách từ chối nhận tin (mã băm một chiều của email/số điện thoại) | Giữ sau khi xoá tài khoản để bảo đảm không gửi tin quảng cáo cho bạn nữa |
 | Sự kiện phân tích truy cập | 14 tháng, sau đó tự động xoá |
 | Nguồn đăng ký | Đến khi bạn xoá tài khoản |
 | Bản sao lưu | Tự động hết hạn sau {{retention.backupDays}} ngày |

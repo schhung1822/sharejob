@@ -31,6 +31,10 @@ async function seedLegal() {
   for (const l of LEGAL_FILES) {
     const raw = readFileSync(join(process.cwd(), "docs/legal", l.file), "utf8");
     const content = raw.replace(/^---[\s\S]*?---\s*/, "");
+    // Frontmatter: version (phiên bản mong muốn), summary (tóm tắt thay đổi - hiện trong thông báo gửi người dùng)
+    const front = raw.match(/^---([\s\S]*?)---/)?.[1] ?? "";
+    const fmVersion = front.match(/^version:\s*(\S+)\s*$/m)?.[1];
+    const fmSummary = front.match(/^summary:\s*(.+?)\s*$/m)?.[1];
     const contentHash = createHash("sha256").update(content).digest("hex");
     const exists = await db.legalDocument.findFirst({ where: { type: l.type } });
     if (exists) {
@@ -38,8 +42,16 @@ async function seedLegal() {
       // Bỏ qua nếu đã có bản cùng nội dung, hoặc bản mới nhất do admin tự soạn.
       if (await db.legalDocument.findFirst({ where: { type: l.type, contentHash } })) continue;
       const latest = await db.legalDocument.findFirst({ where: { type: l.type }, orderBy: { createdAt: "desc" } });
-      if (!latest || latest.createdBy !== "seed") continue;
-      let version = bumpMinor(latest.version);
+      if (!latest || latest.createdBy !== "seed") {
+        console.warn(
+          `Chính sách ${l.type}: có bản mặc định mới (${fmVersion ?? "?"}) nhưng bản mới nhất do admin soạn - không tự tạo bản nháp. Hãy cập nhật thủ công từ docs/legal/${l.file}.`,
+        );
+        continue;
+      }
+      let version =
+        fmVersion && !(await db.legalDocument.findFirst({ where: { type: l.type, version: fmVersion } }))
+          ? fmVersion
+          : bumpMinor(latest.version);
       while (await db.legalDocument.findFirst({ where: { type: l.type, version } })) version = bumpMinor(version);
       await db.legalDocument.create({
         data: {
@@ -48,7 +60,7 @@ async function seedLegal() {
           title: l.title,
           content,
           contentHash,
-          summary: "Bản cập nhật mặc định của hệ thống - rà soát rồi bấm Công bố",
+          summary: fmSummary ?? "Bản cập nhật mặc định của hệ thống - rà soát rồi bấm Công bố",
           material: l.material,
           status: "DRAFT",
           createdBy: "seed",
