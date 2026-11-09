@@ -78,6 +78,16 @@ export function SourceFormDialog({
   const [pending, setPending] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const imageRef = React.useRef<HTMLInputElement>(null);
+  const chooseRef = React.useRef<HTMLButtonElement>(null);
+  const refocusChoose = React.useRef(false);
+
+  // Sau "Bỏ file": đưa con trỏ về nút "Chọn file" (nút bỏ file vừa biến mất).
+  React.useEffect(() => {
+    if (!file && refocusChoose.current) {
+      refocusChoose.current = false;
+      chooseRef.current?.focus();
+    }
+  }, [file]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -151,15 +161,34 @@ export function SourceFormDialog({
 
   const usesText = input !== "file";
   const tooLong = usesText && text.length > maxChars;
-  const ready =
-    rights &&
-    Boolean(sourceKind) &&
-    !tooLong &&
-    ocring === 0 &&
-    (input === "file" ? Boolean(file) : text.trim().length >= MIN_SOURCE_CHARS);
+
+  /** Kiểm tra phía client để chỉ ra ngay trường còn thiếu (server vẫn kiểm tra lại). */
+  function validate(): Errors {
+    const e: Errors = {};
+    if (input === "file") {
+      if (!file) e.file = "Chọn file nguồn";
+    } else if (text.trim().length < MIN_SOURCE_CHARS) {
+      e.text = `Nguồn cần ít nhất ${MIN_SOURCE_CHARS} ký tự`;
+    } else if (tooLong) {
+      e.text = `Nguồn dài hơn ${formatNumber(maxChars)} ký tự - bạn chia thành nhiều nguồn nhỏ hơn`;
+    }
+    if (!sourceKind) e.sourceKind = "Chọn loại nguồn";
+    if (!rights) e.rightsConfirmed = "Bạn cần xác nhận quyền sử dụng nguồn";
+    return e;
+  }
+
+  const focusInvalid = () =>
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[role="dialog"] [aria-invalid="true"]')?.focus());
+  const clearError = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: "" } : e));
 
   async function submit() {
-    if (!ready || pending) return;
+    if (pending || ocring) return;
+    const local = validate();
+    if (Object.keys(local).length) {
+      setErrors(local);
+      focusInvalid();
+      return;
+    }
     setPending(true);
     const fd = new FormData();
     fd.set("kind", input);
@@ -179,6 +208,7 @@ export function SourceFormDialog({
       if (!r.ok) {
         setErrors(r.fieldErrors ?? {});
         toast.error(r.error);
+        focusInvalid();
         return;
       }
       toast.success(
@@ -207,7 +237,7 @@ export function SourceFormDialog({
           <Button variant="outline" size="lg" onClick={() => onOpenChange(false)} disabled={pending}>
             Huỷ
           </Button>
-          <Button variant="brand" size="lg" onClick={submit} disabled={!ready || pending}>
+          <Button variant="brand" size="lg" onClick={submit} disabled={pending || ocring > 0}>
             <Icon icon={SparklesIcon} /> {pending ? "Đang gửi..." : "Gửi cho AI"}
           </Button>
         </>
@@ -221,7 +251,7 @@ export function SourceFormDialog({
           error={errors.title}
           maxLength={160}
           placeholder="VD: Tin tuyển dụng Chuyên viên SEO - trang tuyển dụng công ty"
-          hint="Để trống để lấy tên file hoặc dòng đầu của nguồn."
+          hint="Để trống để dùng tên file, tên miền của link hoặc ngày nhập."
           onChange={(e) => setTitle(e.target.value)}
         />
 
@@ -261,6 +291,8 @@ export function SourceFormDialog({
                   type="file"
                   accept={FILE_ACCEPT}
                   className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden="true"
                   onChange={(e) => {
                     takeFiles(Array.from(e.target.files ?? []));
                     e.target.value = "";
@@ -273,13 +305,24 @@ export function SourceFormDialog({
                       type="button"
                       aria-label="Bỏ file"
                       className="text-muted-foreground hover:text-foreground"
-                      onClick={() => setFile(null)}
+                      onClick={() => {
+                        setFile(null);
+                        refocusChoose.current = true;
+                      }}
                     >
                       <Icon icon={Cancel01Icon} />
                     </button>
                   </span>
                 ) : (
-                  <Button type="button" variant="outline" size="lg" onClick={() => fileRef.current?.click()}>
+                  <Button
+                    ref={chooseRef}
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    aria-invalid={errors.file ? true : undefined}
+                    aria-describedby={errors.file ? "ks-file-error" : undefined}
+                    onClick={() => fileRef.current?.click()}
+                  >
                     <Icon icon={Upload01Icon} /> Chọn file
                   </Button>
                 )}
@@ -288,7 +331,7 @@ export function SourceFormDialog({
                   {formatNumber(maxChars)}).
                 </p>
                 {errors.file ? (
-                  <p className="text-xs text-destructive" role="alert">
+                  <p id="ks-file-error" className="text-xs text-destructive" role="alert">
                     {errors.file}
                   </p>
                 ) : null}
@@ -306,16 +349,23 @@ export function SourceFormDialog({
               >
                 <div className="flex items-center justify-end">
                   <span
+                    id="ks-text-count"
                     className={cn("font-mono text-xs text-muted-foreground tabular", tooLong && "text-destructive")}
-                    aria-live="polite"
                   >
-                    {formatNumber(text.length)}/{formatNumber(maxChars)}
+                    {formatNumber(text.length)}/{formatNumber(maxChars)} ký tự
+                  </span>
+                  <span className="sr-only" role="status">
+                    {tooLong ? `Nguồn vượt giới hạn ${formatNumber(maxChars)} ký tự.` : ""}
                   </span>
                 </div>
                 <Textarea
                   id="ks-text"
                   value={text}
-                  onChange={(e) => setText(e.target.value)}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    clearError("text");
+                  }}
+                  aria-describedby={`ks-text-count ${errors.text ? "ks-text-error" : "ks-text-hint"}`}
                   onPaste={(e) => {
                     const imgs = Array.from(e.clipboardData.files).filter(isImage);
                     if (imgs.length) {
@@ -336,6 +386,8 @@ export function SourceFormDialog({
                       accept={IMAGE_ACCEPT}
                       multiple
                       className="sr-only"
+                      tabIndex={-1}
+                      aria-hidden="true"
                       id="ks-images"
                       onChange={(e) => {
                         void readImages(Array.from(e.target.files ?? []));
@@ -374,9 +426,20 @@ export function SourceFormDialog({
             hint="Tuỳ chọn. Dùng làm nguồn tham khảo cho bản nháp công ty."
             onChange={(e) => setSourceUrl(e.target.value)}
           />
-          <Field id="ks-kind" label="Loại nguồn" error={errors.sourceKind}>
-            <Select value={sourceKind} onValueChange={(v) => setSourceKind(v as SourceKind)}>
-              <SelectTrigger id="ks-kind" className="h-10 w-full" aria-invalid={errors.sourceKind ? true : undefined}>
+          <Field id="ks-kind" label="Loại nguồn (bắt buộc)" error={errors.sourceKind}>
+            <Select
+              value={sourceKind}
+              onValueChange={(v) => {
+                setSourceKind(v as SourceKind);
+                clearError("sourceKind");
+              }}
+            >
+              <SelectTrigger
+                id="ks-kind"
+                className="h-10 w-full"
+                aria-invalid={errors.sourceKind ? true : undefined}
+                aria-describedby={errors.sourceKind ? "ks-kind-error" : undefined}
+              >
                 <SelectValue placeholder="Chọn loại nguồn" />
               </SelectTrigger>
               <SelectContent>
@@ -484,14 +547,18 @@ export function SourceFormDialog({
             <Checkbox
               id="ks-rights"
               checked={rights}
-              onCheckedChange={(v) => setRights(v === true)}
+              onCheckedChange={(v) => {
+                setRights(v === true);
+                clearError("rightsConfirmed");
+              }}
               aria-invalid={errors.rightsConfirmed ? true : undefined}
+              aria-describedby={errors.rightsConfirmed ? "ks-rights-error" : undefined}
               className="mt-0.5"
             />
             <span>{SOURCE_RIGHTS_TEXT}</span>
           </label>
           {errors.rightsConfirmed ? (
-            <p className="text-xs text-destructive" role="alert">
+            <p id="ks-rights-error" className="text-xs text-destructive" role="alert">
               {errors.rightsConfirmed}
             </p>
           ) : null}

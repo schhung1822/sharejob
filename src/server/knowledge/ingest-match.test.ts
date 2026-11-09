@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { knowledgeExtractSchema } from "@/server/ai/schemas";
 import {
+  cleanSourceUrl,
   diffEntity,
+  hasPersonalData,
+  isPersonalProfileUrl,
+  looksLikeCandidateCv,
+  urlHostname,
   hintText,
   matchField,
   matchNamed,
@@ -188,9 +193,7 @@ describe("planDrafts", () => {
     expect(plan[0].matchId).toBe("c-fpt");
     expect(plan[0].payload.entity.website).toBe("");
     expect(plan[1].payload.entity.website).toBe("https://abc.vn");
-    expect(plan[1].payload.entity.sources).toEqual([
-      { label: "Trang tuyển dụng ABC", url: "https://abc.vn/tuyen-dung" },
-    ]);
+    expect(plan[1].payload.entity.sources).toEqual([{ label: "abc.vn", url: "https://abc.vn/tuyen-dung" }]);
     const noUrl = planDrafts(out, ctx());
     expect(noUrl[1].payload.warnings?.join(" ")).toMatch(/link/);
   });
@@ -362,5 +365,83 @@ describe("prompt input", () => {
       warnings: [],
     });
     expect(parseDraftPayload({ entity: { a: 1 }, refs: { role: "role:x" } }).refs).toEqual({ role: "role:x" });
+  });
+});
+
+describe("looksLikeCandidateCv", () => {
+  it("chặn CV: ≥ 2 dấu hiệu", () => {
+    expect(looksLikeCandidateCv("CURRICULUM VITAE\nHọ và tên: Nguyễn Văn A\nKỹ năng: Excel")).toBe(true);
+    expect(looksLikeCandidateCv("Thông tin cá nhân\nNgày sinh: 01/01/2000")).toBe(true);
+    expect(looksLikeCandidateCv("Career objective: ... Date of birth: 1999")).toBe(true);
+  });
+  it("chặn CV: học vấn + kinh nghiệm làm việc + liên hệ đã che / địa chỉ", () => {
+    expect(looksLikeCandidateCv("HỌC VẤN\nĐại học X\nKINH NGHIỆM LÀM VIỆC\nCông ty Y\nEmail: [email]")).toBe(true);
+    expect(looksLikeCandidateCv("Education ... Work experience ... Địa chỉ: Hà Nội")).toBe(true);
+  });
+  it("không chặn tin tuyển dụng / bài viết thông thường", () => {
+    expect(
+      looksLikeCandidateCv(
+        "Tuyển Chuyên viên SEO. Mô tả công việc: tối ưu website. Yêu cầu: 2 năm kinh nghiệm, học vấn đại học. Quyền lợi: lương thưởng.",
+      ),
+    ).toBe(false);
+    expect(
+      looksLikeCandidateCv("Cách viết mục Học vấn và Kinh nghiệm làm việc trong CV cho sinh viên mới ra trường."),
+    ).toBe(false);
+  });
+});
+
+describe("isPersonalProfileUrl / cleanSourceUrl", () => {
+  it("chặn trang cá nhân, tài liệu cá nhân, link có email/SĐT", () => {
+    for (const u of [
+      "https://www.linkedin.com/in/nguyen-van-a",
+      "https://facebook.com/nguyenvana",
+      "https://zalo.me/0912345678",
+      "https://t.me/abc",
+      "https://www.instagram.com/abc",
+      "https://www.tiktok.com/@abc",
+      "https://github.com/someone",
+      "https://x.com/abc",
+      "https://medium.com/@abc/post-1",
+      "https://www.youtube.com/@abc",
+      "https://drive.google.com/file/d/123",
+      "https://docs.google.com/document/d/123",
+      "https://www.topcv.vn/xem-cv/abc123",
+      "https://example.com/apply?email=a@b.com",
+      "https://example.com/lien-he/0912345678",
+      "khong-phai-url",
+    ])
+      expect(isPersonalProfileUrl(u), u).toBe(true);
+  });
+  it("cho phép trang tuyển dụng / bài viết công khai", () => {
+    for (const u of [
+      "https://www.linkedin.com/company/fpt-software/jobs",
+      "https://facebook.com/abc.corp/jobs",
+      "https://github.com/org/repo",
+      "https://www.topcv.vn/viec-lam/chuyen-vien-seo/123456789012.html",
+      "https://careers.example.com/jobs/123",
+      "https://vnexpress.net/bai-viet-123.html",
+    ])
+      expect(isPersonalProfileUrl(u), u).toBe(false);
+  });
+  it("bỏ query + fragment; lấy tên miền", () => {
+    expect(cleanSourceUrl("https://abc.vn/tuyen-dung?utm_source=x&ref=y#top")).toBe("https://abc.vn/tuyen-dung");
+    expect(cleanSourceUrl("rác")).toBe("");
+    expect(urlHostname("https://www.abc.vn/x")).toBe("abc.vn");
+  });
+  it("bản nháp công ty: nguồn = link đã làm sạch, nhãn = tên miền; link cá nhân bị bỏ", () => {
+    const out = parse({ companies: [{ name: "Công ty ABC" }] });
+    const plan = planDrafts(out, ctx({ source: { title: "Họ tên ai đó", url: "https://www.abc.vn/jobs?utm=1" } }));
+    expect(plan[0].payload.entity.sources).toEqual([{ label: "abc.vn", url: "https://www.abc.vn/jobs" }]);
+    const personal = planDrafts(out, ctx({ source: { title: "x", url: "https://linkedin.com/in/abc" } }));
+    expect(personal[0].payload.entity.sources).toEqual([]);
+  });
+});
+
+describe("hasPersonalData", () => {
+  it("phát hiện liên hệ, kính ngữ + họ tên", () => {
+    expect(hasPersonalData({ notes: "Gửi CV về hr@abc.vn" })).toBe(true);
+    expect(hasPersonalData({ items: [{ description: "Phỏng vấn với anh Nguyễn Văn Nam" }] })).toBe(true);
+    expect(hasPersonalData({ overview: "Liên hệ Ms. Lan Anh" })).toBe(true);
+    expect(hasPersonalData({ summary: "Ưu tiên ứng viên có kinh nghiệm SEO", keywords: ["SEO"] })).toBe(false);
   });
 });

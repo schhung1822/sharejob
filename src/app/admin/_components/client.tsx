@@ -52,16 +52,26 @@ export function Field({
   className?: string;
   children?: React.ReactNode;
 }) {
+  // Nối ô nhập với lỗi/gợi ý (aria-describedby) khi con là 1 phần tử chưa tự đặt aria-describedby.
+  const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
+  const child =
+    describedBy &&
+    React.isValidElement<{ "aria-describedby"?: string }>(children) &&
+    !children.props["aria-describedby"]
+      ? React.cloneElement(children, { "aria-describedby": describedBy })
+      : children;
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <Label htmlFor={id}>{label}</Label>
-      {children}
+      {child}
       {error ? (
-        <p className="text-xs text-destructive" role="alert">
+        <p id={`${id}-error`} className="text-xs text-destructive" role="alert">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
       ) : null}
     </div>
   );

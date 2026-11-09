@@ -2,6 +2,7 @@ import "server-only";
 import { purgeOldAnalytics } from "@/server/tracking/retention";
 import { sendTransactional } from "@/server/messaging/transactional";
 import { db } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
 import { audit } from "@/server/audit";
 import { getSetting } from "@/server/settings";
 import { scheduleErase } from "@/server/privacy/erase";
@@ -25,6 +26,7 @@ function monthsAgo(n: number) {
  * 4. Tài khoản không hoạt động quá retention.inactiveMonths: báo admin trước 30 ngày, quá hạn thì xoá.
  * 5. Nhắc yêu cầu dữ liệu sắp đến hạn / quá hạn trên ticker admin.
  * 6. MCP: xoá nhật ký gọi MCP quá `mcp.logRetentionDays`, xoá mã OTP cũ hơn 7 ngày.
+ * 7. Nhập liệu AI: xoá văn bản nguồn thô + bản nháp chưa duyệt/từ chối quá `knowledge.rawRetentionDays`.
  */
 export async function dailyMaintenance(): Promise<void> {
   const r = await getSetting("retention");
@@ -83,6 +85,7 @@ export async function dailyMaintenance(): Promise<void> {
   const soon = toWarn.length;
   const analyticsPurged = await purgeOldAnalytics(now);
   const mcp = await purgeMcpData(now);
+  const knowledge = await purgeKnowledgeSources(now);
 
   // Ticker cảnh báo cho admin - thay thế cảnh báo tự động cũ
   await db.announcement.deleteMany({
@@ -135,6 +138,8 @@ export async function dailyMaintenance(): Promise<void> {
       analyticsPurged,
       mcpLogsDeleted: mcp.logsDeleted,
       verificationCodesDeleted: mcp.codesDeleted,
+      knowledgeSourcesScrubbed: knowledge.sourcesScrubbed,
+      knowledgeDraftsDeleted: knowledge.draftsDeleted,
       dsrOverdue: overdue,
       dsrDueSoon: dueSoon,
     },
@@ -161,14 +166,48 @@ async function purgeMcpData(now: Date): Promise<{ logsDeleted: number; codesDele
   } catch (e) {
     console.error("[maintenance] verification codes", e instanceof Error ? e.message : "unknown");
   }
-  // Nguồn thô nhập liệu AI: xoá văn bản sau 90 ngày kể từ khi xử lý xong (giữ tiêu đề, URL, loại nguồn)
+  return { logsDeleted, codesDeleted };
+}
+
+/**
+ * Nhập liệu AI: quá `knowledge.rawRetentionDays` kể từ khi xử lý (hoặc từ lúc tạo nếu chưa xử lý xong)
+ * → xoá văn bản nguồn thô, tên file, ghi chú của AI (giữ tiêu đề, URL, loại nguồn để truy vết);
+ * xoá bản nháp chưa duyệt / bị từ chối cũ hơn mốc. Bản nháp đã duyệt giữ lại (lịch sử biên tập).
+ */
+async function purgeKnowledgeSources(now: Date): Promise<{ sourcesScrubbed: number; draftsDeleted: number }> {
+  let sourcesScrubbed = 0;
+  let draftsDeleted = 0;
   try {
-    await db.knowledgeSource.updateMany({
-      where: { status: { in: ["DONE", "FAILED"] }, processedAt: { lt: addDays(now, -90) }, NOT: { rawText: "" } },
-      data: { rawText: "" },
+    const cfg = await getSetting("knowledge");
+    const cut = addDays(now, -cfg.rawRetentionDays);
+    const old = await db.knowledgeSource.findMany({
+      where: {
+        NOT: { rawText: "" },
+        OR: [{ processedAt: { lt: cut } }, { processedAt: null, createdAt: { lt: cut } }],
+      },
+      select: { id: true, hint: true },
+      take: 1000,
     });
+    for (const s of old) {
+      const hint =
+        s.hint && typeof s.hint === "object" && !Array.isArray(s.hint)
+          ? { ...(s.hint as Record<string, unknown>) }
+          : null;
+      if (hint && hint.result && typeof hint.result === "object") {
+        hint.result = { ...(hint.result as Record<string, unknown>), notes: "" };
+      }
+      await db.knowledgeSource.update({
+        where: { id: s.id },
+        data: { rawText: "", fileName: null, ...(hint ? { hint: hint as Prisma.InputJsonValue } : {}) },
+      });
+      sourcesScrubbed++;
+    }
+    const r = await db.knowledgeDraft.deleteMany({
+      where: { status: { in: ["PENDING", "REJECTED"] }, createdAt: { lt: cut } },
+    });
+    draftsDeleted = r.count;
   } catch (e) {
     console.error("[maintenance] knowledge sources", e instanceof Error ? e.message : "unknown");
   }
-  return { logsDeleted, codesDeleted };
+  return { sourcesScrubbed, draftsDeleted };
 }

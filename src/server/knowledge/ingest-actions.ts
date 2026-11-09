@@ -6,7 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { redact, redactText } from "@/lib/redact";
 import { ActionError, runAction } from "@/lib/action";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { assertAdmin } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { enqueue } from "@/server/queue";
@@ -16,7 +16,17 @@ import { MAX_JD_IMAGES, ocrJdImages } from "@/server/cv/jd-ocr";
 import { KNOWLEDGE_ENTITY_TYPES, type KnowledgeEntityType } from "./schema";
 import { isCompanyContent, publishGate } from "./write";
 import { approveKnowledgeDraft, type ApproveResult } from "./ingest";
-import { MIN_SOURCE_CHARS, SOURCE_KINDS, parseDraftPayload, sortForApproval } from "./ingest-match";
+import {
+  CANDIDATE_CV_MESSAGE,
+  MIN_SOURCE_CHARS,
+  SOURCE_KINDS,
+  cleanSourceUrl,
+  isPersonalProfileUrl,
+  looksLikeCandidateCv,
+  parseDraftPayload,
+  sortForApproval,
+  urlHostname,
+} from "./ingest-match";
 
 /**
  * Server action Admin › Nhập liệu bằng AI (quyền `knowledge.manage`).
@@ -79,10 +89,12 @@ export async function submitKnowledgeSource(fd: FormData) {
       note: fd.get("note") ?? undefined,
     });
 
-    if (d.sourceUrl && redact(d.sourceUrl).count > 0)
-      throw new ActionError("Link trỏ tới trang cá nhân. Bạn dùng link trang tuyển dụng hoặc bài viết công khai.", {
-        sourceUrl: "Không dùng link trang cá nhân",
-      });
+    if (d.sourceUrl && isPersonalProfileUrl(d.sourceUrl))
+      throw new ActionError(
+        "Link trỏ tới trang hoặc tài liệu cá nhân. Bạn dùng link trang tuyển dụng hoặc bài viết công khai.",
+        { sourceUrl: "Không dùng link trang cá nhân" },
+      );
+    const sourceUrl = d.sourceUrl ? cleanSourceUrl(d.sourceUrl) : "";
 
     let text = d.text;
     let fileName: string | null = null;
@@ -110,14 +122,19 @@ export async function submitKnowledgeSource(fd: FormData) {
 
     // Che thông tin liên hệ / số giấy tờ TRƯỚC khi lưu (nguồn chỉ lưu bản đã che).
     const red = redact(text);
+    // Không nhận CV / hồ sơ cá nhân của ứng viên làm nguồn (CLAUDE.md §0).
+    if (looksLikeCandidateCv(red.text) || looksLikeCandidateCv(text)) {
+      await audit({
+        actorId: admin.id,
+        action: "knowledge.source.blocked",
+        targetType: "knowledge_source",
+        meta: { reason: "candidate_cv", kind: d.kind },
+      });
+      throw new ActionError(CANDIDATE_CV_MESSAGE, { text: "Nội dung giống CV/hồ sơ cá nhân" });
+    }
+    // Tiêu đề không lấy từ nội dung (có thể chứa họ tên): tên file → tên miền link → "Nguồn <ngày>".
     const title = clip(
-      d.title ||
-        fileName ||
-        text
-          .split("\n")
-          .find((l) => l.trim())
-          ?.trim() ||
-        "Nguồn chưa đặt tên",
+      d.title || fileName || (sourceUrl ? urlHostname(sourceUrl) : null) || `Nguồn ${formatDate(new Date())}`,
       160,
     );
     const hint = {
@@ -132,7 +149,7 @@ export async function submitKnowledgeSource(fd: FormData) {
         title: redactText(title),
         kind: d.kind,
         fileName: fileName ? redactText(fileName) : null,
-        sourceUrl: d.sourceUrl || null,
+        sourceUrl: sourceUrl || null,
         sourceKind: d.sourceKind,
         rightsConfirmed: true,
         rawText: red.text,
@@ -225,7 +242,7 @@ export async function approveDraft(input: z.input<typeof approveInput>) {
       done(draft.sourceId);
       return { id: r.id, deps: r.deps.length };
     },
-    input?.publish ? "Đã duyệt và xuất bản." : "Đã lưu vào kho tri thức ở dạng bản nháp.",
+    input?.publish ? "Đã duyệt và xuất bản." : "Đã duyệt vào kho tri thức, chưa xuất bản.",
   );
 }
 

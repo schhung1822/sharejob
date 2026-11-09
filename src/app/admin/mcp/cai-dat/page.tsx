@@ -215,6 +215,7 @@ export default async function McpSettingsPage({
         submitLabel="Lưu kho tri thức"
         initial={{
           maxRawChars: knowledge.maxRawChars,
+          rawRetentionDays: knowledge.rawRetentionDays,
           autoPublish: knowledge.autoPublish,
           showSources: knowledge.showSources,
         }}
@@ -224,6 +225,12 @@ export default async function McpSettingsPage({
             label: "Độ dài nguồn thô tối đa (ký tự)",
             type: "number",
             hint: "Từ 1.000 đến 200.000. Nguồn dài hơn bị cắt trước khi gửi AI.",
+          },
+          {
+            key: "rawRetentionDays",
+            label: "Giữ văn bản nguồn thô (ngày)",
+            type: "number",
+            hint: "Từ 7 đến 365 ngày sau khi xử lý. Quá hạn: xoá văn bản nguồn, tên file, ghi chú AI và bản nháp chưa duyệt/bị từ chối.",
           },
           {
             key: "autoPublish",

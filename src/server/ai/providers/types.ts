@@ -33,12 +33,33 @@ export interface AiProviderAdapter {
   complete(input: AiSafeInput, cfg: ProviderConfig): Promise<AiRawResult>;
 }
 
+/**
+ * Mã lỗi ngắn của nhà cung cấp (VD "invalid_request_error", "context_length_exceeded") lấy từ thân phản hồi JSON.
+ * KHÔNG giữ thông điệp lỗi: nhà cung cấp có thể trích lại một đoạn input trong đó.
+ */
+export function providerErrorCode(body: string): string | null {
+  try {
+    const j = JSON.parse(body) as {
+      error?: { code?: unknown; type?: unknown } | string;
+      type?: unknown;
+      code?: unknown;
+    };
+    const e = typeof j.error === "object" && j.error ? j.error : {};
+    const candidates = [e.code, e.type, j.code, typeof j.error === "string" ? j.error : undefined];
+    const code = candidates.find((c): c is string => typeof c === "string" && /^[A-Za-z0-9_.-]{1,60}$/.test(c));
+    return code ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function errorFromStatus(status: number, body: string): AiError {
-  const msg = body.slice(0, 300);
-  if (status === 401 || status === 403) return new AiError("auth", `Lỗi xác thực (${status}): ${msg}`, status);
-  if (status === 429) return new AiError("rate_limit", `Bị giới hạn (${status})`, status);
-  if (status >= 500) return new AiError("server", `Lỗi máy chủ (${status})`, status);
-  return new AiError("bad_request", `Yêu cầu không hợp lệ (${status}): ${msg}`, status);
+  const code = providerErrorCode(body);
+  const suffix = code ? ` · ${code}` : "";
+  if (status === 401 || status === 403) return new AiError("auth", `Lỗi xác thực (${status}${suffix})`, status);
+  if (status === 429) return new AiError("rate_limit", `Bị giới hạn (${status}${suffix})`, status);
+  if (status >= 500) return new AiError("server", `Lỗi máy chủ (${status}${suffix})`, status);
+  return new AiError("bad_request", `Yêu cầu không hợp lệ (${status}${suffix})`, status);
 }
 
 export async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {

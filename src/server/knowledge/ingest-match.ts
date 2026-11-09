@@ -21,6 +21,7 @@ import {
   type KnowledgeEntityType,
   type Seniority,
 } from "./schema";
+import { redact } from "@/lib/redact";
 import { lintCriterion, lintSampleLine } from "./lint";
 
 /* ---------------- Nhãn dùng chung (server + form Admin) ---------------- */
@@ -39,9 +40,140 @@ export type SourceInput = keyof typeof SOURCE_INPUT_LABELS;
 
 /** Ô xác nhận bắt buộc khi gửi nguồn. */
 export const SOURCE_RIGHTS_TEXT =
-  "Nguồn này công khai hoặc tôi có quyền sử dụng; việc dùng không trái điều khoản của trang nguồn.";
+  "Nguồn này công khai hoặc tôi có quyền sử dụng; việc dùng không trái điều khoản của trang nguồn; không phải CV/hồ sơ ứng viên hay dữ liệu cá nhân.";
 
 export const MIN_SOURCE_CHARS = 100;
+
+/* ---------------- Chặn dữ liệu cá nhân trong nguồn (CLAUDE.md §0) ---------------- */
+
+export const CANDIDATE_CV_MESSAGE =
+  "Nội dung giống CV/hồ sơ cá nhân. Không gửi CV hay dữ liệu cá nhân của ứng viên lên AI - chỉ dùng tài liệu về ngành, vị trí, công ty.";
+
+/** Bỏ dấu + thường, giữ dấu câu (để nhận "[email]" đã che). */
+const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+
+const phrase = (p: string) => new RegExp(`(?<![a-z0-9])${p.replace(/ /g, "\\s+")}(?![a-z0-9])`);
+
+const CV_SIGNALS = [
+  "ho va ten",
+  "ngay sinh",
+  "date of birth",
+  "curriculum vitae",
+  "muc tieu nghe nghiep",
+  "career objective",
+  "thong tin ca nhan",
+  "personal information",
+].map(phrase);
+const EDUCATION = [phrase("hoc van"), phrase("education")];
+const EXPERIENCE = [phrase("kinh nghiem lam viec"), phrase("work experience")];
+const CONTACT = [
+  /\[email\]/,
+  /\[so dien thoai\]/,
+  phrase("dia chi"),
+  /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/,
+  /(?<!\d)(?:\+?84|0)\d{9,10}(?!\d)/,
+];
+
+/**
+ * Văn bản có giống CV / hồ sơ cá nhân của ứng viên không (chặn trước khi lưu và trước khi gửi AI).
+ * CV khi: ≥ 2 dấu hiệu (Họ và tên, Ngày sinh, Curriculum Vitae, Mục tiêu nghề nghiệp, Thông tin cá nhân...)
+ * hoặc đồng thời có mục Học vấn + Kinh nghiệm làm việc + thông tin liên hệ (đã che) / Địa chỉ.
+ */
+export function looksLikeCandidateCv(text: string): boolean {
+  const t = fold(text);
+  const signals = CV_SIGNALS.filter((re) => re.test(t)).length;
+  if (signals >= 2) return true;
+  return EDUCATION.some((re) => re.test(t)) && EXPERIENCE.some((re) => re.test(t)) && CONTACT.some((re) => re.test(t));
+}
+
+const ALWAYS_PERSONAL_HOSTS = new Set([
+  "zalo.me",
+  "t.me",
+  "telegram.me",
+  "instagram.com",
+  "x.com",
+  "twitter.com",
+  "drive.google.com",
+  "docs.google.com",
+]);
+
+/**
+ * Link trỏ tới trang/tài liệu của cá nhân (hồ sơ mạng xã hội, file Drive/Docs, CV trên trang việc làm)
+ * hoặc chứa email/SĐT. Không chắc thì coi là cá nhân (chặn). Không dùng luật số giấy tờ (tránh nhầm mã tin 12 số).
+ */
+export function isPersonalProfileUrl(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return true;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return true;
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    /* giữ nguyên */
+  }
+  if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(decoded)) return true;
+  if (/(?<![\d])(?:\+?84|0)\d{9,10}(?![\d])/.test(decoded)) return true;
+
+  const host = url.hostname.toLowerCase().replace(/^(www|m|mobile|vn)\./, "");
+  const segs = url.pathname
+    .split("/")
+    .filter(Boolean)
+    .map((s) => s.toLowerCase());
+  const first = segs[0] ?? "";
+  if (ALWAYS_PERSONAL_HOSTS.has(host)) return true;
+  if (host === "linkedin.com") return first === "in" || first === "pub";
+  if (host === "facebook.com" || host === "fb.com" || host === "fb.me")
+    return !segs.some((s) => s === "careers" || s === "jobs");
+  if (host === "tiktok.com" || host === "medium.com") return first.startsWith("@");
+  if (host === "youtube.com") return first.startsWith("@") || ["c", "channel", "user"].includes(first);
+  if (host === "github.com") return segs.length === 1;
+  if (host === "topcv.vn") return segs.some((s) => s.startsWith("xem-cv"));
+  return false;
+}
+
+/** Bỏ query + fragment (thường chứa mã theo dõi / định danh người xem) trước khi lưu link nguồn. */
+export function cleanSourceUrl(raw: string): string {
+  try {
+    const u = new URL(raw.trim());
+    u.search = "";
+    u.hash = "";
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
+
+export function urlHostname(raw: string): string | null {
+  try {
+    return new URL(raw.trim()).hostname.replace(/^www\./, "") || null;
+  } catch {
+    return null;
+  }
+}
+
+/* "anh Nguyễn Văn A", "Ms. Lan Anh"... (kính ngữ + 2-4 từ viết hoa) */
+const HONORIFIC_NAME =
+  /(?<!\p{L})(?:[Aa]nh|[Cc]hị|[Ôô]ng|[Bb]à|M(?:r|s|rs)\.?)\s+\p{Lu}\p{Ll}*(?:\s+\p{Lu}\p{Ll}*){1,3}/u;
+
+function collectStrings(v: unknown, out: string[]): void {
+  if (typeof v === "string") out.push(v);
+  else if (Array.isArray(v)) for (const x of v) collectStrings(x, out);
+  else if (v && typeof v === "object") for (const x of Object.values(v)) collectStrings(x, out);
+}
+
+/**
+ * Bản nháp có dấu hiệu dữ liệu cá nhân (thông tin liên hệ, số giấy tờ, kính ngữ + họ tên)? Dùng để KHÔNG tự xuất bản.
+ */
+export function hasPersonalData(entity: Record<string, unknown>): boolean {
+  const parts: string[] = [];
+  collectStrings(entity, parts);
+  const text = parts.join("\n").normalize("NFC");
+  return redact(text).count > 0 || HONORIFIC_NAME.test(text);
+}
 
 /* ---------------- Chuẩn hoá chuỗi ---------------- */
 
@@ -209,7 +341,14 @@ const isSeniority = (s: string): s is Seniority => (SENIORITIES as readonly stri
 const isUrl = (s: string) => /^https?:\/\/[^\s/[\]]+\.[^\s[\]]+$/i.test(s.trim());
 
 /** Câu mẫu bị loại: có số liệu/năm/% hoặc không có chỗ trống hợp lệ (không bịa dữ kiện). */
-const BLOCKING_SAMPLE_CODES = new Set(["percent", "year", "number", "bad_placeholder", "no_placeholder"]);
+const BLOCKING_SAMPLE_CODES = new Set([
+  "percent",
+  "year",
+  "number",
+  "bad_placeholder",
+  "no_placeholder",
+  "proper_noun",
+]);
 
 export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraft[] {
   const result: PlannedDraft[] = [];
@@ -257,7 +396,10 @@ export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraf
     const match = matchNamed({ name: c.name, aliases }, ctx.companies);
     const key = `company:${vnSlug(c.name)}`;
     batchCompanies.push({ key, name: c.name, keys: keysOf({ name: c.name, aliases }), matchId: match?.id });
-    const url = ctx.source?.url && isUrl(ctx.source.url) ? ctx.source.url.trim() : "";
+    const url =
+      ctx.source?.url && isUrl(ctx.source.url) && !isPersonalProfileUrl(ctx.source.url)
+        ? cleanSourceUrl(ctx.source.url)
+        : "";
     if (!url) warnings.push("Chưa có nguồn tham khảo có link - cần ít nhất 1 link nguồn để xuất bản công ty.");
     result.push({
       entityType: "company",
@@ -270,13 +412,14 @@ export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraf
           name: c.name,
           aliases,
           fieldId: matchField(c.field, ctx.fields) ?? ctx.hint.fieldId ?? "",
-          website: isUrl(c.website) ? c.website.trim() : "",
+          website:
+            isUrl(c.website) && !isPersonalProfileUrl(c.website) ? cleanSourceUrl(c.website).replace(/\/$/, "") : "",
           size: c.size || null,
           overview: c.overview || null,
           culture: c.culture || null,
           hiringProcess: c.hiringProcess || null,
           notes: c.notes || null,
-          sources: url ? [{ label: (ctx.source?.title || "Nguồn tham khảo").slice(0, 120), url }] : [],
+          sources: url ? [{ label: (urlHostname(url) ?? "Nguồn tham khảo").slice(0, 120), url }] : [],
         },
       },
     });

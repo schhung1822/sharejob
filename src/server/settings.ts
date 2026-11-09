@@ -118,6 +118,8 @@ export const settingSchemas = {
   /** Kho tri thức & nhập liệu bằng AI - Admin › Tri thức. */
   knowledge: z.object({
     maxRawChars: z.number().int().min(1000).max(200000).default(40000),
+    /** Số ngày giữ văn bản nguồn thô và bản nháp chưa duyệt/bị từ chối sau khi xử lý. */
+    rawRetentionDays: z.number().int().min(7).max(365).default(90),
     /** true = bản nháp AI tạo được xuất bản ngay, không cần duyệt (không khuyến nghị). */
     autoPublish: z.boolean().default(false),
     /** Công ty: hiển thị nguồn tham khảo qua MCP. */

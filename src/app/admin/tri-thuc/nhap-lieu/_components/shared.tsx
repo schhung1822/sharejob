@@ -36,15 +36,23 @@ export function SourceStatusBadge({ status, pending }: { status: SourceStatus; p
   );
 }
 
-/** Tự làm mới dữ liệu server định kỳ khi còn nguồn đang xử lý (dừng khi tab ẩn). */
-export function AutoRefresh({ active, intervalMs = 4000 }: { active: boolean; intervalMs?: number }) {
+/** Tự làm mới dữ liệu server định kỳ khi còn nguồn đang xử lý (dừng khi tab ẩn hoặc đang mở dialog). */
+export function AutoRefresh({
+  active,
+  paused = false,
+  intervalMs = 4000,
+}: {
+  active: boolean;
+  paused?: boolean;
+  intervalMs?: number;
+}) {
   const router = useRouter();
   React.useEffect(() => {
-    if (!active) return;
+    if (!active || paused) return;
     const t = setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
     }, intervalMs);
     return () => clearInterval(t);
-  }, [active, intervalMs, router]);
+  }, [active, paused, intervalMs, router]);
   return null;
 }

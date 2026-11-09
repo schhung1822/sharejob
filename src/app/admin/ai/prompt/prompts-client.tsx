@@ -58,7 +58,7 @@ function Diff({ a, b }: { a: string; b: string }) {
   const changed = lines.some((l) => l.t !== "same");
   if (!changed) return <p className="text-sm text-muted-foreground">Không có khác biệt.</p>;
   return (
-    <pre className="max-h-96 overflow-auto rounded-xl border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
+    <div className="max-h-96 overflow-auto rounded-xl border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
       {lines.map((l, k) => (
         <div
           key={k}
@@ -68,11 +68,16 @@ function Diff({ a, b }: { a: string; b: string }) {
             l.t === "del" && "bg-destructive/10 text-destructive line-through decoration-destructive/40",
           )}
         >
-          {l.t === "add" ? "+ " : l.t === "del" ? "- " : "  "}
+          <span aria-hidden>{l.t === "add" ? "+ " : l.t === "del" ? "- " : "  "}</span>
+          {l.t === "add" ? (
+            <span className="sr-only">Thêm: </span>
+          ) : l.t === "del" ? (
+            <span className="sr-only">Bỏ: </span>
+          ) : null}
           {l.s}
         </div>
       ))}
-    </pre>
+    </div>
   );
 }
 
@@ -185,7 +190,8 @@ function NewVersionDialog({
             bằng tiếng Việt; JSON không thụt lề; giới hạn độ dài danh sách.
           </span>
           <span className="font-mono font-semibold text-foreground tabular" aria-live="polite">
-            ≈ {formatNumber(estimateTokens(`${system}\n${content}`))} token (chưa gồm JD)
+            ≈ {formatNumber(estimateTokens(`${system}\n${content}`))} token (
+            {promptKey === "knowledge_extract" ? "chưa gồm nguồn" : "chưa gồm JD"})
           </span>
         </div>
         <label htmlFor="pv-activate" className="flex items-center gap-3 text-sm">
@@ -270,7 +276,7 @@ export function PromptsClient({
   fallback,
 }: {
   promptKey: string;
-  keys: Array<{ key: string; note: string }>;
+  keys: Array<{ key: string; label: string; note: string }>;
   versions: Version[];
   fallback: { system: string; content: string };
 }) {
@@ -287,7 +293,7 @@ export function PromptsClient({
     <>
       <PageHeader
         title="Prompt AI"
-        description="Quản lý phiên bản prompt cho từng tác vụ. Prompt chỉ chứa JD và tên biến - không có dữ liệu ứng viên."
+        description="Quản lý phiên bản prompt cho từng tác vụ. Prompt chỉ chứa JD hoặc nguồn tri thức và tên biến - không có dữ liệu ứng viên."
         more={
           <MoreMenu
             items={[
@@ -304,7 +310,8 @@ export function PromptsClient({
       />
       <nav aria-label="Tác vụ AI" className="flex w-fit flex-wrap gap-1 rounded-4xl bg-muted p-1">
         {keys.map((k) => (
-          <Link prefetch={false}
+          <Link
+            prefetch={false}
             key={k.key}
             href={`/admin/ai/prompt?key=${k.key}`}
             aria-current={k.key === promptKey ? "page" : undefined}
@@ -313,21 +320,32 @@ export function PromptsClient({
               k.key === promptKey ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {k.note}
+            {k.label}
           </Link>
         ))}
       </nav>
       <div className="flex flex-wrap items-start gap-5">
-        <Panel title="Phiên bản" className="min-w-0 flex-[1_1_280px]" bodyClassName="flex flex-col gap-2 p-3">
+        <Panel
+          title="Phiên bản"
+          description={`Mặc định: ${keys.find((k) => k.key === promptKey)?.note ?? ""}`}
+          className="min-w-0 flex-[1_1_280px]"
+          bodyClassName="flex flex-col gap-2 p-3"
+        >
           {versions.length === 0 ? (
-            <p className="p-2 text-sm text-muted-foreground">
-              Chưa có phiên bản nào - hệ thống đang dùng prompt mặc định. Tạo phiên bản mới để tuỳ chỉnh.
-            </p>
+            <div className="flex flex-col items-start gap-3 p-2">
+              <p className="text-sm text-muted-foreground">
+                Chưa có phiên bản nào - hệ thống đang dùng prompt mặc định. Tạo phiên bản mới để tuỳ chỉnh.
+              </p>
+              <Button variant="outline" size="sm" onClick={() => setNewOpen(true)}>
+                <Icon icon={Add01Icon} /> Tạo phiên bản mới
+              </Button>
+            </div>
           ) : (
             versions.map((v) => (
               <button
                 key={v.id}
                 type="button"
+                aria-pressed={v.id === selectedId}
                 onClick={() => setSelectedId(v.id)}
                 className={cn(
                   "flex flex-col gap-1 rounded-2xl border px-4 py-3 text-left",
@@ -403,7 +421,11 @@ export function PromptsClient({
         onOpenChange={(o) => !o && setActivating(null)}
         destructive={false}
         title={`Kích hoạt prompt v${activating?.version ?? ""}?`}
-        description="Mọi lượt tạo CV mới sẽ dùng phiên bản này. Bạn có thể quay lại phiên bản cũ bất cứ lúc nào."
+        description={`${
+          promptKey === "knowledge_extract"
+            ? "Mọi lượt nhập liệu tri thức mới sẽ dùng phiên bản này."
+            : "Mọi lượt tạo CV mới sẽ dùng phiên bản này."
+        } Bạn có thể quay lại phiên bản cũ bất cứ lúc nào.`}
         confirmLabel="Kích hoạt"
         onConfirm={async () => {
           if (!activating) return;

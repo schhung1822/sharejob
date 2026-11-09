@@ -3,8 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import type { IconSvgElement } from "@hugeicons/react";
 import {
+  Add01Icon,
   Alert02Icon,
   ArrowDown01Icon,
   ArrowLeft01Icon,
@@ -24,6 +26,7 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Icon } from "@/components/icon";
 import { EmptyState, ErrorState, PageHeader, Panel } from "@/components/page";
@@ -31,7 +34,7 @@ import { ConfirmDialog, MoreMenu, ResponsiveDialog } from "@/components/dialogs"
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Field, useAction } from "@/app/admin/_components/client";
-import { InfoRow, ToneBadge, type Tone } from "@/app/admin/_components/ui";
+import { ToneBadge, type Tone } from "@/app/admin/_components/ui";
 import {
   CompanyForm,
   CompanyPublishGate,
@@ -121,6 +124,28 @@ const DRAFT_STATUS: Record<DraftStatus, { label: string; tone: Tone }> = {
 
 const lower = (t: KnowledgeEntityType) => KNOWLEDGE_ENTITY_LABELS[t].toLowerCase();
 
+/** Đưa con trỏ tới trường lỗi đầu tiên trong dialog đang mở (sau khi server trả lỗi). */
+function focusFirstInvalid() {
+  requestAnimationFrame(() => {
+    const el = document.querySelector<HTMLElement>('[role="dialog"] [aria-invalid="true"]');
+    el?.focus();
+  });
+}
+
+/* ---------------- Dừng tự làm mới khi có dialog mở ---------------- */
+
+const PauseContext = React.createContext<(delta: number) => void>(() => {});
+
+/** Báo cho trang biết dialog đang mở → tạm dừng AutoRefresh (tránh làm mới dữ liệu khi đang sửa). */
+function usePauseWhile(open: boolean) {
+  const bump = React.useContext(PauseContext);
+  React.useEffect(() => {
+    if (!open) return;
+    bump(1);
+    return () => bump(-1);
+  }, [open, bump]);
+}
+
 /* ---------------- So sánh / xem trước ---------------- */
 
 function Chips({ items, tone }: { items: string[]; tone: "add" | "del" | "plain" }) {
@@ -130,13 +155,23 @@ function Chips({ items, tone }: { items: string[]; tone: "add" | "del" | "plain"
         <li
           key={`${x}-${i}`}
           className={cn(
-            "max-w-full rounded-xl px-2 py-0.5 text-xs break-words",
+            "max-w-full rounded-4xl px-2.5 py-0.5 text-xs break-words",
             tone === "add" && "bg-success/15 text-success-foreground",
             tone === "del" && "bg-destructive/10 text-destructive line-through decoration-destructive/40",
             tone === "plain" && "bg-muted",
           )}
         >
-          {tone === "add" ? "+ " : tone === "del" ? "- " : ""}
+          {tone === "add" ? (
+            <>
+              <span aria-hidden>+ </span>
+              <span className="sr-only">Thêm: </span>
+            </>
+          ) : tone === "del" ? (
+            <>
+              <span aria-hidden>- </span>
+              <span className="sr-only">Bỏ: </span>
+            </>
+          ) : null}
           {x}
         </li>
       ))}
@@ -147,37 +182,48 @@ function Chips({ items, tone }: { items: string[]; tone: "add" | "del" | "plain"
 const empty = <span className="text-muted-foreground italic">(trống)</span>;
 
 /** So sánh từng trường: bản đang có → bản nháp. */
-function DiffTable({ rows }: { rows: DiffRow[] }) {
+function DiffTable({ rows, title }: { rows: DiffRow[]; title: string }) {
   if (!rows.length) return <p className="text-sm text-muted-foreground">Bản nháp không khác bản đang có.</p>;
   return (
-    <div className="flex flex-col divide-y rounded-xl border">
-      <div className="hidden grid-cols-[10rem_1fr_1fr] gap-4 bg-muted/50 px-4 py-2 text-xs font-semibold text-muted-foreground md:grid">
-        <span>Trường</span>
-        <span>Hiện tại</span>
-        <span>Bản nháp</span>
-      </div>
-      {rows.map((r) => (
-        <div key={r.key} className="grid gap-2 px-4 py-3 text-sm md:grid-cols-[10rem_1fr_1fr] md:gap-4">
-          <span className="text-xs font-semibold text-muted-foreground md:text-sm md:font-normal">{r.label}</span>
-          {r.added || r.removed ? (
-            <div className="flex flex-col gap-1.5 md:col-span-2">
-              {r.removed?.length ? <Chips items={r.removed} tone="del" /> : null}
-              {r.added?.length ? <Chips items={r.added} tone="add" /> : null}
-            </div>
-          ) : (
-            <>
-              <div className="min-w-0 rounded-lg bg-destructive/5 px-2 py-1 break-words whitespace-pre-line md:bg-transparent md:p-0">
-                <span className="mr-1 text-xs text-muted-foreground md:hidden">Hiện tại:</span>
-                {r.before || empty}
-              </div>
-              <div className="min-w-0 rounded-lg bg-success/10 px-2 py-1 break-words whitespace-pre-line md:bg-transparent md:p-0">
-                <span className="mr-1 text-xs text-muted-foreground md:hidden">Bản nháp:</span>
-                {r.after || empty}
-              </div>
-            </>
-          )}
-        </div>
-      ))}
+    <div className="overflow-x-auto rounded-xl border">
+      <table className="w-full min-w-[32rem] text-sm">
+        <caption className="sr-only">Thay đổi của bản nháp {title} so với bản đang có</caption>
+        <thead>
+          <tr className="border-b bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
+            <th scope="col" className="w-40 px-4 py-2">
+              Trường
+            </th>
+            <th scope="col" className="px-4 py-2">
+              Hiện tại
+            </th>
+            <th scope="col" className="px-4 py-2">
+              Bản nháp
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} className="border-b align-top last:border-0">
+              <th scope="row" className="px-4 py-3 text-left font-normal text-muted-foreground">
+                {r.label}
+              </th>
+              {r.added || r.removed ? (
+                <td colSpan={2} className="px-4 py-3">
+                  <div className="flex flex-col gap-1.5">
+                    {r.removed?.length ? <Chips items={r.removed} tone="del" /> : null}
+                    {r.added?.length ? <Chips items={r.added} tone="add" /> : null}
+                  </div>
+                </td>
+              ) : (
+                <>
+                  <td className="min-w-0 px-4 py-3 break-words whitespace-pre-line">{r.before || empty}</td>
+                  <td className="min-w-0 bg-success/5 px-4 py-3 break-words whitespace-pre-line">{r.after || empty}</td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -187,17 +233,20 @@ function Preview({ rows, refName }: { rows: DiffRow[]; refName: string | null })
   return (
     <dl className="flex flex-col divide-y">
       {rows.map((r) => (
-        <InfoRow key={r.key} label={r.label}>
-          {r.key === "target" && refName ? (
-            <span>
-              {r.after.split(":")[0]}: {refName} <ToneBadge tone="info">Mới trong nguồn này</ToneBadge>
-            </span>
-          ) : r.added ? (
-            <Chips items={r.added} tone="plain" />
-          ) : (
-            <span className="line-clamp-4 whitespace-pre-line">{r.after}</span>
-          )}
-        </InfoRow>
+        <div key={r.key} className="flex flex-col gap-1 py-2.5 sm:grid sm:grid-cols-[10rem_1fr] sm:gap-4">
+          <dt className="text-sm text-muted-foreground">{r.label}</dt>
+          <dd className="min-w-0 text-sm break-words">
+            {r.key === "target" && refName ? (
+              <span>
+                {r.after.split(":")[0]}: {refName} <ToneBadge tone="info">Mới trong nguồn này</ToneBadge>
+              </span>
+            ) : r.added ? (
+              <Chips items={r.added} tone="plain" />
+            ) : (
+              <span className="line-clamp-4 whitespace-pre-line">{r.after}</span>
+            )}
+          </dd>
+        </div>
       ))}
     </dl>
   );
@@ -252,115 +301,146 @@ function EditDraftDialog({
 }) {
   const { pending, run } = useAction();
   const [form, setForm] = React.useState<FormState>(() => initForm(draft));
+  const [initial, setInitial] = React.useState(() => JSON.stringify(formData(initForm(draft))));
   const [errors, setErrors] = React.useState<FieldErrors>({});
   const [attested, setAttested] = React.useState(false);
+  const [discard, setDiscard] = React.useState(false);
+  usePauseWhile(open);
+
+  // Chỉ nạp lại form khi dialog VỪA mở (không reset khi trang tự làm mới dữ liệu).
+  const wasOpen = React.useRef(false);
   React.useEffect(() => {
-    if (open) {
-      setForm(initForm(draft));
+    if (open && !wasOpen.current) {
+      const f = initForm(draft);
+      setForm(f);
+      setInitial(JSON.stringify(formData(f)));
       setErrors({});
       setAttested(false);
     }
+    wasOpen.current = open;
   }, [open, draft]);
 
   const data = formData(form);
+  const dirty = JSON.stringify(data) !== initial;
   const company = isCompanyContent(draft.type, data);
   const blockers = publishBlockers(draft.type, data);
   const publishLocked = (company && (!canPublishCompany || !attested)) || Object.keys(blockers).length > 0;
   const id = `ed-${draft.id}`;
+
+  const requestClose = () => {
+    if (pending) return;
+    if (dirty) setDiscard(true);
+    else onOpenChange(false);
+  };
 
   const save = async (publish: boolean) => {
     const r = await run(() =>
       approveDraft({ id: draft.id, data, publish, attest: publish && company ? attested : undefined }),
     );
     if (r.ok) onOpenChange(false);
-    else setErrors(r.fieldErrors ?? {});
+    else {
+      setErrors(r.fieldErrors ?? {});
+      focusFirstInvalid();
+    }
   };
 
   return (
-    <ResponsiveDialog
-      open={open}
-      onOpenChange={(o) => !pending && onOpenChange(o)}
-      title={`Sửa ${lower(draft.type)}: ${draft.title}`}
-      description='"Lưu bản nháp" đưa vào kho tri thức ở trạng thái Bản nháp (chưa hiện qua MCP). "Duyệt & xuất bản" hiện ngay qua MCP.'
-      className={draft.type === "criteria" || draft.type === "guideline" ? "sm:max-w-5xl" : "sm:max-w-2xl"}
-      footer={
-        <>
-          <Button variant="ghost" size="lg" onClick={() => onOpenChange(false)} disabled={pending}>
-            Huỷ
-          </Button>
-          <Button variant="outline" size="lg" disabled={pending} onClick={() => save(false)}>
-            Lưu bản nháp
-          </Button>
-          <Button variant="brand" size="lg" disabled={pending || publishLocked} onClick={() => save(true)}>
-            <Icon icon={SentIcon} /> {pending ? "Đang lưu..." : "Duyệt & xuất bản"}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4 pb-2">
-        {draft.refName && draft.refKind && draft.dep?.status !== "REJECTED" ? (
-          <p className="flex items-start gap-2 rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
-            <Icon icon={InformationCircleIcon} className="mt-0.5 shrink-0" />
-            <span>
-              Để trống ô {KNOWLEDGE_ENTITY_LABELS[draft.refKind]} để dùng {lower(draft.refKind)} mới &quot;
-              {draft.refName}&quot; trong nguồn này (được duyệt kèm).
-            </span>
-          </p>
-        ) : null}
-        {form.type === "role" ? (
-          <RoleForm
-            idPrefix={id}
-            value={form.v}
-            onChange={(v) => setForm({ type: "role", v })}
-            fields={options.fields}
-            errors={errors}
-          />
-        ) : form.type === "company" ? (
-          <CompanyForm
-            idPrefix={id}
-            value={form.v}
-            onChange={(v) => setForm({ type: "company", v })}
-            fields={options.fields}
-            errors={errors}
-          />
-        ) : form.type === "criteria" ? (
-          <CriteriaEditor
-            idPrefix={id}
-            value={form.v}
-            onChange={(v) => setForm({ type: "criteria", v })}
-            options={options}
-            errors={errors}
-          />
-        ) : (
-          <GuidelineEditor
-            idPrefix={id}
-            value={form.v}
-            onChange={(v) => setForm({ type: "guideline", v })}
-            options={options}
-            errors={errors}
-          />
-        )}
-        {company ? (
-          <CompanyPublishGate
-            id={`${id}-attest`}
-            canPublish={canPublishCompany}
-            attested={attested}
-            onAttestedChange={setAttested}
-            error={errors.attest}
-          />
-        ) : null}
-        {Object.keys(blockers).length ? (
-          <ul
-            className="flex flex-col gap-1 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
-            role="alert"
-          >
-            {Array.from(new Set(Object.values(blockers))).map((m) => (
-              <li key={m}>{m}</li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </ResponsiveDialog>
+    <>
+      <ResponsiveDialog
+        open={open}
+        onOpenChange={(o) => (o ? onOpenChange(true) : requestClose())}
+        title={`Sửa ${lower(draft.type)}: ${draft.title}`}
+        description='"Duyệt, chưa xuất bản" đưa vào kho tri thức ở trạng thái Bản nháp (chưa hiện qua MCP). "Duyệt & xuất bản" hiện ngay qua MCP.'
+        className={draft.type === "criteria" || draft.type === "guideline" ? "sm:max-w-5xl" : "sm:max-w-2xl"}
+        footer={
+          <>
+            <Button variant="ghost" size="lg" onClick={requestClose} disabled={pending}>
+              Huỷ
+            </Button>
+            <Button variant="outline" size="lg" disabled={pending} onClick={() => save(false)}>
+              Duyệt, chưa xuất bản
+            </Button>
+            <Button variant="brand" size="lg" disabled={pending || publishLocked} onClick={() => save(true)}>
+              <Icon icon={SentIcon} /> {pending ? "Đang lưu..." : "Duyệt & xuất bản"}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4 pb-2">
+          {draft.refName && draft.refKind && draft.dep?.status !== "REJECTED" ? (
+            <p className="flex items-start gap-2 rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+              <Icon icon={InformationCircleIcon} className="mt-0.5 shrink-0" />
+              <span>
+                Để trống ô {KNOWLEDGE_ENTITY_LABELS[draft.refKind]} để dùng {lower(draft.refKind)} mới &quot;
+                {draft.refName}&quot; trong nguồn này (được duyệt kèm).
+              </span>
+            </p>
+          ) : null}
+          {form.type === "role" ? (
+            <RoleForm
+              idPrefix={id}
+              value={form.v}
+              onChange={(v) => setForm({ type: "role", v })}
+              fields={options.fields}
+              errors={errors}
+            />
+          ) : form.type === "company" ? (
+            <CompanyForm
+              idPrefix={id}
+              value={form.v}
+              onChange={(v) => setForm({ type: "company", v })}
+              fields={options.fields}
+              errors={errors}
+            />
+          ) : form.type === "criteria" ? (
+            <CriteriaEditor
+              idPrefix={id}
+              value={form.v}
+              onChange={(v) => setForm({ type: "criteria", v })}
+              options={options}
+              errors={errors}
+            />
+          ) : (
+            <GuidelineEditor
+              idPrefix={id}
+              value={form.v}
+              onChange={(v) => setForm({ type: "guideline", v })}
+              options={options}
+              errors={errors}
+            />
+          )}
+          {company ? (
+            <CompanyPublishGate
+              id={`${id}-attest`}
+              canPublish={canPublishCompany}
+              attested={attested}
+              onAttestedChange={setAttested}
+              error={errors.attest}
+            />
+          ) : null}
+          {Object.keys(blockers).length ? (
+            <ul
+              className="flex flex-col gap-1 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              role="alert"
+            >
+              {Array.from(new Set(Object.values(blockers))).map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      </ResponsiveDialog>
+      <ConfirmDialog
+        open={discard}
+        onOpenChange={setDiscard}
+        title="Bỏ thay đổi chưa lưu?"
+        description="Những gì bạn vừa sửa trong bản nháp này sẽ mất."
+        confirmLabel="Bỏ thay đổi"
+        onConfirm={() => {
+          onOpenChange(false);
+        }}
+      />
+    </>
   );
 }
 
@@ -370,10 +450,13 @@ function DraftCard({
   draft,
   options,
   canPublishCompany,
+  busy,
 }: {
   draft: DraftView;
   options: KnowledgeOptions;
   canPublishCompany: boolean;
+  /** Nguồn đang được AI chạy lại → bản nháp chờ duyệt sắp bị thay. */
+  busy: boolean;
 }) {
   const { pending, run } = useAction();
   const [edit, setEdit] = React.useState(false);
@@ -382,6 +465,7 @@ function DraftCard({
   const [gate, setGate] = React.useState(false);
   const [attested, setAttested] = React.useState(false);
   const [expanded, setExpanded] = React.useState(draft.status === "PENDING");
+  usePauseWhile(reject || gate);
 
   const isPending = draft.status === "PENDING";
   const company = isCompanyContent(draft.type, draft.entity);
@@ -415,7 +499,7 @@ function DraftCard({
           <h3 className="font-semibold break-words">{draft.title}</h3>
           {draft.reviewed ? <p className="text-xs text-muted-foreground">{draft.reviewed}</p> : null}
           {draft.status === "REJECTED" && draft.note ? (
-            <p className="text-xs text-muted-foreground">Lý do: {draft.note}</p>
+            <p className="text-xs break-words text-muted-foreground">Lý do: {draft.note}</p>
           ) : null}
         </div>
         <Button
@@ -446,7 +530,7 @@ function DraftCard({
                 : draft.dep?.status === "APPROVED"
                   ? `Áp dụng cho ${lower(draft.refKind)} "${draft.refName}" (đã duyệt).`
                   : draft.refKind === "company"
-                    ? `Áp dụng cho công ty mới "${draft.refName}" trong nguồn này - công ty được lưu kèm ở dạng bản nháp, bạn xuất bản công ty riêng.`
+                    ? `Áp dụng cho công ty mới "${draft.refName}" trong nguồn này - công ty được duyệt kèm ở dạng bản nháp, bạn xuất bản công ty riêng.`
                     : `Áp dụng cho vị trí mới "${draft.refName}" trong nguồn này - vị trí được duyệt kèm.`}
             </li>
           ) : null}
@@ -465,13 +549,20 @@ function DraftCard({
         </ul>
       ) : null}
 
-      {expanded ? (
-        <div id={bodyId} className="border-t px-4 py-4 md:px-5">
-          {draft.diff ? <DiffTable rows={draft.diff} /> : <Preview rows={draft.preview} refName={draft.refName} />}
-        </div>
-      ) : null}
+      <div id={bodyId} hidden={!expanded} className="border-t px-4 py-4 md:px-5">
+        {draft.diff ? (
+          <DiffTable rows={draft.diff} title={draft.title} />
+        ) : (
+          <Preview rows={draft.preview} refName={draft.refName} />
+        )}
+      </div>
 
-      {isPending ? (
+      {isPending && busy ? (
+        <p className="flex items-center gap-2 border-t px-4 py-3 text-sm text-muted-foreground md:px-5" role="status">
+          <Icon icon={Loading03Icon} className="animate-spin motion-reduce:animate-none" />
+          AI đang chạy lại - bản nháp này sẽ được thay khi xong.
+        </p>
+      ) : isPending ? (
         <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3 md:px-5">
           <Button variant="ghost" size="sm" disabled={pending} onClick={() => setReject(true)}>
             <Icon icon={Cancel01Icon} /> Từ chối
@@ -480,7 +571,7 @@ function DraftCard({
             <Icon icon={Edit02Icon} /> Sửa
           </Button>
           <Button variant="outline" size="sm" disabled={pending || quickBlocked} onClick={() => approve(false)}>
-            Lưu bản nháp
+            Duyệt, chưa xuất bản
           </Button>
           <Button
             size="sm"
@@ -500,7 +591,7 @@ function DraftCard({
         </div>
       ) : null}
 
-      {isPending ? (
+      {isPending && !busy ? (
         <>
           <EditDraftDialog
             draft={draft}
@@ -597,81 +688,115 @@ function DraftCard({
 
 /* ---------------- Văn bản nguồn ---------------- */
 
-function SourcePanel({ source }: { source: SourceView }) {
-  const [full, setFull] = React.useState(false);
-  const long = source.rawText.length > 1200;
+function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <Panel title="Nguồn" description="Văn bản đã che thông tin liên hệ - đúng như nội dung đã gửi AI.">
-      <dl className="-mt-2 flex flex-col divide-y">
-        <InfoRow label="Cách nhập">{[source.inputLabel, source.fileName].filter(Boolean).join(" · ")}</InfoRow>
-        <InfoRow label="Loại nguồn">{source.sourceKindLabel ?? "-"}</InfoRow>
-        <InfoRow label="Link nguồn">
-          {source.sourceUrl ? (
-            <a
-              href={source.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              className="font-mono text-xs break-all text-primary underline-offset-4 hover:underline"
-            >
-              {source.sourceUrl}
-            </a>
-          ) : (
-            "-"
-          )}
-        </InfoRow>
-        <InfoRow label="Quyền sử dụng">
-          {source.rightsConfirmed ? (
-            <ToneBadge tone="success">
-              <Icon icon={Tick02Icon} size={12} /> Người nhập đã xác nhận
-            </ToneBadge>
-          ) : (
-            <ToneBadge tone="warning">Chưa xác nhận</ToneBadge>
-          )}
-        </InfoRow>
-        {source.hint.length ? (
-          <InfoRow label="Gợi ý cho AI">
-            <ul className="flex flex-col gap-0.5">
-              {source.hint.map((h) => (
-                <li key={h}>{h}</li>
-              ))}
-            </ul>
-          </InfoRow>
-        ) : null}
-        <InfoRow label="Nhập lúc">{[source.createdLabel, source.createdBy].filter(Boolean).join(" · ")}</InfoRow>
-        {source.processedLabel ? (
-          <InfoRow label="AI xử lý">{[source.processedLabel, source.provider].filter(Boolean).join(" · ")}</InfoRow>
-        ) : null}
-        {source.aiNotes ? <InfoRow label="Ghi chú của AI">{source.aiNotes}</InfoRow> : null}
-      </dl>
-      <div className="mt-4 flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-muted-foreground">
-            Văn bản · {formatNumber(source.rawText.length)} ký tự
-          </span>
-          {long ? (
-            <Button variant="ghost" size="sm" aria-expanded={full} onClick={() => setFull((x) => !x)}>
-              <Icon icon={full ? ArrowUp01Icon : ArrowDown01Icon} /> {full ? "Thu gọn" : "Xem toàn bộ"}
-            </Button>
-          ) : null}
-        </div>
-        {source.rawText ? (
-          <pre
-            className={cn(
-              "overflow-auto rounded-xl border bg-muted/40 p-3 font-sans text-xs leading-relaxed whitespace-pre-wrap",
-              full ? "max-h-[70svh]" : "max-h-64",
-            )}
-            tabIndex={0}
-            aria-label="Văn bản nguồn"
+    <div className="flex flex-col gap-0.5 py-2">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm break-words">{children}</dd>
+    </div>
+  );
+}
+
+function SourceMeta({ source }: { source: SourceView }) {
+  return (
+    <dl className="flex flex-col divide-y">
+      <MetaRow label="Cách nhập">{[source.inputLabel, source.fileName].filter(Boolean).join(" · ")}</MetaRow>
+      <MetaRow label="Loại nguồn">{source.sourceKindLabel ?? "-"}</MetaRow>
+      <MetaRow label="Link nguồn">
+        {source.sourceUrl ? (
+          <a
+            href={source.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            className="font-mono text-xs break-all text-primary underline-offset-4 hover:underline"
           >
-            {source.rawText}
-          </pre>
+            {source.sourceUrl}
+          </a>
         ) : (
-          <p className="rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">
-            Văn bản nguồn đã được xoá theo thời hạn lưu trữ (90 ngày sau khi xử lý).
-          </p>
+          "-"
         )}
+      </MetaRow>
+      <MetaRow label="Quyền sử dụng">
+        {source.rightsConfirmed ? (
+          <ToneBadge tone="success">
+            <Icon icon={Tick02Icon} size={12} /> Người nhập đã xác nhận
+          </ToneBadge>
+        ) : (
+          <ToneBadge tone="warning">Chưa xác nhận</ToneBadge>
+        )}
+      </MetaRow>
+      {source.hint.length ? (
+        <MetaRow label="Gợi ý cho AI">
+          <ul className="flex flex-col gap-0.5">
+            {source.hint.map((h) => (
+              <li key={h}>{h}</li>
+            ))}
+          </ul>
+        </MetaRow>
+      ) : null}
+      <MetaRow label="Nhập lúc">{[source.createdLabel, source.createdBy].filter(Boolean).join(" · ")}</MetaRow>
+      {source.processedLabel ? (
+        <MetaRow label="AI xử lý">{[source.processedLabel, source.provider].filter(Boolean).join(" · ")}</MetaRow>
+      ) : null}
+      {source.aiNotes ? <MetaRow label="Ghi chú của AI">{source.aiNotes}</MetaRow> : null}
+    </dl>
+  );
+}
+
+function SourceText({ source, className }: { source: SourceView; className?: string }) {
+  return source.rawText ? (
+    <pre
+      className={cn(
+        "overflow-auto rounded-xl border bg-muted/40 p-3 font-sans text-xs leading-relaxed whitespace-pre-wrap",
+        className,
+      )}
+      tabIndex={0}
+      aria-label="Văn bản nguồn"
+    >
+      {source.rawText}
+    </pre>
+  ) : (
+    <p className="rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">
+      Văn bản nguồn đã được xoá theo thời hạn lưu trữ.
+    </p>
+  );
+}
+
+/** Màn hình rộng (≥ xl): panel bên phải, cao bằng khung nhìn, văn bản cuộn bên trong. */
+function SourcePanel({ source }: { source: SourceView }) {
+  return (
+    <section
+      aria-label="Nguồn"
+      className="flex min-h-0 flex-1 flex-col gap-3 rounded-2xl border bg-card p-5"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 className="text-base font-semibold">Nguồn</h2>
+        <p className="text-sm text-muted-foreground">Văn bản đã che thông tin liên hệ - đúng như nội dung đã gửi AI.</p>
       </div>
-    </Panel>
+      <details className="group rounded-xl border px-3">
+        <summary className="cursor-pointer py-2 text-sm font-medium">Thông tin nguồn</summary>
+        <SourceMeta source={source} />
+      </details>
+      <span className="text-xs font-semibold text-muted-foreground">
+        Văn bản · {formatNumber(source.rawText.length)} ký tự
+      </span>
+      <SourceText source={source} className="min-h-0 flex-1" />
+    </section>
+  );
+}
+
+/** Dưới xl: khối nguồn thu gọn đặt TRÊN danh sách bản nháp. */
+function SourceCollapsed({ source }: { source: SourceView }) {
+  return (
+    <details className="rounded-2xl border bg-card px-4 xl:hidden">
+      <summary className="cursor-pointer py-3 text-sm font-semibold">
+        Xem văn bản nguồn · {formatNumber(source.rawText.length)} ký tự
+      </summary>
+      <div className="flex flex-col gap-3 pb-4">
+        <SourceMeta source={source} />
+        <SourceText source={source} className="max-h-[60svh]" />
+      </div>
+    </details>
   );
 }
 
@@ -692,9 +817,11 @@ function ApproveAllDialog({
   companyCount: number;
   canPublishCompany: boolean;
 }) {
-  const { pending, run } = useAction();
+  const router = useRouter();
+  const [pending, setPending] = React.useState(false);
   const [attested, setAttested] = React.useState(false);
   const [failed, setFailed] = React.useState<Array<{ id: string; title: string; error: string }>>([]);
+  usePauseWhile(open);
   React.useEffect(() => {
     if (open) {
       setAttested(false);
@@ -703,15 +830,30 @@ function ApproveAllDialog({
   }, [open]);
 
   const go = async (publish: boolean) => {
-    const r = await run(
-      () => approveAll({ sourceId, publish, attest: publish && companyCount ? attested : undefined }),
-      {
-        success: "Đã duyệt.",
-      },
-    );
-    if (!r.ok) return;
-    if (r.data.failed.length) setFailed(r.data.failed);
-    else onOpenChange(false);
+    setPending(true);
+    try {
+      const r = await approveAll({ sourceId, publish, attest: publish && companyCount ? attested : undefined });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      const { approved, keptDraft, failed: bad } = r.data;
+      const parts = [
+        `Đã duyệt ${formatNumber(approved)} bản nháp`,
+        keptDraft ? `${formatNumber(keptDraft)} giữ ở dạng bản nháp` : null,
+        bad.length ? `${formatNumber(bad.length)} cần sửa` : null,
+      ].filter(Boolean);
+      const msg = `${parts.join(" · ")}.`;
+      if (bad.length) toast.warning(msg);
+      else toast.success(msg);
+      router.refresh();
+      if (bad.length) setFailed(bad);
+      else onOpenChange(false);
+    } catch {
+      toast.error("Không kết nối được máy chủ. Bạn thử lại nhé.");
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
@@ -731,7 +873,7 @@ function ApproveAllDialog({
               Huỷ
             </Button>
             <Button variant="outline" size="lg" disabled={pending} onClick={() => go(false)}>
-              Lưu tất cả thành bản nháp
+              Duyệt tất cả, chưa xuất bản
             </Button>
             <Button variant="brand" size="lg" disabled={pending} onClick={() => go(true)}>
               <Icon icon={SentIcon} /> {pending ? "Đang duyệt..." : "Duyệt & xuất bản tất cả"}
@@ -747,31 +889,53 @@ function ApproveAllDialog({
             <ul className="flex flex-col gap-2">
               {failed.map((f) => (
                 <li key={f.id} className="rounded-xl bg-destructive/10 px-3 py-2 text-sm">
-                  <span className="font-semibold">{f.title}</span>
+                  <span className="font-semibold break-words">{f.title}</span>
                   <span className="block text-destructive">{f.error}</span>
                 </li>
               ))}
             </ul>
           </div>
-        ) : companyCount ? (
+        ) : (
           <>
             <p className="text-sm text-muted-foreground">
-              Có {formatNumber(companyCount)} bản nháp về công ty.{" "}
-              {canPublishCompany
-                ? "Tích ô xác nhận để xuất bản kèm; nếu không, chúng được lưu ở dạng bản nháp."
-                : "Chúng được lưu ở dạng bản nháp để người có quyền rà soát."}
+              &quot;Duyệt, chưa xuất bản&quot; đưa vào kho tri thức ở trạng thái Bản nháp (chưa hiện qua MCP).
             </p>
-            {canPublishCompany ? (
-              <CompanyPublishGate id="all-attest" canPublish attested={attested} onAttestedChange={setAttested} />
+            {companyCount ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Có {formatNumber(companyCount)} bản nháp về công ty.{" "}
+                  {canPublishCompany
+                    ? "Tích ô xác nhận để xuất bản kèm; nếu không, chúng được giữ ở dạng bản nháp."
+                    : "Chúng được giữ ở dạng bản nháp để người có quyền rà soát."}
+                </p>
+                {canPublishCompany ? (
+                  <CompanyPublishGate id="all-attest" canPublish attested={attested} onAttestedChange={setAttested} />
+                ) : null}
+              </>
             ) : null}
           </>
-        ) : null}
+        )}
       </div>
     </ResponsiveDialog>
   );
 }
 
 /* ---------------- Trang ---------------- */
+
+function DraftSkeleton() {
+  return (
+    <li className="flex flex-col gap-3 rounded-2xl border bg-card p-4 md:px-5" aria-hidden>
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-9 rounded-full" />
+        <div className="flex flex-1 flex-col gap-2">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      </div>
+      <Skeleton className="h-16 w-full" />
+    </li>
+  );
+}
 
 export function ReviewClient({
   source,
@@ -789,41 +953,77 @@ export function ReviewClient({
   const [all, setAll] = React.useState(false);
   const [del, setDel] = React.useState(false);
   const [retry, setRetry] = React.useState(false);
+  const [openDialogs, setOpenDialogs] = React.useState(0);
+  const bump = React.useCallback((delta: number) => setOpenDialogs((n) => Math.max(0, n + delta)), []);
+  usePauseWhileLocal(all || del || retry, bump);
+
   const pendingDrafts = drafts.filter((d) => d.status === "PENDING");
   const reviewed = drafts.filter((d) => d.status !== "PENDING");
   const companyCount = pendingDrafts.filter((d) => isCompanyContent(d.type, d.entity)).length;
   const busy = source.status === "PENDING" || source.status === "PROCESSING";
+  const stuck = busy && source.canRetry;
+
+  // Báo khi AI xử lý xong (trang tự làm mới).
+  const prevStatus = React.useRef(source.status);
+  React.useEffect(() => {
+    const prev = prevStatus.current;
+    prevStatus.current = source.status;
+    if (prev !== "PENDING" && prev !== "PROCESSING") return;
+    if (source.status === "DONE") toast.success(`AI đã tạo ${formatNumber(pendingDrafts.length)} bản nháp.`);
+    else if (source.status === "FAILED") toast.error(source.error ?? "AI chưa xử lý được nguồn này.");
+  }, [source.status, source.error, pendingDrafts.length]);
 
   const doRetry = () => run(() => retrySource({ id: source.id }));
+  const askRetry = () => (pendingDrafts.length ? setRetry(true) : void doRetry());
+
+  const primary =
+    pendingDrafts.length && !busy ? (
+      <Button variant="brand" size="lg" onClick={() => setAll(true)}>
+        <Icon icon={Tick02Icon} /> Duyệt tất cả ({formatNumber(pendingDrafts.length)})
+      </Button>
+    ) : source.status === "FAILED" || stuck || (source.status === "DONE" && drafts.length === 0) ? (
+      <Button variant="brand" size="lg" disabled={pending || !source.canRetry} onClick={askRetry}>
+        <Icon icon={RepeatIcon} /> Chạy lại
+      </Button>
+    ) : (
+      <Button asChild variant="brand" size="lg">
+        <Link prefetch={false} href="/admin/tri-thuc/nhap-lieu?moi=1">
+          <Icon icon={Add01Icon} /> Thêm nguồn khác
+        </Link>
+      </Button>
+    );
 
   return (
-    <>
-      <AutoRefresh active={busy} />
+    <PauseContext.Provider value={bump}>
+      <AutoRefresh active={busy && !stuck} paused={openDialogs > 0} />
       <PageHeader
         title={source.title}
         description="Xem từng bản nháp AI tạo, sửa nếu cần rồi duyệt vào kho tri thức."
         more={
-          <MoreMenu
-            items={[
-              { label: "Về danh sách nguồn", icon: ArrowLeft01Icon, href: "/admin/tri-thuc/nhap-lieu" },
-              {
-                label: "Chạy lại",
-                icon: RepeatIcon,
-                disabled: !source.canRetry || pending,
-                onSelect: () => (pendingDrafts.length ? setRetry(true) : void doRetry()),
-              },
-              "separator",
-              { label: "Xoá nguồn", icon: Delete02Icon, destructive: true, onSelect: () => setDel(true) },
-            ]}
-          />
-        }
-        action={
-          pendingDrafts.length ? (
-            <Button variant="brand" size="lg" onClick={() => setAll(true)}>
-              <Icon icon={Tick02Icon} /> Duyệt tất cả ({formatNumber(pendingDrafts.length)})
+          <>
+            <Button asChild variant="ghost" size="lg">
+              <Link prefetch={false} href="/admin/tri-thuc/nhap-lieu">
+                <Icon icon={ArrowLeft01Icon} /> Về danh sách nguồn
+              </Link>
             </Button>
-          ) : undefined
+            <MoreMenu
+              items={[
+                ...(source.status === "FAILED" || stuck || (source.status === "DONE" && drafts.length === 0)
+                  ? []
+                  : [
+                      {
+                        label: "Chạy lại",
+                        icon: RepeatIcon,
+                        disabled: !source.canRetry || pending,
+                        onSelect: askRetry,
+                      },
+                    ]),
+                { label: "Xoá nguồn", icon: Delete02Icon, destructive: true, onSelect: () => setDel(true) },
+              ]}
+            />
+          </>
         }
+        action={primary}
       >
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <SourceStatusBadge status={source.status} pending={pendingDrafts.length} />
@@ -836,18 +1036,36 @@ export function ReviewClient({
 
       <div className="flex flex-wrap items-start gap-5">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
-          {busy ? (
-            <Panel>
-              <div className="flex items-center gap-3 text-sm" role="status" aria-live="polite">
-                <Icon icon={Loading03Icon} className="animate-spin text-primary motion-reduce:animate-none" />
-                <span>
-                  {source.status === "PENDING"
-                    ? "Nguồn đang chờ đến lượt xử lý."
-                    : "AI đang đọc nguồn và tạo bản nháp."}{" "}
-                  Trang tự cập nhật khi xong.
-                </span>
-              </div>
-            </Panel>
+          <SourceCollapsed source={source} />
+
+          {stuck ? (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-2xl bg-warning/15 px-4 py-3 text-sm text-warning-foreground"
+            >
+              <Icon icon={Alert02Icon} className="mt-0.5 shrink-0" />
+              Nguồn xử lý lâu hơn bình thường. Bạn bấm Chạy lại.
+            </p>
+          ) : busy ? (
+            <>
+              <Panel>
+                <div className="flex items-center gap-3 text-sm" role="status" aria-live="polite">
+                  <Icon icon={Loading03Icon} className="animate-spin text-primary motion-reduce:animate-none" />
+                  <span>
+                    {source.status === "PENDING"
+                      ? "Nguồn đang chờ đến lượt xử lý."
+                      : "AI đang đọc nguồn và tạo bản nháp."}{" "}
+                    Trang tự cập nhật khi xong.
+                  </span>
+                </div>
+              </Panel>
+              {pendingDrafts.length === 0 ? (
+                <ul className="flex flex-col gap-3">
+                  <DraftSkeleton />
+                  <DraftSkeleton />
+                </ul>
+              ) : null}
+            </>
           ) : null}
 
           {source.status === "FAILED" ? (
@@ -855,16 +1073,6 @@ export function ReviewClient({
               <ErrorState
                 title="AI chưa xử lý được nguồn này"
                 description={source.error ?? "Có lỗi khi xử lý nguồn. Bạn thử chạy lại."}
-                action={
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    disabled={pending || !source.canRetry}
-                    onClick={() => void doRetry()}
-                  >
-                    <Icon icon={RepeatIcon} /> Chạy lại
-                  </Button>
-                }
               />
             </section>
           ) : null}
@@ -878,16 +1086,6 @@ export function ReviewClient({
                   source.aiNotes ??
                   "Nguồn có thể quá ngắn hoặc không nói về yêu cầu tuyển dụng. Bạn thêm gợi ý rồi chạy lại, hoặc dùng nguồn khác."
                 }
-                action={
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    disabled={pending || !source.canRetry}
-                    onClick={() => void doRetry()}
-                  >
-                    <Icon icon={RepeatIcon} /> Chạy lại
-                  </Button>
-                }
               />
             </section>
           ) : null}
@@ -899,7 +1097,7 @@ export function ReviewClient({
               </h2>
               <ul className="flex flex-col gap-3">
                 {pendingDrafts.map((d) => (
-                  <DraftCard key={d.id} draft={d} options={options} canPublishCompany={canPublishCompany} />
+                  <DraftCard key={d.id} draft={d} options={options} canPublishCompany={canPublishCompany} busy={busy} />
                 ))}
               </ul>
             </section>
@@ -919,14 +1117,20 @@ export function ReviewClient({
               </h2>
               <ul className="flex flex-col gap-3">
                 {reviewed.map((d) => (
-                  <DraftCard key={d.id} draft={d} options={options} canPublishCompany={canPublishCompany} />
+                  <DraftCard
+                    key={d.id}
+                    draft={d}
+                    options={options}
+                    canPublishCompany={canPublishCompany}
+                    busy={false}
+                  />
                 ))}
               </ul>
             </section>
           ) : null}
         </div>
 
-        <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-4 xl:sticky xl:top-20">
+        <div className="hidden min-w-0 flex-[1_1_320px] xl:sticky xl:top-20 xl:flex xl:max-h-[calc(100svh-6rem)] xl:flex-col">
           <SourcePanel source={source} />
         </div>
       </div>
@@ -964,6 +1168,15 @@ export function ReviewClient({
           return r.ok;
         }}
       />
-    </>
+    </PauseContext.Provider>
   );
+}
+
+/** Như usePauseWhile nhưng dùng trực tiếp hàm bump (ở cấp trang, ngoài Provider). */
+function usePauseWhileLocal(open: boolean, bump: (delta: number) => void) {
+  React.useEffect(() => {
+    if (!open) return;
+    bump(1);
+    return () => bump(-1);
+  }, [open, bump]);
 }

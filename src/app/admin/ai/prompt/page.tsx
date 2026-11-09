@@ -7,6 +7,11 @@ export const metadata = { title: "Prompt AI" };
 export const dynamic = "force-dynamic";
 
 const KEYS = ["jd_analysis", "cv_blueprint", "knowledge_extract"] as const;
+const KEY_LABELS: Record<(typeof KEYS)[number], string> = {
+  jd_analysis: "Phân tích JD",
+  cv_blueprint: "Khung CV",
+  knowledge_extract: "Nhập liệu tri thức",
+};
 
 export default async function PromptsPage({ searchParams }: { searchParams: Promise<{ key?: string }> }) {
   await requireAdmin("ai.config");
@@ -17,7 +22,7 @@ export default async function PromptsPage({ searchParams }: { searchParams: Prom
   return (
     <PromptsClient
       promptKey={key}
-      keys={KEYS.map((k) => ({ key: k, note: DEFAULT_PROMPTS[k]?.note ?? k }))}
+      keys={KEYS.map((k) => ({ key: k, label: KEY_LABELS[k], note: DEFAULT_PROMPTS[k]?.note ?? k }))}
       versions={versions.map((v) => ({
         id: v.id,
         version: v.version,

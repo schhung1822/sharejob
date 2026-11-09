@@ -58,6 +58,8 @@ const STATUS_FILTERS = [
 function RowActions({ row }: { row: SourceRow }) {
   const { pending, run } = useAction();
   const [del, setDel] = React.useState(false);
+  const [retry, setRetry] = React.useState(false);
+  const doRetry = () => run(() => retrySource({ id: row.id }));
   return (
     <div className="flex items-center justify-end gap-0.5">
       <Button asChild variant="ghost" size="icon-sm" aria-label={`Mở ${row.title}`}>
@@ -72,7 +74,7 @@ function RowActions({ row }: { row: SourceRow }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem disabled={!row.canRetry} onSelect={() => run(() => retrySource({ id: row.id }))}>
+          <DropdownMenuItem disabled={!row.canRetry} onSelect={() => (row.pending ? setRetry(true) : void doRetry())}>
             <Icon icon={RepeatIcon} /> Chạy lại
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -92,6 +94,15 @@ function RowActions({ row }: { row: SourceRow }) {
         }
         confirmLabel="Xoá nguồn"
         onConfirm={async () => (await run(() => deleteSource({ id: row.id }))).ok}
+      />
+      <ConfirmDialog
+        open={retry}
+        onOpenChange={setRetry}
+        destructive={false}
+        title={`Chạy lại nguồn "${row.title}"?`}
+        description={`${row.pending} bản nháp chưa duyệt sẽ được thay bằng kết quả mới. Bản nháp đã duyệt hoặc từ chối được giữ.`}
+        confirmLabel="Chạy lại"
+        onConfirm={async () => (await doRetry()).ok}
       />
     </div>
   );
@@ -222,11 +233,17 @@ export function SourcesClient({
             title={filtered ? "Không có nguồn ở trạng thái này" : "Chưa có nguồn nào"}
             description={
               filtered
-                ? "Bạn chọn bộ lọc khác."
+                ? "Bạn thử chọn trạng thái khác."
                 : "Dán tin tuyển dụng, trang tuyển dụng của công ty hoặc bài hướng dẫn viết CV - AI tạo bản nháp để bạn duyệt."
             }
             action={
-              filtered ? undefined : (
+              filtered ? (
+                <Button asChild variant="outline" size="lg">
+                  <Link prefetch={false} href={pathname}>
+                    Xoá bộ lọc
+                  </Link>
+                </Button>
+              ) : (
                 <Button variant="brand" size="lg" onClick={() => setOpen(true)}>
                   <Icon icon={Add01Icon} /> Thêm nguồn
                 </Button>
@@ -246,7 +263,9 @@ export function SourcesClient({
                       <span className="block font-normal">chờ · duyệt · từ chối</span>
                     </th>
                     <th className="px-3 py-3">Nhập lúc</th>
-                    <th className="px-5 py-3" />
+                    <th className="px-5 py-3">
+                      <span className="sr-only">Thao tác</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -258,7 +277,7 @@ export function SourcesClient({
                           href={`/admin/tri-thuc/nhap-lieu/${r.id}`}
                           className="flex min-w-0 flex-col"
                         >
-                          <span className="truncate font-semibold hover:text-primary">{r.title}</span>
+                          <span className="line-clamp-2 font-semibold break-words hover:text-primary">{r.title}</span>
                           <span className="truncate text-xs text-muted-foreground">{r.meta}</span>
                           {r.status === "FAILED" && r.error ? (
                             <span className="line-clamp-1 text-xs text-destructive">{r.error}</span>
@@ -293,7 +312,7 @@ export function SourcesClient({
                     href={`/admin/tri-thuc/nhap-lieu/${r.id}`}
                     className="flex min-w-0 flex-1 flex-col gap-1.5"
                   >
-                    <span className="font-semibold">{r.title}</span>
+                    <span className="font-semibold break-words">{r.title}</span>
                     <span className="flex flex-wrap items-center gap-2">
                       <SourceStatusBadge status={r.status} pending={r.pending} />
                       <span className="text-xs text-muted-foreground">
@@ -303,6 +322,9 @@ export function SourcesClient({
                     <span className="text-xs text-muted-foreground">
                       {[r.meta, r.createdLabel, r.createdBy].filter(Boolean).join(" · ")}
                     </span>
+                    {r.status === "FAILED" && r.error ? (
+                      <span className="line-clamp-2 text-xs break-words text-destructive">{r.error}</span>
+                    ) : null}
                   </Link>
                   <RowActions row={r} />
                 </li>

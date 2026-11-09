@@ -18,7 +18,10 @@ import {
   type PublishGate,
 } from "./write";
 import {
+  CANDIDATE_CV_MESSAGE,
+  hasPersonalData,
   hintText,
+  looksLikeCandidateCv,
   mergeForUpdate,
   parseDraftPayload,
   planDrafts,
@@ -122,6 +125,8 @@ export async function extractKnowledgeJob(sourceId: string): Promise<void> {
     ]);
     // Che lần nữa (phòng khi quy tắc che được bổ sung sau lúc lưu) + giới hạn độ dài.
     const text = redactText(source.rawText).slice(0, cfg.maxRawChars);
+    // Lớp chặn thứ 2 (nguồn cũ / chạy lại): không gửi CV / hồ sơ cá nhân lên AI.
+    if (looksLikeCandidateCv(text)) throw new ActionError(CANDIDATE_CV_MESSAGE);
     const input = buildAiSafeInput({
       task: "knowledge_extract",
       system: prompt.system,
@@ -207,15 +212,20 @@ async function autoPublishSource(sourceId: string): Promise<number> {
   const drafts = await db.knowledgeDraft.findMany({
     where: { sourceId, status: "PENDING" },
     orderBy: { createdAt: "asc" },
-    select: { id: true, entityType: true, data: true },
+    select: { id: true, entityType: true, action: true, data: true },
   });
   let n = 0;
   for (const d of sortForApproval(drafts)) {
     const type = d.entityType as KnowledgeEntityType;
     const payload = parseDraftPayload(d.data);
+    // Chỉ tự xuất bản bản nháp TẠO MỚI, sạch, không về công ty - còn lại chờ người duyệt.
+    if (d.action === "update") continue;
+    if (payload.warnings?.length) continue;
     if (isCompanyContent(type, payload.entity)) continue;
     // Tiêu chí/bố cục trỏ tới công ty mới trong lô → cũng chờ người duyệt.
     if (payload.refs?.company) continue;
+    if (hasPersonalData(payload.entity)) continue;
+    if (!(await targetsActive(payload.entity))) continue;
     try {
       const r = await approveKnowledgeDraft(d.id, { publish: true, actorId: null, withDeps: false });
       await audit({
@@ -231,6 +241,20 @@ async function autoPublishSource(sourceId: string): Promise<number> {
     }
   }
   return n;
+}
+
+/** Vị trí / công ty mà bản nháp trỏ tới phải đang ở Bản nháp hoặc Đã xuất bản (không Lưu trữ). */
+async function targetsActive(entity: Record<string, unknown>): Promise<boolean> {
+  const id = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const roleId = id(entity.roleId);
+  const companyId = id(entity.companyId);
+  const [role, company] = await Promise.all([
+    roleId ? db.jobRole.findUnique({ where: { id: roleId }, select: { status: true } }) : null,
+    companyId ? db.company.findUnique({ where: { id: companyId }, select: { status: true } }) : null,
+  ]);
+  if (roleId && (!role || role.status === "ARCHIVED")) return false;
+  if (companyId && (!company || company.status === "ARCHIVED")) return false;
+  return true;
 }
 
 /* ---------------- Duyệt bản nháp ---------------- */

@@ -27,7 +27,7 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 px-1 pt-1">
       <div className="flex min-w-0 flex-col gap-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight text-balance md:text-[28px]">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-balance break-words md:text-[28px]">{title}</h1>
         {description ? <p className="text-[15px] text-muted-foreground">{description}</p> : null}
         {children}
       </div>
