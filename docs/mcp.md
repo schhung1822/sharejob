@@ -116,3 +116,10 @@ Prompts MCP: lấy từ `mcp.prompts` (Admin sửa), mặc định có "sua-cv-t
 - Migration chỉ **thêm** bảng/cột (nullable), không đổi dữ liệu cũ ngoài backfill `emailVerifiedAt`.
 - `mcp.enabled` mặc định **tắt**; menu ứng viên và endpoint chỉ hoạt động khi admin bật.
 - Không sửa luồng tạo CV, gửi tin, đăng nhập (chỉ thêm đặt `emailVerifiedAt` khi đăng ký).
+
+## 10. Địa lý & nhu cầu tìm việc (10/11/2026)
+
+- **Tỉnh/thành**: bảng `Province` - 34 tỉnh/thành sau sắp xếp 2025 + "Làm việc từ xa"; "Toàn quốc" = `null`. `aliases` chứa tên tỉnh cũ đã sáp nhập và viết tắt (vd "Bình Dương", "Sài Gòn", "HCM" → TP. Hồ Chí Minh) để nhận diện khu vực người dùng nói. Quản lý ở Admin › Danh mục › Tỉnh/thành.
+- **Tiêu chí tuyển dụng** gắn rõ: ngành (bắt buộc) · vị trí · công ty · nơi làm việc · cấp bậc. `scope` suy ra từ mức cụ thể nhất (`criteriaScopeOf`). Gộp tiêu chí khi trả qua MCP: công ty > vị trí > ngành; đúng tỉnh > toàn quốc; đúng cấp bậc > mọi cấp. Công ty có danh sách nơi làm việc.
+- **Hỏi khu vực**: khi lấy tiêu chí / bố cục mà chưa có `location`, MCP vẫn trả kết quả toàn quốc nhưng nhắc AI hỏi người dùng muốn làm việc ở đâu rồi gọi lại (`mcp.askLocation`).
+- **Nhu cầu tìm việc** (`mcp.trackJobInterest`): mỗi lần tra cứu tiêu chí / bố cục / công ty / phân tích JD qua MCP → `User.jobSeekingAt = now` và tăng đếm `JobInterest` (ngành, vị trí, công ty, tỉnh, cấp bậc). **Chỉ lưu thực thể đã chuẩn hoá trong danh mục, không lưu câu chữ người dùng gửi; không ghi vào hồ sơ CV.** "Đang tìm việc" = có hoạt động trong `mcp.jobSeekingDays` ngày. Dùng cho bộ lọc Ứng viên / Phân khúc. Đã công khai trong Chính sách bảo mật (1.2.0) và trang Kết nối AI; có trong file xuất dữ liệu, bị xoá khi xoá tài khoản.

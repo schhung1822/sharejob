@@ -65,6 +65,7 @@ const sourceInput = z.object({
   fieldId: optId,
   roleId: optId,
   companyId: optId,
+  provinceId: optId,
   types: z.array(z.enum(KNOWLEDGE_ENTITY_TYPES)).max(4).default([]),
   note: z.string().trim().max(500, "Ghi chú tối đa 500 ký tự").optional().default(""),
 });
@@ -85,6 +86,7 @@ export async function submitKnowledgeSource(fd: FormData) {
       fieldId: fd.get("fieldId") ?? undefined,
       roleId: fd.get("roleId") ?? undefined,
       companyId: fd.get("companyId") ?? undefined,
+      provinceId: fd.get("provinceId") ?? undefined,
       types: fd.getAll("types").map(String),
       note: fd.get("note") ?? undefined,
     });
@@ -141,6 +143,7 @@ export async function submitKnowledgeSource(fd: FormData) {
       fieldId: d.fieldId,
       roleId: d.roleId,
       companyId: d.companyId,
+      provinceId: d.provinceId,
       types: d.types,
       note: d.note ? redactText(d.note) : null,
     };
@@ -298,7 +301,9 @@ export async function approveAll(input: z.input<typeof approveAllInput>) {
       const fresh = await db.knowledgeDraft.findUnique({ where: { id: dr.id }, select: { status: true } });
       if (fresh?.status !== "PENDING") continue;
       const type = dr.entityType as KnowledgeEntityType;
-      const company = isCompanyContent(type, parseDraftPayload(dr.data).entity);
+      const payload = parseDraftPayload(dr.data);
+      // Tiêu chí trỏ tới công ty mới trong lô cũng là nội dung về công ty (companyId được điền khi duyệt).
+      const company = isCompanyContent(type, payload.entity) || (type === "criteria" && Boolean(payload.refs?.company));
       const publish = d.publish && (!company || companyOk);
       try {
         const r = await approveKnowledgeDraft(dr.id, { publish, actorId: admin.id, withDeps: true, gate });

@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { Combobox } from "@/app/admin/_components/combobox";
 import { Field, TextField } from "@/app/admin/_components/client";
 import { SegmentedControl } from "@/app/admin/tri-thuc/_components/inputs";
+import { ProvincePicker } from "@/app/admin/tri-thuc/_components/province-picker";
 import type { KnowledgeOptions } from "@/app/admin/tri-thuc/_components/values";
 import { KNOWLEDGE_ENTITY_LABELS, KNOWLEDGE_ENTITY_TYPES, type KnowledgeEntityType } from "@/server/knowledge/schema";
 import {
@@ -56,7 +57,7 @@ export function SourceFormDialog({
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  options: Pick<KnowledgeOptions, "fields" | "roles" | "companies">;
+  options: Pick<KnowledgeOptions, "fields" | "roles" | "companies" | "provinces">;
   maxChars: number;
 }) {
   const router = useRouter();
@@ -71,6 +72,7 @@ export function SourceFormDialog({
   const [fieldId, setFieldId] = React.useState("");
   const [roleId, setRoleId] = React.useState("");
   const [companyId, setCompanyId] = React.useState("");
+  const [provinceId, setProvinceId] = React.useState("");
   const [types, setTypes] = React.useState<KnowledgeEntityType[]>([]);
   const [note, setNote] = React.useState("");
   const [rights, setRights] = React.useState(false);
@@ -100,6 +102,7 @@ export function SourceFormDialog({
     setFieldId("");
     setRoleId("");
     setCompanyId("");
+    setProvinceId("");
     setTypes([]);
     setNote("");
     setRights(false);
@@ -201,6 +204,7 @@ export function SourceFormDialog({
     fd.set("fieldId", fieldId);
     fd.set("roleId", roleId);
     fd.set("companyId", companyId);
+    fd.set("provinceId", provinceId);
     for (const t of types) fd.append("types", t);
     fd.set("note", note);
     try {
@@ -455,7 +459,7 @@ export function SourceFormDialog({
 
         <fieldset className="flex flex-col gap-4 rounded-2xl border p-4">
           <legend className="px-1 text-sm font-semibold">Gợi ý cho AI (tuỳ chọn)</legend>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Field id="ks-field" label="Ngành">
               <Combobox
                 id="ks-field"
@@ -488,6 +492,15 @@ export function SourceFormDialog({
                 onChange={setCompanyId}
                 options={options.companies}
                 allLabel="Để AI tự nhận diện"
+              />
+            </Field>
+            <Field id="ks-province" label="Nơi làm việc">
+              <ProvincePicker
+                id="ks-province"
+                value={provinceId}
+                onChange={setProvinceId}
+                provinces={options.provinces}
+                leading={[{ value: "", label: "Để AI tự nhận diện" }]}
               />
             </Field>
           </div>

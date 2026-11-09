@@ -8,6 +8,7 @@ import { ActionError, runAction } from "@/lib/action";
 import { slugify } from "@/lib/utils";
 import { assertAdmin } from "@/server/auth/session";
 import { audit } from "@/server/audit";
+import { invalidateKnowledgeCache } from "@/server/knowledge/query";
 
 const keywordList = z
   .union([z.array(z.string()), z.string()])
@@ -273,4 +274,135 @@ export async function reviewPending(input: z.input<typeof reviewSchema>) {
     },
     input.decision === "approve" ? "Đã duyệt." : input.decision === "merge" ? "Đã gộp." : "Đã từ chối.",
   );
+}
+
+/* ---------- Tỉnh/thành (nơi làm việc của kho tri thức) ---------- */
+
+const REGION_VALUES = ["NORTH", "CENTRAL", "SOUTH"] as const;
+
+const provinceSchema = z.object({
+  name: z.string().trim().min(2, "Nhập tên tỉnh/thành").max(80, "Tối đa 80 ký tự"),
+  /** Chỉ dùng khi tạo mới; mã của tỉnh đã có không đổi (AI nhập liệu và MCP tham chiếu theo mã). */
+  slug: z.string().trim().max(60).optional(),
+  region: z.enum(REGION_VALUES).nullish(),
+  /** Tên cũ trước sáp nhập, viết tắt (HCM, Sài Gòn...) - dùng để nhận diện khu vực người dùng nói. */
+  aliases: z
+    .union([z.array(z.string()), z.string()])
+    .transform((v) => (Array.isArray(v) ? v : v.split(/[,\n]/)))
+    .transform((arr) => arr.map((s) => s.trim()).filter(Boolean))
+    .pipe(z.array(z.string().max(60, "Mỗi tên gọi khác tối đa 60 ký tự")).max(40, "Tối đa 40 tên gọi khác"))
+    .default([]),
+  isRemote: z.boolean().default(false),
+});
+
+/** Bỏ trùng tên gọi khác (không dấu) và bỏ tên trùng với tên chính. */
+function cleanAliases(name: string, aliases: string[]): string[] {
+  const seen = new Set([normalizeVi(name)]);
+  return aliases.filter((a) => {
+    const k = normalizeVi(a);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+function provincesChanged() {
+  invalidateKnowledgeCache();
+  done();
+  revalidatePath("/admin/tri-thuc", "layout");
+}
+
+export async function upsertProvince(input: z.input<typeof provinceSchema> & { id?: string }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("catalog.manage");
+    const d = provinceSchema.parse(input);
+    const id = input?.id ? z.string().min(1).max(40).parse(input.id) : undefined;
+    const current = id ? await db.province.findUnique({ where: { id }, select: { id: true, slug: true } }) : null;
+    if (id && !current) throw new ActionError("Tỉnh/thành không còn tồn tại.");
+    const slug = current?.slug ?? slugify(d.slug || d.name, 60);
+    if (!slug) throw new ActionError("Tên chưa hợp lệ để tạo mã.", { name: "Tên cần có chữ hoặc số" });
+    const dupe = await db.province.findFirst({
+      where: {
+        OR: [{ slug }, { name: { equals: d.name, mode: "insensitive" } }],
+        ...(id ? { NOT: { id } } : {}),
+      },
+      select: { id: true },
+    });
+    if (dupe) throw new ActionError("Đã có tỉnh/thành trùng tên hoặc mã.", { name: "Trùng với tỉnh/thành đã có" });
+    const data = {
+      name: d.name,
+      region: d.isRemote ? null : (d.region ?? null),
+      aliases: cleanAliases(d.name, d.aliases),
+      isRemote: d.isRemote,
+    };
+    const row = current
+      ? await db.province.update({ where: { id: current.id }, data, select: { id: true } })
+      : await db.province.create({
+          data: { ...data, slug, isActive: true, order: (await db.province.count()) + 1 },
+          select: { id: true },
+        });
+    await audit({
+      actorId: admin.id,
+      action: current ? "province.update" : "province.create",
+      targetType: "province",
+      targetId: row.id,
+      meta: { aliases: data.aliases.length, region: data.region },
+    });
+    provincesChanged();
+    return { id: row.id };
+  }, "Đã lưu tỉnh/thành.");
+}
+
+export async function setProvinceActive(input: { id: string; isActive: boolean }) {
+  return runAction(
+    async () => {
+      const admin = await assertAdmin("catalog.manage");
+      const d = z.object({ id: z.string().min(1).max(40), isActive: z.boolean() }).parse(input);
+      await db.province.update({ where: { id: d.id }, data: { isActive: d.isActive } }).catch(() => {
+        throw new ActionError("Tỉnh/thành không còn tồn tại.");
+      });
+      await audit({
+        actorId: admin.id,
+        action: d.isActive ? "province.activate" : "province.deactivate",
+        targetType: "province",
+        targetId: d.id,
+      });
+      provincesChanged();
+    },
+    input?.isActive ? "Đã hiện tỉnh/thành." : "Đã ẩn tỉnh/thành.",
+  );
+}
+
+export async function moveProvince(input: { id: string; direction: "up" | "down" }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("catalog.manage");
+    const d = z.object({ id: z.string().min(1).max(40), direction: z.enum(["up", "down"]) }).parse(input);
+    const all = await db.province.findMany({ orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true } });
+    const i = all.findIndex((p) => p.id === d.id);
+    const j = d.direction === "up" ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= all.length) return;
+    [all[i], all[j]] = [all[j], all[i]];
+    await db.$transaction(all.map((p, idx) => db.province.update({ where: { id: p.id }, data: { order: idx + 1 } })));
+    await audit({ actorId: admin.id, action: "province.reorder", targetType: "province", targetId: d.id });
+    provincesChanged();
+  }, "Đã đổi thứ tự.");
+}
+
+/** Xoá chỉ khi chưa được dùng ở đâu (bộ tiêu chí, công ty, nhu cầu tìm việc). Đang dùng → ẩn thay vì xoá. */
+export async function deleteProvince(input: { id: string }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("catalog.manage");
+    const { id } = z.object({ id: z.string().min(1).max(40) }).parse(input);
+    const p = await db.province.findUnique({
+      where: { id },
+      select: { id: true, _count: { select: { criteria: true, companies: true } } },
+    });
+    if (!p) throw new ActionError("Tỉnh/thành không còn tồn tại.");
+    const interests = await db.jobInterest.count({ where: { kind: "PROVINCE", refId: id } });
+    if (p._count.criteria || p._count.companies || interests)
+      throw new ActionError("Tỉnh/thành đang được dùng nên không xoá được. Bạn chọn Ẩn để ngừng dùng.");
+    await db.province.delete({ where: { id } });
+    await audit({ actorId: admin.id, action: "province.delete", targetType: "province", targetId: id });
+    provincesChanged();
+  }, "Đã xoá tỉnh/thành.");
 }

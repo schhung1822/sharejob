@@ -144,7 +144,7 @@ export function SourcesClient({
   pageSize: number;
   filter: string;
   kpi: IngestKpi;
-  options: Pick<KnowledgeOptions, "fields" | "roles" | "companies">;
+  options: Pick<KnowledgeOptions, "fields" | "roles" | "companies" | "provinces">;
   maxChars: number;
   autoPublish: boolean;
   canEditPrompt: boolean;

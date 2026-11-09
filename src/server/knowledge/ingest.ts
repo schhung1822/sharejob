@@ -37,7 +37,7 @@ import {
  *   KnowledgeSource (rawText đã che) ─► extractKnowledgeJob ─► AI (prompt knowledge_extract) ─► KnowledgeDraft
  *   ─► admin duyệt (approveKnowledgeDraft) ─► write.ts ─► JobRole / Company / HiringCriteria / CvGuideline.
  *
- * AI CHỈ nhận: văn bản nguồn đã che thông tin liên hệ + tên/slug ngành, vị trí, công ty có sẵn + gợi ý của
+ * AI CHỈ nhận: văn bản nguồn đã che thông tin liên hệ + tên/slug ngành, vị trí, công ty, tỉnh/thành có sẵn + gợi ý của
  * biên tập viên. Không có dữ liệu ứng viên.
  */
 
@@ -54,6 +54,7 @@ export function parseHint(v: unknown): StoredHint {
     fieldId: s(d.fieldId),
     roleId: s(d.roleId),
     companyId: s(d.companyId),
+    provinceId: s(d.provinceId),
     note: s(d.note),
     types: Array.isArray(d.types)
       ? d.types.filter((t): t is KnowledgeEntityType =>
@@ -72,7 +73,7 @@ export function parseHint(v: unknown): StoredHint {
 }
 
 async function loadTaxonomy(): Promise<Taxonomy> {
-  const [fields, roles, companies] = await Promise.all([
+  const [fields, roles, companies, provinces] = await Promise.all([
     db.fieldCategory.findMany({
       where: { status: "ACTIVE" },
       orderBy: [{ order: "asc" }, { name: "asc" }],
@@ -86,10 +87,15 @@ async function loadTaxonomy(): Promise<Taxonomy> {
     db.company.findMany({
       where: { status: { not: "ARCHIVED" } },
       orderBy: { name: "asc" },
-      select: { id: true, slug: true, name: true, aliases: true },
+      select: { id: true, slug: true, name: true, aliases: true, fieldId: true },
+    }),
+    db.province.findMany({
+      where: { isActive: true },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
+      select: { id: true, slug: true, name: true, aliases: true, isRemote: true },
     }),
   ]);
-  return { fields, roles, companies };
+  return { fields, roles, companies, provinces };
 }
 
 /** Thông điệp lỗi an toàn (tiếng Việt, đã che) cho cột `error`. */
@@ -225,7 +231,7 @@ export async function extractKnowledgeJob(sourceId: string): Promise<void> {
 
 /**
  * `knowledge.autoPublish`: duyệt & xuất bản luôn các bản nháp hợp lệ (actor "system").
- * Nội dung về công ty (công ty, tiêu chí phạm vi Công ty) KHÔNG BAO GIỜ tự xuất bản - chờ người duyệt.
+ * Nội dung về công ty (công ty, tiêu chí có gắn công ty) KHÔNG BAO GIỜ tự xuất bản - chờ người duyệt.
  */
 async function autoPublishSource(sourceId: string): Promise<number> {
   const drafts = await db.knowledgeDraft.findMany({
@@ -391,10 +397,14 @@ async function approveClaimedDraft(draftId: string, leaseAt: Date, opts: Approve
   };
 
   if (type === "criteria") {
-    const scope = entity.scope;
-    if (scope === "ROLE" && !entity.roleId && payload.refs?.role)
+    // Ô vị trí/công ty để trống + bản nháp trỏ tới vị trí/công ty mới trong lô → dùng mục đó (duyệt kèm).
+    if (!entity.roleId && payload.refs?.role) {
       entity.roleId = await resolveRef(payload.refs.role, "role");
-    if (scope === "COMPANY" && !entity.companyId && payload.refs?.company)
+      // Vị trí phải thuộc ngành của bộ tiêu chí → ngành theo vị trí vừa duyệt.
+      const r = await db.jobRole.findUnique({ where: { id: String(entity.roleId) }, select: { fieldId: true } });
+      if (r) entity.fieldId = r.fieldId;
+    }
+    if (!entity.companyId && payload.refs?.company)
       entity.companyId = await resolveRef(payload.refs.company, "company");
   } else if (type === "guideline" && !entity.roleId && payload.refs?.role) {
     entity.roleId = await resolveRef(payload.refs.role, "role");

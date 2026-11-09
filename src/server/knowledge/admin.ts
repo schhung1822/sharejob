@@ -35,7 +35,7 @@ export type KnowledgeSaveInput = Record<string, unknown> & {
   id?: string;
   /** true → Đã xuất bản · false → Bản nháp · bỏ trống → giữ trạng thái (tạo mới = Bản nháp). */
   publish?: boolean;
-  /** Ô xác nhận `COMPANY_ATTESTATION_TEXT` - bắt buộc khi xuất bản công ty / tiêu chí phạm vi Công ty. */
+  /** Ô xác nhận `COMPANY_ATTESTATION_TEXT` - bắt buộc khi xuất bản công ty / tiêu chí có gắn công ty. */
   attest?: boolean;
 };
 
@@ -57,7 +57,7 @@ async function save(type: KnowledgeEntityType, input: KnowledgeSaveInput) {
   const status: KnowledgeStatus | undefined =
     meta.publish === true ? "PUBLISHED" : meta.publish === false ? "DRAFT" : undefined;
   const gate = publishGate(admin.admin.role, meta.attest);
-  const { id } = await saveKnowledgeEntity(type, data, { actorId: admin.id, id: meta.id, status, gate });
+  const { id, warnings } = await saveKnowledgeEntity(type, data, { actorId: admin.id, id: meta.id, status, gate });
   const companyContent = isCompanyContent(type, data);
   await audit({
     actorId: admin.id,
@@ -77,7 +77,8 @@ async function save(type: KnowledgeEntityType, input: KnowledgeSaveInput) {
       targetId: id,
     });
   done();
-  return { id };
+  /** Cảnh báo không chặn lưu (VD công ty có ngành chính khác ngành của bộ tiêu chí). */
+  return { id, warnings: warnings ?? [] };
 }
 
 const saveMessage = (type: KnowledgeEntityType, input: KnowledgeSaveInput) =>
@@ -176,16 +177,19 @@ const duplicateSchema = z.object({
   seniority: z.enum(SENIORITIES).nullish().or(z.literal("")),
   /** Tuỳ chọn: chuyển bản sao sang vị trí khác. */
   roleId: z.string().max(40).nullish().or(z.literal("")),
+  /** Chỉ tiêu chí: nơi làm việc của bản sao. Bỏ trống = giữ như bản gốc; null/"" = Toàn quốc. */
+  provinceId: z.string().max(40).nullish().or(z.literal("")),
 });
 
 export async function duplicateEntityAction(input: z.input<typeof duplicateSchema>) {
   return runAction(async () => {
     const admin = await assertAdmin("knowledge.manage");
     const d = duplicateSchema.parse(input);
+    const province = d.type === "criteria" && d.provinceId !== undefined ? { provinceId: d.provinceId || null } : {};
     const { id } = await duplicateKnowledgeEntity(
       d.type,
       d.id,
-      { seniority: d.seniority || null, roleId: d.roleId || null },
+      { seniority: d.seniority || null, roleId: d.roleId || null, ...province },
       admin.id,
     );
     await audit({
@@ -193,7 +197,7 @@ export async function duplicateEntityAction(input: z.input<typeof duplicateSchem
       action: `knowledge.${d.type}.duplicate`,
       targetType: `knowledge_${d.type}`,
       targetId: id,
-      meta: { fromId: d.id, seniority: d.seniority || null },
+      meta: { fromId: d.id, seniority: d.seniority || null, ...province },
     });
     done();
     return { id };
@@ -207,7 +211,7 @@ const takedownSchema = z.object({
   reason: z.string().trim().min(3, "Nhập lý do hoặc mã khiếu nại").max(300, "Tối đa 300 ký tự"),
 });
 
-/** "Tạm ẩn (khiếu nại)": gỡ ngay công ty / tiêu chí phạm vi Công ty khỏi MCP, ghi lý do vào nhật ký. */
+/** "Tạm ẩn (khiếu nại)": gỡ ngay công ty / tiêu chí có gắn công ty khỏi MCP, ghi lý do vào nhật ký. */
 export async function takedownAction(input: z.input<typeof takedownSchema>) {
   return runAction(async () => {
     const admin = await assertAdmin("knowledge.manage");

@@ -115,26 +115,45 @@ export const companyDataSchema = z.object({
   hiringProcess: shortText(3000).optional().nullable(),
   notes: shortText(3000).optional().nullable(),
   sources: companySourcesSchema.default([]),
+  /** Nơi làm việc / văn phòng tuyển dụng (id Province). Rỗng = chưa rõ. */
+  provinceIds: z.array(z.string().min(1)).max(40).default([]),
 });
 export type CompanyData = z.infer<typeof companyDataSchema>;
 
+/**
+ * Bộ tiêu chí tuyển dụng: admin chọn RÕ ngành (bắt buộc), vị trí, công ty, nơi làm việc (null = Toàn quốc), cấp bậc.
+ * `scope` (FIELD/ROLE/COMPANY) không còn nhập tay - suy ra bằng `criteriaScopeOf()` (mức cụ thể nhất được chọn).
+ * Trường `scope` cũ trong dữ liệu gửi lên (bản nháp AI, form cũ) được bỏ qua.
+ */
 export const criteriaDataSchema = z
   .object({
-    scope: z.enum(["FIELD", "ROLE", "COMPANY"]),
-    fieldId: z.string().optional().nullable(),
+    fieldId: z.string({ error: "Chọn ngành" }).min(1, "Chọn ngành"),
     roleId: z.string().optional().nullable(),
     companyId: z.string().optional().nullable(),
+    /** Nơi làm việc - null/rỗng = Toàn quốc */
+    provinceId: z.string().optional().nullable(),
     seniority: z.enum(SENIORITIES).optional().nullable(),
     title: shortText(160).min(2, "Nhập tiêu đề"),
     summary: shortText(1500).optional().nullable(),
     items: criterionItemsSchema.min(1, "Thêm ít nhất 1 tiêu chí"),
     keywords: stringList(60, 60).default([]),
   })
-  .superRefine((v, ctx) => {
-    const need = v.scope === "FIELD" ? "fieldId" : v.scope === "ROLE" ? "roleId" : "companyId";
-    if (!v[need]) ctx.addIssue({ code: "custom", path: [need], message: "Chọn đối tượng áp dụng" });
-  });
+  .transform((v) => ({
+    ...v,
+    roleId: v.roleId || null,
+    companyId: v.companyId || null,
+    provinceId: v.provinceId || null,
+    seniority: v.seniority ?? null,
+  }));
 export type CriteriaData = z.infer<typeof criteriaDataSchema>;
+
+/** Phạm vi suy ra từ lựa chọn cụ thể nhất: có công ty → COMPANY, có vị trí → ROLE, còn lại → FIELD. */
+export function criteriaScopeOf(v: { roleId?: string | null; companyId?: string | null }): "FIELD" | "ROLE" | "COMPANY" {
+  return v.companyId ? "COMPANY" : v.roleId ? "ROLE" : "FIELD";
+}
+
+/** Nhãn nơi làm việc khi provinceId rỗng. */
+export const NATIONWIDE_LABEL = "Toàn quốc";
 
 export const guidelineDataSchema = z
   .object({

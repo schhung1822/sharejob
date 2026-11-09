@@ -131,8 +131,12 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
   {
     routeKey: "admin.update",
     title: "Cập nhật hệ thống",
-    content: `- **Kiểm tra cập nhật** so sánh bản đang chạy với nhánh GitHub trong \`.env\` (GITHUB_REPO, GITHUB_BRANCH) bằng token classic GITHUB_TOKEN.
-- **Cập nhật ngay** (cần mã 2FA): sao lưu cơ sở dữ liệu → build bản mới trong khi bản cũ vẫn chạy → cập nhật cấu trúc dữ liệu → chuyển bản (gián đoạn 10-30 giây) → kiểm tra. Lỗi ở bất kỳ bước nào thì **tự quay về bản cũ**.
+    content: `Hệ thống cập nhật theo **phiên bản phát hành** (git tag dạng v1.4.0) trên GitHub (GITHUB_REPO, token classic GITHUB_TOKEN trong \`.env\`).
+- **Kiểm tra cập nhật**: hiện phiên bản đang chạy, tag mới nhất và danh sách thay đổi giữa hai bản.
+- **Cập nhật lên vX** (cần mã 2FA): sao lưu cơ sở dữ liệu → build bản mới trong khi bản cũ vẫn chạy → cập nhật cấu trúc dữ liệu → chuyển bản (gián đoạn 10-30 giây) → kiểm tra. Lỗi ở bất kỳ bước nào thì **tự quay về bản cũ**. Tiến độ và nhật ký hiện trực tiếp trên trang.
+- **Chọn phiên bản khác**: chọn tag cũ hơn để quay lại bản trước. Cấu trúc cơ sở dữ liệu **không** được hoàn tác - cần thì khôi phục từ bản sao lưu.
+- Bộ cập nhật đời cũ (trước khi hỗ trợ tag) cập nhật một lần theo nhánh GITHUB_BRANCH rồi tự nâng cấp; từ lần sau mới chọn được tag.
+- Tag pre-release (VD v2.0.0-rc.1) không hiện ở đây; cài thử bằng SSH: \`sudo bash /opt/ai-cv/deploy/update.sh v2.0.0-rc.1\`.
 - Bản sao lưu DB nằm trong \`/opt/ai-cv/backups\` (giữ 10 bản gần nhất).
 - Domain ra trang dự án khác (VD n8n): SSH vào máy chủ, chạy \`sudo bash /opt/ai-cv/deploy/doctor.sh\` để tìm và sửa.
 - Đổi token GitHub: sửa GITHUB_TOKEN trong \`/opt/ai-cv/.env\` rồi chạy \`docker compose up -d\`.`,

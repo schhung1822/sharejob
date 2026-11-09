@@ -1,0 +1,4 @@
+# Script chạy trên Linux (VPS / container): luôn LF kể cả khi checkout trên Windows
+*.sh text eol=lf
+*.mjs text eol=lf
+Dockerfile text eol=lf

@@ -1,9 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkForUpdate, currentVersion, githubConfig, GithubError } from "@/server/system/version";
-import { currentStep } from "@/server/system/updater";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  checkForUpdate,
+  currentVersion,
+  describeVersion,
+  githubConfig,
+  GithubError,
+  previewTag,
+  relationOf,
+  tagExists,
+} from "@/server/system/version";
+import { compareSemver, isValidTag, parseSemver, sortTags, TAG_RE } from "@/server/system/semver";
+import { currentStep, supportsRef } from "@/server/system/updater";
 import { clientIp } from "@/lib/client-ip";
+import { isValidRef, parseUpdateBody, TAG_RE as UPDATER_TAG_RE } from "../../deploy/updater/ref.mjs";
 
 const cfg = { username: "u", token: "ghp_x", repo: "gdtnoti/AI-CV-v2", branch: "main" };
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const C = "c".repeat(40);
 const commit = (sha: string, msg: string) => ({
   sha,
   html_url: `https://github.com/x/y/commit/${sha}`,
@@ -14,14 +31,17 @@ const commit = (sha: string, msg: string) => ({
   },
   author: { login: "dev" },
 });
+const tag = (name: string, sha: string) => ({ name, commit: { sha } });
 
+/** Route khớp theo đoạn URL; route dài hơn được ưu tiên (VD "/compare/v1...x" trước "/compare/"). */
 function mockGithub(routes: Record<string, { status?: number; body?: unknown }>) {
   const calls: Array<{ url: string; auth: string | null }> = [];
+  const keys = Object.keys(routes).sort((a, b) => b.length - a.length);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
       calls.push({ url, auth: new Headers(init.headers).get("authorization") });
-      const key = Object.keys(routes).find((k) => url.includes(k));
+      const key = keys.find((k) => url.includes(k));
       const r = key ? routes[key] : { status: 404 };
       return new Response(JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
     }),
@@ -34,13 +54,133 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("kiểm tra cập nhật từ GitHub", () => {
-  it("có bản mới: trả số thay đổi, danh sách commit (mới nhất trước), version mới", async () => {
-    vi.stubEnv("GIT_SHA", "a".repeat(40));
-    const pkg = Buffer.from(JSON.stringify({ version: "1.2.0" })).toString("base64");
+describe("semver và tag", () => {
+  it("chỉ nhận tag dạng v1.2.3 / 1.2.3 / v1.2.3-rc.1", () => {
+    for (const ok of ["v1.2.3", "1.2.3", "v10.0.0", "v2.0.0-rc.1", "v1.0.0-beta-2"]) expect(isValidTag(ok)).toBe(true);
+    for (const bad of [
+      "",
+      "v1.2",
+      "1.2.3.4",
+      "-v1.2.3",
+      "v1.2.3;rm -rf /",
+      "v1.2.3 ",
+      "v1.2.3\nmain",
+      "$(id)",
+      "main",
+      "V1.2.3",
+      "v1.2.3+build",
+      `v1.2.3-${"x".repeat(80)}`,
+    ])
+      expect(isValidTag(bad), bad).toBe(false);
+    expect(isValidTag(123)).toBe(false);
+  });
+
+  it("so sánh theo semver (không theo chữ), pre-release thấp hơn bản chính thức", () => {
+    const v = (t: string) => parseSemver(t)!;
+    expect(compareSemver(v("v1.10.0"), v("v1.9.9"))).toBe(1);
+    expect(compareSemver(v("1.2.0"), v("v1.2.0"))).toBe(0);
+    expect(compareSemver(v("v2.0.0-rc.1"), v("v2.0.0"))).toBe(-1);
+    expect(compareSemver(v("v2.0.0-rc.2"), v("v2.0.0-rc.10"))).toBe(-1);
+    expect(compareSemver(v("v2.0.0-alpha"), v("v2.0.0-alpha.1"))).toBe(-1);
+    expect(compareSemver(v("v2.0.0-1"), v("v2.0.0-alpha"))).toBe(-1);
+    expect(parseSemver("v1.0.0-rc..1")).toBeNull();
+  });
+
+  it("lọc tag lạ, bỏ trùng, mới nhất trước, mặc định ẩn pre-release", () => {
+    const tags = ["v1.2.0", "v1.10.0", "junk", "1.9.3", "v2.0.0-rc.1", "v1.10.0", "release-5"];
+    expect(sortTags(tags).map((t) => t.tag)).toEqual(["v1.10.0", "1.9.3", "v1.2.0"]);
+    expect(sortTags(tags, { includePrerelease: true })[0].tag).toBe("v2.0.0-rc.1");
+  });
+
+  it("regex của web, của bộ cập nhật và của update.sh giống nhau", () => {
+    expect(UPDATER_TAG_RE.source).toBe(TAG_RE.source);
+    const sh = readFileSync(join(process.cwd(), "deploy/update.sh"), "utf8");
+    expect(sh).toContain(`TAG_RE='^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$'`);
+  });
+});
+
+describe("bộ cập nhật: kiểm tra dữ liệu POST /update", () => {
+  it("nhận tag hợp lệ, bỏ trống = tag mới nhất", () => {
+    expect(parseUpdateBody(JSON.stringify({ requestedBy: "a@b.vn", ref: "v1.4.0" }))).toEqual({
+      ok: true,
+      requestedBy: "a@b.vn",
+      ref: "v1.4.0",
+    });
+    expect(parseUpdateBody(JSON.stringify({ requestedBy: "a@b.vn" }))).toEqual({
+      ok: true,
+      requestedBy: "a@b.vn",
+      ref: null,
+    });
+    expect(parseUpdateBody("")).toEqual({ ok: true, requestedBy: null, ref: null });
+  });
+
+  it("từ chối ref không phải tag semver (chặn chèn lệnh / tuỳ chọn git)", () => {
+    for (const ref of ["main", "--upload-pack=x", "v1.2.3;id", "v1.2.3$(id)", "v1.2.3\n", 1, ["v1.2.3"], { a: 1 }])
+      expect(parseUpdateBody(JSON.stringify({ ref })).ok, String(ref)).toBe(false);
+    expect(parseUpdateBody("{không phải json").ok).toBe(false);
+    expect(parseUpdateBody("[]").ok).toBe(false);
+    expect(isValidRef("v1.2.3")).toBe(true);
+  });
+
+  it("cắt requestedBy quá dài", () => {
+    const r = parseUpdateBody(JSON.stringify({ requestedBy: "x".repeat(500) }));
+    expect(r.ok && r.requestedBy?.length).toBe(200);
+  });
+
+  it("nhận biết bộ cập nhật đời cũ (không có features)", () => {
+    expect(supportsRef({ features: ["ref"] })).toBe(true);
+    expect(supportsRef({})).toBe(false);
+    expect(supportsRef(null)).toBe(false);
+  });
+});
+
+describe("phiên bản đang chạy", () => {
+  it("có tag: hiện tag + commit", () => {
+    vi.stubEnv("GIT_SHA", A);
+    vi.stubEnv("GIT_TAG", "v1.4.0");
+    const cur = currentVersion();
+    expect(cur.tag).toBe("v1.4.0");
+    expect(describeVersion(cur)).toEqual({ title: "v1.4.0", hint: "Commit aaaaaaa", tagged: true });
+  });
+
+  it("build từ nhánh: hiện commit, ghi rõ chưa gắn tag; tag tìm được trên GitHub thì dùng", () => {
+    vi.stubEnv("GIT_SHA", A);
+    vi.stubEnv("GIT_TAG", "");
+    const cur = currentVersion();
+    expect(cur.tag).toBeNull();
+    expect(describeVersion(cur).title).toBe("aaaaaaa");
+    expect(describeVersion(cur).hint).toMatch(/chưa gắn tag/);
+    expect(describeVersion(cur, "v1.3.0").title).toBe("v1.3.0");
+  });
+
+  it("không có GIT_SHA thì là bản phát triển; GIT_TAG lạ bị bỏ qua", () => {
+    vi.stubEnv("GIT_SHA", "unknown");
+    vi.stubEnv("GIT_TAG", "$(id)");
+    const cur = currentVersion();
+    expect(cur.shortSha).toBe("dev");
+    expect(cur.tag).toBeNull();
+    expect(describeVersion(cur).hint).toBe("Môi trường phát triển");
+  });
+
+  it("quan hệ tag ↔ bản đang chạy", () => {
+    const t = (name: string, sha: string) => ({ ...parseSemver(name)!, sha });
+    const cur = parseSemver("v1.3.0");
+    expect(relationOf(t("v1.4.0", B), cur, A)).toBe("newer");
+    expect(relationOf(t("v1.2.0", C), cur, A)).toBe("older");
+    expect(relationOf(t("v1.3.0", A), cur, A)).toBe("current");
+    expect(relationOf(t("v1.0.0", A), null, A)).toBe("current");
+    expect(relationOf(t("v1.0.0", B), null, A)).toBe("unknown");
+  });
+});
+
+describe("kiểm tra cập nhật theo tag trên GitHub", () => {
+  it("có tag mới: hasUpdate, changelog (mới nhất trước), ẩn pre-release, xác định tag đang chạy", async () => {
+    vi.stubEnv("GIT_SHA", A);
+    vi.stubEnv("GIT_TAG", "v1.3.0");
     const calls = mockGithub({
-      "/commits/main": { body: commit("b".repeat(40), "feat: mẫu CV mới") },
-      "/contents/package.json": { body: { content: pkg, encoding: "base64" } },
+      "/tags?": { body: [tag("v1.4.0", B), tag("v2.0.0-rc.1", C), tag("v1.3.0", A), tag("nightly", C)] },
+      [`/commits/${B}`]: { body: commit(B, "feat: mẫu CV mới") },
+      "/releases/tags/v1.4.0": { body: { name: "Tháng 11", body: "Ghi chú", html_url: "https://gh/rel" } },
       "/compare/": {
         body: {
           status: "ahead",
@@ -48,33 +188,103 @@ describe("kiểm tra cập nhật từ GitHub", () => {
           behind_by: 0,
           html_url: "https://github.com/x/y/compare",
           files: [{}, {}, {}],
-          commits: [commit("c".repeat(40), "fix: một"), commit("b".repeat(40), "feat: mẫu CV mới")],
+          commits: [commit(C, "fix: một"), commit(B, "feat: mẫu CV mới")],
         },
       },
     });
     const r = await checkForUpdate(cfg);
     expect(r.hasUpdate).toBe(true);
-    expect(r.behindBy).toBe(2);
-    expect(r.filesChanged).toBe(3);
-    expect(r.latest.version).toBe("1.2.0");
-    expect(r.commits.map((c) => c.message)).toEqual(["feat: mẫu CV mới", "fix: một"]);
+    expect(r.latest?.tag).toBe("v1.4.0");
+    expect(r.latest?.release?.notes).toBe("Ghi chú");
+    expect(r.changelog?.direction).toBe("forward");
+    expect(r.changelog?.count).toBe(2);
+    expect(r.changelog?.filesChanged).toBe(3);
+    expect(r.changelog?.commits.map((c) => c.message)).toEqual(["feat: mẫu CV mới", "fix: một"]);
+    expect(r.tags.map((t) => [t.name, t.relation])).toEqual([
+      ["v1.4.0", "newer"],
+      ["v1.3.0", "current"],
+    ]);
     expect(calls[0].auth).toBe(`Basic ${Buffer.from("u:ghp_x").toString("base64")}`);
-    expect(calls.some((c) => c.url.includes(`/compare/${"a".repeat(40)}...${"b".repeat(40)}`))).toBe(true);
+    expect(calls.some((c) => c.url.includes(`/compare/${A}...v1.4.0`))).toBe(true);
   });
 
-  it("đang ở bản mới nhất: không gọi compare", async () => {
-    vi.stubEnv("GIT_SHA", "b".repeat(40));
-    const calls = mockGithub({
-      "/commits/main": { body: commit("b".repeat(40), "feat: x") },
-      "/contents/": { status: 404 },
+  it("build từ nhánh chưa gắn tag: tìm tag theo commit đang chạy", async () => {
+    vi.stubEnv("GIT_SHA", A);
+    vi.stubEnv("GIT_TAG", "");
+    mockGithub({
+      "/tags?": { body: [tag("v1.4.0", A), tag("v1.3.0", C)] },
+      "/compare/": { body: { status: "identical", ahead_by: 0, behind_by: 0, html_url: "x", commits: [] } },
+    });
+    const r = await checkForUpdate(cfg);
+    expect(r.current.resolvedTag).toBe("v1.4.0");
+    expect(r.hasUpdate).toBe(false);
+    expect(r.tags.map((t) => t.relation)).toEqual(["current", "older"]);
+  });
+
+  it("build từ nhánh mới hơn tag: không báo cập nhật, có ghi chú", async () => {
+    vi.stubEnv("GIT_SHA", A);
+    vi.stubEnv("GIT_TAG", "");
+    mockGithub({
+      "/tags?": { body: [tag("v1.4.0", B)] },
+      [`/compare/${A}...v1.4.0`]: { body: { status: "behind", ahead_by: 0, behind_by: 3, html_url: "x", commits: [] } },
+      [`/compare/v1.4.0...${A}`]: {
+        body: { status: "ahead", ahead_by: 3, behind_by: 0, html_url: "y", commits: [commit(C, "wip")] },
+      },
     });
     const r = await checkForUpdate(cfg);
     expect(r.hasUpdate).toBe(false);
-    expect(calls.some((c) => c.url.includes("/compare/"))).toBe(false);
+    expect(r.changelog?.direction).toBe("backward");
+    expect(r.note).toMatch(/build từ nhánh/);
+  });
+
+  it("repo chưa có tag: không lỗi, có hướng dẫn", async () => {
+    vi.stubEnv("GIT_SHA", A);
+    mockGithub({ "/tags?": { body: [] } });
+    const r = await checkForUpdate(cfg);
+    expect(r.latest).toBeNull();
+    expect(r.hasUpdate).toBe(false);
+    expect(r.note).toMatch(/chưa có tag/);
+  });
+
+  it("phân trang danh sách tag", async () => {
+    vi.stubEnv("GIT_SHA", "unknown");
+    const page1 = Array.from({ length: 100 }, (_, i) => tag(`v1.0.${i}`, C));
+    const calls = mockGithub({
+      "&page=1": { body: page1 },
+      "&page=2": { body: [tag("v1.1.0", B)] },
+    });
+    const r = await checkForUpdate(cfg);
+    expect(r.latest?.tag).toBe("v1.1.0");
+    expect(r.tags).toHaveLength(30);
+    expect(calls.filter((c) => c.url.includes("/tags?"))).toHaveLength(2);
+    expect(r.note).toMatch(/môi trường phát triển/);
+  });
+
+  it("xem trước tag cũ hơn: liệt kê thay đổi sẽ bị gỡ", async () => {
+    vi.stubEnv("GIT_SHA", A);
+    vi.stubEnv("GIT_TAG", "v1.4.0");
+    mockGithub({
+      "/tags?": { body: [tag("v1.4.0", A), tag("v1.3.0", C)] },
+      [`/compare/${A}...v1.3.0`]: { body: { status: "behind", ahead_by: 0, behind_by: 1, html_url: "x", commits: [] } },
+      [`/compare/v1.3.0...${A}`]: {
+        body: { status: "ahead", ahead_by: 1, behind_by: 0, html_url: "y", commits: [commit(A, "feat: bị gỡ")] },
+      },
+    });
+    const p = await previewTag(cfg, "v1.3.0");
+    expect(p.relation).toBe("older");
+    expect(p.changelog?.direction).toBe("backward");
+    expect(p.changelog?.commits[0].message).toBe("feat: bị gỡ");
+    await expect(previewTag(cfg, "v9.9.9")).rejects.toThrow(/Không tìm thấy tag/);
+  });
+
+  it("tagExists: 404 = không có", async () => {
+    mockGithub({ "/git/ref/tags/v1.4.0": { body: { ref: "refs/tags/v1.4.0" } } });
+    expect(await tagExists(cfg, "v1.4.0")).toBe(true);
+    expect(await tagExists(cfg, "v1.5.0")).toBe(false);
   });
 
   it("token sai: báo lỗi tiếng Việt rõ ràng", async () => {
-    mockGithub({ "/commits/main": { status: 401 } });
+    mockGithub({ "/tags?": { status: 401 } });
     await expect(checkForUpdate(cfg)).rejects.toBeInstanceOf(GithubError);
     await expect(checkForUpdate(cfg)).rejects.toThrow(/Token GitHub không hợp lệ/);
   });
@@ -88,10 +298,22 @@ describe("kiểm tra cập nhật từ GitHub", () => {
     vi.stubEnv("GITHUB_REPO", "../../etc");
     expect(githubConfig()).toBeNull();
   });
+});
 
-  it("phiên bản: không có GIT_SHA thì là bản phát triển", () => {
-    vi.stubEnv("GIT_SHA", "unknown");
-    expect(currentVersion().shortSha).toBe("dev");
+describe("deploy/update.sh", () => {
+  const bash = spawnSync("bash", ["--version"], { encoding: "utf8" });
+  it.skipIf(bash.status !== 0)("cú pháp bash hợp lệ (bash -n)", () => {
+    // Bỏ \r: bản checkout trên Windows (autocrlf) có CRLF, trên máy chủ Linux là LF
+    const src = readFileSync(join(process.cwd(), "deploy/update.sh"), "utf8").replace(/\r\n/g, "\n");
+    const r = spawnSync("bash", ["-n"], { input: src, encoding: "utf8" });
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+  });
+
+  it("tag chỉ đi vào script qua biến môi trường, không nối vào lệnh", () => {
+    const server = readFileSync(join(process.cwd(), "deploy/updater/server.mjs"), "utf8");
+    expect(server).toMatch(/UPDATE_REF: ref \|\| ""/);
+    expect(server).toMatch(/spawn\("bash", \[script\]/);
   });
 });
 

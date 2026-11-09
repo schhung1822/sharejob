@@ -172,6 +172,9 @@ Mọi thao tác admin ghi `AuditLog`. Viewer không thấy PII đầy đủ (che
 - Không log key, URL `/mcp?key=...` hay nội dung người dùng gửi qua MCP. `McpUsageLog` chỉ lưu metadata.
 - Admin nhập dữ liệu thô → job `knowledge.extract` (AI, prompt `knowledge_extract`) → `KnowledgeDraft` → admin duyệt → xuất bản.
 - Cấu hình: Admin › MCP & tri thức (`mcp`, `verification`, `knowledge` trong `src/server/settings.ts`). MCP mặc định tắt.
+- MCP ghi nhận **nhu cầu tìm việc** (`JobInterest`, `User.jobSeekingAt`) từ các lần tra cứu - chỉ thực thể trong danh mục, không câu chữ người dùng, **không ghi vào hồ sơ CV**; đã công khai trong Chính sách bảo mật. Mọi thay đổi cách thu thập phải cập nhật lại chính sách.
+- Địa lý: bảng `Province` (34 tỉnh/thành + "Làm việc từ xa"; `null` = Toàn quốc). Tiêu chí gắn rõ ngành · vị trí · công ty · nơi làm việc · cấp bậc.
+- Cập nhật hệ thống theo **git tag** (semver `vX.Y.Z`) - phát hành: `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`.
 
 ---
 

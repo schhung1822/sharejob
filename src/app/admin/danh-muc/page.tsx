@@ -4,7 +4,7 @@ import { requireAdmin } from "@/server/auth/session";
 import { PageHeader } from "@/components/page";
 import { cn } from "@/lib/utils";
 import { parsePage } from "../_components/ui";
-import { FieldsTab, PendingTab, SchoolsTab, SkillsTab } from "./catalog-client";
+import { FieldsTab, PendingTab, ProvincesTab, SchoolsTab, SkillsTab } from "./catalog-client";
 
 export const metadata = { title: "Danh mục" };
 export const dynamic = "force-dynamic";
@@ -13,6 +13,7 @@ const TABS = [
   { id: "linh-vuc", label: "Lĩnh vực" },
   { id: "truong-hoc", label: "Trường học" },
   { id: "ky-nang", label: "Kỹ năng" },
+  { id: "tinh-thanh", label: "Tỉnh/thành" },
   { id: "cho-duyet", label: "Chờ duyệt" },
 ] as const;
 
@@ -112,6 +113,31 @@ export default async function CatalogPage({
         fields={fields}
       />
     );
+  } else if (tab === "tinh-thanh") {
+    const [provinces, interests] = await Promise.all([
+      db.province.findMany({
+        orderBy: [{ order: "asc" }, { name: "asc" }],
+        include: { _count: { select: { criteria: true, companies: true } } },
+      }),
+      db.jobInterest.groupBy({ by: ["refId"], where: { kind: "PROVINCE" }, _count: { _all: true } }),
+    ]);
+    const interestCount = new Map(interests.map((i) => [i.refId, i._count._all]));
+    body = (
+      <ProvincesTab
+        provinces={provinces.map((p) => ({
+          id: p.id,
+          slug: p.slug,
+          name: p.name,
+          region: p.region,
+          aliases: p.aliases,
+          isRemote: p.isRemote,
+          isActive: p.isActive,
+          criteria: p._count.criteria,
+          companies: p._count.companies,
+          interests: interestCount.get(p.id) ?? 0,
+        }))}
+      />
+    );
   } else {
     const [pf, ps, pk, af, as] = await Promise.all([
       db.fieldCategory.findMany({
@@ -165,7 +191,10 @@ export default async function CatalogPage({
 
   return (
     <>
-      <PageHeader title="Danh mục" description="Lĩnh vực, trường học và kỹ năng ứng viên chọn khi nhập hồ sơ." />
+      <PageHeader
+        title="Danh mục"
+        description="Lĩnh vực, trường học, kỹ năng ứng viên chọn khi nhập hồ sơ và tỉnh/thành dùng cho kho tri thức."
+      />
       <nav aria-label="Loại danh mục" className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-4xl bg-muted p-1">
         {TABS.map((t) => (
           <Link

@@ -27,6 +27,7 @@ export async function GET() {
     feedbacks,
     acquisition,
     analytics,
+    jobInterests,
   ] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } } } }),
     getProfile(viewer.id),
@@ -105,6 +106,12 @@ export async function GET() {
         country: true,
       },
     }),
+    // Nhu cầu tìm việc ghi nhận từ Kết nối AI (chỉ thực thể danh mục, không có câu chữ bạn gửi)
+    db.jobInterest.findMany({
+      where: { userId: viewer.id },
+      orderBy: [{ kind: "asc" }, { count: "desc" }],
+      select: { kind: true, label: true, count: true, firstSeenAt: true, lastSeenAt: true },
+    }),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
 
@@ -125,6 +132,17 @@ export async function GET() {
       emailVerifiedAt: user.emailVerifiedAt,
       phoneVerifiedAt: user.phoneVerifiedAt,
       verifiedPhone: decryptOptional(user.verifiedPhoneEnc),
+    },
+    jobInterest: {
+      note: "Ngành, vị trí, công ty, khu vực, cấp bậc bạn đã tra cứu qua Kết nối AI.",
+      lastActivityAt: user.jobSeekingAt,
+      items: jobInterests.map((i) => ({
+        kind: i.kind,
+        label: i.label,
+        count: i.count,
+        firstSeenAt: i.firstSeenAt,
+        lastSeenAt: i.lastSeenAt,
+      })),
     },
     mcpKeys: mcpKeys.map((k) => ({
       prefix: k.prefix,

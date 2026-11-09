@@ -1,7 +1,7 @@
 ---
 type: privacy
-version: 1.1.0
-summary: Bổ sung dữ liệu và mục đích xử lý cho tính năng Kết nối AI (MCP): số điện thoại xác minh qua Zalo ZNS, khoá kết nối, nhật ký sử dụng (không lưu nội dung, IP được băm) và thời hạn lưu; làm rõ ứng dụng AI do bạn tự kết nối xử lý dữ liệu theo chính sách riêng của họ; AI hỗ trợ biên tập viên soạn tri thức tuyển dụng. Tính năng chỉ áp dụng khi bạn tự sử dụng.
+version: 1.2.0
+summary: Bổ sung việc ghi nhận nhu cầu tìm việc (ngành, vị trí, công ty, khu vực, cấp bậc bạn tra cứu qua tính năng Kết nối AI) để phân loại hồ sơ và gợi ý cơ hội phù hợp; không lưu nội dung bạn gửi.
 material: true
 ---
 
@@ -28,6 +28,7 @@ Chính sách này giải thích cách {{company.name}} ("chúng tôi") thu thậ
 | Đồng ý & liên lạc | Lịch sử đồng ý, tuỳ chọn nhận tin, trạng thái gửi email/ZNS | Hệ thống ghi nhận |
 | Xác minh tài khoản | Email đăng nhập đã xác minh, số điện thoại bạn xác minh qua mã OTP gửi bằng Zalo (ZNS), thời điểm xác minh. Mỗi số chỉ xác minh cho một tài khoản; số xác minh lưu riêng, không hiện trên CV | Bạn cung cấp |
 | Kết nối AI (MCP) | Khoá kết nối (lưu ở dạng mã hoá và băm), thời điểm tạo/dùng, tên ứng dụng AI đã kết nối, công cụ được gọi, trạng thái, địa chỉ IP đã băm một chiều. **Không lưu** nội dung bạn gửi qua ứng dụng AI (JD, câu hỏi) | Tự động, khi bạn dùng tính năng Kết nối AI |
+| Nhu cầu tìm việc | Trạng thái "đang tìm việc", các ngành, vị trí, công ty, khu vực làm việc và cấp bậc bạn tra cứu qua Kết nối AI (chỉ tên mục trong danh mục của chúng tôi, không lưu câu chữ bạn gửi), số lần và thời điểm tra cứu | Tự động, khi bạn dùng Kết nối AI để tra cứu tiêu chí, bố cục CV, công ty hoặc phân tích JD |
 | Kỹ thuật | Địa chỉ IP, loại trình duyệt, thời điểm đăng nhập, nhật ký bảo mật | Tự động |
 | Nguồn đăng ký | Kênh và chiến dịch đưa bạn đến website (tham số UTM như utm_source, utm_campaign; trang giới thiệu; loại mã nhấp quảng cáo), trang đầu tiên bạn truy cập | Tự động, khi bạn tạo tài khoản |
 | Phân tích truy cập | Trang đã xem, thời gian tương tác, loại thiết bị/trình duyệt/hệ điều hành, quốc gia (nếu có). Khi bạn **chưa** đồng ý cookie phân tích: chỉ đếm ẩn danh bằng mã xoay theo ngày, không đặt cookie, không lưu IP, không gắn với tài khoản. Khi bạn **đã** đồng ý: dùng cookie định danh ngẫu nhiên để đếm lượt quay lại và gắn với tài khoản | Tự động |
@@ -47,6 +48,7 @@ Nhật ký sử dụng Kết nối AI và nhật ký bảo mật có thể thu�
 | Xác minh email và số điện thoại trước khi cấp khoá Kết nối AI (MCP); bảo đảm mỗi số điện thoại chỉ xác minh cho một tài khoản | Sự đồng ý của bạn, ghi nhận khi bạn tích ô đồng ý và gửi mã tại trang Kết nối AI; bạn rút lại bằng cách gỡ số đã xác minh (khoá MCP sẽ ngừng hoạt động) |
 | Phát hiện chia sẻ hoặc lạm dụng khoá MCP (đếm số địa chỉ IP đã băm dùng một khoá trong 24 giờ; vượt ngưỡng có thể **tự động** tạm khoá) và giới hạn lượt dùng | Thực hiện thoả thuận giữa bạn và chúng tôi (Điều khoản dịch vụ mục 4a) |
 | Cung cấp tri thức tuyển dụng cho ứng dụng AI bạn tự kết nối (MCP) và giới hạn lượt dùng | Thực hiện hợp đồng dịch vụ |
+| Ghi nhận nhu cầu tìm việc từ Kết nối AI để phân loại hồ sơ, thống kê và gợi ý nội dung, cơ hội việc làm phù hợp (kể cả trong tin giới thiệu nếu bạn nhận tin) | Thực hiện hợp đồng dịch vụ; bạn có thể yêu cầu xoá hoặc phản đối tại Quyền dữ liệu của tôi |
 | Bảo đảm an ninh hệ thống, phòng chống gian lận | Nghĩa vụ pháp lý; lợi ích chính đáng được pháp luật cho phép |
 | Thống kê tổng hợp, ẩn danh để cải thiện dịch vụ | Dữ liệu đã ẩn danh hoá |
 | Ghi nhận nguồn đăng ký (kênh, chiến dịch) để đánh giá hiệu quả truyền thông | Lợi ích chính đáng được pháp luật cho phép; bạn có thể phản đối |
@@ -107,6 +109,7 @@ Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có th�
 | Mã xác minh (OTP) | Mã hết hiệu lực sau {{verification.otpTtlMinutes}} phút; bản ghi xác minh (mã đã băm, email/số điện thoại đang xác minh ở dạng mã hoá, IP đã băm) xoá sau 7 ngày |
 | Nhật ký sử dụng Kết nối AI (MCP) | {{mcp.logRetentionDays}} ngày |
 | Số điện thoại đã xác minh | Đến khi bạn đổi số, gỡ số hoặc xoá tài khoản |
+| Nhu cầu tìm việc (từ Kết nối AI) | Đến khi bạn yêu cầu xoá hoặc xoá tài khoản |
 | Khoá MCP | Khoá bị thu hồi ngừng hoạt động ngay; thông tin mô tả khoá (tên, tiền tố, ngày tạo/thu hồi, lý do, số lượt) giữ đến khi bạn xoá tài khoản |
 | Danh sách từ chối nhận tin (mã băm một chiều của email/số điện thoại) | Giữ sau khi xoá tài khoản để bảo đảm không gửi tin quảng cáo cho bạn nữa |
 | Sự kiện phân tích truy cập | 14 tháng, sau đó tự động xoá |

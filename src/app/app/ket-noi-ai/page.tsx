@@ -255,9 +255,16 @@ export default async function ConnectAiPage() {
             <ul className="flex flex-col gap-3">
               <Bullet icon={SecurityCheckIcon}>
                 MCP <strong className="font-semibold">không đọc hồ sơ hay CV</strong> của bạn và không lưu nội dung ứng
-                dụng AI gửi tới (JD, câu hỏi). Hệ thống chỉ ghi nhật ký kỹ thuật: thời điểm, công cụ được gọi, tên ứng
-                dụng AI, địa chỉ IP đã băm - lưu {formatNumber(mcp.logRetentionDays)} ngày.
+                dụng AI gửi tới (JD, câu hỏi). Hệ thống {mcp.trackJobInterest ? "" : "chỉ "}ghi nhật ký kỹ thuật: thời
+                điểm, công cụ được gọi, tên ứng dụng AI, địa chỉ IP đã băm - lưu {formatNumber(mcp.logRetentionDays)}{" "}
+                ngày.
               </Bullet>
+              {mcp.trackJobInterest ? (
+                <Bullet icon={Briefcase01Icon}>
+                  Khi bạn tra cứu qua Kết nối AI, hệ thống ghi nhận ngành, vị trí, công ty, khu vực và cấp bậc bạn quan
+                  tâm (không lưu câu chữ bạn gửi) để phân loại hồ sơ và gợi ý cơ hội phù hợp.
+                </Bullet>
+              ) : null}
               <Bullet icon={LockKeyIcon}>
                 Giữ URL kết nối như mật khẩu. Ai có URL đều dùng được lượt của bạn - lỡ lộ thì bấm Tạo lại khoá. URL
                 được lưu trong cài đặt của ứng dụng AI bạn dán vào.

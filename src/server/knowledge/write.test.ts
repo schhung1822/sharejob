@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { ActionError } from "@/lib/action";
 import {
   assertPublishable,
+  checkCompanyProvinces,
+  checkCriteriaRefs,
   criteriaTarget,
+  criteriaUniqueWhere,
   knowledgeSlug,
   lintSampleLine,
   matchesName,
@@ -10,7 +13,7 @@ import {
   pickFreeSlug,
   publishGate,
 } from "./write";
-import { companyDataSchema } from "./schema";
+import { companyDataSchema, criteriaDataSchema } from "./schema";
 
 describe("companyDataSchema - link chỉ http(s)", () => {
   const base = { name: "Công ty A" };
@@ -72,23 +75,135 @@ describe("nameKey / matchesName", () => {
   });
 });
 
-describe("criteriaTarget", () => {
-  it("chỉ giữ khoá đúng phạm vi", () => {
-    expect(criteriaTarget({ scope: "ROLE", fieldId: "f", roleId: "r", companyId: "c" })).toEqual({
-      fieldId: null,
+describe("criteriaTarget - giữ đủ lựa chọn, suy ra mức", () => {
+  it("lưu đủ ngành, vị trí, công ty, nơi làm việc; mức = lựa chọn cụ thể nhất", () => {
+    expect(criteriaTarget({ fieldId: "f", roleId: "r", companyId: "c", provinceId: "p" })).toEqual({
+      scope: "COMPANY",
+      fieldId: "f",
+      roleId: "r",
+      companyId: "c",
+      provinceId: "p",
+    });
+    expect(criteriaTarget({ fieldId: "f", roleId: "r" })).toEqual({
+      scope: "ROLE",
+      fieldId: "f",
       roleId: "r",
       companyId: null,
+      provinceId: null,
     });
-    expect(criteriaTarget({ scope: "FIELD", fieldId: "f", roleId: "r", companyId: null })).toEqual({
+    expect(criteriaTarget({ fieldId: "f", roleId: "", companyId: " ", provinceId: "" })).toEqual({
+      scope: "FIELD",
       fieldId: "f",
       roleId: null,
       companyId: null,
+      provinceId: null,
     });
-    expect(criteriaTarget({ scope: "COMPANY", fieldId: "", roleId: "", companyId: "c" })).toEqual({
-      fieldId: null,
-      roleId: null,
-      companyId: "c",
+  });
+  it("khoá một bộ đang dùng: (ngành, vị trí, công ty, nơi làm việc, cấp bậc)", () => {
+    const t = criteriaTarget({ fieldId: "f", roleId: "r", provinceId: "p-hn" });
+    expect(criteriaUniqueWhere(t, "middle")).toEqual({
+      fieldId: "f",
+      roleId: "r",
+      companyId: null,
+      provinceId: "p-hn",
+      seniority: "middle",
     });
+    // Toàn quốc và Hà Nội là 2 đối tượng khác nhau
+    const nationwide = criteriaUniqueWhere(criteriaTarget({ fieldId: "f", roleId: "r" }), "middle");
+    expect(nationwide.provinceId).toBeNull();
+  });
+  it("schema: bắt buộc ngành, bỏ qua scope cũ, rỗng → null", () => {
+    expect(criteriaDataSchema.safeParse({ title: "Tiêu chí", items: [{ label: "SQL" }] }).success).toBe(false);
+    const d = criteriaDataSchema.parse({
+      scope: "COMPANY",
+      fieldId: "f",
+      roleId: "",
+      companyId: "",
+      provinceId: "",
+      title: "Tiêu chí",
+      items: [{ label: "SQL" }],
+    });
+    expect(d).toMatchObject({ fieldId: "f", roleId: null, companyId: null, provinceId: null, seniority: null });
+    expect(d).not.toHaveProperty("scope");
+  });
+});
+
+describe("checkCriteriaRefs - kiểm tra đối tượng áp dụng", () => {
+  const field = { id: "f-it" };
+  const role = { id: "r-be", fieldId: "f-it" };
+  const company = { id: "c-1", name: "Công ty A", fieldId: "f-mkt" };
+  const hn = { id: "p-hn", isActive: true };
+  const t = (over: Partial<Parameters<typeof criteriaTarget>[0]> = {}) =>
+    criteriaTarget({ fieldId: "f-it", roleId: "r-be", ...over });
+
+  it("hợp lệ: không lỗi, không cảnh báo", () => {
+    const r = checkCriteriaRefs(t({ provinceId: "p-hn" }), { field, role, company: null, province: hn });
+    expect(r).toEqual({ errors: {}, message: null, warnings: [] });
+  });
+  it("thiếu / không tồn tại ngành", () => {
+    expect(
+      checkCriteriaRefs(t({ fieldId: "" }), { field: null, role, company: null, province: null }).errors,
+    ).toHaveProperty("fieldId");
+    expect(checkCriteriaRefs(t(), { field: null, role, company: null, province: null }).errors.fieldId).toMatch(
+      /không tồn tại/,
+    );
+  });
+  it("vị trí phải thuộc ngành đã chọn", () => {
+    const r = checkCriteriaRefs(t({ fieldId: "f-mkt" }), {
+      field: { id: "f-mkt" },
+      role,
+      company: null,
+      province: null,
+    });
+    expect(r.errors.roleId).toBe("Vị trí không thuộc ngành đã chọn");
+    expect(r.message).toMatch(/không thuộc ngành/);
+    expect(checkCriteriaRefs(t(), { field, role: null, company: null, province: null }).errors).toHaveProperty(
+      "roleId",
+    );
+  });
+  it("công ty khác ngành chỉ cảnh báo; công ty không tồn tại là lỗi", () => {
+    const ok = checkCriteriaRefs(t({ companyId: "c-1" }), { field, role, company, province: null });
+    expect(ok.errors).toEqual({});
+    expect(ok.warnings[0]).toMatch(/Công ty A/);
+    const sameField = checkCriteriaRefs(t({ companyId: "c-1" }), {
+      field,
+      role,
+      company: { ...company, fieldId: "f-it" },
+      province: null,
+    });
+    expect(sameField.warnings).toEqual([]);
+    expect(
+      checkCriteriaRefs(t({ companyId: "c-x" }), { field, role, company: null, province: null }).errors,
+    ).toHaveProperty("companyId");
+  });
+  it("nơi làm việc phải tồn tại và đang hiện (tỉnh đã ẩn chỉ giữ được nếu bộ đang dùng sẵn)", () => {
+    const hidden = { id: "p-old", isActive: false };
+    expect(
+      checkCriteriaRefs(t({ provinceId: "p-x" }), { field, role, company: null, province: null }).errors,
+    ).toHaveProperty("provinceId");
+    expect(
+      checkCriteriaRefs(t({ provinceId: "p-old" }), { field, role, company: null, province: hidden }).errors.provinceId,
+    ).toMatch(/ẩn/);
+    expect(
+      checkCriteriaRefs(t({ provinceId: "p-old" }), { field, role, company: null, province: hidden }, "p-old").errors,
+    ).toEqual({});
+  });
+});
+
+describe("checkCompanyProvinces", () => {
+  const found = [
+    { id: "p-hn", isActive: true },
+    { id: "p-old", isActive: false },
+  ];
+  it("mọi id phải tồn tại; tỉnh ẩn chỉ giữ được nếu đã gắn sẵn", () => {
+    expect(checkCompanyProvinces(["p-hn"], found)).toBeNull();
+    expect(checkCompanyProvinces(["p-hn", "p-x"], found)).toMatch(/không còn trong danh mục/);
+    expect(checkCompanyProvinces(["p-old"], found)).toMatch(/ẩn/);
+    expect(checkCompanyProvinces(["p-old", "p-hn"], found, ["p-old"])).toBeNull();
+  });
+  it("schema công ty nhận provinceIds, mặc định rỗng", () => {
+    expect(companyDataSchema.parse({ name: "Công ty A" }).provinceIds).toEqual([]);
+    expect(companyDataSchema.parse({ name: "Công ty A", provinceIds: ["p-hn"] }).provinceIds).toEqual(["p-hn"]);
   });
 });
 
@@ -157,13 +272,21 @@ describe("publishGate / assertPublishable", () => {
     ).toBeNull();
   });
 
-  it("tiêu chí phân biệt đối xử bị chặn ở mọi phạm vi; phạm vi Công ty cần gate", () => {
-    const bad = { scope: "ROLE", title: "T", items: [{ label: "Độ tuổi dưới 30 tuổi" }] };
+  it("tiêu chí phân biệt đối xử bị chặn ở mọi mức; tiêu chí có gắn công ty cần gate", () => {
+    const bad = { fieldId: "f", roleId: "r", title: "T", items: [{ label: "Độ tuổi dưới 30 tuổi" }] };
     const e = catchErr(() => assertPublishable("criteria", bad));
     expect((e as ActionError).fieldErrors).toHaveProperty("items.0.label");
     expect(
-      catchErr(() => assertPublishable("criteria", { scope: "ROLE", title: "T", items: [{ label: "SQL" }] })),
+      catchErr(() =>
+        assertPublishable("criteria", { fieldId: "f", roleId: "r", title: "T", items: [{ label: "SQL" }] }),
+      ),
     ).toBeNull();
+    const withCompany = { fieldId: "f", roleId: "r", companyId: "c", title: "T", items: [{ label: "SQL" }] };
+    expect(catchErr(() => assertPublishable("criteria", withCompany))).toBeInstanceOf(ActionError);
+    expect(
+      catchErr(() => assertPublishable("criteria", withCompany, { canPublishCompany: true, attested: true })),
+    ).toBeNull();
+    // Dữ liệu cũ còn scope COMPANY vẫn tính là nội dung về công ty
     expect(
       catchErr(() => assertPublishable("criteria", { scope: "COMPANY", title: "T", items: [{ label: "SQL" }] })),
     ).toBeInstanceOf(ActionError);

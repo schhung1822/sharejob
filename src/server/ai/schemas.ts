@@ -203,6 +203,8 @@ export const extractedCompanySchema = z
     culture: looseText(2000),
     hiringProcess: looseText(2000),
     notes: looseText(2000),
+    /** Nơi làm việc / văn phòng: slug hoặc tên tỉnh/thành trong PROVINCES (chuẩn hoá ở ingest-match.ts). */
+    locations: looseList(10, 80),
   })
   .refine((o) => o.name.length >= 2);
 
@@ -223,6 +225,8 @@ export const extractedCriteriaSchema = z
     field: looseText(80),
     role: looseText(160),
     company: looseText(160),
+    /** 1 tỉnh/thành (slug hoặc tên trong PROVINCES); rỗng = Toàn quốc. */
+    location: looseText(80),
     seniority: looseEnum(SENIORITIES, null),
     title: looseText(160),
     summary: looseText(1200),

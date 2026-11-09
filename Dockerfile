@@ -13,9 +13,11 @@ COPY . .
 RUN pnpm prisma generate && pnpm next build
 
 FROM base AS runner
+# Phiên bản ghi vào ảnh (deploy/update.sh truyền vào): tag semver (rỗng nếu build từ nhánh), commit, thời điểm build
 ARG GIT_SHA=unknown
+ARG GIT_TAG=
 ARG BUILD_TIME=unknown
-ENV NODE_ENV=production GIT_SHA=$GIT_SHA BUILD_TIME=$BUILD_TIME
+ENV NODE_ENV=production GIT_SHA=$GIT_SHA GIT_TAG=$GIT_TAG BUILD_TIME=$BUILD_TIME
 COPY --from=build /app ./
 # Chromium của ảnh Playwright nằm trong /ms-playwright - src/server/cv/pdf.ts tự tìm
 EXPOSE 3000

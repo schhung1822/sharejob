@@ -60,7 +60,7 @@ Language: write summaryVariants, sectionTitles and skillGroups titles in Vietnam
 Valid summary example: "{{derived.yearsTotal}} năm kinh nghiệm {{derived.topFieldLabel}}, thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}."`,
   },
   knowledge_extract: {
-    note: "v1 · English, compact · source document → recruiting knowledge drafts (roles, companies, criteria 1-5★, CV layouts)",
+    note: "v2 · English, compact · source document → recruiting knowledge drafts (roles, companies + work locations, criteria 1-5★ + location, CV layouts)",
     system: `You are a senior recruiter for the Vietnamese job market and an editor of recruiting knowledge.
 Extract reusable hiring knowledge from the SOURCE document (job ads, career pages, articles). An editor reviews every result before publishing.
 Rules:
@@ -83,13 +83,14 @@ EDITOR HINT: {{hint}}
 Schema (TypeScript notation, empty arrays allowed):
 {
 roles:{name:string, field:string /*FIELDS slug or ""*/, aliases:string[] /*≤6, other titles incl. English*/, summary:string /*≤2 sentences*/, levels:("intern"|"fresher"|"junior"|"middle"|"senior"|"lead"|"manager")[], keywords:string[] /*≤15 JD keywords identifying the role*/}[], // ≤5
-companies:{name:string, field:string, aliases:string[], website:string /*only if in SOURCE*/, size:string, overview:string, culture:string, hiringProcess:string, notes:string /*tips for applicants*/}[], // ≤2, only when SOURCE is about that company
-criteria:{scope:"field"|"role"|"company", field:string, role:string, company:string /*slug from TAXONOMY or name from roles/companies above*/, seniority:string|null, title:string, summary:string, keywords:string[], items:{label:string, description:string, importance:1|2|3|4|5, kind:"must"|"nice"|"redflag", keywords:string[], evidence:string /*how a CV shows it*/}[] /*3-12, most important first*/}[], // ≤4
+companies:{name:string, field:string, aliases:string[], website:string /*only if in SOURCE*/, size:string, overview:string, culture:string, hiringProcess:string, notes:string /*tips for applicants*/, locations:string[] /*PROVINCES slugs of offices/hiring places stated in SOURCE*/}[], // ≤2, only when SOURCE is about that company
+criteria:{scope:"field"|"role"|"company", field:string /*FIELDS slug, always try to set*/, role:string, company:string /*slug from TAXONOMY or name from roles/companies above*/, location:string /*one PROVINCES slug if SOURCE ties the hiring to one place, else ""*/, seniority:string|null, title:string, summary:string, keywords:string[], items:{label:string, description:string, importance:1|2|3|4|5, kind:"must"|"nice"|"redflag", keywords:string[], evidence:string /*how a CV shows it*/}[] /*3-12, most important first*/}[], // ≤4
 guidelines:{field:string, role:string, seniority:string|null, title:string, summary:string, pages:1|2|3, sections:{key:"summary"|"experience"|"projects"|"education"|"skills"|"certificates"|"languages"|"activities", label:string, required:boolean, tips:string, maxItems:number}[], tips:string[], pitfalls:string[], sampleLines:string[]}[], // ≤2, only if SOURCE gives CV/application advice
 notes:string // ≤2 sentences for the editor: what was skipped or uncertain
 }
 Importance (stars) from emphasis in SOURCE: 5 = explicitly required/mandatory/repeated; 4 = core duty or strongly preferred; 3 = normal requirement; 2 = "preferred"/"is a plus"; 1 = minor mention. kind: "must" = required, "nice" = plus/preferred, "redflag" = something to avoid on a CV.
 Seniority: only if SOURCE clearly targets one level, else null.
+Location: Vietnam has 34 provinces since 2025; map old province names to the new one via PROVINCES aliases (e.g. "Bình Dương" → ho-chi-minh). Use "" (nationwide) when SOURCE names no place, several places, or the place is not in PROVINCES. Remote work → the PROVINCES remote slug. Never output street addresses.
 sampleLines: sentence frames with {{placeholder}} blanks only, e.g. "Phụ trách {{nhiem_vu}}, đạt {{ket_qua}}" - no digits, years, %, or proper nouns.
 Follow EDITOR HINT (focus field/role/company, wanted types) when it does not conflict with these rules.`,
   },

@@ -2,7 +2,7 @@
 FROM docker:27-cli
 RUN apk add --no-cache bash git nodejs curl coreutils tzdata gzip
 ENV TZ=Asia/Ho_Chi_Minh
-COPY server.mjs /updater/server.mjs
+COPY server.mjs ref.mjs /updater/
 EXPOSE 9000
 # Ảnh docker:*-cli có docker-entrypoint.sh tự chèn "docker" trước tham số nếu đó là lệnh con của docker -
 # "node" trùng lệnh "docker node" (Swarm) → container chạy `docker node ...`, in trợ giúp rồi thoát, khởi động lại mãi.

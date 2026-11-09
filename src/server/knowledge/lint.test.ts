@@ -84,6 +84,10 @@ describe("isCompanyContent", () => {
     expect(isCompanyContent("company", {})).toBe(true);
     expect(isCompanyContent("criteria", { scope: "COMPANY" })).toBe(true);
     expect(isCompanyContent("criteria", { scope: "ROLE" })).toBe(false);
+    // Từ đợt 3: theo companyId (vị trí + công ty + nơi làm việc cùng lúc)
+    expect(isCompanyContent("criteria", { fieldId: "f", roleId: "r", companyId: "c" })).toBe(true);
+    expect(isCompanyContent("criteria", { fieldId: "f", roleId: "r", companyId: "" })).toBe(false);
+    expect(isCompanyContent("criteria", { fieldId: "f", companyId: null, provinceId: "p" })).toBe(false);
     expect(isCompanyContent("role", {})).toBe(false);
   });
 });

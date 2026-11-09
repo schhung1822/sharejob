@@ -40,6 +40,8 @@ model User {
   verifiedPhoneHash String?    @unique
   /// Tăng lên để thu hồi mọi phiên đăng nhập (JWT) hiện có: đổi mật khẩu, tắt 2FA, đổi quyền, khoá tài khoản
   sessionVersion    Int        @default(0)
+  /// Lần gần nhất người dùng tra cứu tiêu chí / bố cục / JD qua MCP → coi là "đang tìm việc"
+  jobSeekingAt      DateTime?
 
   profile           CandidateProfile?
   admin             AdminMember?
@@ -54,6 +56,7 @@ model User {
   auditLogs         AuditLog[]
   acquisition       Acquisition?
   mcpKeys           McpKey[]
+  jobInterests      JobInterest[]
   verificationCodes VerificationCode[]
 
   @@index([createdAt])
@@ -884,7 +887,9 @@ model Company {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 
-  criteria HiringCriteria[]
+  criteria  HiringCriteria[]
+  /// Nơi làm việc / văn phòng tuyển dụng (rỗng = chưa rõ)
+  provinces Province[]
 
   @@index([status])
   @@index([fieldId])
@@ -899,30 +904,34 @@ enum CriteriaScope {
 /// Tiêu chí tuyển dụng, cụ thể dần: ngành → vị trí → công ty.
 /// items: [{ label, description, importance 1-5, kind: must|nice|redflag, keywords[], evidence }]
 model HiringCriteria {
-  id        String          @id @default(cuid())
-  scope     CriteriaScope
-  fieldId   String?
-  field     FieldCategory?  @relation(fields: [fieldId], references: [id], onDelete: Cascade)
-  roleId    String?
-  role      JobRole?        @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  companyId String?
-  company   Company?        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  seniority String? // null = mọi cấp
-  title     String
-  summary   String?
-  items     Json
-  keywords  String[]
-  version   Int             @default(1)
-  status    KnowledgeStatus @default(DRAFT)
-  sourceId  String?
-  updatedBy String?
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  id         String          @id @default(cuid())
+  scope      CriteriaScope
+  fieldId    String?
+  field      FieldCategory?  @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  roleId     String?
+  role       JobRole?        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  companyId  String?
+  company    Company?        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  seniority  String? // null = mọi cấp
+  /// Nơi làm việc áp dụng - null = Toàn quốc
+  provinceId String?
+  province   Province?       @relation(fields: [provinceId], references: [id], onDelete: SetNull)
+  title      String
+  summary    String?
+  items      Json
+  keywords   String[]
+  version    Int             @default(1)
+  status     KnowledgeStatus @default(DRAFT)
+  sourceId   String?
+  updatedBy  String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
 
   @@index([scope, status])
   @@index([fieldId, status])
   @@index([roleId, status])
   @@index([companyId, status])
+  @@index([provinceId, status])
 }
 
 /// Bố cục CV chuẩn theo ngành/vị trí × cấp bậc. sections: [{ key, label, required, tips, maxItems }]
@@ -1007,4 +1016,55 @@ model KnowledgeDraft {
 
   @@index([status, createdAt])
   @@index([sourceId])
+}
+
+// ---------- Địa lý: tỉnh/thành (34 đơn vị sau sắp xếp 2025) ----------
+
+enum Region {
+  NORTH
+  CENTRAL
+  SOUTH
+}
+
+/// Tỉnh/thành phố. "Toàn quốc" = không chọn tỉnh (null). Có 1 bản ghi đặc biệt "Làm việc từ xa" (isRemote).
+model Province {
+  id       String   @id @default(cuid())
+  slug     String   @unique
+  name     String
+  region   Region?
+  aliases  String[] // tên cũ trước sáp nhập, viết tắt (HN, HCM, Sài Gòn...) để nhận diện
+  isRemote Boolean  @default(false)
+  isActive Boolean  @default(true)
+  order    Int      @default(0)
+
+  criteria  HiringCriteria[]
+  companies Company[]
+}
+
+// ---------- Nhu cầu tìm việc suy ra từ việc dùng MCP (đã công khai trong Chính sách bảo mật) ----------
+// Chỉ lưu thực thể đã chuẩn hoá trong danh mục (ngành / vị trí / công ty / tỉnh / cấp bậc), KHÔNG lưu văn bản người dùng gửi.
+// Tách khỏi hồ sơ CV: không bao giờ ghi vào CandidateProfile.
+
+enum InterestKind {
+  FIELD
+  ROLE
+  COMPANY
+  PROVINCE
+  SENIORITY
+}
+
+model JobInterest {
+  id          String       @id @default(cuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind        InterestKind
+  refId       String // id FieldCategory / JobRole / Company / Province, hoặc khoá cấp bậc (SENIORITIES)
+  label       String // tên tại thời điểm ghi (hiển thị nhanh, không cần join)
+  count       Int          @default(1)
+  firstSeenAt DateTime     @default(now())
+  lastSeenAt  DateTime     @default(now())
+
+  @@unique([userId, kind, refId])
+  @@index([kind, refId])
+  @@index([userId, lastSeenAt])
 }

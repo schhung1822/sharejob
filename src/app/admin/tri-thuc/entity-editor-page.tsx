@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { ArrowLeft01Icon, FloppyDiskIcon, RepeatIcon } from "@hugeicons/core-free-icons";
 import { PageHeader } from "@/components/page";
 import { MoreMenu } from "@/components/dialogs";
@@ -41,7 +42,7 @@ function useEntitySave<T>({
   meta: Meta;
   initial: T;
   basePath: string;
-  action: (input: KnowledgeSaveInput) => Promise<ActionResult<{ id: string }>>;
+  action: (input: KnowledgeSaveInput) => Promise<ActionResult<{ id: string; warnings?: string[] }>>;
   toData: (v: T) => Record<string, unknown>;
   /** Khoá thay đổi khi sắp xếp/xoá dòng - lỗi theo chỉ số dòng bị xoá để khỏi chỉ sai chỗ. */
   structureKey: (v: T) => string;
@@ -72,6 +73,8 @@ function useEntitySave<T>({
       return;
     }
     setErrors({});
+    // Cảnh báo không chặn lưu (VD công ty có ngành chính khác ngành đã chọn).
+    for (const w of r.data.warnings ?? []) toast.warning(w);
     markSaved(value);
     if (!meta.id) router.replace(`${basePath}/${r.data.id}`);
     else router.refresh();
@@ -173,7 +176,7 @@ export function CriteriaEditorPage({
   meta: Meta;
   initial: CriteriaFormValue;
   options: KnowledgeOptions;
-  /** Quyền `knowledge.publishCompany` (tiêu chí phạm vi Công ty). */
+  /** Quyền `knowledge.publishCompany` (tiêu chí có gắn công ty). */
   canPublishCompany: boolean;
 }) {
   const s = useEntitySave({
@@ -184,7 +187,8 @@ export function CriteriaEditorPage({
     toData: toCriteriaData,
     structureKey: (v) => v.items.map((i) => i.uid).join(","),
   });
-  const companyScope = s.value.scope === "COMPANY";
+  // Gắn công ty → xuất bản cần quyền + ô xác nhận nội dung về công ty.
+  const companyScope = Boolean(s.value.companyId);
   return (
     <EditorChrome
       title={meta.id ? "Sửa bộ tiêu chí" : "Thêm bộ tiêu chí"}

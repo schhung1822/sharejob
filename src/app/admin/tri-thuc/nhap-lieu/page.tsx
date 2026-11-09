@@ -108,7 +108,12 @@ export default async function IngestPage({
       pageSize={PAGE_SIZE}
       filter={filter}
       kpi={{ pendingDrafts, busy, failed, approved30 }}
-      options={{ fields: options.fields, roles: options.roles, companies: options.companies }}
+      options={{
+        fields: options.fields,
+        roles: options.roles,
+        companies: options.companies,
+        provinces: options.provinces,
+      }}
       maxChars={cfg.maxRawChars}
       autoPublish={cfg.autoPublish}
       canEditPrompt={can(viewer.admin.role, "ai.config")}

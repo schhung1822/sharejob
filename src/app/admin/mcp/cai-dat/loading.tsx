@@ -8,7 +8,7 @@ export default function Loading() {
         <Skeleton className="h-4 w-96 max-w-full" />
       </div>
       <div className="flex w-fit max-w-full gap-1 overflow-hidden rounded-4xl bg-muted p-1">
-        {[16, 28, 20, 20, 32, 24].map((w, i) => (
+        {[16, 28, 20, 20, 32, 24, 34].map((w, i) => (
           <Skeleton key={i} className="h-8 rounded-4xl bg-background/60" style={{ width: `${w * 4}px` }} />
         ))}
       </div>

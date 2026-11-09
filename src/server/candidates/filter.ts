@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { emailHash, nameTokenQuery, phoneHash } from "@/lib/crypto";
 import { VN_PHONE } from "@/server/profile/schema";
 import { isDayKey, vnDayEnd, vnDayStart } from "@/lib/format";
+import { SENIORITIES } from "@/server/knowledge/schema";
+import { getSetting } from "@/server/settings";
+import { jobSeekingCutoff } from "./interest";
 
 /**
  * Bộ lọc ứng viên dùng chung: danh sách admin, phân khúc chiến dịch, xuất CSV.
@@ -37,8 +40,51 @@ export const candidateFilterSchema = z.object({
   channel: z.string().trim().max(40).optional(),
   utmSource: z.string().trim().max(100).optional(),
   utmCampaign: z.string().trim().max(150).optional(),
+  // Nhu cầu tìm việc ghi nhận từ Kết nối AI (JobInterest) - tách khỏi hồ sơ CV
+  /** Đang tìm việc = dùng Kết nối AI tra cứu trong `mcp.jobSeekingDays` ngày gần nhất. */
+  jobSeeking: z.boolean().optional(),
+  interestFieldIds: idList,
+  interestRoleIds: idList,
+  interestCompanyIds: idList,
+  interestProvinceIds: idList,
+  interestSeniorities: z.array(z.enum(SENIORITIES)).max(SENIORITIES.length).optional(),
 });
 export type CandidateFilter = z.infer<typeof candidateFilterSchema>;
+
+/**
+ * Điều kiện theo nhu cầu tìm việc (thuần, để test). Mỗi loại = 1 EXISTS trên JobInterest (index kind+refId),
+ * không truy vấn N+1. `cutoff` = mốc "đang tìm việc".
+ */
+export function interestWhere(f: CandidateFilter, cutoff: Date): Prisma.UserWhereInput[] {
+  const and: Prisma.UserWhereInput[] = [];
+  if (f.jobSeeking === true) and.push({ jobSeekingAt: { gte: cutoff } });
+  if (f.jobSeeking === false) and.push({ OR: [{ jobSeekingAt: null }, { jobSeekingAt: { lt: cutoff } }] });
+  const kinds = [
+    ["FIELD", f.interestFieldIds],
+    ["ROLE", f.interestRoleIds],
+    ["COMPANY", f.interestCompanyIds],
+    ["PROVINCE", f.interestProvinceIds],
+    ["SENIORITY", f.interestSeniorities],
+  ] as const;
+  for (const [kind, ids] of kinds) {
+    if (ids?.length) and.push({ jobInterests: { some: { kind, refId: { in: [...ids] } } } });
+  }
+  return and;
+}
+
+/** Bộ lọc có dùng điều kiện nhu cầu tìm việc không. */
+export function hasInterestFilter(f: CandidateFilter): boolean {
+  return (
+    f.jobSeeking !== undefined ||
+    Boolean(
+      f.interestFieldIds?.length ||
+      f.interestRoleIds?.length ||
+      f.interestCompanyIds?.length ||
+      f.interestProvinceIds?.length ||
+      f.interestSeniorities?.length,
+    )
+  );
+}
 
 export async function buildCandidateWhere(input: CandidateFilter): Promise<Prisma.UserWhereInput> {
   const f = candidateFilterSchema.parse(input);
@@ -88,6 +134,10 @@ export async function buildCandidateWhere(input: CandidateFilter): Promise<Prism
   if (f.utmCampaign) {
     if (f.utmCampaign === "(not set)") and.push({ acquisition: { utmCampaign: null } });
     else and.push({ acquisition: { utmCampaign: f.utmCampaign } });
+  }
+  if (hasInterestFilter(f)) {
+    const days = f.jobSeeking === undefined ? 60 : (await getSetting("mcp")).jobSeekingDays;
+    and.push(...interestWhere(f, jobSeekingCutoff(days)));
   }
   if (f.minCv && f.minCv > 0) {
     const rows = await db.cvDocument.groupBy({

@@ -8,24 +8,72 @@
  */
 import {
   CRITERION_KINDS,
+  NATIONWIDE_LABEL,
   SECTION_KEYS,
   SENIORITIES,
   type CriterionItem,
   type GuidelineSection,
   type Seniority,
 } from "@/server/knowledge/schema";
+import { foldVi } from "@/lib/utils";
 
 export type Opt = { id: string; name: string };
 export type RoleOpt = Opt & { fieldId: string };
+export type CompanyOpt = Opt & { fieldId: string | null; provinceIds: string[] };
 export type TemplateOpt = { slug: string; name: string };
+
+export const REGIONS = ["NORTH", "CENTRAL", "SOUTH"] as const;
+export type RegionKey = (typeof REGIONS)[number];
+export const REGION_LABELS: Record<RegionKey, string> = {
+  NORTH: "Miền Bắc",
+  CENTRAL: "Miền Trung - Tây Nguyên",
+  SOUTH: "Miền Nam",
+};
+/** Giá trị lọc danh sách "chỉ bộ tiêu chí Toàn quốc" (provinceId = null). */
+export const NATIONWIDE_FILTER = "toan-quoc";
+
+/** Nhóm tỉnh không thuộc miền nào (VD "Làm việc từ xa"). */
+export const OTHER_REGION_LABEL = "Khác";
+
+/** Tỉnh/thành trong danh mục (gồm cả mục đã ẩn để hiển thị tên ở bản ghi cũ). */
+export type ProvinceOpt = Opt & {
+  slug: string;
+  region: RegionKey | null;
+  aliases: string[];
+  isRemote: boolean;
+  isActive: boolean;
+};
 
 /** Danh sách lựa chọn cho form (nạp bằng `loadKnowledgeOptions()` ở `_lib/queries.ts`). */
 export type KnowledgeOptions = {
   fields: Opt[];
   roles: RoleOpt[];
-  companies: Opt[];
+  companies: CompanyOpt[];
+  provinces: ProvinceOpt[];
   templates: TemplateOpt[];
 };
+
+/**
+ * Tìm tỉnh/thành không dấu theo tên, mã và tên gọi khác (tên tỉnh cũ đã sáp nhập, viết tắt).
+ * Trả về `{ match, alias }`: `alias` = tên gọi khác khớp khi tên chính không khớp (để hiện "Bình Dương").
+ */
+export function provinceSearch(p: Pick<ProvinceOpt, "name" | "slug" | "aliases">, query: string) {
+  const key = (s: string) =>
+    foldVi(s)
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const q = key(query);
+  if (!q) return { match: true, alias: null as string | null };
+  if (key(p.name).includes(q) || key(p.slug).includes(q)) return { match: true, alias: null };
+  const alias = p.aliases.find((a) => key(a).includes(q)) ?? null;
+  return { match: Boolean(alias), alias };
+}
+
+/** Tên nơi làm việc để hiển thị: rỗng = "Toàn quốc". */
+export function provinceLabel(provinces: ProvinceOpt[], id: string | null | undefined): string {
+  if (!id) return NATIONWIDE_LABEL;
+  return provinces.find((p) => p.id === id)?.name ?? "(tỉnh/thành đã xoá)";
+}
 
 /** Lỗi theo đường dẫn trường như `zodFieldErrors` trả về: "name", "items.0.label"... */
 export type FieldErrors = Record<string, string>;
@@ -101,6 +149,8 @@ export type CompanyFormValue = {
   hiringProcess: string;
   notes: string;
   sources: Array<{ label: string; url: string }>;
+  /** Nơi làm việc / văn phòng tuyển dụng (id tỉnh/thành). */
+  provinceIds: string[];
 };
 
 export function companyFormFromData(data?: unknown): CompanyFormValue {
@@ -120,6 +170,14 @@ export function companyFormFromData(data?: unknown): CompanyFormValue {
       label: str(obj(s).label),
       url: str(obj(s).url),
     })),
+    // Dữ liệu form/bản nháp: provinceIds; bản ghi DB kèm quan hệ: provinces [{ id }].
+    provinceIds: Array.from(
+      new Set(
+        Array.isArray(d.provinceIds)
+          ? list(d.provinceIds)
+          : (Array.isArray(d.provinces) ? d.provinces : []).map((p) => str(obj(p).id)).filter(Boolean),
+      ),
+    ),
   };
 }
 
@@ -137,11 +195,18 @@ export function toCompanyData(v: CompanyFormValue) {
 
 export type CriterionFormItem = Omit<CriterionItem, "kind"> & { kind: CriterionItem["kind"]; uid: string };
 
+/**
+ * Bộ tiêu chí: admin chọn rõ ngành (bắt buộc) → vị trí (thuộc ngành, tuỳ chọn) → công ty (tuỳ chọn)
+ * → nơi làm việc ("" = Toàn quốc) → cấp bậc. Mức (Ngành/Vị trí/Công ty) suy ra bằng `criteriaScopeOf`.
+ */
 export type CriteriaFormValue = {
-  scope: "FIELD" | "ROLE" | "COMPANY";
   fieldId: string;
+  /** "" = mọi vị trí trong ngành */
   roleId: string;
+  /** "" = không gắn công ty */
   companyId: string;
+  /** "" = Toàn quốc */
+  provinceId: string;
   /** "" = mọi cấp bậc */
   seniority: Seniority | "";
   title: string;
@@ -156,7 +221,6 @@ export function emptyCriterion(): CriterionFormItem {
 
 export function criteriaFormFromData(data?: unknown): CriteriaFormValue {
   const d = obj(data);
-  const scope = str(d.scope);
   const items = (Array.isArray(d.items) ? d.items : []).map((raw): CriterionFormItem => {
     const it = obj(raw);
     const kind = str(it.kind);
@@ -171,10 +235,10 @@ export function criteriaFormFromData(data?: unknown): CriteriaFormValue {
     };
   });
   return {
-    scope: scope === "FIELD" || scope === "COMPANY" ? scope : "ROLE",
     fieldId: str(d.fieldId),
     roleId: str(d.roleId),
     companyId: str(d.companyId),
+    provinceId: str(d.provinceId),
     seniority: seniority(d.seniority),
     title: str(d.title),
     summary: str(d.summary),
@@ -185,10 +249,10 @@ export function criteriaFormFromData(data?: unknown): CriteriaFormValue {
 
 export function toCriteriaData(v: CriteriaFormValue) {
   return {
-    scope: v.scope,
-    fieldId: v.scope === "FIELD" ? v.fieldId || null : null,
-    roleId: v.scope === "ROLE" ? v.roleId || null : null,
-    companyId: v.scope === "COMPANY" ? v.companyId || null : null,
+    fieldId: v.fieldId,
+    roleId: v.roleId || null,
+    companyId: v.companyId || null,
+    provinceId: v.provinceId || null,
     seniority: v.seniority || null,
     title: v.title,
     summary: v.summary.trim() || null,

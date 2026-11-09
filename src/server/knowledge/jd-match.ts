@@ -601,3 +601,146 @@ export function matchJd<R extends KbRole, F extends KbField, C extends KbCompany
     tools,
   };
 }
+
+/* ---------------- khu vực làm việc (tỉnh/thành) ---------------- */
+
+/** Tỉnh/thành trong danh mục (34 tỉnh/thành + "Làm việc từ xa"). */
+export type KbProvince = { id: string; name: string; slug: string; aliases: string[]; isRemote?: boolean };
+
+/** Chuẩn hoá địa danh: bỏ dấu, ký tự đặc biệt; bỏ tiền tố "TP", "thành phố", "tỉnh" và hậu tố "city", "Việt Nam". */
+export function normalizePlace(s: string): string {
+  let t = foldVi(s)
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+  t = t.replace(/^(thanh pho|tp|t p|tinh|city of|province of)\s+/, "");
+  t = t.replace(/\s+(city|province|viet nam|vietnam|vn)$/, "");
+  return t;
+}
+
+const compact = (s: string) => s.replace(/\s+/g, "");
+
+/** Cụm "toàn quốc" - không giới hạn khu vực (= provinceId null). */
+const NATIONWIDE_PHRASES = new Set([
+  "toan quoc",
+  "ca nuoc",
+  "khap ca nuoc",
+  "nationwide",
+  "viet nam",
+  "vietnam",
+  "bat ky",
+  "bat ki",
+  "bat ky dau",
+  "o dau cung duoc",
+  "dau cung duoc",
+  "khong quan trong",
+  "moi noi",
+  "khap noi",
+  "anywhere",
+  "all",
+]);
+
+/** Các tên dùng để nhận diện 1 tỉnh: tên, slug, tên gọi khác (đã chuẩn hoá, bỏ trùng). */
+function placeNames(p: KbProvince): string[] {
+  return Array.from(
+    new Set([p.name, p.slug.replace(/-/g, " "), ...p.aliases].map(normalizePlace).filter((n) => n.length >= 2)),
+  );
+}
+
+export type ProvinceMatch<P extends KbProvince = KbProvince> =
+  { kind: "province"; province: P } | { kind: "nationwide" } | { kind: "unknown"; suggestions: P[] };
+
+/**
+ * Phân giải khu vực người dùng nói ("hcm", "Sài Gòn", "Bình Dương", "remote", "toàn quốc"...) thành 1 tỉnh/thành
+ * trong danh mục. Không dấu, không phân biệt hoa thường; tên tỉnh cũ đã sáp nhập nằm trong aliases.
+ */
+export function matchProvince<P extends KbProvince>(provinces: P[], text: string): ProvinceMatch<P> {
+  const q = normalizePlace(text);
+  if (!q) return { kind: "unknown", suggestions: [] };
+  if (NATIONWIDE_PHRASES.has(q)) return { kind: "nationwide" };
+  const cq = compact(q);
+  for (const p of provinces) {
+    const names = placeNames(p);
+    if (names.includes(q) || names.some((n) => compact(n) === cq)) return { kind: "province", province: p };
+  }
+  // Có chứa trọn tên tỉnh (vd "Quận 1, TP. Hồ Chí Minh", "Hà Nội hoặc lân cận") - tên dài nhất thắng
+  const hay = ` ${q} `;
+  let best: { p: P; len: number } | null = null;
+  for (const p of provinces) {
+    for (const n of placeNames(p)) {
+      if (compact(n).length < 3) continue;
+      if (hay.includes(` ${n} `) && (!best || n.length > best.len)) best = { p, len: n.length };
+    }
+  }
+  if (best) return { kind: "province", province: best.p };
+  const qTokens = new Set(q.split(" ").filter((t) => t.length >= 2));
+  const suggestions = provinces
+    .filter((p) => placeNames(p).some((n) => n.split(" ").some((t) => qTokens.has(t))))
+    .slice(0, 5);
+  return { kind: "unknown", suggestions };
+}
+
+/** Cụm từ báo hiệu nơi làm việc trong JD. */
+const LOCATION_CUES = [
+  "dia diem",
+  "noi lam viec",
+  "lam viec tai",
+  "dia chi lam viec",
+  "khu vuc",
+  "van phong",
+  "location",
+  "work location",
+  "workplace",
+  "based in",
+  "chi nhanh",
+  "co so",
+];
+const CUE_WINDOW = 80;
+
+export type JdProvinceHit<P extends KbProvince = KbProvince> = {
+  province: P;
+  mentions: number;
+  /** Xuất hiện ngay sau cụm "địa điểm / nơi làm việc / location..." */
+  cue: boolean;
+};
+
+/**
+ * Nhận diện khu vực làm việc nêu trong JD (đã redact). Tên dài được so trước rồi che đi để "Vinh" không khớp
+ * trong "Trà Vinh"; bỏ tên gọi khác quá ngắn (HN, HP, ĐN...) dễ khớp nhầm. Trả tối đa `max` tỉnh, ưu tiên có cue.
+ */
+export function detectJdProvinces<P extends KbProvince>(jd: string, provinces: P[], max = 3): JdProvinceHit<P>[] {
+  let text = ` ${foldVi(jd)
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()} `;
+  const cueAt: number[] = [];
+  for (const c of LOCATION_CUES) {
+    let i = text.indexOf(` ${c} `);
+    while (i >= 0) {
+      cueAt.push(i + c.length + 1);
+      i = text.indexOf(` ${c} `, i + 1);
+    }
+  }
+  const phrases = provinces
+    .flatMap((p) => placeNames(p).map((n) => ({ p, n })))
+    .filter((x) => compact(x.n).length >= 3)
+    .sort((a, b) => b.n.length - a.n.length);
+  const hits = new Map<string, JdProvinceHit<P>>();
+  for (const { p, n } of phrases) {
+    const needle = ` ${n} `;
+    let i = text.indexOf(needle);
+    while (i >= 0) {
+      const cue = cueAt.some((c) => c <= i + 1 && i - c <= CUE_WINDOW);
+      const cur = hits.get(p.id) ?? { province: p, mentions: 0, cue: false };
+      cur.mentions++;
+      cur.cue ||= cue;
+      hits.set(p.id, cur);
+      // che cụm đã khớp (giữ độ dài để vị trí cue không lệch)
+      text = `${text.slice(0, i + 1)}${"#".repeat(n.length)}${text.slice(i + 1 + n.length)}`;
+      i = text.indexOf(needle, i + 1);
+    }
+  }
+  return Array.from(hits.values())
+    .sort((a, b) => Number(b.cue) - Number(a.cue) || b.mentions - a.mentions)
+    .slice(0, max);
+}

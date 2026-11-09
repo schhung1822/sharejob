@@ -10,7 +10,16 @@ import { cn } from "@/lib/utils";
 import { formatNumber, formatRelative } from "@/lib/format";
 import { CRITERIA_SCOPE_LABELS } from "@/server/knowledge/schema";
 import { parsePage, ToneBadge } from "../_components/ui";
-import { companyFormFromData, roleFormFromData } from "./_components/values";
+import {
+  NATIONWIDE_FILTER,
+  OTHER_REGION_LABEL,
+  REGIONS,
+  REGION_LABELS,
+  companyFormFromData,
+  roleFormFromData,
+  type ProvinceOpt,
+  type RegionKey,
+} from "./_components/values";
 import { loadKnowledgeOptions, updaterNames } from "./_lib/queries";
 import {
   CompaniesTab,
@@ -64,14 +73,22 @@ export default async function KnowledgePage({
   const field = sp.field || undefined;
   const q = sp.q?.trim().slice(0, 100) || undefined;
   const page = parsePage(sp.page);
+  const region = REGIONS.includes(sp.region as RegionKey) ? (sp.region as RegionKey) : undefined;
+  const province = sp.province?.slice(0, 40) || undefined;
   const params = { ...sp, tab };
 
   const [kpi, options] = await Promise.all([loadKpi(), loadKnowledgeOptions()]);
+  const provinceName = new Map(options.provinces.map((p) => [p.id, p.name]));
   const now = new Date();
 
   let body: React.ReactNode = null;
   if (tab === "tong-quan") {
-    body = await overview(options.fields);
+    body = (
+      <>
+        {await overview(options.fields)}
+        {options.fields.length ? await locationOverview(options.provinces) : null}
+      </>
+    );
   } else if (tab === "vi-tri") {
     const where: Prisma.JobRoleWhereInput = {
       ...(field ? { fieldId: field } : {}),
@@ -128,6 +145,11 @@ export default async function KnowledgePage({
     const where: Prisma.CompanyWhereInput = {
       ...(field ? { fieldId: field } : {}),
       ...(status ? { status } : {}),
+      ...(province && province !== NATIONWIDE_FILTER
+        ? { provinces: { some: { id: province } } }
+        : region
+          ? { provinces: { some: { region } } }
+          : {}),
       ...(q
         ? {
             OR: [{ name: { contains: q, mode: ci } }, { slug: { contains: q, mode: ci } }, { aliases: { has: q } }],
@@ -141,7 +163,11 @@ export default async function KnowledgePage({
         orderBy: [{ updatedAt: "desc" }],
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
-        include: { field: { select: { name: true } }, _count: { select: { criteria: true } } },
+        include: {
+          field: { select: { name: true } },
+          provinces: { select: { id: true }, orderBy: { order: "asc" } },
+          _count: { select: { criteria: true } },
+        },
       }),
     ]);
     const names = await updaterNames(rows.map((r) => r.updatedBy));
@@ -152,6 +178,7 @@ export default async function KnowledgePage({
       fieldName: r.field?.name ?? null,
       size: r.size,
       website: r.website,
+      provinceNames: r.provinces.map((p) => provinceName.get(p.id) ?? "-"),
       status: r.status,
       criteria: r._count.criteria,
       updatedLabel: formatRelative(r.updatedAt, now),
@@ -167,6 +194,7 @@ export default async function KnowledgePage({
           total={total}
           unit="công ty"
           searchPlaceholder="Tìm theo tên, mã, tên gọi khác"
+          provinces={options.provinces}
         />
         <CompaniesTab
           rows={data}
@@ -176,6 +204,7 @@ export default async function KnowledgePage({
           pageSize={PAGE_SIZE}
           params={params}
           canPublishCompany={canPublishCompany}
+          provinces={options.provinces}
         />
       </KnowledgeListShell>
     );
@@ -195,6 +224,13 @@ export default async function KnowledgePage({
     const where: Prisma.HiringCriteriaWhereInput = {
       ...(status ? { status } : {}),
       ...(scope ? { scope } : {}),
+      ...(province === NATIONWIDE_FILTER
+        ? { provinceId: null }
+        : province
+          ? { provinceId: province }
+          : region
+            ? { province: { region } }
+            : {}),
       ...(and.length ? { AND: and } : {}),
     };
     const [total, rows] = await Promise.all([
@@ -218,7 +254,10 @@ export default async function KnowledgePage({
         id: r.id,
         title: r.title,
         scope: r.scope,
-        targetName: r.field?.name ?? r.role?.name ?? r.company?.name ?? "-",
+        targetName: [r.field?.name, r.role?.name, r.company?.name].filter(Boolean).join(" · ") || "-",
+        provinceId: r.provinceId,
+        provinceName: r.provinceId ? (provinceName.get(r.provinceId) ?? "-") : null,
+        hasCompany: Boolean(r.companyId),
         seniority: r.seniority,
         items: items.length,
         must: items.filter((i) => i && i.kind === "must").length,
@@ -238,6 +277,8 @@ export default async function KnowledgePage({
           unit="bộ tiêu chí"
           searchPlaceholder="Tìm theo tiêu đề, vị trí, công ty"
           showScope
+          provinces={options.provinces}
+          nationwideFilter
         />
         <CriteriaTab
           rows={data}
@@ -246,6 +287,7 @@ export default async function KnowledgePage({
           pageSize={PAGE_SIZE}
           params={params}
           canPublishCompany={canPublishCompany}
+          provinces={options.provinces}
         />
       </KnowledgeListShell>
     );
@@ -547,6 +589,120 @@ async function overview(fields: Array<{ id: string; name: string }>) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/* ---------------- Độ phủ theo nơi làm việc ---------------- */
+
+/**
+ * Số bộ tiêu chí (chưa lưu trữ) và số công ty theo tỉnh/thành, nhóm theo miền - để admin thấy nơi còn thiếu.
+ * Bộ "Toàn quốc" (provinceId = null) dùng chung khi tỉnh chưa có bộ riêng.
+ */
+async function locationOverview(provinces: ProvinceOpt[]) {
+  const live = { status: { not: "ARCHIVED" as const } };
+  const [criteria, companyCounts] = await Promise.all([
+    db.hiringCriteria.groupBy({ by: ["provinceId", "status"], where: live, _count: { _all: true } }),
+    db.province.findMany({ select: { id: true, _count: { select: { companies: { where: live } } } } }),
+  ]);
+  const stat = new Map<string, Count>();
+  for (const g of criteria) {
+    const key = g.provinceId ?? NATIONWIDE_FILTER;
+    const st = stat.get(key) ?? emptyCount();
+    st.total += g._count._all;
+    if (g.status === "PUBLISHED") st.published += g._count._all;
+    stat.set(key, st);
+  }
+  const companies = new Map(companyCounts.map((p) => [p.id, p._count.companies]));
+  const of = (id: string) => stat.get(id) ?? emptyCount();
+  const nationwide = of(NATIONWIDE_FILTER);
+  const shown = provinces.filter((p) => p.isActive || of(p.id).total || companies.get(p.id));
+  const groups = [
+    ...REGIONS.map((r) => ({ key: r as string, label: REGION_LABELS[r], region: r as RegionKey | null })),
+    { key: "other", label: OTHER_REGION_LABEL, region: null },
+  ]
+    .map((g) => ({ ...g, items: shown.filter((p) => p.region === g.region) }))
+    .filter((g) => g.items.length);
+  const href = (q: string) => `/admin/tri-thuc?tab=tieu-chi&${q}`;
+  const missing = shown.filter((p) => p.isActive && !p.isRemote && !of(p.id).total).length;
+
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border bg-card p-4 md:p-5" aria-labelledby="geo-title">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 id="geo-title" className="font-semibold">
+            Độ phủ theo nơi làm việc
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Số bộ tiêu chí · số công ty theo tỉnh/thành (không tính mục lưu trữ). Tỉnh chưa có bộ riêng dùng bộ Toàn
+            quốc.
+          </p>
+        </div>
+        <Link
+          prefetch={false}
+          href={href(`province=${NATIONWIDE_FILTER}`)}
+          className="flex flex-col items-end rounded-2xl bg-muted/60 px-4 py-2 hover:bg-muted"
+        >
+          <span className="text-xs text-muted-foreground">Bộ tiêu chí Toàn quốc</span>
+          <span className="font-mono text-lg font-semibold tabular">{formatNumber(nationwide.total)}</span>
+          <span className="text-xs text-muted-foreground">{formatNumber(nationwide.published)} đã xuất bản</span>
+        </Link>
+      </div>
+      {missing ? (
+        <p className="text-sm text-muted-foreground">
+          <ToneBadge tone="warning">{formatNumber(missing)} tỉnh/thành</ToneBadge> chưa có bộ tiêu chí riêng.
+        </p>
+      ) : null}
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        {groups.map((g) => {
+          const total = g.items.reduce((a, p) => a + of(p.id).total, 0);
+          return (
+            <div key={g.key} className="flex min-w-0 flex-col rounded-xl border">
+              {g.region ? (
+                <Link
+                  prefetch={false}
+                  href={href(`region=${g.region}`)}
+                  className="flex items-center justify-between gap-2 border-b px-3 py-2 text-sm font-semibold hover:text-primary"
+                >
+                  {g.label}
+                  <span className="font-mono tabular">{formatNumber(total)}</span>
+                </Link>
+              ) : (
+                <span className="flex items-center justify-between gap-2 border-b px-3 py-2 text-sm font-semibold">
+                  {g.label}
+                  <span className="font-mono tabular">{formatNumber(total)}</span>
+                </span>
+              )}
+              <ul className="flex flex-col py-1">
+                {g.items.map((p) => {
+                  const c = of(p.id);
+                  const co = companies.get(p.id) ?? 0;
+                  return (
+                    <li key={p.id}>
+                      <Link
+                        prefetch={false}
+                        href={href(`province=${p.id}`)}
+                        className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm hover:bg-muted/50"
+                      >
+                        <span className={cn("truncate", !c.total && "text-muted-foreground")}>
+                          {p.name}
+                          {!p.isActive ? <span className="text-xs"> (đã ẩn)</span> : null}
+                        </span>
+                        <span className="shrink-0 font-mono text-xs tabular">
+                          <span className={c.total ? "font-semibold" : "text-muted-foreground"}>
+                            {formatNumber(c.total)}
+                          </span>
+                          <span className="text-muted-foreground"> · {formatNumber(co)}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

@@ -54,7 +54,7 @@ export function lintSampleLines(lines: string[]): Array<{ index: number; warning
  * Dùng chung cho Admin CRUD, màn duyệt bản nháp nhập liệu AI và `write.ts` (chặn ở server).
  * ===================================================================== */
 
-/** Ô xác nhận bắt buộc trước khi xuất bản công ty / tiêu chí phạm vi Công ty. */
+/** Ô xác nhận bắt buộc trước khi xuất bản công ty / tiêu chí có gắn công ty. */
 export const COMPANY_ATTESTATION_TEXT =
   "Tôi xác nhận nội dung dựa trên nguồn đã ghi; không chứa nhận định tiêu cực chưa được kiểm chứng (nợ lương, lừa đảo, ép làm thêm giờ...); không chứa họ tên hay thông tin của cá nhân cụ thể; không chép nguyên văn quá mức từ nguồn; không chứa tiêu chí phân biệt đối xử (giới tính, độ tuổi, ngoại hình, tình trạng hôn nhân, quê quán, tôn giáo).";
 
@@ -191,10 +191,13 @@ export function publishBlockers(
   return out;
 }
 
-/** Xuất bản loại/phạm vi này có cần quyền `knowledge.publishCompany` + ô xác nhận không. */
+/**
+ * Xuất bản mục này có cần quyền `knowledge.publishCompany` + ô xác nhận không:
+ * công ty, hoặc bộ tiêu chí có gắn công ty (`companyId`). `scope: "COMPANY"` (dữ liệu cũ) vẫn được tính.
+ */
 export function isCompanyContent(type: "role" | "company" | "criteria" | "guideline", data: unknown): boolean {
   if (type === "company") return true;
   if (type !== "criteria") return false;
   const d = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
-  return d.scope === "COMPANY";
+  return (typeof d.companyId === "string" && d.companyId.trim() !== "") || d.scope === "COMPANY";
 }

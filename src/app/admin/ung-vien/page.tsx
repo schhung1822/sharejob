@@ -4,6 +4,9 @@ import { decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { requireAdmin } from "@/server/auth/session";
 import { can } from "@/server/auth/rbac";
 import { buildCandidateWhere, type CandidateFilter } from "@/server/candidates/filter";
+import { isJobSeeking } from "@/server/candidates/interest";
+import { SENIORITIES, type Seniority } from "@/server/knowledge/schema";
+import { getSetting } from "@/server/settings";
 import { PageHeader, PrimaryLink } from "@/components/page";
 import { parsePage } from "../_components/ui";
 import { CandidatesView, type CandidateRow } from "./candidates-view";
@@ -37,6 +40,15 @@ function filterFromParams(sp: SP): CandidateFilter {
   if (sp.utmCampaign) f.utmCampaign = sp.utmCampaign;
   if (sp.minCv && Number(sp.minCv) > 0) f.minCv = Number(sp.minCv);
   if (sp.city) f.city = sp.city;
+  // Nhu cầu tìm việc (từ Kết nối AI)
+  if (sp.seeking === "yes") f.jobSeeking = true;
+  if (sp.seeking === "no") f.jobSeeking = false;
+  if (sp.iField) f.interestFieldIds = [sp.iField];
+  if (sp.iRole) f.interestRoleIds = [sp.iRole];
+  if (sp.iCompany) f.interestCompanyIds = [sp.iCompany];
+  if (sp.iProvince) f.interestProvinceIds = [sp.iProvince];
+  if (sp.iLevel && (SENIORITIES as readonly string[]).includes(sp.iLevel))
+    f.interestSeniorities = [sp.iLevel as Seniority];
   return f;
 }
 
@@ -48,7 +60,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
   const where = await buildCandidateWhere(filter);
   const showPii = can(viewer.admin.role, "candidates.viewPii");
 
-  const [total, users, fields, schools, tags] = await Promise.all([
+  const [total, users, fields, schools, tags, roles, provinces, mcp] = await Promise.all([
     db.user.count({ where }),
     db.user.findMany({
       where,
@@ -78,6 +90,18 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
       select: { id: true, name: true, shortName: true },
     }),
     db.tag.findMany({ orderBy: { name: "asc" } }),
+    db.jobRole.findMany({
+      where: { status: "PUBLISHED" },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+      take: 2000,
+    }),
+    db.province.findMany({
+      where: { isActive: true },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
+      select: { id: true, name: true },
+    }),
+    getSetting("mcp"),
   ]);
 
   const rows: CandidateRow[] = users.map((u) => {
@@ -99,6 +123,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
       status: u.status === "LOCKED" ? "LOCKED" : "ACTIVE",
       hasProfile: Boolean(u.profile?.isComplete),
       isAdmin: Boolean(u.admin),
+      jobSeeking: isJobSeeking(u, mcp.jobSeekingDays),
     };
   });
 
@@ -127,6 +152,8 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
           fields,
           schools: schools.map((s) => ({ id: s.id, name: s.shortName ? `${s.name} (${s.shortName})` : s.name })),
           tags,
+          roles,
+          provinces,
         }}
         perms={{
           edit: can(role, "candidates.edit"),

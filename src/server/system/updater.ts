@@ -1,17 +1,34 @@
 import "server-only";
 
 /** Gọi bộ cập nhật nội bộ (container "updater", chỉ trong mạng Docker). */
+export type UpdateHistoryItem = {
+  status: string;
+  startedAt?: string;
+  finishedAt?: string;
+  requestedBy?: string | null;
+  /** Tag đích; null = bộ cập nhật đời cũ (theo nhánh) hoặc tự chọn tag mới nhất */
+  ref?: string | null;
+  exitCode?: number;
+};
 export type UpdaterStatus = {
   status: "idle" | "running" | "success" | "failed";
   running: boolean;
   startedAt?: string;
   finishedAt?: string;
   requestedBy?: string | null;
+  ref?: string | null;
   exitCode?: number;
   note?: string;
   log: string;
-  history: Array<{ status: string; startedAt?: string; finishedAt?: string; requestedBy?: string | null }>;
+  history: UpdateHistoryItem[];
+  /** Bộ cập nhật đời cũ không có trường này (không hiểu `ref` - luôn cập nhật theo đầu nhánh) */
+  features?: string[];
 };
+
+/** Bộ cập nhật đang chạy có nhận tag (`ref`) không. */
+export function supportsRef(s: Pick<UpdaterStatus, "features"> | null | undefined): boolean {
+  return Array.isArray(s?.features) && s.features.includes("ref");
+}
 
 export function updaterConfigured(): boolean {
   return Boolean(process.env.UPDATER_URL && (process.env.UPDATER_TOKEN?.length ?? 0) >= 24);
@@ -39,9 +56,12 @@ export async function updaterStatus(): Promise<UpdaterStatus | null> {
   }
 }
 
-export async function startUpdater(requestedBy: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function startUpdater(
+  requestedBy: string,
+  ref: string | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const res = await call("/update", { method: "POST", body: JSON.stringify({ requestedBy }) });
+    const res = await call("/update", { method: "POST", body: JSON.stringify({ requestedBy, ref }) });
     if (res.status === 202) return { ok: true };
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (res.status === 409) return { ok: false, error: "Đang có một lần cập nhật chạy." };

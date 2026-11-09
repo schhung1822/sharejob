@@ -3,14 +3,36 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { redactText } from "@/lib/redact";
 import { getSetting } from "@/server/settings";
-import { DEFAULT_MCP_PROMPTS, MCP_TOOL_NAMES, MCP_TOOLS, PROMPT_ARG_LABELS, promptArgs } from "./catalog";
+import { recordJobInterest, type InterestInput } from "@/server/candidates/interest";
+import {
+  DEFAULT_MCP_PROMPTS,
+  LOCATION_INSTRUCTION,
+  MCP_TOOL_NAMES,
+  MCP_TOOLS,
+  PROMPT_ARG_LABELS,
+  promptArgs,
+} from "./catalog";
 import { TOOL_DEFS, type ToolContext } from "./tools";
 
 /**
  * Dựng McpServer cho 1 request (endpoint /mcp chạy stateless).
- * `keyId`/`userId` chỉ để định danh request - tool KHÔNG đọc dữ liệu của người dùng.
+ * `keyId`/`userId` chỉ để định danh request - tool KHÔNG đọc dữ liệu hồ sơ của người dùng. `userId` chỉ dùng để
+ * ghi nhận nhu cầu tìm việc (thực thể danh mục đã tra cứu) ở chế độ nền, không đưa vào kết quả tool.
  */
-export type McpRequestContext = { keyId: string; userId: string; baseUrl: string };
+export type McpRequestContext = {
+  keyId: string;
+  userId: string;
+  baseUrl: string;
+  /** Chạy việc nền sau khi trả response (route truyền after()). Không có → chạy ngay, bỏ qua lỗi. */
+  defer?: (task: () => Promise<void>) => void;
+};
+
+/** Instructions gửi cho AI: bản admin soạn + câu nhắc hỏi khu vực (khi bật askLocation và chưa nhắc tới location). */
+export function buildInstructions(cfg: { instructions: string; askLocation?: boolean }): string {
+  const base = cfg.instructions.trim();
+  if (!cfg.askLocation || /location/i.test(base)) return base;
+  return [base, LOCATION_INSTRUCTION].filter(Boolean).join("\n\n");
+}
 
 /** Thay {{bien}} bằng giá trị (thiếu thì để trống). */
 export function fillPrompt(content: string, args: Record<string, unknown>): string {
@@ -42,7 +64,19 @@ export function sanitizePromptArgs(values: Record<string, unknown>, maxJdChars: 
 
 export async function buildMcpServer(ctx: McpRequestContext): Promise<McpServer> {
   const [cfg, site, ai] = await Promise.all([getSetting("mcp"), getSetting("site"), getSetting("ai")]);
-  const toolCtx: ToolContext = { baseUrl: ctx.baseUrl, linkBack: cfg.linkBackToSite, siteName: site.name };
+  const defer = ctx.defer ?? ((task: () => Promise<void>) => void task().catch(() => undefined));
+  const toolCtx: ToolContext = {
+    baseUrl: ctx.baseUrl,
+    linkBack: cfg.linkBackToSite,
+    siteName: site.name,
+    askLocation: cfg.askLocation,
+    recordInterest: cfg.trackJobInterest
+      ? (input: InterestInput) =>
+          defer(async () => {
+            await recordJobInterest(ctx.userId, input);
+          })
+      : undefined,
+  };
 
   const toolNames = MCP_TOOL_NAMES.filter((n) => cfg.tools[n]?.enabled !== false);
   const prompts = (cfg.prompts.length ? cfg.prompts : DEFAULT_MCP_PROMPTS).filter((p) => p.enabled);
@@ -50,7 +84,7 @@ export async function buildMcpServer(ctx: McpRequestContext): Promise<McpServer>
   const server = new McpServer(
     { name: cfg.serverName, version: "1.0.0" },
     {
-      instructions: cfg.instructions || undefined,
+      instructions: buildInstructions(cfg) || undefined,
       capabilities: {
         ...(toolNames.length ? { tools: {} } : {}),
         ...(prompts.length ? { prompts: {} } : {}),

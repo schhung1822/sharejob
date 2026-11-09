@@ -67,11 +67,39 @@ Chạy lại script bất cứ lúc nào để đổi domain/chế độ - **kho
 
 ### Cập nhật phiên bản
 
-- **Từ web:** Admin › **Cập nhật hệ thống** (chỉ Chủ sở hữu, cần 2FA) → *Kiểm tra cập nhật* → xem danh sách thay đổi → *Cập nhật ngay*.
-- **Bằng SSH:** `sudo bash /opt/ai-cv/deploy/update.sh`
+Máy chủ production **cập nhật theo git tag** (bản phát hành), không theo từng commit trên nhánh.
+
+- **Từ web:** Admin › **Cập nhật hệ thống** (chỉ Chủ sở hữu, cần 2FA) → *Kiểm tra cập nhật* → xem phiên bản đang chạy, tag mới nhất và danh sách thay đổi → *Cập nhật lên vX.Y.Z*. Mục *Chọn phiên bản khác* cho cài một tag bất kỳ - chọn tag **cũ hơn** để quay lại bản trước. Tiến độ (bước x/7) và nhật ký hiện trực tiếp trên trang.
+- **Bằng SSH:** `sudo bash /opt/ai-cv/deploy/update.sh` (tag semver mới nhất, bỏ qua pre-release; repo chưa có tag nào thì lấy đầu nhánh `GITHUB_BRANCH`) hoặc `sudo bash /opt/ai-cv/deploy/update.sh v1.2.3` (đúng tag đó).
 
 Quy trình (`deploy/update.sh`, chạy trong container `updater` riêng - web không có quyền Docker):
-sao lưu DB vào `backups/` (giữ 10 bản) → lấy mã mới bằng token trong `.env` → build bản mới trong khi bản cũ vẫn chạy → `prisma migrate deploy` + seed → chuyển bản (gián đoạn 10-30 giây) → kiểm tra `/api/health` → lỗi ở bất kỳ bước nào thì **tự quay về bản cũ**.
+lấy tag từ GitHub bằng token trong `.env` → sao lưu DB vào `backups/` (giữ 10 bản) → build bản mới trong khi bản cũ vẫn chạy → `prisma migrate deploy` + seed → chuyển bản (gián đoạn 10-30 giây) → kiểm tra `/api/health` → lỗi ở bất kỳ bước nào thì **tự quay về bản cũ**.
+
+> **Quay lại tag cũ hơn không hoàn tác cấu trúc DB** (migration của bản mới vẫn giữ). Thường bản cũ vẫn chạy được vì migration chỉ thêm cột/bảng; nếu không, khôi phục bản sao lưu DB tạo ngay trước lần cập nhật đó (lệnh ở mục *Vận hành*).
+>
+> **Lần đầu chuyển sang cập nhật theo tag:** bộ cập nhật đang chạy trên máy chủ vẫn là bản cũ (chưa hiểu tag), nên lần cập nhật đầu tiên sẽ lấy đầu nhánh `GITHUB_BRANCH` như trước, rồi tự nâng cấp bộ cập nhật ở bước cuối. Từ lần sau mới chọn được tag và quay lại bản cũ. Trang Cập nhật hệ thống báo rõ khi gặp trường hợp này.
+
+### Phát hành phiên bản (release)
+
+Tag theo [semver](https://semver.org/lang/vi/) `vMAJOR.MINOR.PATCH`:
+
+| Tăng | Khi nào | Ví dụ |
+|---|---|---|
+| PATCH | Sửa lỗi, không đổi tính năng/cấu trúc dữ liệu | `v1.4.0` → `v1.4.1` |
+| MINOR | Thêm tính năng, migration chỉ thêm (tương thích ngược) | `v1.4.1` → `v1.5.0` |
+| MAJOR | Thay đổi phá vỡ: xoá/đổi tên cột, bỏ tính năng, cần thao tác tay khi nâng cấp | `v1.5.0` → `v2.0.0` |
+
+```bash
+git checkout main && git pull
+pnpm lint && pnpm typecheck && pnpm test     # phải xanh
+git tag -a v1.5.0 -m "v1.5.0 - mô tả ngắn các thay đổi chính"
+git push origin v1.5.0
+```
+
+- Chỉ gắn tag trên commit đã merge vào nhánh chính và đã kiểm thử. Đã đẩy tag lên thì **không gắn lại** cho commit khác - sai thì phát hành tag mới (VD `v1.5.1`).
+- Tag pre-release (`v2.0.0-rc.1`) **không** hiện trên trang cập nhật và không được chọn tự động; cài thử bằng SSH: `sudo bash deploy/update.sh v2.0.0-rc.1`.
+- Tuỳ chọn: tạo GitHub Release cho tag - phần ghi chú phát hành hiện trên trang Cập nhật hệ thống.
+- Phiên bản đang chạy (tag + commit + thời điểm build) được ghi vào ảnh Docker qua `GIT_TAG`/`GIT_SHA`/`BUILD_TIME`.
 
 ### Vận hành
 
@@ -84,6 +112,8 @@ gunzip -c backups/<file>.sql.gz | docker compose exec -T postgres psql -U postgr
 ```
 
 Đổi token GitHub: sửa `GITHUB_TOKEN` trong `.env` rồi `docker compose up -d`.
+
+Khôi phục DB sau khi quay lại bản cũ bị lỗi dữ liệu: `docker compose stop web worker`, xoá và tạo lại DB (`docker compose exec -T postgres psql -U postgres -c 'DROP DATABASE ai_cv WITH (FORCE)' -c 'CREATE DATABASE ai_cv'`), chạy lệnh khôi phục ở trên với bản sao lưu tạo trước lần cập nhật, rồi `docker compose up -d`.
 
 ## Cấu hình sau khi cài
 

@@ -19,6 +19,7 @@ const TABS = [
   { id: "xac-minh", label: "Xác minh" },
   { id: "cong-cu", label: "Công cụ" },
   { id: "prompt", label: "Prompt soạn sẵn" },
+  { id: "nhu-cau", label: "Khu vực & nhu cầu" },
   { id: "tri-thuc", label: "Kho tri thức" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -197,6 +198,40 @@ export default async function McpSettingsPage({
           enabled: mcp.tools[name]?.enabled ?? true,
           description: mcp.tools[name]?.description ?? "",
         }))}
+      />
+    );
+  } else if (tab === "nhu-cau") {
+    body = (
+      <SettingsGroupForm
+        kind="mcp"
+        title="Khu vực làm việc & nhu cầu tìm việc"
+        description="Nhắc ứng dụng AI hỏi khu vực khi lấy tiêu chí, và ghi nhận ngành, vị trí, công ty, khu vực, cấp bậc ứng viên tra cứu để phân loại trong Admin › Ứng viên."
+        submitLabel="Lưu cài đặt"
+        initial={{
+          askLocation: mcp.askLocation,
+          trackJobInterest: mcp.trackJobInterest,
+          jobSeekingDays: mcp.jobSeekingDays,
+        }}
+        fields={[
+          {
+            key: "askLocation",
+            label: "Nhắc AI hỏi khu vực làm việc",
+            type: "bool",
+            hint: "Khi lấy tiêu chí tuyển dụng / bố cục CV mà chưa có location, kết quả có dòng nhắc AI hỏi người dùng muốn làm việc ở tỉnh/thành nào hoặc làm từ xa.",
+          },
+          {
+            key: "trackJobInterest",
+            label: "Ghi nhận nhu cầu tìm việc",
+            type: "bool",
+            hint: "Chỉ lưu thực thể trong danh mục (ngành, vị trí, công ty, khu vực, cấp bậc), không lưu câu chữ ứng viên gửi, không ghi vào hồ sơ CV. Đã công khai trong Chính sách bảo mật.",
+          },
+          {
+            key: "jobSeekingDays",
+            label: "Coi là đang tìm việc trong (ngày)",
+            type: "number",
+            hint: "Từ 1 đến 365. Không tra cứu qua Kết nối AI quá số ngày này thì bỏ nhãn Đang tìm việc.",
+          },
+        ]}
       />
     );
   } else if (tab === "prompt") {

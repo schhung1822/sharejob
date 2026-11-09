@@ -15,6 +15,7 @@ import type {
 } from "@/server/ai/schemas";
 import {
   CRITERION_KIND_LABELS,
+  NATIONWIDE_LABEL,
   SECTION_LABELS_VI,
   SENIORITIES,
   SENIORITY_LABELS,
@@ -264,14 +265,18 @@ export function vnSlug(s: string): string {
 
 export type TaxField = { id: string; slug: string; name: string };
 export type TaxRole = { id: string; slug: string; name: string; aliases: string[]; fieldId: string };
-export type TaxCompany = { id: string; slug: string; name: string; aliases: string[] };
-export type Taxonomy = { fields: TaxField[]; roles: TaxRole[]; companies: TaxCompany[] };
+export type TaxCompany = { id: string; slug: string; name: string; aliases: string[]; fieldId?: string | null };
+/** Tỉnh/thành đang dùng (aliases: tên tỉnh cũ đã sáp nhập, viết tắt). */
+export type TaxProvince = { id: string; slug: string; name: string; aliases: string[]; isRemote?: boolean };
+export type Taxonomy = { fields: TaxField[]; roles: TaxRole[]; companies: TaxCompany[]; provinces?: TaxProvince[] };
 
 /** Gợi ý của biên tập viên khi gửi nguồn (lưu ở KnowledgeSource.hint). */
 export type SourceHint = {
   fieldId?: string | null;
   roleId?: string | null;
   companyId?: string | null;
+  /** Nơi làm việc của nguồn (VD tin tuyển dụng ở Hà Nội). */
+  provinceId?: string | null;
   types?: KnowledgeEntityType[];
   note?: string | null;
 };
@@ -308,15 +313,24 @@ const MAX_TAX_ROLES = 400;
 const MAX_TAX_COMPANIES = 300;
 const clean = (s: string) => s.replace(/[|;\n\r]+/g, " ").trim();
 
-/** Danh mục gửi AI: CHỈ slug + tên (+ slug ngành của vị trí). */
+/**
+ * Danh mục gửi AI: CHỈ slug + tên (+ slug ngành của vị trí; tên gọi khác của tỉnh/thành để AI nhận ra tên cũ).
+ * Dòng PROVINCES nằm trong {{taxonomy}} nên prompt cũ admin đã sửa vẫn nhận được danh sách tỉnh.
+ */
 export function taxonomyText(tax: Taxonomy): string {
   const fieldSlug = new Map(tax.fields.map((f) => [f.id, f.slug]));
   const roles = tax.roles.slice(0, MAX_TAX_ROLES);
   const companies = tax.companies.slice(0, MAX_TAX_COMPANIES);
+  const provinces = tax.provinces ?? [];
   return [
     `FIELDS (slug|name): ${tax.fields.map((f) => `${f.slug}|${clean(f.name)}`).join("; ") || "-"}`,
     `ROLES (slug|name|field): ${roles.map((r) => `${r.slug}|${clean(r.name)}|${fieldSlug.get(r.fieldId) ?? ""}`).join("; ") || "-"}`,
     `COMPANIES (slug|name): ${companies.map((c) => `${c.slug}|${clean(c.name)}`).join("; ") || "-"}`,
+    `PROVINCES (slug|name|aliases, "" = nationwide): ${
+      provinces
+        .map((p) => `${p.slug}|${clean(p.name)}|${p.aliases.map((a) => clean(a).replace(/,/g, " ")).join(", ")}`)
+        .join("; ") || "-"
+    }`,
   ].join("\n");
 }
 
@@ -333,9 +347,11 @@ export function hintText(hint: SourceHint, tax: Taxonomy): string {
   const field = hint.fieldId ? tax.fields.find((f) => f.id === hint.fieldId) : undefined;
   const role = hint.roleId ? tax.roles.find((r) => r.id === hint.roleId) : undefined;
   const company = hint.companyId ? tax.companies.find((c) => c.id === hint.companyId) : undefined;
+  const province = hint.provinceId ? tax.provinces?.find((p) => p.id === hint.provinceId) : undefined;
   if (field) parts.push(`field=${field.slug}`);
   if (role) parts.push(`role=${role.slug}`);
   if (company) parts.push(`company=${company.slug}`);
+  if (province) parts.push(`location=${province.slug}`);
   if (hint.types?.length) parts.push(`extract only: ${hint.types.map((t) => TYPE_EN[t]).join(", ")}`);
   if (hint.note?.trim()) parts.push(`note: ${clean(hint.note).slice(0, 500)}`);
   return parts.join(" · ") || "none";
@@ -363,11 +379,9 @@ function keysOf(c: { name: string; slug?: string; aliases?: string[] }): Set<str
 /**
  * Tìm vị trí/công ty có sẵn trùng tên/slug/alias (không dấu). Ưu tiên cùng ngành khi có `preferFieldId`.
  */
-export function matchNamed<T extends { id: string; slug: string; name: string; aliases: string[]; fieldId?: string }>(
-  candidate: { name: string; slug?: string; aliases?: string[] },
-  list: T[],
-  preferFieldId?: string | null,
-): T | null {
+export function matchNamed<
+  T extends { id: string; slug: string; name: string; aliases: string[]; fieldId?: string | null },
+>(candidate: { name: string; slug?: string; aliases?: string[] }, list: T[], preferFieldId?: string | null): T | null {
   const keys = keysOf(candidate);
   if (!keys.size) return null;
   const hits = list.filter((x) => {
@@ -381,6 +395,75 @@ export function matchNamed<T extends { id: string; slug: string; name: string; a
   const rank = (x: T) =>
     (vnKey(x.name) === main ? 0 : 2) + (preferFieldId && x.fieldId && x.fieldId !== preferFieldId ? 1 : 0);
   return [...hits].sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/* ---------------- Nơi làm việc (tỉnh/thành) ---------------- */
+
+/** Cụm từ nghĩa là "không giới hạn nơi làm việc" → Toàn quốc (provinceId = null). */
+const NATIONWIDE_KEYS = new Set([
+  "toan quoc",
+  "ca nuoc",
+  "khap ca nuoc",
+  "tren toan quoc",
+  "nationwide",
+  "viet nam",
+  "vietnam",
+  "vn",
+  "all",
+  "any",
+  "nhieu tinh thanh",
+  "nhieu noi",
+]);
+
+/** Khoá so khớp tỉnh: không dấu, bỏ tiền tố "TP.", "Thành phố", "Tỉnh". */
+export function provinceKey(s: string): string {
+  return vnKey(s)
+    .replace(/^(?:thanh pho|tp|tinh|t p)\s+/, "")
+    .trim();
+}
+
+export type ProvinceMatch =
+  { kind: "province"; id: string; name: string } | { kind: "nationwide" } | { kind: "unknown"; ref: string };
+
+/**
+ * Chuẩn hoá tên nơi làm việc (AI trả về / người dùng gõ) về tỉnh/thành trong danh mục:
+ * - rỗng hoặc "Toàn quốc", "cả nước", "nationwide"... → Toàn quốc;
+ * - khớp slug, tên, tên gọi khác (tên tỉnh cũ đã sáp nhập: "Bình Dương" → TP. Hồ Chí Minh; viết tắt "HCM", "HN");
+ * - không khớp đúng: tìm tên tỉnh (≥ 3 ký tự) nằm trong chuỗi ("Quận 1, TP.HCM") - đúng 1 tỉnh thì nhận;
+ * - còn lại → unknown (người gọi đặt Toàn quốc + cảnh báo).
+ */
+export function matchProvince(ref: string, provinces: TaxProvince[]): ProvinceMatch {
+  const raw = ref.trim();
+  if (!raw) return { kind: "nationwide" };
+  const full = vnKey(raw);
+  if (!full || NATIONWIDE_KEYS.has(full)) return { kind: "nationwide" };
+  const key = provinceKey(raw);
+  const lower = raw.toLowerCase();
+  const keysOfP = (p: TaxProvince) =>
+    [p.name, ...p.aliases]
+      .map(provinceKey)
+      .concat(vnKey(p.slug))
+      .filter((k) => k.length > 0);
+  const hit =
+    provinces.find((p) => p.slug === lower) ?? provinces.find((p) => keysOfP(p).some((k) => k === key || k === full));
+  if (hit) return { kind: "province", id: hit.id, name: hit.name };
+  // Chuỗi dài hơn tên tỉnh: tìm theo từ nguyên vẹn.
+  const padded = ` ${full} `;
+  const found = provinces.filter((p) => keysOfP(p).some((k) => k.length >= 3 && padded.includes(` ${k} `)));
+  if (found.length === 1) return { kind: "province", id: found[0].id, name: found[0].name };
+  return { kind: "unknown", ref: raw.slice(0, 80) };
+}
+
+/** Nhiều nơi làm việc (công ty): bỏ trùng, bỏ "Toàn quốc", gom tên không nhận ra. */
+export function matchProvinces(refs: string[], provinces: TaxProvince[]): { ids: string[]; unknown: string[] } {
+  const ids: string[] = [];
+  const unknown: string[] = [];
+  for (const r of refs) {
+    const m = matchProvince(r, provinces);
+    if (m.kind === "province" && !ids.includes(m.id)) ids.push(m.id);
+    else if (m.kind === "unknown") unknown.push(m.ref);
+  }
+  return { ids, unknown };
 }
 
 /* ---------------- Chuẩn hoá output AI → kế hoạch bản nháp ---------------- */
@@ -421,6 +504,7 @@ export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraf
   const result: PlannedDraft[] = [];
   const batchRoles: BatchItem[] = [];
   const batchCompanies: BatchItem[] = [];
+  const provinces = ctx.provinces ?? [];
 
   /* Vị trí */
   for (const r of uniqBy(out.roles, (x: ExtractedRole) => vnKey(x.name))) {
@@ -462,12 +546,24 @@ export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraf
     const aliases = uniqBy(c.aliases, vnKey).filter((a) => vnKey(a) !== vnKey(c.name));
     const match = matchNamed({ name: c.name, aliases }, ctx.companies);
     const key = `company:${vnSlug(c.name)}`;
-    batchCompanies.push({ key, name: c.name, keys: keysOf({ name: c.name, aliases }), matchId: match?.id });
+    const companyField = matchField(c.field, ctx.fields) ?? ctx.hint.fieldId ?? "";
+    batchCompanies.push({
+      key,
+      name: c.name,
+      keys: keysOf({ name: c.name, aliases }),
+      matchId: match?.id,
+      fieldId: match?.fieldId || companyField || undefined,
+    });
     const url =
       ctx.source?.url && isUrl(ctx.source.url) && !isPersonalProfileUrl(ctx.source.url)
         ? cleanSourceUrl(ctx.source.url)
         : "";
     if (!url) warnings.push("Chưa có nguồn tham khảo có link - cần ít nhất 1 link nguồn để xuất bản công ty.");
+    const locations = matchProvinces(c.locations, provinces);
+    if (!locations.ids.length && ctx.hint.provinceId && provinces.some((p) => p.id === ctx.hint.provinceId))
+      locations.ids.push(ctx.hint.provinceId);
+    if (locations.unknown.length)
+      warnings.push(`Không nhận ra nơi làm việc: ${locations.unknown.join(", ")} - đã bỏ qua, bạn chọn lại nếu cần.`);
     result.push({
       entityType: "company",
       title: c.name,
@@ -478,7 +574,7 @@ export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraf
         entity: {
           name: c.name,
           aliases,
-          fieldId: matchField(c.field, ctx.fields) ?? ctx.hint.fieldId ?? "",
+          fieldId: companyField,
           website:
             isUrl(c.website) && !isPersonalProfileUrl(c.website) ? cleanSourceUrl(c.website).replace(/\/$/, "") : "",
           size: c.size || null,
@@ -487,6 +583,7 @@ export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraf
           hiringProcess: c.hiringProcess || null,
           notes: c.notes || null,
           sources: url ? [{ label: (urlHostname(url) ?? "Nguồn tham khảo").slice(0, 120), url }] : [],
+          provinceIds: locations.ids,
         },
       },
     });
@@ -511,7 +608,7 @@ export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraf
     if (b) return fromBatch(b);
     const lower = ref.trim().toLowerCase();
     const hit = ctx.companies.find((x) => x.slug === lower) ?? matchNamed({ name: ref }, ctx.companies);
-    return hit ? { id: hit.id, name: hit.name } : null;
+    return hit ? { id: hit.id, name: hit.name, fieldId: hit.fieldId ?? undefined } : null;
   };
   const hintRole = (): Resolved | null => {
     const r = ctx.hint.roleId ? ctx.roles.find((x) => x.id === ctx.hint.roleId) : undefined;
@@ -519,43 +616,67 @@ export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraf
   };
   const hintCompany = (): Resolved | null => {
     const c = ctx.hint.companyId ? ctx.companies.find((x) => x.id === ctx.hint.companyId) : undefined;
-    return c ? { id: c.id, name: c.name } : null;
+    return c ? { id: c.id, name: c.name, fieldId: c.fieldId ?? undefined } : null;
   };
 
   /* Tiêu chí */
   for (const c of out.criteria as ExtractedCriteria[]) {
     const warnings: string[] = [];
-    const scope = c.scope === "field" ? "FIELD" : c.scope === "company" ? "COMPANY" : "ROLE";
+    // Mức AI chọn quyết định đối tượng: "field" = chỉ ngành; "role" = ngành + vị trí;
+    // "company" = ngành + công ty (+ vị trí nếu AI nêu). Ngành luôn bắt buộc.
+    const level = c.scope ?? "role";
     const refs: DraftRefs = {};
     const refNames: DraftRefs = {};
-    let fieldId = "";
     let roleId = "";
     let companyId = "";
-    let targetName = "";
-    if (scope === "ROLE") {
-      const r = resolveRole(c.role) ?? hintRole() ?? (batchRoles.length === 1 ? fromBatch(batchRoles[0]) : null);
-      if (r?.id) roleId = r.id;
-      else if (r?.ref) {
-        refs.role = r.ref;
-        refNames.role = r.name;
-      } else warnings.push("Chưa xác định được vị trí áp dụng - bạn chọn vị trí trước khi duyệt.");
-      targetName = r?.name ?? "";
-    } else if (scope === "COMPANY") {
-      const r =
+
+    let role: Resolved | null = null;
+    if (level !== "field") {
+      role =
+        (c.role ? resolveRole(c.role) : null) ??
+        (level === "role" ? (hintRole() ?? (batchRoles.length === 1 ? fromBatch(batchRoles[0]) : null)) : null);
+      if (role?.id) roleId = role.id;
+      else if (role?.ref) {
+        refs.role = role.ref;
+        refNames.role = role.name;
+      } else if (level === "role")
+        warnings.push("Chưa xác định được vị trí áp dụng - bạn chọn vị trí trước khi duyệt.");
+    }
+    let company: Resolved | null = null;
+    if (level === "company") {
+      company =
         resolveCompany(c.company) ??
         hintCompany() ??
         (batchCompanies.length === 1 ? fromBatch(batchCompanies[0]) : null);
-      if (r?.id) companyId = r.id;
-      else if (r?.ref) {
-        refs.company = r.ref;
-        refNames.company = r.name;
+      if (company?.id) companyId = company.id;
+      else if (company?.ref) {
+        refs.company = company.ref;
+        refNames.company = company.name;
       } else warnings.push("Chưa xác định được công ty áp dụng - bạn chọn công ty trước khi duyệt.");
-      targetName = r?.name ?? "";
-    } else {
-      fieldId = matchField(c.field, ctx.fields) ?? resolveRole(c.role)?.fieldId ?? ctx.hint.fieldId ?? "";
-      if (!fieldId) warnings.push("Chưa xác định được ngành áp dụng - bạn chọn ngành trước khi duyệt.");
-      targetName = ctx.fields.find((f) => f.id === fieldId)?.name ?? "";
     }
+
+    // Ngành: theo vị trí (vị trí phải thuộc ngành), rồi ngành AI nêu, rồi ngành của công ty, rồi gợi ý.
+    const fieldId =
+      role?.fieldId ||
+      matchField(c.field, ctx.fields) ||
+      (level === "field" && c.role ? resolveRole(c.role)?.fieldId : undefined) ||
+      company?.fieldId ||
+      ctx.hint.fieldId ||
+      "";
+    if (!fieldId) warnings.push("Chưa xác định được ngành áp dụng - bạn chọn ngành trước khi duyệt.");
+    if (company?.fieldId && fieldId && company.fieldId !== fieldId)
+      warnings.push(`Công ty "${company.name}" có ngành chính khác ngành của bộ tiêu chí - bạn kiểm tra lại.`);
+
+    // Nơi làm việc: tên/slug tỉnh AI trả về → id; rỗng = Toàn quốc (hoặc theo gợi ý của nguồn).
+    const loc = matchProvince(c.location, provinces);
+    let provinceId = loc.kind === "province" ? loc.id : "";
+    if (!c.location.trim() && ctx.hint.provinceId && provinces.some((p) => p.id === ctx.hint.provinceId))
+      provinceId = ctx.hint.provinceId;
+    if (loc.kind === "unknown")
+      warnings.push(`Không nhận ra nơi làm việc "${loc.ref}" - đã đặt ${NATIONWIDE_LABEL}, bạn kiểm tra lại.`);
+
+    const base = role?.name ?? ctx.fields.find((f) => f.id === fieldId)?.name ?? "";
+    const targetName = [base, company?.name].filter(Boolean).join(" - ");
 
     // Lớp bảo vệ thứ 2 (prompt đã yêu cầu): bỏ tiêu chí phân biệt đối xử.
     let dropped = 0;
@@ -574,10 +695,10 @@ export function planDrafts(out: KnowledgeExtract, ctx: PlanContext): PlannedDraf
         ...(refs.role || refs.company ? { refs, refNames } : {}),
         warnings,
         entity: {
-          scope,
           fieldId,
           roleId,
           companyId,
+          provinceId,
           seniority: c.seniority,
           title: (c.title || (targetName ? `Tiêu chí tuyển ${targetName}` : "Tiêu chí tuyển dụng")).slice(0, 160),
           summary: c.summary || null,
@@ -702,6 +823,8 @@ export function mergeForUpdate(type: KnowledgeEntityType, existing: Rec, incomin
       hiringProcess: pick(incoming.hiringProcess, existing.hiringProcess),
       notes: pick(incoming.notes, existing.notes),
       sources,
+      // Nơi làm việc: thêm tỉnh nguồn mới nêu, giữ tỉnh đã có.
+      provinceIds: Array.from(new Set([...arr(existing.provinceIds), ...arr(incoming.provinceIds)])).slice(0, 40),
     };
   }
   if (type === "criteria") {
@@ -790,6 +913,8 @@ export type NameLookup = {
   field: (id: string) => string;
   role: (id: string) => string;
   company: (id: string) => string;
+  /** Tên tỉnh/thành theo id (không có = hiện id thô). */
+  province?: (id: string) => string;
 };
 
 type Spec = { key: string; label: string; kind: "text" | "list"; get: (d: Rec, n: NameLookup) => string | string[] };
@@ -798,7 +923,7 @@ const t = (k: string) => (d: Rec) => str(d[k]);
 const l = (k: string) => (d: Rec) => arr(d[k]);
 const seniorityText = (v: unknown) =>
   isSeniority(str(v)) ? SENIORITY_LABELS[str(v) as Seniority] : str(v) ? str(v) : "Mọi cấp";
-const SCOPE_TEXT: Record<string, string> = { FIELD: "Ngành", ROLE: "Vị trí", COMPANY: "Công ty" };
+const provinceName = (id: string, n: NameLookup) => (n.province ? n.province(id) : id);
 
 const SPECS: Record<KnowledgeEntityType, Spec[]> = {
   role: [
@@ -815,6 +940,12 @@ const SPECS: Record<KnowledgeEntityType, Spec[]> = {
     { key: "fieldId", label: "Ngành", kind: "text", get: (d, n) => (str(d.fieldId) ? n.field(str(d.fieldId)) : "") },
     { key: "website", label: "Website", kind: "text", get: t("website") },
     { key: "size", label: "Quy mô", kind: "text", get: t("size") },
+    {
+      key: "provinceIds",
+      label: "Nơi làm việc",
+      kind: "list",
+      get: (d, n) => arr(d.provinceIds).map((id) => provinceName(id, n)),
+    },
     { key: "overview", label: "Tổng quan", kind: "text", get: t("overview") },
     { key: "culture", label: "Văn hoá", kind: "text", get: t("culture") },
     { key: "hiringProcess", label: "Quy trình tuyển", kind: "text", get: t("hiringProcess") },
@@ -834,13 +965,21 @@ const SPECS: Record<KnowledgeEntityType, Spec[]> = {
       key: "target",
       label: "Áp dụng cho",
       kind: "text",
-      get: (d, n) => {
-        const scope = str(d.scope);
-        const id = str(scope === "FIELD" ? d.fieldId : scope === "COMPANY" ? d.companyId : d.roleId);
-        const name = !id ? "" : scope === "FIELD" ? n.field(id) : scope === "COMPANY" ? n.company(id) : n.role(id);
-        if (!scope) return "";
-        return `${SCOPE_TEXT[scope] ?? scope}: ${name || "(chưa chọn)"}`;
-      },
+      // "Ngành · Vị trí · Công ty" - chỉ phần đã chọn (vị trí/công ty mới trong lô hiện ở màn duyệt).
+      get: (d, n) =>
+        [
+          str(d.fieldId) ? n.field(str(d.fieldId)) : "",
+          str(d.roleId) ? n.role(str(d.roleId)) : "",
+          str(d.companyId) ? n.company(str(d.companyId)) : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+    },
+    {
+      key: "provinceId",
+      label: "Nơi làm việc",
+      kind: "text",
+      get: (d, n) => (str(d.provinceId) ? provinceName(str(d.provinceId), n) : NATIONWIDE_LABEL),
     },
     { key: "seniority", label: "Cấp bậc", kind: "text", get: (d) => seniorityText(d.seniority) },
     { key: "title", label: "Tiêu đề", kind: "text", get: t("title") },
@@ -884,6 +1023,22 @@ const SPECS: Record<KnowledgeEntityType, Spec[]> = {
     { key: "sampleLines", label: "Câu mẫu", kind: "list", get: l("sampleLines") },
   ],
 };
+
+/**
+ * Xem nhanh bản nháp tạo mới: mọi trường có giá trị (kể cả giá trị mặc định như "Toàn quốc", "Mọi cấp"
+ * để người duyệt thấy rõ nơi làm việc / cấp bậc áp dụng).
+ */
+export function previewEntity(type: KnowledgeEntityType, entity: Rec, names: NameLookup): DiffRow[] {
+  const rows: DiffRow[] = [];
+  for (const s of SPECS[type]) {
+    const v = s.get(entity, names);
+    if (s.kind === "list") {
+      const list = v as string[];
+      if (list.length) rows.push({ key: s.key, label: s.label, before: "", after: list.join(", "), added: list });
+    } else if ((v as string).trim()) rows.push({ key: s.key, label: s.label, before: "", after: v as string });
+  }
+  return rows;
+}
 
 /** Các trường thay đổi giữa bản đang có và bản nháp (bỏ trường giống nhau). */
 export function diffEntity(type: KnowledgeEntityType, before: Rec, after: Rec, names: NameLookup): DiffRow[] {

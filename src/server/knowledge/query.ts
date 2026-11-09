@@ -2,14 +2,16 @@ import "server-only";
 import { db } from "@/lib/db";
 import { listActiveTemplates } from "@/server/cv/templates-repo";
 import { mcpRedis, redisCall } from "@/server/mcp/redis";
-import { normalizePhrase } from "./jd-match";
+import { matchProvince, normalizePhrase, type ProvinceMatch } from "./jd-match";
 import {
   companySourceSchema,
+  criteriaScopeOf,
   criterionItemSchema,
   guidelineSectionSchema,
   SECTION_KEYS,
   SECTION_LABELS_VI,
   SENIORITIES,
+  SENIORITY_LABELS,
   type CriterionItem,
   type GuidelineSection,
   type Seniority,
@@ -26,6 +28,15 @@ import {
 const CACHE_TTL_MS = 60_000;
 
 export type IndustryRow = { id: string; name: string; slug: string; description: string | null; keywords: string[] };
+/** Tỉnh/thành (34 + "Làm việc từ xa") - chỉ bản đang bật. */
+export type ProvinceRow = {
+  id: string;
+  slug: string;
+  name: string;
+  region: "NORTH" | "CENTRAL" | "SOUTH" | null;
+  aliases: string[];
+  isRemote: boolean;
+};
 export type RoleRow = {
   id: string;
   name: string;
@@ -48,6 +59,8 @@ export type CompanyRow = {
   website: string | null;
   size: string | null;
   overview: string | null;
+  /** Nơi làm việc (id Province đang bật). Rỗng = chưa rõ. */
+  provinceIds: string[];
   sourceId: string | null;
   updatedAt: Date;
 };
@@ -58,6 +71,8 @@ export type CriteriaRow = {
   fieldId: string | null;
   roleId: string | null;
   companyId: string | null;
+  /** Nơi làm việc áp dụng - null = Toàn quốc. */
+  provinceId: string | null;
   seniority: Seniority | null;
   title: string;
   summary: string | null;
@@ -85,6 +100,7 @@ export type GuidelineRow = {
 
 type Snapshot = {
   fields: IndustryRow[];
+  provinces: ProvinceRow[];
   roles: RoleRow[];
   companies: CompanyRow[];
   criteria: CriteriaRow[];
@@ -175,10 +191,15 @@ function parseSections(raw: unknown): GuidelineSection[] {
 }
 
 async function loadSnapshot(): Promise<Snapshot> {
-  const [fields, roles, companies, criteria, guidelines] = await Promise.all([
+  const [fields, provinces, roles, companies, criteria, guidelines] = await Promise.all([
     db.fieldCategory.findMany({
       where: { status: "ACTIVE" },
       select: { id: true, name: true, slug: true, description: true, keywords: true },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
+    }),
+    db.province.findMany({
+      where: { isActive: true },
+      select: { id: true, slug: true, name: true, region: true, aliases: true, isRemote: true },
       orderBy: [{ order: "asc" }, { name: "asc" }],
     }),
     db.jobRole.findMany({
@@ -208,6 +229,7 @@ async function loadSnapshot(): Promise<Snapshot> {
         website: true,
         size: true,
         overview: true,
+        provinces: { select: { id: true } },
         sourceId: true,
         updatedAt: true,
       },
@@ -221,6 +243,7 @@ async function loadSnapshot(): Promise<Snapshot> {
         fieldId: true,
         roleId: true,
         companyId: true,
+        provinceId: true,
         seniority: true,
         title: true,
         summary: true,
@@ -256,23 +279,38 @@ async function loadSnapshot(): Promise<Snapshot> {
   const fieldIds = new Set(fields.map((f) => f.id));
   const roleIds = new Set(roles.map((r) => r.id));
   const companyIds = new Set(companies.map((c) => c.id));
+  const provinceIds = new Set(provinces.map((p) => p.id));
 
   return {
     fields,
+    provinces: provinces.map((p) => ({ ...p, aliases: p.aliases ?? [], isRemote: Boolean(p.isRemote) })),
     roles: roles.map((r) => ({
       ...r,
       levels: r.levels.map(asSeniority).filter((s): s is Seniority => s !== null),
     })),
-    companies: companies.map((c) => ({ ...c, fieldId: c.fieldId && fieldIds.has(c.fieldId) ? c.fieldId : null })),
+    companies: companies.map(({ provinces: pv, ...c }) => ({
+      ...c,
+      fieldId: c.fieldId && fieldIds.has(c.fieldId) ? c.fieldId : null,
+      provinceIds: (pv ?? []).map((p) => p.id).filter((id) => provinceIds.has(id)),
+    })),
+    // Bộ tiêu chí: mọi thực thể được chọn (ngành / vị trí / công ty / tỉnh) phải đang xuất bản/bật.
+    // Phạm vi suy ra từ lựa chọn cụ thể nhất (criteriaScopeOf), không tin cột `scope` cũ.
     criteria: criteria
-      .filter((c) =>
-        c.scope === "FIELD"
-          ? Boolean(c.fieldId && fieldIds.has(c.fieldId))
-          : c.scope === "ROLE"
-            ? Boolean(c.roleId && roleIds.has(c.roleId))
-            : Boolean(c.companyId && companyIds.has(c.companyId)),
+      .filter(
+        (c) =>
+          Boolean(c.fieldId || c.roleId || c.companyId) &&
+          (!c.fieldId || fieldIds.has(c.fieldId)) &&
+          (!c.roleId || roleIds.has(c.roleId)) &&
+          (!c.companyId || companyIds.has(c.companyId)) &&
+          (!c.provinceId || provinceIds.has(c.provinceId)),
       )
-      .map((c) => ({ ...c, seniority: asSeniority(c.seniority), items: parseItems(c.items) }))
+      .map((c) => ({
+        ...c,
+        scope: criteriaScopeOf(c),
+        provinceId: c.provinceId ?? null,
+        seniority: asSeniority(c.seniority),
+        items: parseItems(c.items),
+      }))
       .filter((c) => c.items.length > 0),
     guidelines: guidelines
       .filter((gl) => (gl.roleId ? roleIds.has(gl.roleId) : Boolean(gl.fieldId && fieldIds.has(gl.fieldId))))
@@ -357,6 +395,19 @@ export async function findCompany(ref: string) {
   return resolveByName((await snapshot()).companies, ref);
 }
 
+/** Danh sách tỉnh/thành đang bật (theo thứ tự admin đặt). */
+export async function listProvinces(): Promise<ProvinceRow[]> {
+  return (await snapshot()).provinces;
+}
+
+/**
+ * Phân giải khu vực người dùng nói: "hcm", "Sài Gòn", "Bình Dương" → TP. Hồ Chí Minh; "remote", "từ xa" → Làm việc
+ * từ xa; "toàn quốc" → `nationwide` (không giới hạn khu vực).
+ */
+export async function findProvince(text: string): Promise<ProvinceMatch<ProvinceRow>> {
+  return matchProvince((await snapshot()).provinces, text);
+}
+
 export async function getIndustry(id: string | null | undefined): Promise<IndustryRow | null> {
   if (!id) return null;
   return (await snapshot()).fields.find((f) => f.id === id) ?? null;
@@ -424,10 +475,24 @@ export async function listRoles(opts: { fieldId?: string | null; query?: string 
   };
 }
 
-export async function searchCompanies(opts: { fieldId?: string | null; query?: string | null; limit: number }) {
+function provinceNames(s: Snapshot, ids: string[]): string[] {
+  const byId = new Map(s.provinces.map((p) => [p.id, p.name]));
+  return ids.map((id) => byId.get(id)).filter((n): n is string => Boolean(n));
+}
+
+export async function searchCompanies(opts: {
+  fieldId?: string | null;
+  /** Lọc công ty có nơi làm việc tại tỉnh/thành này (công ty chưa rõ nơi làm việc bị loại). */
+  provinceId?: string | null;
+  query?: string | null;
+  limit: number;
+}) {
   const s = await snapshot();
   const q = opts.query?.trim();
-  let items = s.companies.filter((c) => !opts.fieldId || c.fieldId === opts.fieldId);
+  let items = s.companies.filter(
+    (c) =>
+      (!opts.fieldId || c.fieldId === opts.fieldId) && (!opts.provinceId || c.provinceIds.includes(opts.provinceId)),
+  );
   if (q) {
     items = items
       .filter((c) => matchesQuery([c.name, c.slug, ...c.aliases], q))
@@ -437,9 +502,11 @@ export async function searchCompanies(opts: { fieldId?: string | null; query?: s
   return {
     total: items.length,
     totalInKb: s.companies.length,
-    items: items
-      .slice(0, opts.limit)
-      .map((c) => ({ ...c, fieldName: c.fieldId ? (fieldName.get(c.fieldId) ?? null) : null })),
+    items: items.slice(0, opts.limit).map((c) => ({
+      ...c,
+      fieldName: c.fieldId ? (fieldName.get(c.fieldId) ?? null) : null,
+      provinces: provinceNames(s, c.provinceIds),
+    })),
   };
 }
 
@@ -469,8 +536,17 @@ export async function getCompanyProfile(id: string) {
     const p = companySourceSchema.safeParse(x);
     return p.success ? [p.data] : [];
   });
-  const field = await getIndustry(row.fieldId);
-  return { ...row, fieldName: field?.name ?? null, sources: sources.slice(0, 10) };
+  const s = await snapshot();
+  const field = row.fieldId ? (s.fields.find((f) => f.id === row.fieldId) ?? null) : null;
+  // Nơi làm việc lấy từ snapshot (đã lọc tỉnh đang bật)
+  const provinceIds = s.companies.find((c) => c.id === row.id)?.provinceIds ?? [];
+  return {
+    ...row,
+    fieldName: field?.name ?? null,
+    provinceIds,
+    provinces: provinceNames(s, provinceIds),
+    sources: sources.slice(0, 10),
+  };
 }
 
 /* ---------------- tiêu chí ---------------- */
@@ -483,34 +559,38 @@ export type CriteriaGroup = {
   /** Tên ngành / vị trí / công ty. */
   name: string;
   seniority: Seniority | null;
+  /** Tên tỉnh/thành áp dụng - null/không có = Toàn quốc. */
+  location?: string | null;
   items: CriterionItem[];
 };
 
 export type MergedCriterion = CriterionItem & {
-  source: { scope: CriteriaScope; name: string; seniority: Seniority | null };
+  source: { scope: CriteriaScope; name: string; seniority: Seniority | null; location: string | null };
 };
 
-function specificity(scope: CriteriaScope, seniority: Seniority | null): number {
-  return SCOPE_RANK[scope] * 2 + (seniority ? 1 : 0);
+/** Độ cụ thể: công ty > vị trí > ngành, rồi đúng tỉnh > toàn quốc, rồi đúng cấp bậc > mọi cấp. */
+export function criteriaSpecificity(scope: CriteriaScope, hasLocation: boolean, seniority: Seniority | null): number {
+  return SCOPE_RANK[scope] * 4 + (hasLocation ? 2 : 0) + (seniority ? 1 : 0);
 }
 
 /**
  * Gộp tiêu chí ngành → vị trí → công ty (thuần, để test).
- * - Khử trùng theo tên tiêu chí chuẩn hoá (không dấu): bản cụ thể hơn thắng (công ty > vị trí > ngành; có cấp bậc > mọi cấp);
- *   từ khoá được gộp.
+ * - Khử trùng theo tên tiêu chí chuẩn hoá (không dấu): bản cụ thể hơn thắng (công ty > vị trí > ngành; đúng tỉnh >
+ *   toàn quốc; có cấp bậc > mọi cấp); từ khoá được gộp.
  * - Sắp: số sao giảm dần → bắt buộc trước điểm cộng trước cần tránh → cụ thể hơn trước.
  */
 export function mergeCriteria(groups: CriteriaGroup[]): MergedCriterion[] {
   const byLabel = new Map<string, { item: MergedCriterion; spec: number }>();
   for (const gr of groups) {
-    const spec = specificity(gr.scope, gr.seniority);
+    const location = gr.location ?? null;
+    const spec = criteriaSpecificity(gr.scope, Boolean(location), gr.seniority);
     for (const it of gr.items) {
       const key = normalizePhrase(it.label);
       if (!key) continue;
       const cur = byLabel.get(key);
       const candidate: MergedCriterion = {
         ...it,
-        source: { scope: gr.scope, name: gr.name, seniority: gr.seniority },
+        source: { scope: gr.scope, name: gr.name, seniority: gr.seniority, location },
       };
       if (!cur) {
         byLabel.set(key, { item: candidate, spec });
@@ -539,25 +619,57 @@ export function pickBySeniority<T extends { seniority: Seniority | null }>(
   return generic.length ? generic : rows;
 }
 
-export type MergedCriteriaResult = {
-  items: MergedCriterion[];
-  sets: Array<{
-    scope: CriteriaScope;
-    name: string;
-    seniority: Seniority | null;
-    title: string;
-    summary: string | null;
-    sourceId: string | null;
-    updatedAt: Date;
-  }>;
-  keywords: string[];
+/**
+ * Bộ tiêu chí có áp dụng cho yêu cầu không (chưa xét tỉnh và cấp bậc - lọc riêng). null = áp dụng cho mọi giá trị.
+ * - Bộ gắn công ty / vị trí chỉ áp dụng đúng công ty / vị trí đó.
+ * - Bộ gắn vị trí khớp → ngành mặc nhiên khớp.
+ * - Chỉ hỏi theo công ty (không rõ ngành) → mọi bộ riêng của công ty (không gắn vị trí) đều áp dụng.
+ * - Còn lại: ngành của bộ phải trùng ngành yêu cầu (bộ công ty cũ chưa có ngành → áp dụng).
+ */
+export function criteriaApplies(
+  c: { fieldId: string | null; roleId: string | null; companyId: string | null },
+  req: { fieldId: string | null; roleId: string | null; companyId: string | null; fieldKnown: boolean },
+): boolean {
+  if (c.companyId && c.companyId !== req.companyId) return false;
+  if (c.roleId && c.roleId !== req.roleId) return false;
+  if (c.roleId) return true;
+  if (c.companyId && !req.fieldKnown) return true;
+  if (!c.fieldId) return Boolean(c.companyId);
+  return c.fieldId === req.fieldId;
+}
+
+export type CriteriaSetInfo = {
+  scope: CriteriaScope;
+  name: string;
+  seniority: Seniority | null;
+  /** Tên tỉnh/thành áp dụng - null = Toàn quốc. */
+  location: string | null;
+  title: string;
+  summary: string | null;
+  sourceId: string | null;
+  updatedAt: Date;
 };
 
-/** Tiêu chí gộp cho ngành / vị trí / công ty (id đã phân giải). Ngành mặc định = ngành của vị trí. */
+export type MergedCriteriaResult = {
+  items: MergedCriterion[];
+  sets: CriteriaSetInfo[];
+  keywords: string[];
+  /** Khu vực đã dùng để lọc (null = chỉ tiêu chí toàn quốc). */
+  location: { id: string; name: string; isRemote: boolean } | null;
+  /** Tỉnh/thành khác có bộ tiêu chí riêng cho cùng ngành/vị trí/công ty (gợi ý hỏi khu vực). */
+  otherLocations: string[];
+};
+
+/**
+ * Tiêu chí gộp cho ngành / vị trí / công ty (id đã phân giải) × khu vực × cấp bậc. Ngành mặc định = ngành của vị
+ * trí (không có vị trí thì ngành của công ty).
+ * Khu vực: có `provinceId` → bộ toàn quốc + bộ riêng tỉnh đó; không có → chỉ bộ toàn quốc.
+ */
 export async function getMergedCriteria(opts: {
   fieldId?: string | null;
   roleId?: string | null;
   companyId?: string | null;
+  provinceId?: string | null;
   seniority?: Seniority | null;
 }): Promise<MergedCriteriaResult> {
   const s = await snapshot();
@@ -565,44 +677,124 @@ export async function getMergedCriteria(opts: {
   const company = opts.companyId ? s.companies.find((c) => c.id === opts.companyId) : undefined;
   const fieldId = opts.fieldId ?? role?.fieldId ?? (role ? null : (company?.fieldId ?? null));
   const field = fieldId ? s.fields.find((f) => f.id === fieldId) : undefined;
+  const province = opts.provinceId ? s.provinces.find((p) => p.id === opts.provinceId) : undefined;
+  const provinceName = new Map(s.provinces.map((p) => [p.id, p.name]));
+  const empty: MergedCriteriaResult = {
+    items: [],
+    sets: [],
+    keywords: [],
+    location: province ? { id: province.id, name: province.name, isRemote: province.isRemote } : null,
+    otherLocations: [],
+  };
+  if (!field && !role && !company) return empty;
 
-  const rows: Array<{ row: CriteriaRow; name: string }> = [];
-  if (field)
-    for (const row of pickBySeniority(
-      s.criteria.filter((c) => c.scope === "FIELD" && c.fieldId === field.id),
-      opts.seniority,
-    ))
-      rows.push({ row, name: field.name });
-  if (role)
-    for (const row of pickBySeniority(
-      s.criteria.filter((c) => c.scope === "ROLE" && c.roleId === role.id),
-      opts.seniority,
-    ))
-      rows.push({ row, name: role.name });
-  if (company)
-    for (const row of pickBySeniority(
-      s.criteria.filter((c) => c.scope === "COMPANY" && c.companyId === company.id),
-      opts.seniority,
-    ))
-      rows.push({ row, name: company.name });
+  const req = {
+    fieldId: field?.id ?? null,
+    roleId: role?.id ?? null,
+    companyId: company?.id ?? null,
+    fieldKnown: Boolean(opts.fieldId || role),
+  };
+  const applicable = s.criteria.filter((c) => criteriaApplies(c, req));
+  const inLocation = applicable.filter((c) => !c.provinceId || c.provinceId === province?.id);
+  const otherLocations = Array.from(
+    new Set(
+      applicable
+        .filter((c) => c.provinceId && c.provinceId !== province?.id)
+        .map((c) => (c.provinceId ? (provinceName.get(c.provinceId) ?? "") : "")),
+    ),
+  ).filter(Boolean);
+
+  const nameOf = (c: CriteriaRow): string => {
+    if (c.scope === "COMPANY")
+      return c.roleId && role ? `${company?.name ?? ""} · ${role.name}` : (company?.name ?? "");
+    if (c.scope === "ROLE") return role?.name ?? "";
+    return s.fields.find((f) => f.id === c.fieldId)?.name ?? field?.name ?? "";
+  };
+
+  const rows = (["FIELD", "ROLE", "COMPANY"] as const)
+    .flatMap((scope) =>
+      pickBySeniority(
+        inLocation.filter((c) => c.scope === scope),
+        opts.seniority,
+      ),
+    )
+    .map((row) => ({
+      row,
+      name: nameOf(row),
+      location: row.provinceId ? (provinceName.get(row.provinceId) ?? null) : null,
+    }))
+    // chung → riêng (ngành → vị trí → công ty; toàn quốc → tỉnh; mọi cấp → đúng cấp)
+    .sort(
+      (a, b) =>
+        criteriaSpecificity(a.row.scope, Boolean(a.location), a.row.seniority) -
+        criteriaSpecificity(b.row.scope, Boolean(b.location), b.row.seniority),
+    );
 
   const items = mergeCriteria(
-    rows.map(({ row, name }) => ({ scope: row.scope, name, seniority: row.seniority, items: row.items })),
-  );
-  const keywords = Array.from(new Set(rows.flatMap(({ row }) => row.keywords))).slice(0, 40);
-  return {
-    items,
-    sets: rows.map(({ row, name }) => ({
+    rows.map(({ row, name, location }) => ({
       scope: row.scope,
       name,
       seniority: row.seniority,
+      location,
+      items: row.items,
+    })),
+  );
+  const keywords = Array.from(new Set(rows.flatMap(({ row }) => row.keywords))).slice(0, 40);
+  return {
+    ...empty,
+    items,
+    sets: rows.map(({ row, name, location }) => ({
+      scope: row.scope,
+      name,
+      seniority: row.seniority,
+      location,
       title: row.title,
       summary: row.summary,
       sourceId: row.sourceId,
       updatedAt: row.updatedAt,
     })),
     keywords,
+    otherLocations,
   };
+}
+
+/* ---------------- nhu cầu tìm việc (nhãn thực thể) ---------------- */
+
+export type InterestEntityKind = "FIELD" | "ROLE" | "COMPANY" | "PROVINCE" | "SENIORITY";
+
+/**
+ * Lọc id về thực thể có thật trong danh mục (đã xuất bản / đang bật) + nhãn hiện tại. Id lạ bị bỏ - bảo đảm chỉ
+ * ghi nhận thực thể đã chuẩn hoá, không bao giờ ghi câu chữ người dùng gửi.
+ */
+export async function catalogLabels(input: {
+  fieldIds?: Array<string | null | undefined>;
+  roleIds?: Array<string | null | undefined>;
+  companyIds?: Array<string | null | undefined>;
+  provinceIds?: Array<string | null | undefined>;
+  seniorities?: Array<string | null | undefined>;
+}): Promise<Array<{ kind: InterestEntityKind; refId: string; label: string }>> {
+  const s = await snapshot();
+  const out: Array<{ kind: InterestEntityKind; refId: string; label: string }> = [];
+  const add = (
+    kind: InterestEntityKind,
+    ids: Array<string | null | undefined> | undefined,
+    list: Array<{ id: string; name: string }>,
+  ) => {
+    const byId = new Map(list.map((x) => [x.id, x.name]));
+    for (const id of ids ?? []) {
+      const label = id ? byId.get(id) : undefined;
+      if (id && label) out.push({ kind, refId: id, label });
+    }
+  };
+  add("ROLE", input.roleIds, s.roles);
+  add("COMPANY", input.companyIds, s.companies);
+  add("FIELD", input.fieldIds, s.fields);
+  add("PROVINCE", input.provinceIds, s.provinces);
+  for (const lv of input.seniorities ?? []) {
+    const sen = asSeniority(lv);
+    if (sen) out.push({ kind: "SENIORITY", refId: sen, label: SENIORITY_LABELS[sen] });
+  }
+  return out;
 }
 
 /* ---------------- bố cục CV ---------------- */
@@ -708,5 +900,5 @@ export async function knowledgeForJd() {
   const criteriaKeywords = Array.from(
     new Set(s.criteria.flatMap((c) => [...c.keywords, ...c.items.flatMap((it) => it.keywords)])),
   );
-  return { roles: s.roles, fields: s.fields, companies: s.companies, criteriaKeywords };
+  return { roles: s.roles, fields: s.fields, companies: s.companies, provinces: s.provinces, criteriaKeywords };
 }

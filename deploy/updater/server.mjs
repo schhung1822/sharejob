@@ -3,8 +3,10 @@
  * Mọi yêu cầu phải có header "x-updater-token" = UPDATER_TOKEN trong .env.
  *
  *   GET  /health  -> { ok }
- *   GET  /status  -> trạng thái lần cập nhật gần nhất + 300 dòng log cuối
- *   POST /update  -> bắt đầu cập nhật (409 nếu đang chạy)
+ *   GET  /status  -> trạng thái lần cập nhật gần nhất + 300 dòng log cuối + lịch sử + features
+ *   POST /update  -> { requestedBy?, ref? } bắt đầu cập nhật (409 nếu đang chạy, 400 nếu tag sai)
+ *                    ref = tag semver (v1.4.0); bỏ trống = update.sh tự chọn tag mới nhất.
+ *                    Tag chỉ đi vào script qua biến môi trường UPDATE_REF, không qua dòng lệnh shell.
  *
  * Trạng thái lưu trong $APP_DIR/deploy/state để vẫn còn sau khi container được tạo lại.
  */
@@ -13,6 +15,7 @@ import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, chmodSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
+import { parseUpdateBody } from "./ref.mjs";
 
 const APP_DIR = process.env.APP_DIR || "/opt/ai-cv";
 const TOKEN = process.env.UPDATER_TOKEN || "";
@@ -25,6 +28,8 @@ mkdirSync(STATE_DIR, { recursive: true });
 let child = null;
 let starting = false; // đã nhận POST /update, đang đọc body - chặn yêu cầu thứ hai chạy song song
 const MAX_BODY = 2000;
+// Khả năng của bộ cập nhật này - web dựa vào đây để biết có chọn được tag không (bản cũ bỏ qua `ref`)
+const FEATURES = ["ref"];
 
 function readState() {
   try {
@@ -47,7 +52,7 @@ function tail(file, lines) {
 function readHistory() {
   if (!existsSync(HISTORY_FILE)) return [];
   const out = [];
-  for (const l of readFileSync(HISTORY_FILE, "utf8").trim().split("\n").filter(Boolean).slice(-10)) {
+  for (const l of readFileSync(HISTORY_FILE, "utf8").trim().split("\n").filter(Boolean).slice(-20)) {
     try {
       out.push(JSON.parse(l));
     } catch {
@@ -81,17 +86,30 @@ function send(res, code, body) {
   }
 }
 
-function startUpdate(requestedBy) {
+function startUpdate(requestedBy, ref) {
   // Chạy bản sao của update.sh: git reset trong lúc chạy sẽ thay file gốc
   const script = join(STATE_DIR, "update.run.sh");
   copyFileSync(join(APP_DIR, "deploy", "update.sh"), script);
   chmodSync(script, 0o700);
   writeFileSync(LOG_FILE, "");
-  const state = { status: "running", startedAt: new Date().toISOString(), requestedBy: requestedBy || null };
+  const state = {
+    status: "running",
+    startedAt: new Date().toISOString(),
+    requestedBy: requestedBy || null,
+    ref: ref || null,
+  };
   writeState(state);
   child = spawn("bash", [script], {
     cwd: APP_DIR,
-    env: { ...process.env, APP_DIR, UPDATE_LOG: LOG_FILE, UPDATE_STATE: STATE_FILE, RUN_FROM_UPDATER: "1" },
+    // ref đã qua parseUpdateBody (regex chặt) và chỉ truyền bằng biến môi trường; "" = tag mới nhất
+    env: {
+      ...process.env,
+      APP_DIR,
+      UPDATE_LOG: LOG_FILE,
+      UPDATE_STATE: STATE_FILE,
+      RUN_FROM_UPDATER: "1",
+      UPDATE_REF: ref || "",
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const onData = (d) => appendFileSync(LOG_FILE, d);
@@ -116,7 +134,13 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", "http://updater");
   if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true });
   if (req.method === "GET" && url.pathname === "/status") {
-    return send(res, 200, { ...readState(), running: Boolean(child), log: tail(LOG_FILE, 300), history: readHistory() });
+    return send(res, 200, {
+      ...readState(),
+      running: Boolean(child),
+      log: tail(LOG_FILE, 300),
+      history: readHistory(),
+      features: FEATURES,
+    });
   }
   if (req.method === "POST" && url.pathname === "/update") {
     // `starting`: hai yêu cầu gửi gần nhau không cùng qua được kiểm tra (startUpdate chạy khi đọc xong body)
@@ -130,15 +154,13 @@ const server = http.createServer((req, res) => {
       starting = false;
     });
     req.on("end", () => {
-      let by = null;
-      try {
-        const v = JSON.parse(body || "{}").requestedBy;
-        by = typeof v === "string" ? v.slice(0, 200) : null;
-      } catch {
-        /* bỏ qua */
+      const parsed = parseUpdateBody(body);
+      if (!parsed.ok) {
+        starting = false;
+        return send(res, 400, { error: parsed.error });
       }
       try {
-        startUpdate(by);
+        startUpdate(parsed.requestedBy, parsed.ref);
         send(res, 202, { started: true });
       } catch (e) {
         send(res, 500, { error: String(e && e.message ? e.message : e) });

@@ -21,6 +21,7 @@ import {
   Layout01Icon,
   LinkSquare02Icon,
   Loading03Icon,
+  Location01Icon,
   RepeatIcon,
   SentIcon,
   Tick02Icon,
@@ -83,6 +84,8 @@ export type DraftView = {
   /** Tham chiếu vị trí/công ty mới trong cùng nguồn. */
   refName: string | null;
   refKind: "role" | "company" | null;
+  /** Bản nháp tiêu chí trỏ tới công ty mới trong cùng nguồn. */
+  companyRef: boolean;
   dep: { id: string; title: string; status: DraftStatus } | null;
   diff: DiffRow[] | null;
   preview: DiffRow[];
@@ -123,6 +126,14 @@ const DRAFT_STATUS: Record<DraftStatus, { label: string; tone: Tone }> = {
 };
 
 const lower = (t: KnowledgeEntityType) => KNOWLEDGE_ENTITY_LABELS[t].toLowerCase();
+
+/**
+ * Nội dung về công ty (xuất bản cần quyền + ô xác nhận): công ty, bộ tiêu chí có gắn công ty, hoặc bộ tiêu chí
+ * để trống ô công ty nhưng trỏ tới công ty mới trong nguồn (được điền khi duyệt).
+ */
+function isCompanyDraft(draft: DraftView, data: Record<string, unknown>): boolean {
+  return isCompanyContent(draft.type, data) || (draft.type === "criteria" && draft.companyRef && !data.companyId);
+}
 
 /** Đưa con trỏ tới trường lỗi đầu tiên trong dialog đang mở (sau khi server trả lỗi). */
 function focusFirstInvalid() {
@@ -230,15 +241,29 @@ function DiffTable({ rows, title }: { rows: DiffRow[]; title: string }) {
 
 /** Xem nhanh nội dung bản nháp tạo mới. */
 function Preview({ rows, refName }: { rows: DiffRow[]; refName: string | null }) {
+  // Đối tượng áp dụng chỉ là vị trí/công ty mới trong lô (chưa có ngành) → vẫn hiện dòng "Áp dụng cho".
+  const all =
+    refName && !rows.some((r) => r.key === "target")
+      ? [{ key: "target", label: "Áp dụng cho", before: "", after: "" }, ...rows]
+      : rows;
   return (
     <dl className="flex flex-col divide-y">
-      {rows.map((r) => (
+      {all.map((r) => (
         <div key={r.key} className="flex flex-col gap-1 py-2.5 sm:grid sm:grid-cols-[10rem_1fr] sm:gap-4">
           <dt className="text-sm text-muted-foreground">{r.label}</dt>
           <dd className="min-w-0 text-sm break-words">
             {r.key === "target" && refName ? (
               <span>
-                {r.after.split(":")[0]}: {refName} <ToneBadge tone="info">Mới trong nguồn này</ToneBadge>
+                {r.after ? `${r.after} · ` : ""}
+                {refName} <ToneBadge tone="info">Mới trong nguồn này</ToneBadge>
+              </span>
+            ) : r.key === "provinceId" || r.key === "provinceIds" ? (
+              <span className="flex flex-wrap gap-1.5">
+                {(r.added ?? [r.after]).map((x) => (
+                  <ToneBadge key={x} tone="info">
+                    <Icon icon={Location01Icon} size={12} /> {x}
+                  </ToneBadge>
+                ))}
               </span>
             ) : r.added ? (
               <Chips items={r.added} tone="plain" />
@@ -322,7 +347,7 @@ function EditDraftDialog({
 
   const data = formData(form);
   const dirty = JSON.stringify(data) !== initial;
-  const company = isCompanyContent(draft.type, data);
+  const company = isCompanyDraft(draft, data);
   const blockers = publishBlockers(draft.type, data);
   const publishLocked = (company && (!canPublishCompany || !attested)) || Object.keys(blockers).length > 0;
   const id = `ed-${draft.id}`;
@@ -390,6 +415,7 @@ function EditDraftDialog({
               value={form.v}
               onChange={(v) => setForm({ type: "company", v })}
               fields={options.fields}
+              provinces={options.provinces}
               errors={errors}
             />
           ) : form.type === "criteria" ? (
@@ -468,7 +494,7 @@ function DraftCard({
   usePauseWhile(reject || gate);
 
   const isPending = draft.status === "PENDING";
-  const company = isCompanyContent(draft.type, draft.entity);
+  const company = isCompanyDraft(draft, draft.entity);
   const blockers = Array.from(new Set(Object.values(publishBlockers(draft.type, draft.entity))));
   const depRejected = draft.dep?.status === "REJECTED";
   const needsTarget = draft.warnings.some((w) => w.includes("trước khi duyệt"));
@@ -956,7 +982,7 @@ export function ReviewClient({
 
   const pendingDrafts = drafts.filter((d) => d.status === "PENDING");
   const reviewed = drafts.filter((d) => d.status !== "PENDING");
-  const companyCount = pendingDrafts.filter((d) => isCompanyContent(d.type, d.entity)).length;
+  const companyCount = pendingDrafts.filter((d) => isCompanyDraft(d, d.entity)).length;
   const busy = source.status === "PENDING" || source.status === "PROCESSING";
   const stuck = busy && source.canRetry;
 

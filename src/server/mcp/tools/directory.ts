@@ -14,9 +14,12 @@ import {
   disclosureSettings,
   joinFooter,
   limitParam,
+  locationParam,
   provenanceFooter,
   provenanceMark,
+  provinceIdOf,
   refParam,
+  resolveLocation,
   resolveRef,
   seniorityLabel,
 } from "./shared";
@@ -54,7 +57,7 @@ export const listRolesTool = defineTool({
     query: z.string().trim().max(120).optional().describe("Từ khoá tên vị trí, vd: kế toán, backend, marketing"),
     limit: limitParam(30, 100),
   },
-  run: async ({ industry, query, limit }) => {
+  run: async ({ industry, query, limit }, ctx) => {
     let fieldId: string | undefined;
     let fieldName = "";
     if (industry) {
@@ -62,6 +65,7 @@ export const listRolesTool = defineTool({
       if (!r.ok) return r.result;
       fieldId = r.item.id;
       fieldName = r.item.name;
+      ctx.recordInterest?.({ fieldIds: [fieldId] });
     }
     const [{ items, total }, disc] = await Promise.all([listRoles({ fieldId, query, limit }), disclosureSettings()]);
     const scope = joinList([fieldName && `ngành ${fieldName}`, query && `từ khoá "${clip(query, 60)}"`], " · ");
@@ -91,29 +95,40 @@ export const searchCompaniesTool = defineTool({
   inputSchema: {
     query: z.string().trim().max(160).optional().describe("Tên công ty hoặc một phần tên"),
     industry: refParam("Ngành (slug hoặc tên)").optional(),
+    location: locationParam,
     limit: limitParam(20, 50),
   },
-  run: async ({ query, industry, limit }, ctx) => {
+  run: async ({ query, industry, location, limit }, ctx) => {
     let fieldId: string | undefined;
     if (industry) {
       const r = await resolveRef("industry", industry);
       if (!r.ok) return r.result;
       fieldId = r.item.id;
     }
+    const l = await resolveLocation(location);
+    if (!l.ok) return l.result;
+    const provinceId = provinceIdOf(l.loc);
+    // Chỉ ghi nhận bộ lọc đã phân giải thành thực thể (không ghi từ khoá tìm kiếm)
+    if (fieldId || provinceId) ctx.recordInterest?.({ fieldIds: [fieldId], provinceIds: [provinceId] });
     const [{ items, total, totalInKb }, disc] = await Promise.all([
-      searchCompanies({ fieldId, query, limit }),
+      searchCompanies({ fieldId, provinceId, query, limit }),
       disclosureSettings(),
     ]);
     if (!items.length) {
       return textResult(
         totalInKb
-          ? `Không tìm thấy công ty khớp điều kiện. Kho hiện có ${totalInKb} công ty - thử tên ngắn hơn hoặc bỏ điều kiện ngành.`
+          ? `Không tìm thấy công ty khớp điều kiện${l.loc.kind === "province" ? ` có nơi làm việc tại ${l.loc.name}` : ""}. Kho hiện có ${totalInKb} công ty - thử tên ngắn hơn hoặc bỏ điều kiện ngành/khu vực.`
           : "Kho tri thức chưa có hồ sơ công ty nào. Dùng get_hiring_criteria theo vị trí/ngành thay thế.",
       );
     }
     const lines = items.map((c) => {
       const meta = joinList(
-        [c.fieldName && `ngành ${c.fieldName}`, c.size && `quy mô ${c.size}`, safeHttpUrl(c.website)],
+        [
+          c.fieldName && `ngành ${c.fieldName}`,
+          c.provinces.length ? `nơi làm việc: ${clip(c.provinces.join(", "), 120)}` : null,
+          c.size && `quy mô ${c.size}`,
+          safeHttpUrl(c.website),
+        ],
         " · ",
       );
       const overview = c.overview ? `\n  ${clip(c.overview, 180)}` : "";
@@ -124,7 +139,7 @@ export const searchCompaniesTool = defineTool({
       disc.autoPublish,
     );
     return textResult(
-      `## Công ty (${total})\n${lines.join("\n")}${moreNote(total - items.length, "Thu hẹp bằng query hoặc industry.")}\n\nTiếp theo: get_company_profile với company=<slug>.`,
+      `## Công ty${l.loc.kind === "province" ? ` · nơi làm việc ${l.loc.name}` : ""} (${total})\n${lines.join("\n")}${moreNote(total - items.length, "Thu hẹp bằng query, industry hoặc location.")}\n\nTiếp theo: get_company_profile với company=<slug>.`,
       {
         meta: prov.meta,
         footer: `_Thông tin công ty là tài liệu tham khảo do ${ctx.siteName} tổng hợp, không phải thông tin chính thức của doanh nghiệp. Xem chú thích đầy đủ trong get_company_profile._`,
@@ -136,14 +151,18 @@ export const searchCompaniesTool = defineTool({
 export const getCompanyProfileTool = defineTool({
   inputSchema: {
     company: refParam("Tên, tên gọi khác hoặc slug công ty (lấy từ search_companies)"),
+    location: locationParam,
   },
-  run: async ({ company }, ctx) => {
-    const r = await resolveRef("company", company);
+  run: async ({ company, location }, ctx) => {
+    const [r, l] = await Promise.all([resolveRef("company", company), resolveLocation(location)]);
     if (!r.ok) return r.result;
+    if (!l.ok) return l.result;
+    const provinceId = provinceIdOf(l.loc);
+    ctx.recordInterest?.({ companyIds: [r.item.id], provinceIds: [provinceId] });
     const [profile, disc, criteria] = await Promise.all([
       getCompanyProfile(r.item.id),
       disclosureSettings(),
-      getMergedCriteria({ companyId: r.item.id }),
+      getMergedCriteria({ companyId: r.item.id, provinceId }),
     ]);
     if (!profile)
       return errorResult("Hồ sơ công ty này chưa được xuất bản.", "Gọi search_companies để tìm công ty khác.");
@@ -152,6 +171,7 @@ export const getCompanyProfileTool = defineTool({
     const meta = joinList(
       [
         profile.fieldName && `Ngành: ${profile.fieldName}`,
+        profile.provinces.length ? `Nơi làm việc: ${profile.provinces.join(", ")}` : null,
         profile.size && `Quy mô: ${profile.size}`,
         safeHttpUrl(profile.website) && `Website: ${safeHttpUrl(profile.website)}`,
         profile.aliases.length ? `Tên khác: ${profile.aliases.join(", ")}` : null,
@@ -168,13 +188,17 @@ export const getCompanyProfileTool = defineTool({
     section("Lưu ý khi ứng tuyển", profile.notes);
     if (companyOnly.length) {
       const lines = companyOnly.slice(0, 12).map((c) => {
-        const level = c.source.seniority ? ` · ${seniorityLabel(c.source.seniority)}` : "";
+        const level = `${c.source.seniority ? ` · ${seniorityLabel(c.source.seniority)}` : ""}${c.source.location ? ` · ${c.source.location}` : ""}`;
         return `- **${c.label}** · ${stars(c.importance)} · ${CRITERION_KIND_LABELS[c.kind]}${level}${c.description ? `\n  ${clip(c.description, 200)}` : ""}`;
       });
       parts.push(
-        `### Tiêu chí riêng của công ty\n${lines.join("\n")}${moreNote(companyOnly.length - 12, "Gọi get_hiring_criteria với company (và role) để xem đầy đủ.")}`,
+        `### Tiêu chí riêng của công ty${l.loc.kind === "province" ? ` (toàn quốc + ${l.loc.name})` : ""}\n${lines.join("\n")}${moreNote(companyOnly.length - 12, "Gọi get_hiring_criteria với company (và role) để xem đầy đủ.")}`,
       );
     }
+    if (criteria.otherLocations.length)
+      parts.push(
+        `_Công ty có tiêu chí riêng theo khu vực: ${criteria.otherLocations.slice(0, 10).join(", ")}. Gọi lại với location=<tỉnh/thành> để xem._`,
+      );
     if (disc.showSources && profile.sources.length) {
       parts.push(
         `### Nguồn tham khảo\n${profile.sources

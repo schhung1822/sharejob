@@ -87,6 +87,15 @@ export const settingSchemas = {
     // Nhật ký chi tiết giữ ngắn (dữ liệu hoạt động sử dụng dịch vụ - NĐ 356/2025): tối đa 90 ngày
     logRetentionDays: z.number().int().min(1).max(90).default(30),
     linkBackToSite: z.boolean().default(true),
+    /** Khi lấy tiêu chí / bố cục mà chưa biết khu vực: nhắc ứng dụng AI hỏi người dùng muốn làm việc ở đâu. */
+    askLocation: z.boolean().default(true),
+    /**
+     * Ghi nhận nhu cầu tìm việc (ngành, vị trí, công ty, khu vực, cấp bậc đã tra cứu qua MCP) vào hồ sơ ứng viên
+     * phía Admin. Đã công khai trong Chính sách bảo mật - tắt nếu không dùng.
+     */
+    trackJobInterest: z.boolean().default(true),
+    /** Không dùng MCP quá số ngày này → thôi coi là "đang tìm việc". */
+    jobSeekingDays: z.number().int().min(1).max(365).default(60),
     /** Bật/tắt và sửa mô tả từng công cụ MCP: { [toolName]: { enabled, description? } } */
     tools: z
       .record(z.string(), z.object({ enabled: z.boolean().default(true), description: z.string().optional() }))

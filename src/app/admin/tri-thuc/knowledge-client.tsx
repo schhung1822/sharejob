@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import {
   CRITERIA_SCOPE_LABELS,
   KNOWLEDGE_STATUS_LABELS,
+  NATIONWIDE_LABEL,
   SENIORITY_LABELS,
   type KnowledgeEntityType,
   type Seniority,
@@ -56,8 +57,12 @@ import { Pagination, ToneBadge, type Tone } from "../_components/ui";
 import { CompanyForm } from "./_components/company-form";
 import { RoleForm } from "./_components/role-form";
 import { SenioritySelect } from "./_components/inputs";
+import { ProvincePicker, type LeadingOption } from "./_components/province-picker";
 import { CompanyPublishGate } from "./_components/publish-gate";
 import {
+  NATIONWIDE_FILTER,
+  REGIONS,
+  REGION_LABELS,
   companyFormFromData,
   roleFormFromData,
   toCompanyData,
@@ -65,6 +70,7 @@ import {
   type CompanyFormValue,
   type FieldErrors,
   type Opt,
+  type ProvinceOpt,
   type RoleFormValue,
 } from "./_components/values";
 
@@ -136,7 +142,15 @@ function useSetParam(params: Params) {
   );
 }
 
-const CLEARED = { q: undefined, field: undefined, status: undefined, scope: undefined };
+const CLEARED = {
+  q: undefined,
+  field: undefined,
+  status: undefined,
+  scope: undefined,
+  province: undefined,
+  region: undefined,
+};
+const isFiltered = (p: Params) => Boolean(p.q || p.field || p.status || p.scope || p.province || p.region);
 
 /* ---------------- Thanh lọc ---------------- */
 
@@ -147,6 +161,8 @@ export function KnowledgeToolbar({
   unit,
   searchPlaceholder,
   showScope = false,
+  provinces,
+  nationwideFilter = false,
 }: {
   params: Params;
   fields: Opt[];
@@ -154,10 +170,18 @@ export function KnowledgeToolbar({
   unit: string;
   searchPlaceholder: string;
   showScope?: boolean;
+  /** Có → hiện bộ lọc miền + tỉnh/thành. */
+  provinces?: ProvinceOpt[];
+  /** Thêm lựa chọn "Toàn quốc" (bộ tiêu chí không gắn tỉnh). */
+  nationwideFilter?: boolean;
 }) {
   const setParam = useSetParam(params);
   const [q, setQ] = React.useState(params.q ?? "");
-  const active = Boolean(params.q || params.field || params.status || params.scope);
+  const active = isFiltered(params);
+  const locationLeading: LeadingOption[] = [
+    { value: "", label: "Mọi nơi làm việc" },
+    ...(nationwideFilter ? [{ value: NATIONWIDE_FILTER, label: NATIONWIDE_LABEL, hint: "Không gắn tỉnh" }] : []),
+  ];
   return (
     <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -207,18 +231,50 @@ export function KnowledgeToolbar({
         </Select>
         {showScope ? (
           <Select value={params.scope ?? "all"} onValueChange={(v) => setParam({ scope: v === "all" ? undefined : v })}>
-            <SelectTrigger aria-label="Phạm vi" className="h-10 w-full sm:w-40">
+            <SelectTrigger aria-label="Mức áp dụng" className="h-10 w-full sm:w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Mọi phạm vi</SelectItem>
+              <SelectItem value="all">Mọi mức</SelectItem>
               {(Object.keys(CRITERIA_SCOPE_LABELS) as Array<keyof typeof CRITERIA_SCOPE_LABELS>).map((s) => (
                 <SelectItem key={s} value={s}>
-                  {CRITERIA_SCOPE_LABELS[s]}
+                  Mức {CRITERIA_SCOPE_LABELS[s].toLowerCase()}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+        ) : null}
+        {provinces ? (
+          <>
+            <Select
+              value={params.region ?? "all"}
+              onValueChange={(v) => setParam({ region: v === "all" ? undefined : v, province: undefined })}
+            >
+              <SelectTrigger aria-label="Miền" className="h-10 w-full sm:w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Mọi miền</SelectItem>
+                {REGIONS.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {REGION_LABELS[r]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="w-full sm:w-56">
+              <label htmlFor="kn-province" className="sr-only">
+                Nơi làm việc
+              </label>
+              <ProvincePicker
+                id="kn-province"
+                value={params.province ?? ""}
+                onChange={(v) => setParam({ province: v || undefined, region: undefined })}
+                provinces={provinces}
+                leading={locationLeading}
+              />
+            </div>
+          </>
         ) : null}
         {active ? (
           <Button
@@ -257,7 +313,7 @@ function ListEmpty({
   action: React.ReactNode;
 }) {
   const setParam = useSetParam(params);
-  const filtered = Boolean(params.q || params.field || params.status || params.scope);
+  const filtered = isFiltered(params);
   return (
     <EmptyState
       icon={icon}
@@ -296,6 +352,8 @@ function RowActions({
   canDuplicate,
   seniority,
   canPublishCompany = false,
+  provinceId,
+  provinces,
 }: {
   row: RowRef;
   onEdit?: () => void;
@@ -303,6 +361,9 @@ function RowActions({
   canDuplicate?: boolean;
   seniority?: string | null;
   canPublishCompany?: boolean;
+  /** Tiêu chí: nơi làm việc của bản gốc (null = Toàn quốc) - cho phép nhân bản sang tỉnh khác. */
+  provinceId?: string | null;
+  provinces?: ProvinceOpt[];
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
@@ -310,6 +371,8 @@ function RowActions({
     null,
   );
   const [dupLevel, setDupLevel] = React.useState<Seniority | "">("");
+  const [dupProvince, setDupProvince] = React.useState(provinceId ?? "");
+  const withProvince = row.type === "criteria" && Boolean(provinces);
   const [attested, setAttested] = React.useState(false);
   const [reason, setReason] = React.useState("");
   const [reasonError, setReasonError] = React.useState<string | undefined>();
@@ -385,10 +448,12 @@ function RowActions({
             <DropdownMenuItem
               onSelect={() => {
                 setDupLevel("");
+                setDupProvince(provinceId ?? "");
                 setDialog("duplicate");
               }}
             >
-              <Icon icon={Copy01Icon} /> Nhân bản sang cấp bậc khác
+              <Icon icon={Copy01Icon} />{" "}
+              {withProvince ? "Nhân bản sang cấp bậc / nơi khác" : "Nhân bản sang cấp bậc khác"}
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuSeparator />
@@ -504,8 +569,8 @@ function RowActions({
         <ResponsiveDialog
           open={dialog === "duplicate"}
           onOpenChange={(o) => !o && close()}
-          title="Nhân bản sang cấp bậc khác"
-          description={`Tạo bản nháp từ "${row.name}" rồi mở để bạn chỉnh cho cấp bậc mới.`}
+          title={withProvince ? "Nhân bản sang cấp bậc / nơi làm việc khác" : "Nhân bản sang cấp bậc khác"}
+          description={`Tạo bản nháp từ "${row.name}" rồi mở để bạn chỉnh cho ${withProvince ? "cấp bậc hoặc nơi làm việc mới" : "cấp bậc mới"}.`}
           footer={
             <>
               <Button variant="outline" size="lg" onClick={close}>
@@ -514,12 +579,22 @@ function RowActions({
               <Button
                 variant="brand"
                 size="lg"
-                disabled={pending || (dupLevel || null) === (seniority ?? null)}
+                disabled={
+                  pending ||
+                  ((dupLevel || null) === (seniority ?? null) && (!withProvince || dupProvince === (provinceId ?? "")))
+                }
                 onClick={async () => {
                   const type = row.type === "criteria" ? "criteria" : "guideline";
-                  const r = await run(() => duplicateEntityAction({ type, id: row.id, seniority: dupLevel || null }), {
-                    refresh: false,
-                  });
+                  const r = await run(
+                    () =>
+                      duplicateEntityAction({
+                        type,
+                        id: row.id,
+                        seniority: dupLevel || null,
+                        ...(withProvince ? { provinceId: dupProvince || null } : {}),
+                      }),
+                    { refresh: false },
+                  );
                   if (r.ok) {
                     close();
                     router.push(`/admin/tri-thuc/${type === "criteria" ? "tieu-chi" : "bo-cuc"}/${r.data.id}`);
@@ -531,14 +606,23 @@ function RowActions({
             </>
           }
         >
-          <div className="pb-2">
+          <div className="flex flex-col gap-4 pb-2">
             <Field
               id="dup-level"
               label="Cấp bậc của bản sao"
-              hint={`Bản gốc: ${seniorityText(seniority ?? null)}. Mỗi đối tượng chỉ có một bộ cho mỗi cấp bậc.`}
+              hint={`Bản gốc: ${seniorityText(seniority ?? null)}. Mỗi đối tượng chỉ có một bộ cho mỗi cấp bậc${withProvince ? " và nơi làm việc" : ""}.`}
             >
               <SenioritySelect id="dup-level" value={dupLevel} onChange={setDupLevel} />
             </Field>
+            {withProvince && provinces ? (
+              <Field
+                id="dup-province"
+                label="Nơi làm việc của bản sao"
+                hint={`Bản gốc: ${provinceId ? (provinces.find((p) => p.id === provinceId)?.name ?? "-") : NATIONWIDE_LABEL}.`}
+              >
+                <ProvincePicker id="dup-province" value={dupProvince} onChange={setDupProvince} provinces={provinces} />
+              </Field>
+            ) : null}
           </div>
         </ResponsiveDialog>
       ) : null}
@@ -890,6 +974,8 @@ export type CompanyRow = {
   fieldName: string | null;
   size: string | null;
   website: string | null;
+  /** Tên tỉnh/thành nơi làm việc (rỗng = chưa rõ). */
+  provinceNames: string[];
   status: KStatus;
   criteria: number;
   updatedLabel: string;
@@ -899,6 +985,24 @@ export type CompanyRow = {
 
 type CompanyEdit = { id?: string; status?: KStatus; value: CompanyFormValue };
 
+/** Tên tỉnh/thành rút gọn: 2 tên đầu + "+N". */
+function LocationList({ names, empty = "Chưa rõ" }: { names: string[]; empty?: string }) {
+  if (!names.length) return <span className="text-muted-foreground">{empty}</span>;
+  return (
+    <span className="flex max-w-56 flex-wrap gap-1">
+      {names.slice(0, 2).map((n) => (
+        <ToneBadge key={n}>{n}</ToneBadge>
+      ))}
+      {names.length > 2 ? (
+        <ToneBadge>
+          +{formatNumber(names.length - 2)}
+          <span className="sr-only">: {names.slice(2).join(", ")}</span>
+        </ToneBadge>
+      ) : null}
+    </span>
+  );
+}
+
 export function CompaniesTab({
   rows,
   fields,
@@ -907,6 +1011,7 @@ export function CompaniesTab({
   pageSize,
   params,
   canPublishCompany,
+  provinces,
 }: {
   rows: CompanyRow[];
   fields: Opt[];
@@ -916,6 +1021,7 @@ export function CompaniesTab({
   params: Params;
   /** Quyền `knowledge.publishCompany` của người xem. */
   canPublishCompany: boolean;
+  provinces: ProvinceOpt[];
 }) {
   const pathname = usePathname();
   const { pending, run } = useAction();
@@ -986,7 +1092,8 @@ export function CompaniesTab({
                   <tr className="border-b bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
                     <th className="px-5 py-3">Công ty</th>
                     <th className={th}>Ngành</th>
-                    <th className={th}>Quy mô</th>
+                    <th className={th}>Nơi làm việc</th>
+                    <th className={`${th} hidden xl:table-cell`}>Quy mô</th>
                     <th className={`${th} text-right`}>Tiêu chí</th>
                     <th className={th}>Trạng thái</th>
                     <th className={`${th} hidden xl:table-cell`}>Cập nhật</th>
@@ -1005,7 +1112,10 @@ export function CompaniesTab({
                         </button>
                       </td>
                       <td className="max-w-48 truncate px-3 py-3">{r.fieldName ?? "-"}</td>
-                      <td className="px-3 py-3">{r.size ?? "-"}</td>
+                      <td className="px-3 py-3">
+                        <LocationList names={r.provinceNames} />
+                      </td>
+                      <td className="hidden px-3 py-3 xl:table-cell">{r.size ?? "-"}</td>
                       <td className="px-3 py-3 text-right font-mono tabular">{formatNumber(r.criteria)}</td>
                       <td className="px-3 py-3">
                         <StatusBadge status={r.status} />
@@ -1033,7 +1143,14 @@ export function CompaniesTab({
                       {r.name} <StatusBadge status={r.status} />
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {[r.fieldName, r.size, `${formatNumber(r.criteria)} bộ tiêu chí`].filter(Boolean).join(" · ")}
+                      {[
+                        r.fieldName,
+                        r.provinceNames.length ? r.provinceNames.join(", ") : null,
+                        r.size,
+                        `${formatNumber(r.criteria)} bộ tiêu chí`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {r.updatedLabel}
@@ -1074,6 +1191,7 @@ export function CompaniesTab({
               value={edit.value}
               onChange={(v) => setEditState({ ...edit, value: v })}
               fields={fields}
+              provinces={provinces}
               errors={errors}
             />
             <CompanyPublishGate
@@ -1097,7 +1215,13 @@ export type CriteriaRow = {
   id: string;
   title: string;
   scope: keyof typeof CRITERIA_SCOPE_LABELS;
+  /** "Ngành · Vị trí · Công ty" - phần đã chọn. */
   targetName: string;
+  /** null = Toàn quốc */
+  provinceId: string | null;
+  provinceName: string | null;
+  /** Có gắn công ty → xuất bản cần quyền + xác nhận, có "Tạm ẩn". */
+  hasCompany: boolean;
   seniority: string | null;
   items: number;
   must: number;
@@ -1107,6 +1231,11 @@ export type CriteriaRow = {
   updatedBy: string | null;
 };
 
+/** Huy hiệu nơi làm việc của bộ tiêu chí: tỉnh/thành hoặc "Toàn quốc". */
+function LocationBadge({ name }: { name: string | null }) {
+  return name ? <ToneBadge tone="info">{name}</ToneBadge> : <ToneBadge>{NATIONWIDE_LABEL}</ToneBadge>;
+}
+
 export function CriteriaTab({
   rows,
   total,
@@ -1114,6 +1243,7 @@ export function CriteriaTab({
   pageSize,
   params,
   canPublishCompany,
+  provinces,
 }: {
   rows: CriteriaRow[];
   total: number;
@@ -1121,6 +1251,7 @@ export function CriteriaTab({
   pageSize: number;
   params: Params;
   canPublishCompany: boolean;
+  provinces: ProvinceOpt[];
 }) {
   const pathname = usePathname();
   const href = (id: string) => `/admin/tri-thuc/tieu-chi/${id}`;
@@ -1129,7 +1260,7 @@ export function CriteriaTab({
     id: r.id,
     name: r.title,
     status: r.status,
-    companyContent: r.scope === "COMPANY",
+    companyContent: r.hasCompany,
   });
   return (
     <KnowledgeResults>
@@ -1140,7 +1271,7 @@ export function CriteriaTab({
             icon={CheckListIcon}
             title="Chưa có bộ tiêu chí"
             filteredTitle="Không có bộ tiêu chí khớp bộ lọc"
-            description="Bộ tiêu chí cho biết nhà tuyển dụng ưu tiên gì ở một ngành, vị trí hoặc công ty."
+            description="Bộ tiêu chí cho biết nhà tuyển dụng ưu tiên gì ở một ngành, vị trí, công ty và nơi làm việc."
             action={
               <Button asChild variant="outline" size="lg">
                 <Link href="/admin/tri-thuc/tieu-chi/moi">Thêm bộ tiêu chí</Link>
@@ -1155,6 +1286,7 @@ export function CriteriaTab({
                   <tr className="border-b bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
                     <th className="px-5 py-3">Bộ tiêu chí</th>
                     <th className={th}>Áp dụng cho</th>
+                    <th className={th}>Nơi làm việc</th>
                     <th className={th}>Cấp bậc</th>
                     <th className={`${th} text-right`}>Tiêu chí</th>
                     <th className={th}>Trạng thái</th>
@@ -1174,10 +1306,17 @@ export function CriteriaTab({
                         </Link>
                       </td>
                       <td className="px-3 py-3">
-                        <span className="flex max-w-60 items-center gap-2">
-                          <ToneBadge>{CRITERIA_SCOPE_LABELS[r.scope]}</ToneBadge>
-                          <span className="truncate">{r.targetName}</span>
+                        <span className="flex max-w-64 items-center gap-2">
+                          <ToneBadge tone={r.hasCompany ? "brand" : "neutral"}>
+                            {CRITERIA_SCOPE_LABELS[r.scope]}
+                          </ToneBadge>
+                          <span className="truncate" title={r.targetName}>
+                            {r.targetName}
+                          </span>
                         </span>
+                      </td>
+                      <td className="px-3 py-3">
+                        <LocationBadge name={r.provinceName} />
                       </td>
                       <td className="px-3 py-3">{seniorityText(r.seniority)}</td>
                       <td className="px-3 py-3 text-right font-mono tabular">
@@ -1199,6 +1338,8 @@ export function CriteriaTab({
                           canDuplicate
                           seniority={r.seniority}
                           canPublishCompany={canPublishCompany}
+                          provinceId={r.provinceId}
+                          provinces={provinces}
                         />
                       </td>
                     </tr>
@@ -1214,12 +1355,14 @@ export function CriteriaTab({
                       {r.title} <StatusBadge status={r.status} />
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {CRITERIA_SCOPE_LABELS[r.scope]}: {r.targetName} · {seniorityText(r.seniority)} ·{" "}
-                      {formatNumber(r.items)} tiêu chí
+                      {r.targetName} · {seniorityText(r.seniority)} · {formatNumber(r.items)} tiêu chí
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      {r.updatedLabel}
-                      {r.updatedBy ? ` · ${r.updatedBy}` : ""}
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <LocationBadge name={r.provinceName} />
+                      <span className="text-xs text-muted-foreground">
+                        {r.updatedLabel}
+                        {r.updatedBy ? ` · ${r.updatedBy}` : ""}
+                      </span>
                     </span>
                   </Link>
                   <RowActions
@@ -1228,6 +1371,8 @@ export function CriteriaTab({
                     canDuplicate
                     seniority={r.seniority}
                     canPublishCompany={canPublishCompany}
+                    provinceId={r.provinceId}
+                    provinces={provinces}
                   />
                 </li>
               ))}

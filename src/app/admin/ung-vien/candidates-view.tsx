@@ -34,6 +34,7 @@ import { ConfirmDialog, MoreMenu, ReauthField, ResponsiveDialog } from "@/compon
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CandidateFilter } from "@/server/candidates/filter";
+import { SENIORITIES, SENIORITY_LABELS } from "@/server/knowledge/schema";
 import { deleteCandidates, exportCandidatesCsv, setCandidatesLocked, tagCandidates } from "@/server/admin/candidates";
 import { saveSegment } from "@/server/messaging/actions";
 import { Combobox } from "../_components/combobox";
@@ -55,7 +56,28 @@ export type CandidateRow = {
   status: "ACTIVE" | "LOCKED";
   hasProfile: boolean;
   isAdmin: boolean;
+  /** Dùng Kết nối AI tra cứu trong mcp.jobSeekingDays ngày gần nhất. */
+  jobSeeking: boolean;
 };
+
+/** Tham số URL của bộ lọc (để đếm số điều kiện đang bật). */
+const FILTER_PARAMS = [
+  "field",
+  "school",
+  "tag",
+  "consent",
+  "status",
+  "from",
+  "to",
+  "minCv",
+  "profile",
+  "seeking",
+  "iField",
+  "iRole",
+  "iCompany",
+  "iProvince",
+  "iLevel",
+];
 
 type Opt = { id: string; name: string };
 
@@ -80,26 +102,20 @@ export function CandidatesView({
   pageSize: number;
   params: Record<string, string | undefined>;
   filter: CandidateFilter;
-  options: { fields: Opt[]; schools: Opt[]; tags: Array<{ id: string; name: string; color: string }> };
+  options: {
+    fields: Opt[];
+    schools: Opt[];
+    tags: Array<{ id: string; name: string; color: string }>;
+    roles: Opt[];
+    provinces: Opt[];
+  };
   perms: { edit: boolean; del: boolean; exp: boolean; segment: boolean };
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [q, setQ] = React.useState(params.q ?? "");
-  const [showFilters, setShowFilters] = React.useState(
-    Boolean(
-      params.field ||
-      params.school ||
-      params.tag ||
-      params.consent ||
-      params.status ||
-      params.from ||
-      params.to ||
-      params.minCv ||
-      params.profile,
-    ),
-  );
+  const [showFilters, setShowFilters] = React.useState(FILTER_PARAMS.some((k) => Boolean(params[k])));
   const [delOpen, setDelOpen] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState<null | "selected" | "filter">(null);
   const [segOpen, setSegOpen] = React.useState(false);
@@ -117,9 +133,7 @@ export function CandidatesView({
 
   const ids = Array.from(selected);
   const allChecked = rows.length > 0 && rows.every((r) => selected.has(r.id));
-  const activeFilterCount = ["field", "school", "tag", "consent", "status", "from", "to", "minCv", "profile"].filter(
-    (k) => params[k],
-  ).length;
+  const activeFilterCount = FILTER_PARAMS.filter((k) => params[k]).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -262,6 +276,69 @@ export function CandidatesView({
               defaultValue={params.minCv}
               onBlur={(e) => setParam({ minCv: e.target.value && e.target.value !== "0" ? e.target.value : undefined })}
             />
+            <p className="col-span-full border-t pt-3 text-xs font-semibold text-muted-foreground">
+              Nhu cầu tìm việc (từ Kết nối AI)
+            </p>
+            <Field id="f-seeking" label="Đang tìm việc">
+              <Select
+                value={params.seeking ?? "all"}
+                onValueChange={(v) => setParam({ seeking: v === "all" ? undefined : v })}
+              >
+                <SelectTrigger id="f-seeking" className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả</SelectItem>
+                  <SelectItem value="yes">Đang tìm việc</SelectItem>
+                  <SelectItem value="no">Không tra cứu gần đây</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field id="f-ifield" label="Ngành quan tâm">
+              <Combobox
+                id="f-ifield"
+                value={params.iField ?? ""}
+                onChange={(v) => setParam({ iField: v || undefined })}
+                options={options.fields}
+                allLabel="Tất cả ngành"
+              />
+            </Field>
+            <Field id="f-irole" label="Vị trí quan tâm">
+              <Combobox
+                id="f-irole"
+                value={params.iRole ?? ""}
+                onChange={(v) => setParam({ iRole: v || undefined })}
+                options={options.roles}
+                allLabel="Tất cả vị trí"
+              />
+            </Field>
+            <Field id="f-iprovince" label="Khu vực quan tâm">
+              <Combobox
+                id="f-iprovince"
+                value={params.iProvince ?? ""}
+                onChange={(v) => setParam({ iProvince: v || undefined })}
+                options={options.provinces}
+                allLabel="Tất cả khu vực"
+              />
+            </Field>
+            <Field id="f-ilevel" label="Cấp bậc quan tâm">
+              <Select
+                value={params.iLevel ?? "all"}
+                onValueChange={(v) => setParam({ iLevel: v === "all" ? undefined : v })}
+              >
+                <SelectTrigger id="f-ilevel" className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả cấp bậc</SelectItem>
+                  {SENIORITIES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {SENIORITY_LABELS[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
           </div>
         ) : null}
       </section>
@@ -412,6 +489,7 @@ export function CandidatesView({
                               {r.name}
                               {r.status === "LOCKED" ? <ToneBadge tone="danger">Đã khoá</ToneBadge> : null}
                               {r.isAdmin ? <ToneBadge tone="info">Admin</ToneBadge> : null}
+                              {r.jobSeeking ? <ToneBadge tone="brand">Đang tìm việc</ToneBadge> : null}
                             </span>
                             <span className="truncate text-xs text-muted-foreground">
                               {r.email}
@@ -484,6 +562,7 @@ export function CandidatesView({
                     <span className="flex flex-wrap items-center gap-2 font-semibold">
                       {r.name}
                       {r.status === "LOCKED" ? <ToneBadge tone="danger">Đã khoá</ToneBadge> : null}
+                      {r.jobSeeking ? <ToneBadge tone="brand">Đang tìm việc</ToneBadge> : null}
                     </span>
                     <span className="truncate text-xs text-muted-foreground">{r.email}</span>
                     <span className="flex flex-wrap gap-1">

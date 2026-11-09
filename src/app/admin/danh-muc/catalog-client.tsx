@@ -14,27 +14,38 @@ import {
   Search01Icon,
   Upload01Icon,
   CheckmarkCircle02Icon,
+  Location01Icon,
+  ViewIcon,
+  ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Icon } from "@/components/icon";
 import { EmptyState } from "@/components/page";
 import { ConfirmDialog, ResponsiveDialog } from "@/components/dialogs";
 import { formatDate, formatNumber } from "@/lib/format";
+import { cn, foldVi } from "@/lib/utils";
 import {
   deleteField,
+  deleteProvince,
   deleteSchool,
   deleteSkill,
   importSchools,
   moveField,
+  moveProvince,
   reviewPending,
+  setProvinceActive,
   upsertField,
+  upsertProvince,
   upsertSchool,
   upsertSkill,
 } from "@/server/admin/catalog";
 import { Combobox } from "../_components/combobox";
 import { Field, TextAreaField, TextField, useAction } from "../_components/client";
 import { Pagination, ToneBadge } from "../_components/ui";
+import { TagsInput } from "../tri-thuc/_components/inputs";
 
 /* ---------------- Lĩnh vực ---------------- */
 
@@ -706,6 +717,333 @@ export function PendingTab({
           </Field>
         </div>
       </ResponsiveDialog>
+    </section>
+  );
+}
+
+/* ---------------- Tỉnh/thành ---------------- */
+
+const REGION_OPTIONS = [
+  { value: "NORTH", label: "Miền Bắc" },
+  { value: "CENTRAL", label: "Miền Trung - Tây Nguyên" },
+  { value: "SOUTH", label: "Miền Nam" },
+] as const;
+type RegionValue = (typeof REGION_OPTIONS)[number]["value"];
+const regionLabel = (r: RegionValue | null) => REGION_OPTIONS.find((o) => o.value === r)?.label ?? "Không thuộc miền";
+
+export type ProvinceRow = {
+  id: string;
+  slug: string;
+  name: string;
+  region: RegionValue | null;
+  aliases: string[];
+  isRemote: boolean;
+  isActive: boolean;
+  criteria: number;
+  companies: number;
+  interests: number;
+};
+
+type ProvinceEdit = {
+  id?: string;
+  slug: string;
+  name: string;
+  region: RegionValue | "";
+  aliases: string[];
+  isRemote: boolean;
+};
+
+/** Không dấu, gộp ký tự đặc biệt - tìm theo tên, mã, tên gọi khác. */
+const searchKey = (s: string) =>
+  foldVi(s)
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+export function ProvincesTab({ provinces }: { provinces: ProvinceRow[] }) {
+  const { pending, run } = useAction();
+  const [q, setQ] = React.useState("");
+  const [edit, setEdit] = React.useState<ProvinceEdit | null>(null);
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const [del, setDel] = React.useState<ProvinceRow | null>(null);
+  const key = searchKey(q);
+  const shown = key
+    ? provinces.filter((p) => [p.name, p.slug, ...p.aliases].some((x) => searchKey(x).includes(key)))
+    : provinces;
+  const active = provinces.filter((p) => p.isActive).length;
+  const openNew = () => setEdit({ slug: "", name: "", region: "", aliases: [], isRemote: false });
+  const used = (p: ProvinceRow) => p.criteria + p.companies + p.interests > 0;
+
+  return (
+    <section className="flex flex-col rounded-2xl border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
+        <div className="min-w-0">
+          <h2 className="font-semibold">Tỉnh/thành - nơi làm việc</h2>
+          <p className="text-sm text-muted-foreground">
+            34 tỉnh/thành sau sáp nhập 2025 và &quot;Làm việc từ xa&quot;. Tên gọi khác (tên tỉnh cũ, viết tắt) giúp
+            nhận ra khu vực người dùng nhắc tới, VD Bình Dương → TP. Hồ Chí Minh. Đang dùng {formatNumber(active)}/
+            {formatNumber(provinces.length)}.
+          </p>
+        </div>
+        <Button variant="brand" size="lg" onClick={openNew}>
+          <Icon icon={Add01Icon} /> Thêm tỉnh/thành
+        </Button>
+      </div>
+      <div className="px-5 pt-4">
+        <label htmlFor="prv-q" className="sr-only">
+          Tìm tỉnh/thành
+        </label>
+        <div className="relative max-w-md">
+          <Icon icon={Search01Icon} className="absolute top-3 left-3 text-muted-foreground" />
+          <Input
+            id="prv-q"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Tìm theo tên, mã, tên cũ"
+            className="pl-9"
+          />
+        </div>
+        {key ? <p className="mt-2 text-xs text-muted-foreground">Đang lọc - bỏ tìm kiếm để đổi thứ tự.</p> : null}
+      </div>
+      {shown.length ? (
+        <ul className="mt-4 divide-y border-t">
+          {shown.map((p) => {
+            const i = provinces.indexOf(p);
+            return (
+              <li
+                key={p.id}
+                className={cn("flex flex-wrap items-center gap-3 px-5 py-3", !p.isActive && "bg-muted/30")}
+              >
+                <div className="flex flex-col">
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Đưa ${p.name} lên`}
+                    disabled={Boolean(key) || i === 0 || pending}
+                    onClick={() => run(() => moveProvince({ id: p.id, direction: "up" }))}
+                  >
+                    <Icon icon={ArrowUp01Icon} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Đưa ${p.name} xuống`}
+                    disabled={Boolean(key) || i === provinces.length - 1 || pending}
+                    onClick={() => run(() => moveProvince({ id: p.id, direction: "down" }))}
+                  >
+                    <Icon icon={ArrowDown01Icon} />
+                  </Button>
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className={cn("font-semibold", !p.isActive && "text-muted-foreground")}>{p.name}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{p.slug}</span>
+                    <ToneBadge tone={p.isRemote ? "info" : "neutral"}>
+                      {p.isRemote ? "Từ xa" : regionLabel(p.region)}
+                    </ToneBadge>
+                    {!p.isActive ? <ToneBadge tone="warning">Đã ẩn</ToneBadge> : null}
+                  </span>
+                  {p.aliases.length ? (
+                    <span className="flex flex-wrap gap-1">
+                      {p.aliases.slice(0, 8).map((a) => (
+                        <ToneBadge key={a}>{a}</ToneBadge>
+                      ))}
+                      {p.aliases.length > 8 ? <ToneBadge>+{formatNumber(p.aliases.length - 8)}</ToneBadge> : null}
+                    </span>
+                  ) : null}
+                </div>
+                <Link
+                  prefetch={false}
+                  href={`/admin/tri-thuc?tab=tieu-chi&province=${p.id}`}
+                  className="text-sm text-muted-foreground hover:text-primary"
+                >
+                  {formatNumber(p.criteria)} bộ tiêu chí · {formatNumber(p.companies)} công ty
+                </Link>
+                <span className="flex gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Sửa ${p.name}`}
+                    onClick={() =>
+                      setEdit({
+                        id: p.id,
+                        slug: p.slug,
+                        name: p.name,
+                        region: p.region ?? "",
+                        aliases: p.aliases,
+                        isRemote: p.isRemote,
+                      })
+                    }
+                  >
+                    <Icon icon={Edit02Icon} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={p.isActive ? `Ẩn ${p.name}` : `Hiện lại ${p.name}`}
+                    title={p.isActive ? "Ẩn khỏi ô chọn" : "Hiện lại"}
+                    disabled={pending}
+                    onClick={() => run(() => setProvinceActive({ id: p.id, isActive: !p.isActive }))}
+                  >
+                    <Icon icon={p.isActive ? ViewOffSlashIcon : ViewIcon} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={used(p) ? `Không xoá được ${p.name} vì đang được dùng` : `Xoá ${p.name}`}
+                    title={used(p) ? "Đang được dùng - chỉ ẩn được" : undefined}
+                    disabled={used(p)}
+                    onClick={() => setDel(p)}
+                  >
+                    <Icon icon={Delete02Icon} />
+                  </Button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <EmptyState
+          icon={Location01Icon}
+          title={key ? "Không tìm thấy tỉnh/thành" : "Chưa có tỉnh/thành"}
+          description={
+            key ? "Bạn thử tên khác hoặc tên tỉnh cũ." : "Chạy seed dữ liệu hoặc thêm từng tỉnh/thành bằng nút ở trên."
+          }
+          action={
+            key ? undefined : (
+              <Button variant="outline" size="lg" onClick={openNew}>
+                Thêm tỉnh/thành
+              </Button>
+            )
+          }
+        />
+      )}
+
+      <ResponsiveDialog
+        open={edit !== null}
+        onOpenChange={(o) => {
+          if (!o) {
+            setEdit(null);
+            setErrors({});
+          }
+        }}
+        title={edit?.id ? "Sửa tỉnh/thành" : "Thêm tỉnh/thành"}
+        description="Tên gọi khác dùng để nhận diện khu vực người dùng và AI nhắc tới (tên tỉnh cũ, viết tắt)."
+        footer={
+          <>
+            <Button variant="outline" size="lg" onClick={() => setEdit(null)}>
+              Huỷ
+            </Button>
+            <Button
+              variant="brand"
+              size="lg"
+              disabled={pending || !edit?.name.trim()}
+              onClick={async () => {
+                if (!edit) return;
+                const r = await run(() =>
+                  upsertProvince({
+                    id: edit.id,
+                    name: edit.name,
+                    slug: edit.id ? undefined : edit.slug || undefined,
+                    region: edit.isRemote ? null : edit.region || null,
+                    aliases: edit.aliases,
+                    isRemote: edit.isRemote,
+                  }),
+                );
+                if (r.ok) {
+                  setEdit(null);
+                  setErrors({});
+                } else setErrors(r.fieldErrors ?? {});
+              }}
+            >
+              Lưu tỉnh/thành
+            </Button>
+          </>
+        }
+      >
+        {edit ? (
+          <div className="flex flex-col gap-4 pb-2">
+            <TextField
+              id="prv-name"
+              label="Tên"
+              value={edit.name}
+              error={errors.name}
+              maxLength={80}
+              placeholder="VD: TP. Hồ Chí Minh"
+              onChange={(e) => setEdit({ ...edit, name: e.target.value })}
+            />
+            <TextField
+              id="prv-slug"
+              label="Mã (slug)"
+              className="[&_input]:font-mono"
+              value={edit.slug}
+              error={errors.slug}
+              maxLength={60}
+              disabled={Boolean(edit.id)}
+              hint={
+                edit.id
+                  ? "Mã không đổi sau khi tạo - AI nhập liệu và MCP tham chiếu theo mã."
+                  : "Để trống để tự tạo từ tên."
+              }
+              onChange={(e) => setEdit({ ...edit, slug: e.target.value })}
+            />
+            <Field id="prv-region" label="Miền" error={errors.region}>
+              <Select
+                value={edit.isRemote ? "none" : edit.region || "none"}
+                disabled={edit.isRemote}
+                onValueChange={(v) => setEdit({ ...edit, region: v === "none" ? "" : (v as RegionValue) })}
+              >
+                <SelectTrigger id="prv-region" className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Không thuộc miền</SelectItem>
+                  {REGION_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field
+              id="prv-aliases"
+              label="Tên gọi khác"
+              error={errors.aliases}
+              hint="Tên tỉnh cũ đã sáp nhập, viết tắt, tên tiếng Anh. Enter hoặc dấu phẩy để thêm. Tối đa 40."
+            >
+              <TagsInput
+                id="prv-aliases"
+                value={edit.aliases}
+                onChange={(v) => setEdit({ ...edit, aliases: v })}
+                max={40}
+                maxLength={60}
+                invalid={Boolean(errors.aliases)}
+              />
+            </Field>
+            <label htmlFor="prv-remote" className="flex items-start gap-3 rounded-2xl border p-3 text-sm">
+              <Checkbox
+                id="prv-remote"
+                checked={edit.isRemote}
+                onCheckedChange={(c) => setEdit({ ...edit, isRemote: c === true })}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">Làm việc từ xa</span>
+                <span className="text-muted-foreground">Mục đặc biệt, không thuộc miền nào.</span>
+              </span>
+            </label>
+          </div>
+        ) : null}
+      </ResponsiveDialog>
+
+      <ConfirmDialog
+        open={del !== null}
+        onOpenChange={(o) => !o && setDel(null)}
+        title={`Xoá "${del?.name}"?`}
+        description="Tỉnh/thành chưa được dùng ở bộ tiêu chí, công ty hay nhu cầu tìm việc nào. Xoá vĩnh viễn, không khôi phục được."
+        confirmLabel="Xoá tỉnh/thành"
+        onConfirm={async () => (del ? (await run(() => deleteProvince({ id: del.id }))).ok : true)}
+      />
     </section>
   );
 }

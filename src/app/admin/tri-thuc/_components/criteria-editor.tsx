@@ -13,12 +13,20 @@ import { formatNumber } from "@/lib/format";
 import { Combobox } from "@/app/admin/_components/combobox";
 import { Field, TextAreaField, TextField } from "@/app/admin/_components/client";
 import { ToneBadge, type Tone } from "@/app/admin/_components/ui";
-import { CRITERIA_SCOPE_LABELS, CRITERION_KINDS, CRITERION_KIND_LABELS } from "@/server/knowledge/schema";
+import {
+  CRITERIA_SCOPE_LABELS,
+  CRITERION_KINDS,
+  CRITERION_KIND_LABELS,
+  SENIORITY_LABELS,
+  criteriaScopeOf,
+} from "@/server/knowledge/schema";
 import { findDiscrimination, lintCriterion, type LintIssue } from "@/server/knowledge/lint";
-import { MoveButtons, SegmentedControl, SenioritySelect, TagsInput, focusSoon, moveItem, useAnnouncer } from "./inputs";
+import { MoveButtons, SenioritySelect, TagsInput, focusSoon, moveItem, useAnnouncer } from "./inputs";
+import { ProvincePicker } from "./province-picker";
 import { StarRating } from "./star-rating";
 import {
   emptyCriterion,
+  provinceLabel,
   type CriteriaFormValue,
   type CriterionFormItem,
   type FieldErrors,
@@ -220,7 +228,7 @@ export function CriteriaEditor({
 }: {
   value: CriteriaFormValue;
   onChange: (v: CriteriaFormValue) => void;
-  options: Pick<KnowledgeOptions, "fields" | "roles" | "companies">;
+  options: Pick<KnowledgeOptions, "fields" | "roles" | "companies" | "provinces">;
   errors?: FieldErrors;
   idPrefix?: string;
 }) {
@@ -228,9 +236,13 @@ export function CriteriaEditor({
   const id = (s: string) => `${idPrefix}-${s}`;
   const { announce, region } = useAnnouncer();
   const fieldName = React.useMemo(() => new Map(options.fields.map((f) => [f.id, f.name])), [options.fields]);
+  // Đã chọn ngành → chỉ hiện vị trí của ngành đó; chưa chọn → mọi vị trí (kèm tên ngành).
   const roleOptions = React.useMemo(
-    () => options.roles.map((r) => ({ id: r.id, name: `${r.name} · ${fieldName.get(r.fieldId) ?? ""}` })),
-    [options.roles, fieldName],
+    () =>
+      value.fieldId
+        ? options.roles.filter((r) => r.fieldId === value.fieldId || r.id === value.roleId)
+        : options.roles.map((r) => ({ id: r.id, name: `${r.name} · ${fieldName.get(r.fieldId) ?? ""}` })),
+    [options.roles, fieldName, value.fieldId, value.roleId],
   );
   const setItem = (i: number, it: CriterionFormItem) =>
     set(
@@ -254,54 +266,104 @@ export function CriteriaEditor({
     toast("Đã sắp theo số sao", { action: { label: "Hoàn tác", onClick: () => onChange(prev) } });
   };
 
-  const targetKey = value.scope === "FIELD" ? "fieldId" : value.scope === "ROLE" ? "roleId" : "companyId";
+  const role = options.roles.find((r) => r.id === value.roleId);
+  const company = options.companies.find((c) => c.id === value.companyId);
+  const companyFieldMismatch = Boolean(company?.fieldId && value.fieldId && company.fieldId !== value.fieldId);
+  const companyProvinces = (company?.provinceIds ?? []).map((pid) => provinceLabel(options.provinces, pid));
+  const scope = criteriaScopeOf({ roleId: value.roleId, companyId: value.companyId });
+  const summary = value.fieldId
+    ? [
+        role ? role.name : `Ngành ${fieldName.get(value.fieldId) ?? ""}`.trim(),
+        company?.name,
+        provinceLabel(options.provinces, value.provinceId),
+        value.seniority ? SENIORITY_LABELS[value.seniority] : "Mọi cấp bậc",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+
+  const pickField = (fieldId: string) =>
+    onChange({ ...value, fieldId, roleId: role && role.fieldId !== fieldId ? "" : value.roleId });
+  const pickRole = (roleId: string) => {
+    const r = options.roles.find((x) => x.id === roleId);
+    onChange({ ...value, roleId, fieldId: r ? r.fieldId : value.fieldId });
+  };
+  const pickCompany = (companyId: string) => {
+    const c = options.companies.find((x) => x.id === companyId);
+    onChange({ ...value, companyId, fieldId: value.fieldId || c?.fieldId || "" });
+  };
+
   return (
     <div className="flex flex-col gap-5">
       {region}
       <Panel
         title="Áp dụng cho"
-        description="Tiêu chí cụ thể dần: ngành → vị trí → công ty. MCP gộp các cấp khi trả lời."
+        description="Chọn rõ ngành (bắt buộc), rồi thu hẹp theo vị trí, công ty, nơi làm việc, cấp bậc nếu cần. MCP gộp từ chung tới cụ thể khi trả lời."
       >
         <div className="flex flex-col gap-4">
-          <SegmentedControl
-            label="Phạm vi"
-            value={value.scope}
-            onChange={(v) => set("scope", v)}
-            options={(["FIELD", "ROLE", "COMPANY"] as const).map((s) => ({
-              value: s,
-              label: CRITERIA_SCOPE_LABELS[s],
-            }))}
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id={id("target")} label={CRITERIA_SCOPE_LABELS[value.scope]} error={errors[targetKey]}>
-              {value.scope === "FIELD" ? (
-                <Combobox
-                  id={id("target")}
-                  value={value.fieldId}
-                  onChange={(v) => set("fieldId", v)}
-                  options={options.fields}
-                  placeholder="Chọn ngành"
-                  invalid={Boolean(errors[targetKey])}
-                />
-              ) : value.scope === "ROLE" ? (
-                <Combobox
-                  id={id("target")}
-                  value={value.roleId}
-                  onChange={(v) => set("roleId", v)}
-                  options={roleOptions}
-                  placeholder="Chọn vị trí"
-                  invalid={Boolean(errors[targetKey])}
-                />
-              ) : (
-                <Combobox
-                  id={id("target")}
-                  value={value.companyId}
-                  onChange={(v) => set("companyId", v)}
-                  options={options.companies}
-                  placeholder={options.companies.length ? "Chọn công ty" : "Chưa có công ty nào"}
-                  invalid={Boolean(errors[targetKey])}
-                />
-              )}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <Field id={id("field")} label="Ngành (bắt buộc)" error={errors.fieldId}>
+              <Combobox
+                id={id("field")}
+                value={value.fieldId}
+                onChange={pickField}
+                options={options.fields}
+                placeholder="Chọn ngành"
+                invalid={Boolean(errors.fieldId)}
+              />
+            </Field>
+            <Field
+              id={id("role")}
+              label="Vị trí (tuỳ chọn)"
+              error={errors.roleId}
+              hint={value.fieldId ? undefined : "Chọn vị trí sẽ tự điền ngành của vị trí."}
+            >
+              <Combobox
+                id={id("role")}
+                value={value.roleId}
+                onChange={pickRole}
+                options={roleOptions}
+                allLabel="Mọi vị trí trong ngành"
+                invalid={Boolean(errors.roleId)}
+              />
+            </Field>
+            <Field
+              id={id("company")}
+              label="Công ty (tuỳ chọn)"
+              error={errors.companyId}
+              hint={
+                companyFieldMismatch ? (
+                  <span className="text-warning-foreground">
+                    Công ty có ngành chính là {fieldName.get(company!.fieldId!) ?? "ngành khác"} - vẫn lưu được, bạn
+                    kiểm tra lại.
+                  </span>
+                ) : company ? (
+                  "Xuất bản cần quyền và xác nhận nội dung về công ty."
+                ) : undefined
+              }
+            >
+              <Combobox
+                id={id("company")}
+                value={value.companyId}
+                onChange={pickCompany}
+                options={options.companies}
+                allLabel="Không gắn công ty"
+                invalid={Boolean(errors.companyId)}
+              />
+            </Field>
+            <Field
+              id={id("province")}
+              label="Nơi làm việc"
+              error={errors.provinceId}
+              hint={companyProvinces.length ? `Công ty tuyển ở: ${companyProvinces.join(", ")}` : undefined}
+            >
+              <ProvincePicker
+                id={id("province")}
+                value={value.provinceId}
+                onChange={(v) => set("provinceId", v)}
+                provinces={options.provinces}
+                invalid={Boolean(errors.provinceId)}
+              />
             </Field>
             <Field id={id("seniority")} label="Cấp bậc" error={errors.seniority}>
               <SenioritySelect
@@ -312,6 +374,22 @@ export function CriteriaEditor({
               />
             </Field>
           </div>
+          <p
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-muted/60 px-4 py-3 text-sm"
+            aria-live="polite"
+          >
+            <span className="text-muted-foreground">Áp dụng cho:</span>
+            {summary ? (
+              <>
+                <span className="font-semibold">{summary}</span>
+                <ToneBadge tone={scope === "COMPANY" ? "brand" : "neutral"}>
+                  Mức {CRITERIA_SCOPE_LABELS[scope]}
+                </ToneBadge>
+              </>
+            ) : (
+              <span className="text-muted-foreground">Chọn ngành để bắt đầu.</span>
+            )}
+          </p>
           <TextField
             id={id("title")}
             label="Tiêu đề"

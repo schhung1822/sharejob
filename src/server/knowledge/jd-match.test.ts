@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   confidenceLabel,
+  detectJdProvinces,
+  matchProvince,
+  normalizePlace,
   extractTools,
   extractYears,
   foldVi,
@@ -10,6 +13,68 @@ import {
   normalizedText,
   tokenize,
 } from "./jd-match";
+
+const provinces = [
+  { id: "p-hn", slug: "ha-noi", name: "Hà Nội", aliases: ["HN", "Hanoi", "Thủ đô"] },
+  {
+    id: "p-hcm",
+    slug: "ho-chi-minh",
+    name: "TP. Hồ Chí Minh",
+    aliases: ["HCM", "TPHCM", "TP HCM", "Hồ Chí Minh", "Sài Gòn", "Saigon", "Bình Dương"],
+  },
+  { id: "p-dn", slug: "da-nang", name: "Đà Nẵng", aliases: ["ĐN", "Danang", "Quảng Nam"] },
+  { id: "p-vl", slug: "vinh-long", name: "Vĩnh Long", aliases: ["Bến Tre", "Trà Vinh"] },
+  { id: "p-na", slug: "nghe-an", name: "Nghệ An", aliases: ["Vinh"] },
+  { id: "p-r", slug: "lam-viec-tu-xa", name: "Làm việc từ xa", aliases: ["Remote", "Từ xa", "WFH"], isRemote: true },
+];
+
+describe("khu vực làm việc", () => {
+  it("normalizePlace bỏ dấu, tiền tố TP/tỉnh, hậu tố Việt Nam", () => {
+    expect(normalizePlace("TP. Hồ Chí Minh")).toBe("ho chi minh");
+    expect(normalizePlace("Thành phố Đà Nẵng")).toBe("da nang");
+    expect(normalizePlace("Tỉnh Nghệ An")).toBe("nghe an");
+    expect(normalizePlace("Hanoi, Vietnam")).toBe("hanoi");
+  });
+
+  it("matchProvince: tên, viết tắt, tên cũ, chứa trọn tên, toàn quốc, không rõ", () => {
+    const pick = (t: string) => {
+      const m = matchProvince(provinces, t);
+      return m.kind === "province" ? m.province.id : m.kind;
+    };
+    expect(pick("hcm")).toBe("p-hcm");
+    expect(pick("TP.HCM")).toBe("p-hcm");
+    expect(pick("Saigon")).toBe("p-hcm");
+    expect(pick("binh duong")).toBe("p-hcm");
+    expect(pick("Hà Nội")).toBe("p-hn");
+    expect(pick("WFH")).toBe("p-r");
+    expect(pick("làm việc từ xa")).toBe("p-r");
+    expect(pick("Vinh")).toBe("p-na");
+    expect(pick("Trà Vinh")).toBe("p-vl");
+    expect(pick("văn phòng ở Đà Nẵng")).toBe("p-dn");
+    expect(pick("Toàn quốc")).toBe("nationwide");
+    expect(pick("bất kỳ")).toBe("nationwide");
+    expect(pick("")).toBe("unknown");
+    const miss = matchProvince(provinces, "Nam Hà Nội mới");
+    expect(miss.kind).toBe("province"); // chứa trọn "Hà Nội"
+    const none = matchProvince(provinces, "Long Biên");
+    expect(none.kind).toBe("unknown");
+  });
+
+  it("detectJdProvinces: ưu tiên nơi làm việc sau cue, che tên dài trước tên ngắn, bỏ viết tắt 2 ký tự", () => {
+    const jd = `Tuyển Backend Developer
+Công ty có văn phòng tại Hà Nội và TP.HCM.
+Địa điểm làm việc: Tòa nhà ABC, Quận 1, TP. Hồ Chí Minh
+Ưu tiên ứng viên quê Trà Vinh. HN team hỗ trợ.`;
+    const hits = detectJdProvinces(jd, provinces);
+    expect(hits[0]).toMatchObject({ province: { id: "p-hcm" }, cue: true });
+    expect(hits.map((h) => h.province.id)).toEqual(expect.arrayContaining(["p-hn", "p-vl"]));
+    // "Vinh" trong "Trà Vinh" không bị tính cho Nghệ An
+    expect(hits.map((h) => h.province.id)).not.toContain("p-na");
+    expect(hits.find((h) => h.province.id === "p-hn")?.mentions).toBe(1);
+    expect(detectJdProvinces("Làm việc remote 100%, lương thoả thuận", provinces)[0].province.id).toBe("p-r");
+    expect(detectJdProvinces("Không nêu nơi làm việc.", provinces)).toEqual([]);
+  });
+});
 
 const fields = [
   {

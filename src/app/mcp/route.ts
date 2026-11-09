@@ -217,7 +217,13 @@ async function handlePost(req: Request, started: number): Promise<Response> {
     return rpcError(400, -32700, "Nội dung yêu cầu không phải JSON hợp lệ.");
   }
 
-  const server = await buildMcpServer({ keyId: key.keyId, userId: key.userId, baseUrl: await appBaseUrl() });
+  const server = await buildMcpServer({
+    keyId: key.keyId,
+    userId: key.userId,
+    baseUrl: await appBaseUrl(),
+    // Ghi nhận nhu cầu tìm việc chạy sau khi trả response
+    defer: background,
+  });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

@@ -10,6 +10,7 @@
 import type { PrismaClient, Prisma } from "@prisma/client";
 import {
   criteriaDataSchema,
+  criteriaScopeOf,
   guidelineDataSchema,
   roleDataSchema,
   type CriterionItem,
@@ -1871,14 +1872,17 @@ export async function seedKnowledge(db: PrismaClient) {
     });
     if (!existed) created.roles++;
 
+    // Bộ tiêu chí khởi tạo: ngành + vị trí, không gắn công ty, Toàn quốc (provinceId = null), mọi cấp bậc.
     const hasCriteria = await db.hiringCriteria.findFirst({
-      where: { scope: "ROLE", roleId: row.id, seniority: null },
+      where: { roleId: row.id, companyId: null, provinceId: null, seniority: null },
       select: { id: true },
     });
     if (!hasCriteria) {
       const d = criteriaDataSchema.parse({
-        scope: "ROLE",
+        fieldId: fid,
         roleId: row.id,
+        companyId: null,
+        provinceId: null,
         seniority: null,
         title: `Tiêu chí tuyển ${r.name}`,
         summary: r.criteria.summary,
@@ -1887,8 +1891,10 @@ export async function seedKnowledge(db: PrismaClient) {
       });
       await db.hiringCriteria.create({
         data: {
-          scope: "ROLE",
+          scope: criteriaScopeOf(d),
+          fieldId: fid,
           roleId: row.id,
+          provinceId: null,
           seniority: null,
           title: d.title,
           summary: d.summary ?? null,

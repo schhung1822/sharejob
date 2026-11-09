@@ -48,11 +48,13 @@ export async function scheduleErase(
   }
   const now = new Date();
   // Khoá MCP ngừng hoạt động ngay (không chờ job xoá cứng); bỏ SĐT đã xác minh để số được dùng lại.
+  // Nhu cầu tìm việc (JobInterest) xoá ngay - job xoá cứng còn cascade theo User.
   await db.$transaction([
     db.mcpKey.updateMany({
       where: { userId, status: { not: "REVOKED" } },
       data: { status: "REVOKED", statusChangedBy: "system", statusReason: "Tài khoản bị xoá", statusChangedAt: now },
     }),
+    db.jobInterest.deleteMany({ where: { userId } }),
     db.user.update({
       where: { id: userId },
       data: {
@@ -61,6 +63,7 @@ export async function scheduleErase(
         phoneVerifiedAt: null,
         verifiedPhoneEnc: null,
         verifiedPhoneHash: null,
+        jobSeekingAt: null,
       },
     }),
   ]);

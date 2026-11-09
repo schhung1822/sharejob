@@ -23,16 +23,21 @@ export default async function CriteriaPage({
   const options = await loadKnowledgeOptions();
 
   if (id === "moi") {
-    // Điền sẵn từ link gợi ý (Tổng quan theo ngành): ?scope=ROLE&roleId=...&seniority=...
+    // Điền sẵn từ link gợi ý (Tổng quan): ?fieldId=...&roleId=...&companyId=...&provinceId=...&seniority=...
     const role = sp.roleId ? options.roles.find((r) => r.id === sp.roleId) : undefined;
-    const field = sp.fieldId ? options.fields.find((f) => f.id === sp.fieldId) : undefined;
+    const company = sp.companyId ? options.companies.find((c) => c.id === sp.companyId) : undefined;
+    const field = options.fields.find((f) => f.id === (role?.fieldId ?? sp.fieldId ?? company?.fieldId));
+    const province = sp.provinceId ? options.provinces.find((p) => p.id === sp.provinceId && p.isActive) : undefined;
+    const target = role?.name ?? (field ? `ngành ${field.name}` : "");
     const initial = criteriaFormFromData({
-      scope: sp.scope ?? (sp.fieldId && !sp.roleId ? "FIELD" : "ROLE"),
       roleId: role?.id ?? "",
       fieldId: field?.id ?? "",
-      companyId: sp.companyId ?? "",
+      companyId: company?.id ?? "",
+      provinceId: province?.id ?? "",
       seniority: sp.seniority ?? "",
-      title: role ? `Tiêu chí tuyển ${role.name}` : field ? `Tiêu chí chung ngành ${field.name}` : "",
+      title: target
+        ? `Tiêu chí tuyển ${target}${company ? ` - ${company.name}` : ""}${province ? ` - ${province.name}` : ""}`
+        : "",
     });
     return (
       <CriteriaEditorPage
@@ -48,19 +53,23 @@ export default async function CriteriaPage({
     where: { id },
     include: {
       role: { select: { id: true, name: true, fieldId: true } },
-      company: { select: { id: true, name: true } },
+      company: { select: { id: true, name: true, fieldId: true, provinces: { select: { id: true } } } },
     },
   });
   if (!row) notFound();
   // Đối tượng đã lưu trữ vẫn hiện tên trong ô chọn.
   if (row.role && !options.roles.some((r) => r.id === row.role!.id)) options.roles.push(row.role);
-  if (row.company && !options.companies.some((c) => c.id === row.company!.id)) options.companies.push(row.company);
+  if (row.company && !options.companies.some((c) => c.id === row.company!.id)) {
+    const { provinces, ...c } = row.company;
+    options.companies.push({ ...c, provinceIds: provinces.map((p) => p.id) });
+  }
 
   return (
     <CriteriaEditorPage
       key={row.id}
       meta={{ id: row.id, status: row.status, version: row.version, updatedLabel: formatRelative(row.updatedAt) }}
-      initial={criteriaFormFromData(row)}
+      // Bộ tiêu chí cũ có thể thiếu ngành: điền theo vị trí / công ty.
+      initial={criteriaFormFromData({ ...row, fieldId: row.fieldId ?? row.role?.fieldId ?? row.company?.fieldId })}
       options={options}
       canPublishCompany={canPublishCompany}
     />

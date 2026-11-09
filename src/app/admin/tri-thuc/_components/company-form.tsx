@@ -8,7 +8,8 @@ import { Combobox } from "@/app/admin/_components/combobox";
 import { Field, TextAreaField, TextField } from "@/app/admin/_components/client";
 import { hasSourceUrl, lintCompanyText } from "@/server/knowledge/lint";
 import { TagsInput } from "./inputs";
-import type { CompanyFormValue, FieldErrors, Opt } from "./values";
+import { ProvinceMultiPicker } from "./province-picker";
+import type { CompanyFormValue, FieldErrors, Opt, ProvinceOpt } from "./values";
 
 /** Cảnh báo nhận định tiêu cực trong văn bản về công ty (không chặn lưu). Dùng lại ở màn duyệt bản nháp. */
 export function CompanyTextHint({ text }: { text: string }) {
@@ -35,12 +36,14 @@ export function CompanyForm({
   value,
   onChange,
   fields,
+  provinces,
   errors = {},
   idPrefix = "company",
 }: {
   value: CompanyFormValue;
   onChange: (v: CompanyFormValue) => void;
   fields: Opt[];
+  provinces: ProvinceOpt[];
   errors?: FieldErrors;
   idPrefix?: string;
 }) {
@@ -123,6 +126,20 @@ export function CompanyForm({
           onChange={(e) => set("size", e.target.value)}
         />
       </div>
+      <Field
+        id={id("provinces")}
+        label="Nơi làm việc"
+        error={errors.provinceIds}
+        hint="Tỉnh/thành công ty có văn phòng hoặc tuyển dụng. Tìm được theo tên tỉnh cũ (VD Bình Dương → TP. Hồ Chí Minh)."
+      >
+        <ProvinceMultiPicker
+          id={id("provinces")}
+          value={value.provinceIds}
+          onChange={(v) => set("provinceIds", v)}
+          provinces={provinces}
+          invalid={Boolean(errors.provinceIds)}
+        />
+      </Field>
       <TextField
         id={id("website")}
         label="Website"

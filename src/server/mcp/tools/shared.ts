@@ -2,10 +2,12 @@ import "server-only";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { findCompany, findIndustry, findRole } from "@/server/knowledge/query";
-import { SENIORITIES, SENIORITY_LABELS, type Seniority } from "@/server/knowledge/schema";
+import { findCompany, findIndustry, findProvince, findRole, listProvinces } from "@/server/knowledge/query";
+import type { InterestInput } from "@/server/candidates/interest";
+import { NATIONWIDE_LABEL, SENIORITIES, SENIORITY_LABELS, type Seniority } from "@/server/knowledge/schema";
 import { formatDate } from "@/lib/format";
 import { getSetting } from "@/server/settings";
+import { ASK_LOCATION_NOTE } from "../catalog";
 import {
   clip,
   companyDisclaimer,
@@ -17,13 +19,23 @@ import {
   type ProvenanceItem,
 } from "../format";
 
-/** Ngữ cảnh chung cho mọi tool. KHÔNG chứa dữ liệu ứng viên (tool chỉ đọc tri thức đã xuất bản). */
+/**
+ * Ngữ cảnh chung cho mọi tool. KHÔNG chứa dữ liệu hồ sơ ứng viên (tool chỉ đọc tri thức đã xuất bản).
+ * `userId` chỉ dùng để ghi nhận nhu cầu tìm việc (chạy nền) - không bao giờ đưa vào kết quả tool.
+ */
 export type ToolContext = {
   /** Địa chỉ gốc của site (domain deploy). */
   baseUrl: string;
   /** mcp.linkBackToSite */
   linkBack: boolean;
   siteName: string;
+  /** mcp.askLocation: nhắc ứng dụng AI hỏi khu vực khi lấy tiêu chí / bố cục mà chưa có location. */
+  askLocation?: boolean;
+  /**
+   * Ghi nhận thực thể (đã phân giải trong danh mục) người dùng tra cứu - chạy nền, không chặn, không ném lỗi.
+   * Không có (test / tắt) → bỏ qua.
+   */
+  recordInterest?: (input: InterestInput) => void;
 };
 
 export type ToolMeta = { title: string; description: string };
@@ -80,6 +92,58 @@ export const limitParam = (def: number, max: number) =>
   z.number().int().min(1).max(max).optional().default(def).describe(`Số mục tối đa (mặc định ${def}, tối đa ${max})`);
 
 export const refParam = (desc: string) => z.string().trim().min(1).max(160).describe(desc);
+
+export const locationParam = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .optional()
+  .describe(
+    'Tỉnh/thành nơi muốn làm việc, vd "Hà Nội", "TP. Hồ Chí Minh", "Đà Nẵng", hoặc "Làm việc từ xa". "Toàn quốc" = không giới hạn khu vực.',
+  );
+
+/** Khu vực đã phân giải: tỉnh trong danh mục, "toàn quốc" (người dùng nói rõ), hoặc chưa biết (không truyền). */
+export type ResolvedLocation =
+  { kind: "province"; id: string; name: string; isRemote: boolean } | { kind: "nationwide" } | { kind: "unknown" };
+
+/** Phân giải tham số location; không nhận ra → lỗi kèm gợi ý tên tỉnh/thành. */
+export async function resolveLocation(
+  location: string | undefined,
+): Promise<{ ok: true; loc: ResolvedLocation } | { ok: false; result: CallToolResult }> {
+  if (!location) return { ok: true, loc: { kind: "unknown" } };
+  const m = await findProvince(location);
+  if (m.kind === "nationwide") return { ok: true, loc: { kind: "nationwide" } };
+  if (m.kind === "province")
+    return {
+      ok: true,
+      loc: { kind: "province", id: m.province.id, name: m.province.name, isRemote: m.province.isRemote },
+    };
+  const all = await listProvinces();
+  const near = m.suggestions.length
+    ? `Có thể bạn muốn: ${m.suggestions.map((p) => p.name).join(", ")}.
+`
+    : "";
+  return {
+    ok: false,
+    result: errorResult(
+      `Không nhận ra khu vực "${clip(location, 60)}".`,
+      `${near}Dùng tên tỉnh/thành sau sáp nhập: ${all.map((p) => p.name).join(", ")}; hoặc "Toàn quốc".`,
+    ),
+  };
+}
+
+export const provinceIdOf = (loc: ResolvedLocation): string | null => (loc.kind === "province" ? loc.id : null);
+
+/** Dòng nhắc AI hỏi khu vực (đặt đầu kết quả) khi bật mcp.askLocation và chưa có location. */
+export function askLocationNote(ctx: ToolContext, loc: ResolvedLocation): string {
+  return ctx.askLocation && loc.kind === "unknown" ? ASK_LOCATION_NOTE : "";
+}
+
+/** Nhãn khu vực hiển thị. */
+export function locationLabel(name: string | null | undefined): string {
+  return name || NATIONWIDE_LABEL;
+}
 
 export function seniorityLabel(s: Seniority | null | undefined): string {
   return s ? SENIORITY_LABELS[s] : "Mọi cấp";

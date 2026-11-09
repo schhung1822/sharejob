@@ -10,9 +10,13 @@ import {
   hintText,
   matchField,
   matchNamed,
+  matchProvince,
+  matchProvinces,
   mergeForUpdate,
   parseDraftPayload,
   planDrafts,
+  previewEntity,
+  provinceKey,
   sortForApproval,
   taxonomyText,
   vnKey,
@@ -205,7 +209,8 @@ describe("planDrafts", () => {
     });
     const plan = planDrafts(out, ctx());
     expect(plan[1].payload.refs).toEqual({ company: "company:cong-ty-abc" });
-    expect(plan[1].payload.entity.scope).toBe("COMPANY");
+    expect(plan[1].payload.entity.companyId).toBe("");
+    expect(plan[1].payload.entity).not.toHaveProperty("scope");
   });
 
   it("bỏ tiêu chí phân biệt đối xử và câu mẫu có số liệu", () => {
@@ -465,5 +470,208 @@ describe("hasPersonalData", () => {
     expect(hasPersonalData({ items: [{ description: "Phỏng vấn với anh Nguyễn Văn Nam" }] })).toBe(true);
     expect(hasPersonalData({ overview: "Liên hệ Ms. Lan Anh" })).toBe(true);
     expect(hasPersonalData({ summary: "Ưu tiên ứng viên có kinh nghiệm SEO", keywords: ["SEO"] })).toBe(false);
+  });
+});
+
+/* ---------------- Địa lý: tỉnh/thành ---------------- */
+
+const provinces = [
+  { id: "p-hn", slug: "ha-noi", name: "Hà Nội", aliases: ["HN", "Hanoi", "Thủ đô"] },
+  {
+    id: "p-hcm",
+    slug: "ho-chi-minh",
+    name: "TP. Hồ Chí Minh",
+    aliases: ["HCM", "TPHCM", "TP HCM", "Hồ Chí Minh", "Sài Gòn", "Bình Dương", "Bà Rịa - Vũng Tàu"],
+  },
+  { id: "p-dn", slug: "da-nang", name: "Đà Nẵng", aliases: ["ĐN", "Quảng Nam"] },
+  { id: "p-na", slug: "nghe-an", name: "Nghệ An", aliases: ["Vinh"] },
+  { id: "p-vl", slug: "vinh-long", name: "Vĩnh Long", aliases: ["Bến Tre", "Trà Vinh"] },
+  { id: "p-remote", slug: "lam-viec-tu-xa", name: "Làm việc từ xa", aliases: ["Remote", "WFH"], isRemote: true },
+];
+const geoCtx = (over: Partial<PlanContext> = {}): PlanContext => ({ ...tax, provinces, hint: {}, ...over });
+
+describe("matchProvince - tên tỉnh, tên cũ đã sáp nhập, viết tắt", () => {
+  const id = (s: string) => {
+    const m = matchProvince(s, provinces);
+    return m.kind === "province" ? m.id : m.kind;
+  };
+  it("tên chính, slug, không dấu, có/không tiền tố TP./Thành phố/Tỉnh", () => {
+    expect(id("Hà Nội")).toBe("p-hn");
+    expect(id("ha noi")).toBe("p-hn");
+    expect(id("ho-chi-minh")).toBe("p-hcm");
+    expect(id("TP. Hồ Chí Minh")).toBe("p-hcm");
+    expect(id("Thành phố Hồ Chí Minh")).toBe("p-hcm");
+    expect(id("TP.HCM")).toBe("p-hcm");
+    expect(id("tphcm")).toBe("p-hcm");
+    expect(id("Tỉnh Nghệ An")).toBe("p-na");
+  });
+  it("tên tỉnh cũ đã sáp nhập → tỉnh mới", () => {
+    expect(id("Bình Dương")).toBe("p-hcm");
+    expect(id("tinh binh duong")).toBe("p-hcm");
+    expect(id("Bà Rịa - Vũng Tàu")).toBe("p-hcm");
+    expect(id("Quảng Nam")).toBe("p-dn");
+    expect(id("Bến Tre")).toBe("p-vl");
+    expect(id("Sài Gòn")).toBe("p-hcm");
+  });
+  it("viết tắt và làm việc từ xa", () => {
+    expect(id("HN")).toBe("p-hn");
+    expect(id("ĐN")).toBe("p-dn");
+    expect(id("Remote")).toBe("p-remote");
+    expect(id("wfh")).toBe("p-remote");
+  });
+  it("rỗng / Toàn quốc / cả nước → Toàn quốc", () => {
+    expect(id("")).toBe("nationwide");
+    expect(id("  ")).toBe("nationwide");
+    expect(id("Toàn quốc")).toBe("nationwide");
+    expect(id("cả nước")).toBe("nationwide");
+    expect(id("Nationwide")).toBe("nationwide");
+  });
+  it("địa chỉ dài có đúng 1 tỉnh → tỉnh đó; nhiều tỉnh hoặc không rõ → unknown", () => {
+    expect(id("Quận 1, TP. HCM")).toBe("p-hcm");
+    expect(id("Văn phòng tại Đà Nẵng")).toBe("p-dn");
+    expect(id("Hà Nội và TP.HCM")).toBe("unknown");
+    expect(id("Singapore")).toBe("unknown");
+    // "Vinh" (Nghệ An) không bị nhầm với "Vĩnh Long" khi khớp đúng tên
+    expect(id("Vĩnh Long")).toBe("p-vl");
+    expect(id("TP Vinh")).toBe("p-na");
+  });
+  it("matchProvinces: bỏ trùng, bỏ Toàn quốc, gom tên lạ", () => {
+    expect(matchProvinces(["Hà Nội", "hanoi", "Toàn quốc", "Bình Dương", "Tokyo"], provinces)).toEqual({
+      ids: ["p-hn", "p-hcm"],
+      unknown: ["Tokyo"],
+    });
+  });
+  it("provinceKey bỏ tiền tố hành chính", () => {
+    expect(provinceKey("Thành phố Đà Nẵng")).toBe("da nang");
+    expect(provinceKey("TP. Hồ Chí Minh")).toBe("ho chi minh");
+    expect(provinceKey("Tỉnh Nghệ An")).toBe("nghe an");
+  });
+});
+
+describe("planDrafts - nơi làm việc", () => {
+  it("tiêu chí: tên tỉnh cũ → id tỉnh mới; rỗng → Toàn quốc; không rõ → Toàn quốc + cảnh báo", () => {
+    const out = parse({
+      criteria: [
+        { scope: "role", role: "backend-developer", location: "Bình Dương", items: [item("Thiết kế API", 5)] },
+        { scope: "role", role: "backend-developer", location: "", items: [item("SQL", 4)] },
+        { scope: "role", role: "backend-developer", location: "Sao Hỏa", items: [item("Docker", 3)] },
+      ],
+    });
+    const [a, b, c] = planDrafts(out, geoCtx());
+    expect(a.payload.entity).toMatchObject({ fieldId: "f-it", roleId: "r-be", provinceId: "p-hcm" });
+    expect(a.payload.warnings).toEqual([]);
+    expect(b.payload.entity.provinceId).toBe("");
+    expect(c.payload.entity.provinceId).toBe("");
+    expect(c.payload.warnings?.join(" ")).toMatch(/Không nhận ra nơi làm việc "Sao Hỏa".*Toàn quốc/);
+  });
+
+  it("tiêu chí không nêu nơi → dùng nơi làm việc trong gợi ý của nguồn", () => {
+    const out = parse({ criteria: [{ scope: "field", field: "marketing", items: [item("SEO", 4)] }] });
+    const [a] = planDrafts(out, geoCtx({ hint: { provinceId: "p-dn" } }));
+    expect(a.payload.entity).toMatchObject({ fieldId: "f-mkt", roleId: "", companyId: "", provinceId: "p-dn" });
+  });
+
+  it("tiêu chí luôn có ngành: theo vị trí; mức công ty lấy ngành của công ty + giữ vị trí AI nêu", () => {
+    const ctxCompany = geoCtx({
+      companies: [{ id: "c-fpt", slug: "fpt-software", name: "FPT Software", aliases: ["FSoft"], fieldId: "f-it" }],
+    });
+    const out = parse({
+      criteria: [
+        { scope: "company", company: "FSoft", role: "Backend Developer", location: "HN", items: [item("Go", 5)] },
+        { scope: "company", company: "fpt-software", field: "marketing", items: [item("Content", 3)] },
+      ],
+    });
+    const [a, b] = planDrafts(out, ctxCompany);
+    expect(a.payload.entity).toMatchObject({
+      fieldId: "f-it",
+      roleId: "r-be",
+      companyId: "c-fpt",
+      provinceId: "p-hn",
+    });
+    expect(a.title).toBe("Tiêu chí tuyển Lập trình viên Backend - FPT Software");
+    // Ngành AI nêu khác ngành chính của công ty → giữ ngành AI nêu, chỉ cảnh báo
+    expect(b.payload.entity).toMatchObject({ fieldId: "f-mkt", companyId: "c-fpt" });
+    expect(b.payload.warnings?.join(" ")).toMatch(/ngành chính khác/);
+    expect(b.payload.warnings?.join(" ")).not.toMatch(/trước khi duyệt/);
+  });
+
+  it("mức ngành: không gắn vị trí dù AI nêu tên vị trí (chỉ dùng để đoán ngành)", () => {
+    const out = parse({ criteria: [{ scope: "field", role: "backend-developer", items: [item("Git", 3)] }] });
+    const [a] = planDrafts(out, geoCtx());
+    expect(a.payload.entity).toMatchObject({ fieldId: "f-it", roleId: "" });
+  });
+
+  it("công ty: nhiều nơi làm việc → id tỉnh, bỏ trùng, cảnh báo tên lạ", () => {
+    const out = parse({
+      companies: [{ name: "Công ty ABC", locations: ["Hà Nội", "TP.HCM", "Bình Dương", "Toàn quốc", "Tokyo"] }],
+    });
+    const [c] = planDrafts(out, geoCtx({ source: { title: "x", url: "https://abc.vn/jobs" } }));
+    expect(c.payload.entity.provinceIds).toEqual(["p-hn", "p-hcm"]);
+    expect(c.payload.warnings?.join(" ")).toMatch(/Tokyo/);
+  });
+
+  it("công ty không nêu nơi → dùng gợi ý của nguồn", () => {
+    const out = parse({ companies: [{ name: "Công ty ABC" }] });
+    const [c] = planDrafts(out, geoCtx({ hint: { provinceId: "p-hn" } }));
+    expect(c.payload.entity.provinceIds).toEqual(["p-hn"]);
+  });
+
+  it("taxonomy gửi AI có danh sách tỉnh (slug|tên|tên gọi khác), không có id", () => {
+    const t = taxonomyText({ ...tax, provinces });
+    expect(t).toContain("PROVINCES");
+    expect(t).toContain("ho-chi-minh|TP. Hồ Chí Minh|HCM, TPHCM, TP HCM, Hồ Chí Minh, Sài Gòn, Bình Dương");
+    expect(t).not.toContain("p-hcm");
+    expect(hintText({ provinceId: "p-dn" }, { ...tax, provinces })).toBe("location=da-nang");
+  });
+
+  it("schema AI: location / locations dễ tính", () => {
+    const out = parse({
+      companies: [{ name: "ABC", locations: "Hà Nội, Đà Nẵng" }],
+      criteria: [{ scope: "role", location: 123, items: [item("SQL")] }],
+    });
+    expect(out.companies[0].locations).toEqual(["Hà Nội", "Đà Nẵng"]);
+    expect(out.criteria[0].location).toBe("123");
+    expect(parse({ criteria: [{ items: [item("SQL")] }] }).criteria[0].location).toBe("");
+  });
+});
+
+describe("hiển thị nơi làm việc ở màn duyệt", () => {
+  const names = {
+    field: (id: string) => `F(${id})`,
+    role: (id: string) => `R(${id})`,
+    company: (id: string) => `C(${id})`,
+    province: (id: string) => `P(${id})`,
+  };
+  it("diff tiêu chí: đổi nơi làm việc; rỗng = Toàn quốc", () => {
+    const rows = diffEntity(
+      "criteria",
+      { fieldId: "f", roleId: "r", provinceId: null, items: [item("SQL")] },
+      { fieldId: "f", roleId: "r", provinceId: "p-hn", items: [item("SQL")] },
+      names,
+    );
+    expect(rows).toEqual([{ key: "provinceId", label: "Nơi làm việc", before: "Toàn quốc", after: "P(p-hn)" }]);
+  });
+  it("xem trước luôn có Nơi làm việc và Áp dụng cho đủ ngành · vị trí · công ty", () => {
+    const rows = previewEntity("criteria", { fieldId: "f", roleId: "r", companyId: "c", items: [] }, names);
+    expect(rows.find((r) => r.key === "target")?.after).toBe("F(f) · R(r) · C(c)");
+    expect(rows.find((r) => r.key === "provinceId")?.after).toBe("Toàn quốc");
+    const company = previewEntity("company", { name: "ABC", provinceIds: ["p-hn", "p-dn"] }, names);
+    expect(company.find((r) => r.key === "provinceIds")?.added).toEqual(["P(p-hn)", "P(p-dn)"]);
+  });
+  it("gộp cập nhật công ty: giữ nơi làm việc cũ, thêm nơi mới", () => {
+    const m = mergeForUpdate(
+      "company",
+      { name: "ABC", provinceIds: ["p-hn"] },
+      { name: "ABC", provinceIds: ["p-hcm", "p-hn"] },
+    );
+    expect(m.provinceIds).toEqual(["p-hn", "p-hcm"]);
+  });
+  it("gộp cập nhật tiêu chí: giữ đối tượng + nơi làm việc của bản đang có", () => {
+    const m = mergeForUpdate(
+      "criteria",
+      { fieldId: "f", roleId: "r", provinceId: "p-hn", title: "Cũ", items: [] },
+      { fieldId: "f", roleId: "", provinceId: "", title: "Mới", items: [item("SQL")] },
+    );
+    expect(m).toMatchObject({ roleId: "r", provinceId: "p-hn", title: "Cũ" });
   });
 });

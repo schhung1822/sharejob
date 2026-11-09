@@ -1,15 +1,20 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { SENIORITY_LABELS } from "@/server/ai/schemas";
 
 export type FilterOptions = {
   fields: Array<{ value: string; label: string }>;
   schools: Array<{ value: string; label: string; hint?: string }>;
   tags: Array<{ value: string; label: string }>;
+  /** Nhu cầu tìm việc (Kết nối AI) - vị trí, công ty, tỉnh/thành trong danh mục */
+  roles?: Array<{ value: string; label: string }>;
+  companies?: Array<{ value: string; label: string }>;
+  provinces?: Array<{ value: string; label: string }>;
 };
 
 /** Danh mục cho trình dựng điều kiện phân khúc. */
 export async function getFilterOptions(): Promise<FilterOptions> {
-  const [fields, schools, tags] = await Promise.all([
+  const [fields, schools, tags, roles, companies, provinces] = await Promise.all([
     db.fieldCategory.findMany({
       where: { status: "ACTIVE" },
       orderBy: { order: "asc" },
@@ -21,11 +26,17 @@ export async function getFilterOptions(): Promise<FilterOptions> {
       select: { id: true, name: true, shortName: true },
     }),
     db.tag.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.jobRole.findMany({ where: { status: "PUBLISHED" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.company.findMany({ where: { status: "PUBLISHED" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.province.findMany({ where: { isActive: true }, orderBy: { order: "asc" }, select: { id: true, name: true } }),
   ]);
   return {
     fields: fields.map((f) => ({ value: f.id, label: f.name })),
     schools: schools.map((s) => ({ value: s.id, label: s.name, hint: s.shortName ?? undefined })),
     tags: tags.map((t) => ({ value: t.id, label: t.name })),
+    roles: roles.map((r) => ({ value: r.id, label: r.name })),
+    companies: companies.map((c) => ({ value: c.id, label: c.name })),
+    provinces: provinces.map((p) => ({ value: p.id, label: p.name })),
   };
 }
 
@@ -50,5 +61,19 @@ export function describeFilter(filter: Record<string, unknown>, opts: FilterOpti
     );
   if (typeof filter.minCv === "number" && filter.minCv > 0) out.push(`Số CV ≥ ${filter.minCv}`);
   if (typeof filter.minYears === "number" && filter.minYears > 0) out.push(`Kinh nghiệm ≥ ${filter.minYears} năm`);
+  // Nhu cầu tìm việc (ghi nhận từ Kết nối AI)
+  if (filter.jobSeeking !== undefined) out.push(filter.jobSeeking ? "Đang tìm việc" : "Không có hoạt động tìm việc gần đây");
+  if (Array.isArray(filter.interestFieldIds) && filter.interestFieldIds.length)
+    out.push(`Quan tâm ngành: ${names(filter.interestFieldIds, opts.fields)}`);
+  if (Array.isArray(filter.interestRoleIds) && filter.interestRoleIds.length)
+    out.push(`Quan tâm vị trí: ${names(filter.interestRoleIds, opts.roles ?? [])}`);
+  if (Array.isArray(filter.interestCompanyIds) && filter.interestCompanyIds.length)
+    out.push(`Quan tâm công ty: ${names(filter.interestCompanyIds, opts.companies ?? [])}`);
+  if (Array.isArray(filter.interestProvinceIds) && filter.interestProvinceIds.length)
+    out.push(`Khu vực quan tâm: ${names(filter.interestProvinceIds, opts.provinces ?? [])}`);
+  if (Array.isArray(filter.interestSeniorities) && filter.interestSeniorities.length)
+    out.push(
+      `Cấp bậc quan tâm: ${filter.interestSeniorities.map((s) => SENIORITY_LABELS[s as keyof typeof SENIORITY_LABELS] ?? String(s)).join(", ")}`,
+    );
   return out.length ? out : ["Tất cả ứng viên đang hoạt động"];
 }

@@ -3,24 +3,32 @@ import {
   getGuideline,
   getMergedCriteria,
   listTemplates,
+  type CriteriaSetInfo,
   type GuidelineMatch,
+  type MergedCriteriaResult,
   type MergedCriterion,
 } from "@/server/knowledge/query";
 import { CRITERIA_SCOPE_LABELS, CRITERION_KIND_LABELS, SECTION_LABELS_VI } from "@/server/knowledge/schema";
 import { clip, errorResult, joinList, moreNote, siteUrl, stars, textResult } from "../format";
 import {
+  askLocationNote,
   companyFooter,
   createCvLink,
   defineTool,
   disclosureSettings,
   joinFooter,
   limitParam,
+  locationLabel,
+  locationParam,
   provenanceFooter,
+  provinceIdOf,
   refParam,
+  resolveLocation,
   resolveRef,
   seniorityLabel,
   seniorityParam,
   type ProvenanceEntry,
+  type ResolvedLocation,
   type ToolContext,
 } from "./shared";
 
@@ -38,7 +46,7 @@ export function formatCriteriaList(items: MergedCriterion[], max: number, detail
   return items
     .slice(0, max)
     .map((c, i) => {
-      const src = `${CRITERIA_SCOPE_LABELS[c.source.scope].toLowerCase()} ${c.source.name}${c.source.seniority ? ` (${seniorityLabel(c.source.seniority)})` : ""}`;
+      const src = `${CRITERIA_SCOPE_LABELS[c.source.scope].toLowerCase()} ${c.source.name}${c.source.seniority ? ` (${seniorityLabel(c.source.seniority)})` : ""}${c.source.location ? ` · ${c.source.location}` : ""}`;
       const lines = [
         `${i + 1}. **${c.label}** · ${stars(c.importance)} · ${CRITERION_KIND_LABELS[c.kind]} · nguồn: ${src}`,
       ];
@@ -52,34 +60,72 @@ export function formatCriteriaList(items: MergedCriterion[], max: number, detail
     .join("\n");
 }
 
+/** Danh sách bộ tiêu chí đã dùng, kèm khu vực áp dụng ("Toàn quốc" khi không gắn tỉnh). */
+export function criteriaSetLines(sets: CriteriaSetInfo[], max = 8): string {
+  return (
+    sets
+      .slice(0, max)
+      .map(
+        (x) =>
+          `- ${clip(x.title, 100)} · ${CRITERIA_SCOPE_LABELS[x.scope].toLowerCase()} ${x.name} · ${seniorityLabel(x.seniority)} · ${locationLabel(x.location)}`,
+      )
+      .join("\n") + moreNote(sets.length - max, "")
+  );
+}
+
+/** Dòng mô tả khu vực đã áp dụng + gợi ý khu vực khác có tiêu chí riêng. */
+export function locationLines(loc: ResolvedLocation, merged: Pick<MergedCriteriaResult, "otherLocations">): string {
+  const lines: string[] = [];
+  if (loc.kind === "province")
+    lines.push(`Khu vực: **${loc.name}** - gồm tiêu chí toàn quốc và tiêu chí riêng cho ${loc.name} (nếu có).`);
+  else lines.push("Khu vực: **Toàn quốc** (chỉ tiêu chí áp dụng mọi nơi).");
+  if (merged.otherLocations.length)
+    lines.push(
+      `_Có thêm tiêu chí riêng cho: ${merged.otherLocations.slice(0, 10).join(", ")}. Gọi lại với location=<tỉnh/thành> để xem._`,
+    );
+  return lines.join("\n");
+}
+
 export const getHiringCriteriaTool = defineTool({
   inputSchema: {
     role: refParam("Vị trí (slug, tên hoặc tên gọi khác - lấy từ list_roles)").optional(),
     industry: refParam("Ngành (slug hoặc tên - lấy từ list_industries)").optional(),
     company: refParam("Công ty (slug hoặc tên - lấy từ search_companies)").optional(),
+    location: locationParam,
     seniority: seniorityParam,
   },
-  run: async ({ role, industry, company, seniority }, ctx) => {
+  run: async ({ role, industry, company, location, seniority }, ctx) => {
     if (!role && !industry && !company) {
       return errorResult(
         "Cần ít nhất một trong các tham số role, industry hoặc company.",
         "Gọi list_roles hoặc list_industries để chọn vị trí/ngành, hoặc analyze_jd nếu đã có JD.",
       );
     }
-    const [r, f, c] = await Promise.all([
+    const [r, f, c, l] = await Promise.all([
       role ? resolveRef("role", role) : null,
       industry ? resolveRef("industry", industry) : null,
       company ? resolveRef("company", company) : null,
+      resolveLocation(location),
     ]);
     for (const x of [r, f, c]) if (x && !x.ok) return x.result;
+    if (!l.ok) return l.result;
+    const loc = l.loc;
     const roleItem = r?.ok ? r.item : null;
     const fieldItem = f?.ok ? f.item : null;
     const companyItem = c?.ok ? c.item : null;
+    ctx.recordInterest?.({
+      roleIds: [roleItem?.id],
+      fieldIds: [fieldItem?.id ?? roleItem?.fieldId],
+      companyIds: [companyItem?.id],
+      provinceIds: [provinceIdOf(loc)],
+      seniorities: [seniority],
+    });
     const [merged, disc] = await Promise.all([
       getMergedCriteria({
         roleId: roleItem?.id,
         fieldId: fieldItem?.id,
         companyId: companyItem?.id,
+        provinceId: provinceIdOf(loc),
         seniority,
       }),
       disclosureSettings(),
@@ -89,13 +135,25 @@ export const getHiringCriteriaTool = defineTool({
         roleItem && `vị trí ${roleItem.name}`,
         fieldItem && `ngành ${fieldItem.name}`,
         companyItem && `công ty ${companyItem.name}`,
+        loc.kind === "province" ? `khu vực ${loc.name}` : null,
         seniority && `cấp ${seniorityLabel(seniority)}`,
       ],
       " · ",
     );
+    const ask = askLocationNote(ctx, loc);
     if (!merged.items.length) {
       return textResult(
-        `Chưa có tiêu chí tuyển dụng đã xuất bản cho ${scope}.\nThử bỏ cấp bậc hoặc dùng ngành rộng hơn. Gọi get_cv_checklist để có checklist chung và get_cv_layout để có bố cục CV.`,
+        joinList(
+          [
+            ask,
+            `Chưa có tiêu chí tuyển dụng đã xuất bản cho ${scope}.`,
+            merged.otherLocations.length
+              ? `Có tiêu chí riêng cho: ${merged.otherLocations.slice(0, 10).join(", ")} - gọi lại với location tương ứng.`
+              : null,
+            "Thử bỏ cấp bậc hoặc dùng ngành rộng hơn. Gọi get_cv_checklist để có checklist chung và get_cv_layout để có bố cục CV.",
+          ],
+          "\n",
+        ),
       );
     }
     const MAX = 25;
@@ -104,9 +162,12 @@ export const getHiringCriteriaTool = defineTool({
       .slice(0, 4)
       .map((s) => `- ${s.title}: ${clip(s.summary, 240)}`);
     const parts = [
+      ...(ask ? [`**${ask}**`] : []),
       `## Tiêu chí tuyển dụng · ${scope}`,
+      locationLines(loc, merged),
       'Sắp theo mức quan trọng (số sao). Ưu tiên làm nổi bật tiêu chí nhiều sao trên CV; tiêu chí "cần tránh" là điều nhà tuyển dụng đánh giá thấp.',
       formatCriteriaList(merged.items, MAX) + moreNote(merged.items.length - MAX, "Thu hẹp bằng role/seniority."),
+      `### Bộ tiêu chí áp dụng\n${criteriaSetLines(merged.sets)}`,
     ];
     if (notes.length) parts.push(`### Ghi chú\n${notes.join("\n")}`);
     if (merged.keywords.length) parts.push(`### Từ khoá nên có trong CV\n${merged.keywords.slice(0, 30).join(", ")}`);
@@ -151,26 +212,42 @@ export const getCvLayoutTool = defineTool({
   inputSchema: {
     role: refParam("Vị trí (slug hoặc tên)").optional(),
     industry: refParam("Ngành (slug hoặc tên)").optional(),
+    location: locationParam,
     seniority: seniorityParam,
   },
-  run: async ({ role, industry, seniority }, ctx) => {
-    const [r, f] = await Promise.all([
+  run: async ({ role, industry, location, seniority }, ctx) => {
+    const [r, f, l] = await Promise.all([
       role ? resolveRef("role", role) : null,
       industry ? resolveRef("industry", industry) : null,
+      resolveLocation(location),
     ]);
     if (r && !r.ok) return r.result;
     if (f && !f.ok) return f.result;
+    if (!l.ok) return l.result;
+    const loc = l.loc;
     const roleItem = r?.ok ? r.item : null;
     const fieldItem = f?.ok ? f.item : null;
+    ctx.recordInterest?.({
+      roleIds: [roleItem?.id],
+      fieldIds: [fieldItem?.id ?? roleItem?.fieldId],
+      provinceIds: [provinceIdOf(loc)],
+      seniorities: [seniority],
+    });
     const [{ guideline: gl, matchedBy, isDefault }, disc] = await Promise.all([
       getGuideline({ roleId: roleItem?.id, fieldId: fieldItem?.id, seniority }),
       disclosureSettings(),
     ]);
     const target = joinList(
-      [roleItem?.name, fieldItem && `ngành ${fieldItem.name}`, seniority && `cấp ${seniorityLabel(seniority)}`],
+      [
+        roleItem?.name,
+        fieldItem && `ngành ${fieldItem.name}`,
+        loc.kind === "province" ? `khu vực ${loc.name}` : null,
+        seniority && `cấp ${seniorityLabel(seniority)}`,
+      ],
       " · ",
     );
-    const parts = [`## ${gl.title}${target ? ` · ${target}` : ""}`];
+    const ask = askLocationNote(ctx, loc);
+    const parts = [...(ask ? [`**${ask}**`] : []), `## ${gl.title}${target ? ` · ${target}` : ""}`];
     parts.push(
       isDefault
         ? `_Bố cục mặc định - kho tri thức chưa có bố cục riêng${target ? ` cho ${target}` : ""}._`

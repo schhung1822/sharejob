@@ -1,6 +1,6 @@
 # AI-CV - triển khai bằng Docker.
 # Cài lần đầu: sudo bash deploy/install.sh   (tự tạo .env, chọn cách dùng domain, build và chạy)
-# Cập nhật:    Admin › Cập nhật hệ thống, hoặc: sudo bash deploy/update.sh
+# Cập nhật:    Admin › Cập nhật hệ thống, hoặc: sudo bash deploy/update.sh [v1.2.3]   (theo git tag)
 #
 # Profile (đặt COMPOSE_PROFILES trong .env):
 #   tunnel  - Cloudflare Tunnel (cloudflared), không mở cổng nào trên VPS
@@ -13,6 +13,7 @@ x-app: &app
     context: .
     args:
       GIT_SHA: ${GIT_SHA:-unknown}
+      GIT_TAG: ${GIT_TAG:-}
       BUILD_TIME: ${BUILD_TIME:-unknown}
   restart: unless-stopped
   # init: tini làm PID 1 để chuyển tiếp SIGTERM tới tiến trình node (pnpm không tự chuyển);

@@ -22,6 +22,25 @@ const item = (
 });
 
 const kb = {
+  provinces: [
+    { id: "p-hn", slug: "ha-noi", name: "Hà Nội", region: "NORTH", aliases: ["HN", "Hanoi"], isRemote: false },
+    {
+      id: "p-hcm",
+      slug: "ho-chi-minh",
+      name: "TP. Hồ Chí Minh",
+      region: "SOUTH",
+      aliases: ["HCM", "Sài Gòn", "Bình Dương"],
+      isRemote: false,
+    },
+    {
+      id: "p-r",
+      slug: "lam-viec-tu-xa",
+      name: "Làm việc từ xa",
+      region: null,
+      aliases: ["Remote", "Từ xa"],
+      isRemote: true,
+    },
+  ],
   fields: [
     { id: "f-it", name: "Công nghệ thông tin", slug: "cong-nghe-thong-tin", description: null, keywords: ["phần mềm"] },
   ],
@@ -49,6 +68,7 @@ const kb = {
       website: "https://fpt.example",
       size: "1000+ nhân sự",
       overview: "Công ty phần mềm.",
+      provinces: [{ id: "p-hn" }],
       // soạn từ nhập liệu AI
       sourceId: "src-1",
       updatedAt: new Date("2026-11-01T03:00:00Z"),
@@ -95,6 +115,19 @@ const kb = {
       keywords: [],
       items: [item("Nhảy việc liên tục", 4, "redflag")],
     },
+    {
+      id: "k4",
+      scope: "ROLE",
+      fieldId: "f-it",
+      roleId: "r-be",
+      companyId: null,
+      provinceId: "p-hcm",
+      seniority: null,
+      title: "BE TP.HCM",
+      summary: null,
+      keywords: [],
+      items: [item("Tiếng Anh giao tiếp", 4, "nice")],
+    },
   ],
   guidelines: [
     {
@@ -132,6 +165,9 @@ const mcpDefaults = {
   autoSuspendOnAbuse: false,
   logRetentionDays: 90,
   linkBackToSite: true,
+  askLocation: false,
+  trackJobInterest: false,
+  jobSeekingDays: 60,
   tools: {} as Record<string, { enabled: boolean; description?: string }>,
   prompts: [] as unknown[],
 };
@@ -144,6 +180,7 @@ const settings = {
 };
 
 const db = vi.hoisted(() => ({
+  province: { findMany: vi.fn() },
   fieldCategory: { findMany: vi.fn() },
   jobRole: { findMany: vi.fn() },
   company: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -153,6 +190,7 @@ const db = vi.hoisted(() => ({
   mcpKey: { update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
 }));
 const resolveKeyMock = vi.hoisted(() => vi.fn());
+const recordInterestMock = vi.hoisted(() => vi.fn(async () => 0));
 const auditMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db", () => ({ db }));
@@ -162,6 +200,7 @@ vi.mock("@/server/settings", () => ({
   getSetting: vi.fn(async (k: keyof typeof settings) => settings[k]),
 }));
 vi.mock("@/server/mcp/url", () => ({ appBaseUrl: vi.fn(async () => "https://cv.example.test") }));
+vi.mock("@/server/candidates/interest", () => ({ recordJobInterest: recordInterestMock }));
 vi.mock("@/server/cv/templates-repo", () => ({
   listActiveTemplates: vi.fn(async () => [
     { id: "t1", slug: "classic", name: "Cổ điển", description: "Một cột, dễ đọc" },
@@ -245,6 +284,7 @@ beforeEach(() => {
   settings.mcp = { ...mcpDefaults, tools: {}, prompts: [] };
   settings.ai = { maxJdChars: 15000 };
   settings.knowledge = { showSources: true, autoPublish: false };
+  db.province.findMany.mockResolvedValue(kb.provinces);
   db.fieldCategory.findMany.mockResolvedValue(kb.fields);
   db.jobRole.findMany.mockResolvedValue(kb.roles);
   db.company.findMany.mockResolvedValue(kb.companies);
@@ -351,8 +391,11 @@ describe("giao thức MCP", () => {
       "role",
       "industry",
       "company",
+      "location",
       "seniority",
     ]);
+    for (const name of ["get_cv_layout", "search_companies", "get_company_profile", "analyze_jd"])
+      expect(tools.find((t) => t.name === name)!.inputSchema.properties).toHaveProperty("location");
 
     settings.mcp.tools = { analyze_jd: { enabled: false }, list_roles: { enabled: true, description: "Mô tả riêng" } };
     const again = await call("tools/list", {});
@@ -405,6 +448,116 @@ describe("giao thức MCP", () => {
     const { res, json } = await call("resources/list", {});
     expect(res.status).toBe(200);
     expect(json?.error?.code).toBe(-32601);
+  });
+});
+
+describe("khu vực làm việc & nhu cầu tìm việc", () => {
+  const ASK = "Chưa biết khu vực làm việc. Hãy hỏi người dùng muốn làm việc ở tỉnh/thành nào";
+
+  it("askLocation bật: tiêu chí / bố cục chưa có location → dòng nhắc hỏi khu vực ở đầu, vẫn trả kết quả toàn quốc", async () => {
+    settings.mcp.askLocation = true;
+    const r = await callTool("get_hiring_criteria", { role: "backend" });
+    expect(r.isError).toBe(false);
+    expect(r.text.startsWith(`**${ASK}`)).toBe(true);
+    expect(r.text).toContain("location=...");
+    expect(r.text).toContain("Thiết kế REST API");
+    expect(r.text).not.toContain("Tiếng Anh giao tiếp");
+    expect(r.text).toContain("Có thêm tiêu chí riêng cho: TP. Hồ Chí Minh");
+    expect(r.text).toContain("Toàn quốc");
+
+    const layout = await callTool("get_cv_layout", { role: "backend" });
+    expect(layout.text.startsWith(`**${ASK}`)).toBe(true);
+
+    // có location → không nhắc; tiêu chí riêng TP.HCM được gộp, ghi rõ khu vực áp dụng
+    const hcm = await callTool("get_hiring_criteria", { role: "backend", location: "Sài Gòn" });
+    expect(hcm.text).not.toContain(ASK);
+    expect(hcm.text).toContain("Khu vực: **TP. Hồ Chí Minh**");
+    expect(hcm.text).toContain("Tiếng Anh giao tiếp");
+    expect(hcm.text).toMatch(/BE TP\.HCM .*TP\. Hồ Chí Minh/);
+
+    // người dùng nói rõ "toàn quốc" → không nhắc
+    expect((await callTool("get_hiring_criteria", { role: "backend", location: "toàn quốc" })).text).not.toContain(ASK);
+
+    const bad = await callTool("get_hiring_criteria", { role: "backend", location: "Sao Hỏa" });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain("Không nhận ra khu vực");
+    expect(bad.text).toContain("Hà Nội");
+
+    settings.mcp.askLocation = false;
+    expect((await callTool("get_hiring_criteria", { role: "backend" })).text).not.toContain(ASK);
+  });
+
+  it("instructions có câu nhắc hỏi khu vực khi bật askLocation", async () => {
+    settings.mcp.askLocation = true;
+    const { json } = await call("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "x", version: "1" },
+    });
+    expect(json?.result?.instructions).toContain("Hướng dẫn cho AI");
+    expect(json?.result?.instructions).toContain("tham số location");
+  });
+
+  it("search_companies / get_company_profile theo nơi làm việc", async () => {
+    const hn = await callTool("search_companies", { location: "ha noi" });
+    expect(hn.text).toContain("FPT Software");
+    expect(hn.text).toContain("nơi làm việc: Hà Nội");
+    expect((await callTool("search_companies", { location: "hcm" })).text).toContain("Không tìm thấy công ty");
+    const profile = await callTool("get_company_profile", { company: "fsoft", location: "Hà Nội" });
+    expect(profile.text).toContain("Nơi làm việc: Hà Nội");
+  });
+
+  it("ghi nhận nhu cầu tìm việc (chỉ id thực thể, không có trong kết quả); tắt → không ghi", async () => {
+    settings.mcp.trackJobInterest = true;
+    const r = await callTool("get_hiring_criteria", {
+      role: "Backend Developer",
+      location: "hcm",
+      seniority: "senior",
+    });
+    expect(r.text).not.toContain("user-1");
+    await vi.waitFor(() => expect(recordInterestMock).toHaveBeenCalled());
+    expect(recordInterestMock).toHaveBeenLastCalledWith("user-1", {
+      roleIds: ["r-be"],
+      fieldIds: ["f-it"],
+      companyIds: [undefined],
+      provinceIds: ["p-hcm"],
+      seniorities: ["senior"],
+    });
+
+    recordInterestMock.mockClear();
+    await callTool("get_company_profile", { company: "fsoft" });
+    expect(recordInterestMock).toHaveBeenLastCalledWith("user-1", { companyIds: ["c-fpt"], provinceIds: [null] });
+
+    // tìm theo từ khoá (không có bộ lọc thực thể) → không ghi
+    recordInterestMock.mockClear();
+    await callTool("search_companies", { query: "fsoft" });
+    expect(recordInterestMock).not.toHaveBeenCalled();
+    await callTool("list_roles", { industry: "cong-nghe-thong-tin" });
+    expect(recordInterestMock).toHaveBeenLastCalledWith("user-1", { fieldIds: ["f-it"] });
+
+    // analyze_jd: vị trí đủ tin cậy + khu vực sau "Địa điểm làm việc" + công ty + cấp bậc
+    recordInterestMock.mockClear();
+    const jd = `Senior Backend Developer - FPT Software
+- Phát triển REST API bằng Node.js, SQL, Docker
+Địa điểm làm việc: Hà Nội`;
+    const a = await callTool("analyze_jd", { jd });
+    expect(a.text).toContain("Khu vực làm việc nêu trong JD: **Hà Nội**");
+    expect(a.text).toContain('location="Hà Nội"');
+    expect(recordInterestMock).toHaveBeenLastCalledWith(
+      "user-1",
+      expect.objectContaining({
+        roleIds: ["r-be"],
+        fieldIds: ["f-it"],
+        companyIds: ["c-fpt"],
+        provinceIds: ["p-hn"],
+        seniorities: ["senior"],
+      }),
+    );
+
+    settings.mcp.trackJobInterest = false;
+    recordInterestMock.mockClear();
+    await callTool("get_hiring_criteria", { role: "backend" });
+    expect(recordInterestMock).not.toHaveBeenCalled();
   });
 });
 

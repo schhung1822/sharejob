@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/server/auth/session";
-import { currentVersion, githubConfig } from "@/server/system/version";
+import { currentVersion, describeVersion, githubConfig } from "@/server/system/version";
 import { updaterConfigured } from "@/server/system/updater";
 import { UpdateClient } from "./update-client";
 
@@ -9,9 +9,11 @@ export const dynamic = "force-dynamic";
 export default async function UpdatePage() {
   const viewer = await requireAdmin("system.update");
   const gh = githubConfig();
+  const current = currentVersion();
   return (
     <UpdateClient
-      current={currentVersion()}
+      current={current}
+      currentLabel={describeVersion(current)}
       github={
         gh
           ? {

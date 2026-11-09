@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { PrismaClient, type LegalType } from "@prisma/client";
 import { seedCatalog } from "./catalog";
+import { seedProvinces } from "./provinces";
 import { seedHelp } from "./help";
 import { seedMessageTemplates } from "./messages";
 import { seedCvTemplates } from "./templates";
@@ -120,6 +121,7 @@ async function seedPrompts() {
 
 async function main() {
   await seedCatalog(db);
+  await seedProvinces(db);
   await seedLegal();
   await seedPrompts();
   await seedHelp(db);

@@ -15,6 +15,8 @@ import {
   toDateInputValue as vnDay,
 } from "@/lib/format";
 import { OPEN_DSR } from "@/server/privacy/dsr";
+import { getSetting } from "@/server/settings";
+import { jobSeekingCutoff } from "@/server/candidates/interest";
 import { TrendChart } from "./_components/trend-chart";
 import { ToneBadge } from "./_components/ui";
 
@@ -74,6 +76,7 @@ export default async function AdminDashboard() {
     signups,
     cvs,
     member,
+    seeking,
   ] = await Promise.all([
     db.user.count({ where: active }),
     db.user.count({ where: { ...active, createdAt: { gte: d7 } } }),
@@ -99,6 +102,12 @@ export default async function AdminDashboard() {
     dailyCounts("User", d30),
     dailyCounts("CvDocument", d30),
     db.adminMember.findUnique({ where: { userId: viewer.id } }),
+    // Đang tìm việc = tra cứu qua Kết nối AI trong mcp.jobSeekingDays ngày
+    getSetting("mcp").then((m) =>
+      m.enabled
+        ? db.user.count({ where: { ...active, jobSeekingAt: { gte: jobSeekingCutoff(m.jobSeekingDays, now) } } })
+        : null,
+    ),
   ]);
 
   const overdue = openDsr.filter((r) => (r.extendedDueAt ?? r.dueAt) < now).length;
@@ -176,7 +185,7 @@ export default async function AdminDashboard() {
         <KpiCard
           label="Tổng ứng viên"
           value={formatNumber(total)}
-          hint={`+${formatNumber(new7)} trong 7 ngày`}
+          hint={`+${formatNumber(new7)} trong 7 ngày${seeking ? ` · ${formatNumber(seeking)} đang tìm việc` : ""}`}
           tone={new7 ? "success" : "default"}
         />
         <KpiCard

@@ -11,6 +11,7 @@ import {
   SOURCE_KIND_LABELS,
   diffEntity,
   parseDraftPayload,
+  previewEntity,
   sortForApproval,
   type NameLookup,
   type SourceInput,
@@ -47,11 +48,13 @@ export default async function SourceReviewPage({ params }: { params: Promise<{ i
   const fieldName = new Map(options.fields.map((f) => [f.id, f.name]));
   const roleName = new Map(options.roles.map((r) => [r.id, r.name]));
   const companyName = new Map(options.companies.map((c) => [c.id, c.name]));
+  const provinceName = new Map(options.provinces.map((p) => [p.id, p.name]));
   const gone = "(không còn trong danh sách)";
   const names: NameLookup = {
     field: (x) => fieldName.get(x) ?? gone,
     role: (x) => roleName.get(x) ?? gone,
     company: (x) => companyName.get(x) ?? gone,
+    province: (x) => provinceName.get(x) ?? gone,
   };
   const people = await updaterNames([source.createdBy, ...drafts.map((d) => d.reviewedBy)]);
   const hint = parseHint(source.hint);
@@ -93,9 +96,10 @@ export default async function SourceReviewPage({ params }: { params: Promise<{ i
             warnings: d.status === "PENDING" ? (payload.warnings ?? []) : [],
             refName: payload.refNames?.role ?? payload.refNames?.company ?? null,
             refKind: payload.refs?.role ? "role" : payload.refs?.company ? "company" : null,
+            companyRef: Boolean(payload.refs?.company),
             dep: dep ? { id: dep.d.id, title: dep.d.title, status: dep.d.status } : null,
             diff: current ? diffEntity(type, current, payload.entity, names) : null,
-            preview: diffEntity(type, {}, payload.entity, names),
+            preview: previewEntity(type, payload.entity, names),
           };
         })(),
       ];
@@ -124,6 +128,7 @@ export default async function SourceReviewPage({ params }: { params: Promise<{ i
       hint.fieldId ? `Ngành: ${names.field(hint.fieldId)}` : null,
       hint.roleId ? `Vị trí: ${names.role(hint.roleId)}` : null,
       hint.companyId ? `Công ty: ${names.company(hint.companyId)}` : null,
+      hint.provinceId ? `Nơi làm việc: ${provinceName.get(hint.provinceId) ?? gone}` : null,
       hint.note ? `Ghi chú: ${hint.note}` : null,
     ].filter((x): x is string => Boolean(x)),
     aiNotes: hint.result?.notes || null,
