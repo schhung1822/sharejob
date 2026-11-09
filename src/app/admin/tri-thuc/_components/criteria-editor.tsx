@@ -1,19 +1,21 @@
 "use client";
 
 import * as React from "react";
-import { Add01Icon, Delete02Icon, SortingDownIcon } from "@hugeicons/core-free-icons";
+import { toast } from "sonner";
+import { Add01Icon, Alert02Icon, Delete02Icon, SortingDownIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Icon } from "@/components/icon";
 import { Panel } from "@/components/page";
-import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 import { Combobox } from "@/app/admin/_components/combobox";
 import { Field, TextAreaField, TextField } from "@/app/admin/_components/client";
 import { ToneBadge, type Tone } from "@/app/admin/_components/ui";
 import { CRITERIA_SCOPE_LABELS, CRITERION_KINDS, CRITERION_KIND_LABELS } from "@/server/knowledge/schema";
-import { MoveButtons, SegmentedControl, SenioritySelect, TagsInput, moveItem } from "./inputs";
+import { findDiscrimination, lintCriterion, type LintIssue } from "@/server/knowledge/lint";
+import { MoveButtons, SegmentedControl, SenioritySelect, TagsInput, focusSoon, moveItem, useAnnouncer } from "./inputs";
 import { StarRating } from "./star-rating";
 import {
   emptyCriterion,
@@ -29,6 +31,21 @@ export const KIND_TONES: Record<CriterionFormItem["kind"], Tone> = {
   redflag: "warning",
 };
 
+/** Lỗi phân biệt đối xử (chặn xuất bản). Dùng lại ở màn duyệt bản nháp. */
+export function DiscriminationAlert({ issues }: { issues: LintIssue[] }) {
+  if (!issues.length) return null;
+  return (
+    <ul className="flex flex-col gap-0.5" role="alert">
+      {issues.map((w) => (
+        <li key={w.code} className="flex items-start gap-1.5 text-xs text-destructive">
+          <Icon icon={Alert02Icon} size={13} className="mt-0.5" />
+          {w.message}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Tóm tắt: số tiêu chí theo loại + phân bố sao. Dùng lại được ở màn duyệt bản nháp. */
 export function CriteriaSummary({ items }: { items: Array<Pick<CriterionFormItem, "kind" | "importance">> }) {
   const byKind = CRITERION_KINDS.map((k) => ({ k, n: items.filter((i) => i.kind === k).length }));
@@ -39,10 +56,10 @@ export function CriteriaSummary({ items }: { items: Array<Pick<CriterionFormItem
       <div className="flex flex-col gap-2">
         <span className="text-xs font-semibold text-muted-foreground">Theo loại</span>
         <div className="flex flex-wrap gap-1.5">
-          <ToneBadge>{items.length} tiêu chí</ToneBadge>
+          <ToneBadge>{formatNumber(items.length)} tiêu chí</ToneBadge>
           {byKind.map(({ k, n }) => (
             <ToneBadge key={k} tone={n ? KIND_TONES[k] : "neutral"}>
-              {CRITERION_KIND_LABELS[k]} · {n}
+              {CRITERION_KIND_LABELS[k]} · {formatNumber(n)}
             </ToneBadge>
           ))}
         </div>
@@ -52,11 +69,11 @@ export function CriteriaSummary({ items }: { items: Array<Pick<CriterionFormItem
         <ul className="flex flex-col gap-1" aria-label="Phân bố số sao">
           {stars.map(({ s, n }) => (
             <li key={s} className="flex items-center gap-2 text-xs">
-              <span className="w-8 shrink-0 font-mono tabular text-muted-foreground">{s} sao</span>
+              <span className="w-10 shrink-0 text-muted-foreground tabular">{s} sao</span>
               <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                 <span className="block h-full rounded-full bg-warning" style={{ width: `${(n / maxN) * 100}%` }} />
               </span>
-              <span className="w-5 text-right font-mono tabular">{n}</span>
+              <span className="w-5 text-right font-mono tabular">{formatNumber(n)}</span>
             </li>
           ))}
         </ul>
@@ -72,6 +89,7 @@ function CriterionRow({
   onChange,
   onMove,
   onRemove,
+  announce,
   errors,
   idPrefix,
 }: {
@@ -81,17 +99,27 @@ function CriterionRow({
   onChange: (v: CriterionFormItem) => void;
   onMove: (to: number) => void;
   onRemove: () => void;
+  announce: (msg: string) => void;
   errors: FieldErrors;
   idPrefix: string;
 }) {
   const set = <K extends keyof CriterionFormItem>(k: K, v: CriterionFormItem[K]) => onChange({ ...item, [k]: v });
   const id = (s: string) => `${idPrefix}-${index}-${s}`;
   const err = (k: string) => errors[`items.${index}.${k}`];
+  const issues = lintCriterion(item);
+  const labelError = err("label");
   return (
     <li className="flex gap-2 rounded-2xl border bg-background p-3 md:gap-3 md:p-4">
       <div className="flex flex-col items-center gap-1 pt-1">
         <span className="font-mono text-xs text-muted-foreground tabular">{index + 1}</span>
-        <MoveButtons index={index} count={count} label={`tiêu chí ${index + 1}`} onMove={onMove} />
+        <MoveButtons
+          uid={item.uid}
+          index={index}
+          count={count}
+          label={`tiêu chí ${index + 1}`}
+          onMove={onMove}
+          announce={announce}
+        />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-start gap-3">
@@ -104,19 +132,20 @@ function CriterionRow({
               value={item.label}
               maxLength={120}
               placeholder="Tên tiêu chí, VD: Kinh nghiệm chạy quảng cáo Facebook"
-              aria-invalid={err("label") ? true : undefined}
+              aria-invalid={labelError || issues.length ? true : undefined}
               className="font-medium"
               onChange={(e) => set("label", e.target.value)}
             />
-            {err("label") ? (
+            {labelError && !issues.some((i) => i.message === labelError) ? (
               <p className="text-xs text-destructive" role="alert">
-                {err("label")}
+                {labelError}
               </p>
             ) : null}
+            <DiscriminationAlert issues={issues} />
           </div>
           <div className="flex flex-[1_1_auto] flex-wrap items-center gap-2">
             <Select value={item.kind} onValueChange={(v) => set("kind", v as CriterionFormItem["kind"])}>
-              <SelectTrigger id={id("kind")} aria-label="Loại tiêu chí" className="h-10 w-40">
+              <SelectTrigger id={id("kind")} aria-label={`Loại tiêu chí ${index + 1}`} className="h-10 w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -138,6 +167,7 @@ function CriterionRow({
               variant="ghost"
               size="icon"
               className="ml-auto"
+              data-del={item.uid}
               aria-label={`Xoá tiêu chí ${index + 1}`}
               disabled={count <= 1}
               onClick={onRemove}
@@ -178,7 +208,8 @@ function CriterionRow({
 
 /**
  * Trình soạn bộ tiêu chí tuyển dụng (controlled, không có nút lưu).
- * Gửi đi: `toCriteriaData(value)` → `saveCriteriaAction({ ...data, id, publish })`.
+ * Gửi đi: `toCriteriaData(value)` → `saveCriteriaAction({ ...data, id, publish, attest })`.
+ * Tiêu chí phân biệt đối xử được đánh dấu đỏ ngay khi gõ - server từ chối xuất bản.
  */
 export function CriteriaEditor({
   value,
@@ -195,6 +226,7 @@ export function CriteriaEditor({
 }) {
   const set = <K extends keyof CriteriaFormValue>(k: K, v: CriteriaFormValue[K]) => onChange({ ...value, [k]: v });
   const id = (s: string) => `${idPrefix}-${s}`;
+  const { announce, region } = useAnnouncer();
   const fieldName = React.useMemo(() => new Map(options.fields.map((f) => [f.id, f.name])), [options.fields]);
   const roleOptions = React.useMemo(
     () => options.roles.map((r) => ({ id: r.id, name: `${r.name} · ${fieldName.get(r.fieldId) ?? ""}` })),
@@ -205,11 +237,31 @@ export function CriteriaEditor({
       "items",
       value.items.map((x, j) => (j === i ? it : x)),
     );
+  const headIssues = findDiscrimination([value.title, value.summary, value.keywords.join(" · ")].join("\n"));
+
+  const removeItem = (i: number) => {
+    const prev = value;
+    const next = value.items[i + 1]?.uid ?? value.items[i - 1]?.uid;
+    onChange({ ...value, items: value.items.filter((_, j) => j !== i) });
+    announce(`Đã xoá tiêu chí ${i + 1}.`);
+    focusSoon(next ? `[data-del="${next}"]` : "", `[data-add="${id("items")}"]`);
+    toast(`Đã xoá tiêu chí ${i + 1}`, { action: { label: "Hoàn tác", onClick: () => onChange(prev) } });
+  };
+  const sortByStars = () => {
+    const prev = value;
+    onChange({ ...value, items: [...value.items].sort((a, b) => b.importance - a.importance) });
+    announce("Đã sắp tiêu chí theo số sao giảm dần.");
+    toast("Đã sắp theo số sao", { action: { label: "Hoàn tác", onClick: () => onChange(prev) } });
+  };
 
   const targetKey = value.scope === "FIELD" ? "fieldId" : value.scope === "ROLE" ? "roleId" : "companyId";
   return (
     <div className="flex flex-col gap-5">
-      <Panel title="Áp dụng cho" description="Tiêu chí cụ thể dần: ngành → vị trí → công ty. MCP gộp các cấp khi trả lời.">
+      {region}
+      <Panel
+        title="Áp dụng cho"
+        description="Tiêu chí cụ thể dần: ngành → vị trí → công ty. MCP gộp các cấp khi trả lời."
+      >
         <div className="flex flex-col gap-4">
           <SegmentedControl
             label="Phạm vi"
@@ -226,6 +278,7 @@ export function CriteriaEditor({
                   onChange={(v) => set("fieldId", v)}
                   options={options.fields}
                   placeholder="Chọn ngành"
+                  invalid={Boolean(errors[targetKey])}
                 />
               ) : value.scope === "ROLE" ? (
                 <Combobox
@@ -234,6 +287,7 @@ export function CriteriaEditor({
                   onChange={(v) => set("roleId", v)}
                   options={roleOptions}
                   placeholder="Chọn vị trí"
+                  invalid={Boolean(errors[targetKey])}
                 />
               ) : (
                 <Combobox
@@ -242,6 +296,7 @@ export function CriteriaEditor({
                   onChange={(v) => set("companyId", v)}
                   options={options.companies}
                   placeholder={options.companies.length ? "Chọn công ty" : "Chưa có công ty nào"}
+                  invalid={Boolean(errors[targetKey])}
                 />
               )}
             </Field>
@@ -269,7 +324,7 @@ export function CriteriaEditor({
             rows={2}
             maxLength={1500}
             value={value.summary}
-            error={errors.summary}
+            error={errors.summary && !headIssues.length ? errors.summary : undefined}
             placeholder="Nhà tuyển dụng thường ưu tiên điều gì ở vị trí này."
             onChange={(e) => set("summary", e.target.value)}
           />
@@ -281,6 +336,7 @@ export function CriteriaEditor({
           >
             <TagsInput id={id("keywords")} value={value.keywords} onChange={(v) => set("keywords", v)} max={60} />
           </Field>
+          <DiscriminationAlert issues={headIssues} />
         </div>
       </Panel>
 
@@ -290,20 +346,9 @@ export function CriteriaEditor({
 
       <Panel
         title="Danh sách tiêu chí"
-        description="Sắp theo thứ tự ưu tiên. Số sao = mức quan trọng với nhà tuyển dụng."
+        description="Sắp theo thứ tự ưu tiên. Số sao = mức quan trọng với nhà tuyển dụng. Không dùng tiêu chí về giới tính, độ tuổi, ngoại hình, hôn nhân, quê quán, tôn giáo, dân tộc."
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={value.items.length < 2}
-            onClick={() =>
-              set(
-                "items",
-                [...value.items].sort((a, b) => b.importance - a.importance),
-              )
-            }
-          >
+          <Button type="button" variant="outline" size="sm" disabled={value.items.length < 2} onClick={sortByStars}>
             <Icon icon={SortingDownIcon} /> Sắp theo số sao
           </Button>
         }
@@ -313,7 +358,7 @@ export function CriteriaEditor({
             {errors.items}
           </p>
         ) : null}
-        <ol className={cn("flex flex-col gap-3")}>
+        <ol className="flex flex-col gap-3">
           {value.items.map((it, i) => (
             <CriterionRow
               key={it.uid}
@@ -322,14 +367,10 @@ export function CriteriaEditor({
               count={value.items.length}
               errors={errors}
               idPrefix={id("item")}
+              announce={announce}
               onChange={(v) => setItem(i, v)}
               onMove={(to) => set("items", moveItem(value.items, i, to))}
-              onRemove={() =>
-                set(
-                  "items",
-                  value.items.filter((_, j) => j !== i),
-                )
-              }
+              onRemove={() => removeItem(i)}
             />
           ))}
         </ol>
@@ -338,8 +379,13 @@ export function CriteriaEditor({
           variant="outline"
           size="lg"
           className="mt-3 w-full border-dashed"
+          data-add={id("items")}
           disabled={value.items.length >= 40}
-          onClick={() => set("items", [...value.items, emptyCriterion()])}
+          onClick={() => {
+            const item = emptyCriterion();
+            set("items", [...value.items, item]);
+            focusSoon(`#${CSS.escape(`${id("item")}-${value.items.length}-label`)}`);
+          }}
         >
           <Icon icon={Add01Icon} /> Thêm tiêu chí
         </Button>

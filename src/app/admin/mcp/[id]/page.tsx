@@ -44,7 +44,7 @@ export default async function McpKeyDetailPage({ params }: { params: Promise<{ i
         more={
           <KeyActionsMenu
             keyRef={{ id: key.id, prefix: key.prefix, status: key.status }}
-            perms={{ suspend: role !== "VIEWER", manage }}
+            perms={{ suspend: can(role, "mcp.view"), manage }}
             label="Thao tác"
             links={false}
           />
@@ -57,9 +57,7 @@ export default async function McpKeyDetailPage({ params }: { params: Promise<{ i
               <Icon icon={Alert02Icon} size={12} /> Nghi lạm dụng
             </ToneBadge>
           ) : null}
-          {key.dailyLimit !== null || key.perMinuteLimit !== null ? (
-            <ToneBadge>Hạn mức riêng</ToneBadge>
-          ) : null}
+          {key.dailyLimit !== null || key.perMinuteLimit !== null ? <ToneBadge>Hạn mức riêng</ToneBadge> : null}
           {owner.locked ? <ToneBadge tone="danger">Tài khoản đã khoá</ToneBadge> : null}
         </div>
       </PageHeader>

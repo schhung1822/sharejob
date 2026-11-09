@@ -67,8 +67,8 @@ export type GuidelineSection = z.infer<typeof guidelineSectionSchema>;
 export const guidelineSectionsSchema = z.array(guidelineSectionSchema).max(SECTION_KEYS.length);
 
 export const companySourceSchema = z.object({
-  label: shortText(120).min(1),
-  url: z.string().trim().url().max(500).optional().or(z.literal("")),
+  label: shortText(120).min(1, "Nhập tên nguồn"),
+  url: z.string().trim().url("Link chưa đúng định dạng (bắt đầu bằng https://)").max(500).optional().or(z.literal("")),
 });
 export const companySourcesSchema = z.array(companySourceSchema).max(10);
 

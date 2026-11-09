@@ -17,6 +17,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { loadConnectPage } from "./data";
 import { ConnectProvider } from "./connect-client";
@@ -129,7 +130,12 @@ export default async function ConnectAiPage() {
     );
   }
 
-  const [d, site] = await Promise.all([loadConnectPage(viewer.id), getSetting("site")]);
+  const [d, site, company, knowledge] = await Promise.all([
+    loadConnectPage(viewer.id),
+    getSetting("site"),
+    getSetting("company"),
+    getSetting("knowledge"),
+  ]);
   const { status } = d;
   const emailOk = status.emailVerified || !d.requireEmail;
   const liveKeys = d.keys.filter((k) => k.state !== "revoked");
@@ -187,11 +193,7 @@ export default async function ConnectAiPage() {
                 state={phoneState}
                 title="Xác minh số điện thoại"
                 optional={!d.requirePhone}
-                description={
-                  status.phoneVerified
-                    ? "Số này chỉ dùng để xác minh, không hiện trên CV hay gửi cho AI."
-                    : "Mã xác minh gửi qua tin nhắn Zalo. Số này chỉ dùng để xác minh, không gửi cho AI."
-                }
+                description="Mã gửi qua tin nhắn Zalo (ZNS). Số này chỉ dùng để xác minh và bảo đảm mỗi số một tài khoản - không hiện trên CV, không gửi cho AI, không dùng để gửi tin quảng cáo."
               >
                 <PhoneStep
                   verified={status.phoneVerified}
@@ -199,6 +201,8 @@ export default async function ConnectAiPage() {
                   pending={status.phonePending}
                   suggestedPhone={d.suggestedPhone}
                   otpLength={d.otpLength}
+                  companyName={company.name}
+                  requirePhone={d.requirePhone}
                 />
               </Step>
               <Step
@@ -212,7 +216,13 @@ export default async function ConnectAiPage() {
                     : "Mỗi tài khoản có 1 khoá. Khoá nằm trong URL kết nối - giữ như mật khẩu."
                 }
               >
-                <KeyStep keys={d.keys} endpoint={d.endpoint} eligible={d.eligible} canCreate={canCreate} />
+                <KeyStep
+                  keys={d.keys}
+                  endpoint={d.endpoint}
+                  eligible={d.eligible}
+                  canCreate={canCreate}
+                  supportEmail={company.email}
+                />
               </Step>
             </ol>
           </Panel>
@@ -223,7 +233,14 @@ export default async function ConnectAiPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <Panel title="AI của bạn nhận được gì" description="Tri thức tuyển dụng đã được biên tập viên duyệt.">
+          <Panel
+            title="AI của bạn nhận được gì"
+            description={
+              knowledge.autoPublish
+                ? "Tri thức tuyển dụng tham khảo."
+                : "Tri thức tuyển dụng tham khảo, được biên tập viên duyệt trước khi xuất bản."
+            }
+          >
             <ul className="flex flex-col gap-3">
               <Bullet icon={CheckListIcon}>Tiêu chí tuyển dụng theo ngành, vị trí, công ty - xếp hạng 1-5 sao</Bullet>
               <Bullet icon={Building03Icon}>Đặc điểm công ty, văn hoá và quy trình tuyển dụng</Bullet>
@@ -237,14 +254,18 @@ export default async function ConnectAiPage() {
           <Panel title="An toàn và quyền riêng tư">
             <ul className="flex flex-col gap-3">
               <Bullet icon={SecurityCheckIcon}>
-                MCP <strong className="font-semibold">không đọc hồ sơ hay CV</strong> của bạn trên hệ thống. Hệ thống
-                chỉ ghi số lượt gọi, không lưu nội dung bạn gửi.
+                MCP <strong className="font-semibold">không đọc hồ sơ hay CV</strong> của bạn và không lưu nội dung ứng
+                dụng AI gửi tới (JD, câu hỏi). Hệ thống chỉ ghi nhật ký kỹ thuật: thời điểm, công cụ được gọi, tên ứng
+                dụng AI, địa chỉ IP đã băm - lưu {formatNumber(mcp.logRetentionDays)} ngày.
               </Bullet>
               <Bullet icon={LockKeyIcon}>
-                Giữ URL kết nối như mật khẩu. Ai có URL đều dùng được lượt của bạn - lỡ lộ thì bấm Tạo lại khoá.
+                Giữ URL kết nối như mật khẩu. Ai có URL đều dùng được lượt của bạn - lỡ lộ thì bấm Tạo lại khoá. URL
+                được lưu trong cài đặt của ứng dụng AI bạn dán vào.
               </Bullet>
               <Bullet icon={InformationCircleIcon}>
-                CV, JD bạn dán vào Claude, ChatGPT, Gemini... do ứng dụng đó xử lý theo chính sách riêng của họ.
+                CV, JD bạn dán vào Claude, ChatGPT, Gemini... do nhà cung cấp ứng dụng đó xử lý (thường ở nước ngoài)
+                theo chính sách riêng của họ. Bạn có thể bỏ số điện thoại, email, địa chỉ khỏi CV trước khi dán - AI
+                không cần các thông tin này để sửa CV.
               </Bullet>
             </ul>
             <div className="mt-4 flex flex-col gap-2 rounded-xl bg-primary/5 p-3">
@@ -252,8 +273,21 @@ export default async function ConnectAiPage() {
                 <Icon icon={SparklesIcon} size={12} /> Nội dung được hỗ trợ bởi AI
               </Badge>
               <p className="text-xs text-muted-foreground">
-                Gợi ý từ AI có thể chưa chính xác. Bạn tự kiểm tra CV trước khi nộp và chỉ ghi thông tin đúng sự thật về
-                bạn.
+                Câu trả lời trong ứng dụng AI của bạn là nội dung do AI tạo ra dựa trên tri thức tham khảo của chúng
+                tôi, có thể chưa chính xác. Bạn tự kiểm tra CV trước khi nộp và chỉ ghi thông tin đúng sự thật về bạn.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                <Link href="/dieu-khoan" className="font-medium text-primary">
+                  Điều khoản (mục 4a)
+                </Link>
+                {" · "}
+                <Link href="/bao-mat" className="font-medium text-primary">
+                  Chính sách bảo mật
+                </Link>
+                {" · "}
+                <Link href="/chinh-sach-ai" className="font-medium text-primary">
+                  Thông báo sử dụng AI
+                </Link>
               </p>
             </div>
           </Panel>

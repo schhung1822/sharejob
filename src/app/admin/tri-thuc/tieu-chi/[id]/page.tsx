@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { formatRelative } from "@/lib/format";
 import { requireAdmin } from "@/server/auth/session";
+import { can } from "@/server/auth/rbac";
 import { criteriaFormFromData } from "../../_components/values";
 import { loadKnowledgeOptions } from "../../_lib/queries";
 import { CriteriaEditorPage } from "../../entity-editor-page";
@@ -16,7 +17,8 @@ export default async function CriteriaPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  await requireAdmin("knowledge.manage");
+  const viewer = await requireAdmin("knowledge.manage");
+  const canPublishCompany = can(viewer.admin.role, "knowledge.publishCompany");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const options = await loadKnowledgeOptions();
 
@@ -32,7 +34,8 @@ export default async function CriteriaPage({
       seniority: sp.seniority ?? "",
       title: role ? `Tiêu chí tuyển ${role.name}` : field ? `Tiêu chí chung ngành ${field.name}` : "",
     });
-    return <CriteriaEditorPage meta={{ id: null, status: null, version: null, updatedLabel: null }} initial={initial} options={options} />;
+    return <CriteriaEditorPage meta={{ id: null, status: null, version: null, updatedLabel: null }} initial={initial} options={options}
+      canPublishCompany={canPublishCompany} />;
   }
 
   const row = await db.hiringCriteria.findUnique({
@@ -53,6 +56,7 @@ export default async function CriteriaPage({
       meta={{ id: row.id, status: row.status, version: row.version, updatedLabel: formatRelative(row.updatedAt) }}
       initial={criteriaFormFromData(row)}
       options={options}
+      canPublishCompany={canPublishCompany}
     />
   );
 }

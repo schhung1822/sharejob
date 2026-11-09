@@ -40,11 +40,9 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return r.data;
 }
 
-/** Tạm khoá / mở khoá: có quyền mcp.view nhưng vai trò Chỉ xem không được thao tác. */
+/** Tạm khoá / mở khoá: quyền mcp.view (vai trò Chỉ xem không có quyền này). */
 async function assertCanSuspend() {
-  const admin = await assertAdmin("mcp.view");
-  if (admin.admin.role === "VIEWER") throw new ActionError("Bạn không có quyền thực hiện thao tác này.");
-  return admin;
+  return assertAdmin("mcp.view");
 }
 
 async function afterKeyChange(keyId: string, userId: string) {

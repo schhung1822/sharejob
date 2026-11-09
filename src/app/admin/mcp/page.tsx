@@ -164,7 +164,7 @@ export default async function McpKeysPage({ searchParams }: { searchParams: Prom
         pageSize={KEY_PAGE_SIZE}
         params={sp}
         maxIpsPerDay={list.maxIpsPerDay}
-        perms={{ suspend: role !== "VIEWER", manage, candidates: can(role, "candidates.view") }}
+        perms={{ suspend: can(role, "mcp.view"), manage, candidates: can(role, "candidates.view") }}
       />
     </>
   );

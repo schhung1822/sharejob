@@ -4,6 +4,7 @@ import { Prisma, type KnowledgeStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { normalizeVi } from "@/lib/crypto";
 import { ActionError } from "@/lib/action";
+import { can } from "@/server/auth/rbac";
 import { invalidateKnowledgeCache } from "./query";
 import {
   SENIORITIES,
@@ -18,7 +19,23 @@ import {
   type RoleData,
 } from "./schema";
 
-export { lintSampleLine, lintSampleLines, type SampleLineWarning } from "./lint";
+import { COMPANY_PUBLISH_PERMISSION_MESSAGE, isCompanyContent, publishBlockers } from "./lint";
+
+export {
+  COMPANY_ATTESTATION_TEXT,
+  COMPANY_PUBLISH_PERMISSION_MESSAGE,
+  findDiscrimination,
+  hasSourceUrl,
+  isCompanyContent,
+  lintCompanyText,
+  lintCriteriaItems,
+  lintCriterion,
+  lintSampleLine,
+  lintSampleLines,
+  publishBlockers,
+  type LintIssue,
+  type SampleLineWarning,
+} from "./lint";
 
 /**
  * Lớp ghi dùng chung cho kho tri thức (Admin CRUD + duyệt bản nháp nhập liệu AI).
@@ -36,14 +53,59 @@ export { lintSampleLine, lintSampleLines, type SampleLineWarning } from "./lint"
  * - CvGuideline: bố cục theo vị trí có `roleId` VÀ `fieldId` = ngành của vị trí; bố cục mặc định của ngành
  *   có `roleId = null`.
  * - Mỗi đối tượng (phạm vi + đích + cấp bậc) chỉ có 1 bộ tiêu chí / 1 bố cục chưa lưu trữ.
+ *
+ * Quy tắc XUẤT BẢN (áp dụng khi trạng thái sau khi ghi là PUBLISHED - kể cả sửa mục đang xuất bản):
+ * - Nội dung: `publishBlockers()` (lint.ts) - công ty cần ≥ 1 nguồn có link; tiêu chí (mọi phạm vi)
+ *   không được có nội dung phân biệt đối xử. Vi phạm → ActionError kèm lỗi theo trường.
+ * - Công ty và tiêu chí phạm vi Công ty còn cần `opts.gate`: `canPublishCompany` (quyền
+ *   `knowledge.publishCompany`) VÀ `attested` (ô xác nhận `COMPANY_ATTESTATION_TEXT`).
+ *   Không truyền `gate` = từ chối (an toàn mặc định).
  */
+
+/** Điều kiện của người xuất bản cho nội dung về công ty. */
+export type PublishGate = { canPublishCompany: boolean; attested: boolean };
+
+/** Dựng `PublishGate` từ vai trò admin (quyền `knowledge.publishCompany`) + ô xác nhận người dùng gửi lên. */
+export function publishGate(role: Parameters<typeof can>[0], attest: unknown): PublishGate {
+  return { canPublishCompany: can(role, "knowledge.publishCompany"), attested: attest === true };
+}
 
 export type KnowledgeWriteOpts = {
   actorId: string | null;
   status?: KnowledgeStatus;
   sourceId?: string | null;
+  /** Bắt buộc khi xuất bản công ty / tiêu chí phạm vi Công ty. */
+  gate?: PublishGate;
 };
 export type KnowledgeSaveOpts = KnowledgeWriteOpts & { id?: string };
+
+/**
+ * Kiểm tra toàn bộ quy tắc xuất bản cho `data` (dạng dữ liệu form / output AI).
+ * Ném ActionError nếu không đạt. Dùng được trước khi ghi (VD màn duyệt bản nháp).
+ */
+export function assertPublishable(type: KnowledgeEntityType, data: unknown, gate?: PublishGate): void {
+  if (isCompanyContent(type, data)) {
+    if (!gate?.canPublishCompany) throw new ActionError(COMPANY_PUBLISH_PERMISSION_MESSAGE);
+    if (!gate.attested)
+      throw new ActionError("Bạn cần tích ô xác nhận nội dung trước khi xuất bản thông tin về công ty.", {
+        attest: "Tích ô xác nhận để xuất bản",
+      });
+  }
+  const errors = publishBlockers(type, data);
+  const keys = Object.keys(errors);
+  if (keys.length) {
+    const message =
+      type === "company"
+        ? "Chưa xuất bản được: công ty cần ít nhất 1 nguồn tham khảo có link."
+        : "Chưa xuất bản được: có tiêu chí phân biệt đối xử (giới tính, độ tuổi, ngoại hình, hôn nhân, quê quán, tôn giáo, dân tộc). Bạn sửa các mục được đánh dấu.";
+    throw new ActionError(message, errors);
+  }
+}
+
+/** Trạng thái sau khi ghi: truyền vào thì dùng, không thì giữ của bản hiện có (tạo mới = DRAFT). */
+function resultingStatus(opts: KnowledgeWriteOpts, current: KnowledgeStatus | null | undefined): KnowledgeStatus {
+  return opts.status ?? current ?? "DRAFT";
+}
 
 /* ---------------- Tiện ích thuần ---------------- */
 
@@ -163,9 +225,10 @@ export async function saveCompany(data: unknown, opts: KnowledgeSaveOpts): Promi
   const fieldId = nul(d.fieldId);
   await assertField(fieldId);
   const current = opts.id
-    ? await db.company.findUnique({ where: { id: opts.id }, select: { id: true, slug: true } })
+    ? await db.company.findUnique({ where: { id: opts.id }, select: { id: true, slug: true, status: true } })
     : null;
   if (opts.id && !current) throw new ActionError("Công ty không còn tồn tại.");
+  if (resultingStatus(opts, current?.status) === "PUBLISHED") assertPublishable("company", d, opts.gate);
 
   const dupe = await db.company.findFirst({
     where: { name: { equals: d.name, mode: "insensitive" }, ...(opts.id ? { NOT: { id: opts.id } } : {}) },
@@ -221,8 +284,11 @@ export async function saveCriteria(data: unknown, opts: KnowledgeSaveOpts): Prom
   const d: CriteriaData = criteriaDataSchema.parse(data);
   const target = criteriaTarget(d);
   await assertCriteriaTarget(target);
-  if (opts.id && !(await db.hiringCriteria.findUnique({ where: { id: opts.id }, select: { id: true } })))
-    throw new ActionError("Bộ tiêu chí không còn tồn tại.");
+  const current = opts.id
+    ? await db.hiringCriteria.findUnique({ where: { id: opts.id }, select: { id: true, status: true } })
+    : null;
+  if (opts.id && !current) throw new ActionError("Bộ tiêu chí không còn tồn tại.");
+  if (resultingStatus(opts, current?.status) === "PUBLISHED") assertPublishable("criteria", d, opts.gate);
 
   const seniority = d.seniority ?? null;
   const clash = await db.hiringCriteria.findFirst({
@@ -358,8 +424,14 @@ export async function setKnowledgeStatus(
   id: string,
   status: KnowledgeStatus,
   actorId: string | null,
+  /** Bắt buộc khi xuất bản công ty / tiêu chí phạm vi Công ty. */
+  gate?: PublishGate,
 ): Promise<void> {
   const data = { status, updatedBy: actorId };
+  if (status === "PUBLISHED" && (type === "company" || type === "criteria")) {
+    const current = type === "company" ? await readEntityForEdit("company", id) : await readEntityForEdit("criteria", id);
+    assertPublishable(type, current, gate);
+  }
   try {
     if (type === "role") await db.jobRole.update({ where: { id }, data });
     else if (type === "company") await db.company.update({ where: { id }, data });
@@ -425,6 +497,36 @@ export async function deleteKnowledgeEntity(type: KnowledgeEntityType, id: strin
       throw new ActionError("Mục này không còn tồn tại.");
     throw e;
   }
+}
+
+/**
+ * "Tạm ẩn (khiếu nại)": gỡ ngay nội dung về công ty khỏi MCP (chuyển Lưu trữ).
+ * - Công ty: lưu trữ công ty và mọi bộ tiêu chí phạm vi Công ty của công ty đó.
+ * - Tiêu chí: chỉ bộ tiêu chí đó (phải là phạm vi Công ty).
+ * Không cần quyền xuất bản - ai quản lý tri thức cũng gỡ được. Lý do ghi ở audit (người gọi).
+ */
+export async function takedownKnowledgeEntity(
+  type: "company" | "criteria",
+  id: string,
+  actorId: string | null,
+): Promise<{ archivedCriteria: number }> {
+  const data = { status: "ARCHIVED" as const, updatedBy: actorId };
+  if (type === "company") {
+    const company = await db.company.findUnique({ where: { id }, select: { id: true } });
+    if (!company) throw new ActionError("Công ty không còn tồn tại.");
+    const [, res] = await db.$transaction([
+      db.company.update({ where: { id }, data }),
+      db.hiringCriteria.updateMany({ where: { companyId: id, status: { not: "ARCHIVED" } }, data }),
+    ]);
+    invalidateKnowledgeCache();
+    return { archivedCriteria: res.count };
+  }
+  const c = await db.hiringCriteria.findUnique({ where: { id }, select: { scope: true } });
+  if (!c) throw new ActionError("Bộ tiêu chí không còn tồn tại.");
+  if (c.scope !== "COMPANY") throw new ActionError("Chỉ tạm ẩn được tiêu chí phạm vi Công ty. Bạn dùng Lưu trữ.");
+  await db.hiringCriteria.update({ where: { id }, data });
+  invalidateKnowledgeCache();
+  return { archivedCriteria: 1 };
 }
 
 /**

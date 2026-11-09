@@ -1,5 +1,5 @@
-import { PageSkeleton } from "@/components/page";
+import { EditorSkeleton } from "../../_components/editor-skeleton";
 
 export default function Loading() {
-  return <PageSkeleton />;
+  return <EditorSkeleton />;
 }

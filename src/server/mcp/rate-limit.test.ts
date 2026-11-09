@@ -92,3 +92,40 @@ describe("định dạng kết quả", () => {
     expect(out).toContain("rút gọn");
   });
 });
+
+describe("nguồn gốc & chú thích (thuần)", () => {
+  it("provenanceOf / provenanceLine / provenanceMeta", async () => {
+    const { provenanceOf, provenanceLine, provenanceMeta } = await import("./format");
+    const ai = { sourceId: "s1", updatedAt: new Date("2026-11-05T20:00:00Z") };
+    const ed = { sourceId: null, updatedAt: new Date("2026-10-01T00:00:00Z") };
+    expect(provenanceOf(ed, true)).toBe("editorial");
+    expect(provenanceOf(ai, false)).toBe("ai_assisted_human_reviewed");
+    expect(provenanceOf(ai, true)).toBe("ai_generated_unreviewed");
+    expect(provenanceOf(ai, true, true)).toBe("ai_assisted_human_reviewed");
+    // ngày theo giờ VN (20:00Z ngày 5 = 03:00 ngày 6 giờ VN)
+    expect(provenanceLine("ai_assisted_human_reviewed", ai.updatedAt)).toContain("duyệt ngày 06/11/2026");
+    expect(provenanceLine("editorial", ed.updatedAt)).toBe("");
+    expect(provenanceMeta([])).toBeNull();
+    expect(provenanceMeta([{ provenance: "editorial", updatedAt: ed.updatedAt }])).toEqual({
+      provenance: "editorial",
+      reviewedAt: ed.updatedAt.toISOString(),
+    });
+    expect(
+      provenanceMeta([
+        { provenance: "editorial", updatedAt: new Date("2026-12-01T00:00:00Z") },
+        { provenance: "ai_assisted_human_reviewed", updatedAt: ai.updatedAt },
+      ]),
+    ).toEqual({ provenance: "ai_assisted_human_reviewed", reviewedAt: ai.updatedAt.toISOString() });
+  });
+
+  it("footer được giữ nguyên khi phần thân bị rút gọn", async () => {
+    const { textResult, MAX_OUTPUT_CHARS } = await import("./format");
+    const body = Array.from({ length: 3000 }, (_, i) => `- dòng ${i}`).join("\n");
+    const r = textResult(body, { footer: "CHÚ THÍCH CUỐI", meta: { provenance: "editorial" } });
+    const text = (r.content[0] as { text: string }).text;
+    expect(text.length).toBeLessThanOrEqual(MAX_OUTPUT_CHARS);
+    expect(text.endsWith("CHÚ THÍCH CUỐI")).toBe(true);
+    expect(text).toContain("rút gọn");
+    expect(r._meta).toEqual({ provenance: "editorial" });
+  });
+});

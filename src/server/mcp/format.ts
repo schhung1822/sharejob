@@ -1,4 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { formatDate } from "@/lib/format";
 
 /**
  * Định dạng kết quả tool MCP: markdown tiếng Việt gọn, có giới hạn độ dài.
@@ -53,8 +54,14 @@ export function finalize(md: string, max = MAX_OUTPUT_CHARS): string {
   return `${nl > max / 2 ? cut.slice(0, nl) : cut}${note}`;
 }
 
-export function textResult(md: string): CallToolResult {
-  return { content: [{ type: "text", text: finalize(md) }] };
+/**
+ * Kết quả tool. `footer` (chú thích pháp lý / nguồn gốc) luôn được giữ nguyên khi phần thân bị rút gọn.
+ * `meta` → `_meta` của CallToolResult (vd nguồn gốc nội dung).
+ */
+export function textResult(md: string, opts: { footer?: string; meta?: Record<string, unknown> } = {}): CallToolResult {
+  const footer = opts.footer?.trim() ? `\n\n${opts.footer.trim()}` : "";
+  const text = `${finalize(md, MAX_OUTPUT_CHARS - footer.length)}${footer}`;
+  return { content: [{ type: "text", text }], ...(opts.meta ? { _meta: opts.meta } : {}) };
 }
 
 /** Lỗi đầu vào / không tìm thấy - kèm gợi ý tool nên gọi. */
@@ -65,4 +72,66 @@ export function errorResult(message: string, hint?: string): CallToolResult {
 /** Link tuyệt đối về site (baseUrl không có "/" cuối). */
 export function siteUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/+$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/* ---------------- nguồn gốc nội dung (NĐ 142/2026 Điều 18) ---------------- */
+
+export type Provenance = "ai_assisted_human_reviewed" | "ai_generated_unreviewed" | "editorial";
+
+/** Mục tri thức có thể mang nguồn gốc: `sourceId` có = soạn từ nhập liệu AI. */
+export type ProvenanceItem = { sourceId: string | null | undefined; updatedAt: Date | string | null | undefined };
+
+/**
+ * Nguồn gốc 1 mục tri thức.
+ * - Không có sourceId → biên tập viên soạn ("editorial").
+ * - Có sourceId: `autoPublish` bật → coi là chưa được duyệt (trừ khi `alwaysReviewed`, vd hồ sơ công ty
+ *   không bao giờ tự xuất bản); tắt → đã được biên tập viên duyệt.
+ */
+export function provenanceOf(item: ProvenanceItem, autoPublish: boolean, alwaysReviewed = false): Provenance {
+  if (!item.sourceId) return "editorial";
+  return autoPublish && !alwaysReviewed ? "ai_generated_unreviewed" : "ai_assisted_human_reviewed";
+}
+
+/** Dòng nhãn nguồn gốc AI (rỗng khi do biên tập viên soạn). */
+export function provenanceLine(p: Provenance, reviewedAt: Date | string | null | undefined): string {
+  if (p === "ai_generated_unreviewed") return "_Biên soạn tự động bằng AI, chưa được biên tập viên duyệt._";
+  if (p === "ai_assisted_human_reviewed")
+    return `_Biên soạn với hỗ trợ của AI từ nguồn công khai, đã được biên tập viên duyệt ngày ${formatDate(reviewedAt)}._`;
+  return "";
+}
+
+/**
+ * Gộp nguồn gốc nhiều mục cho `_meta`: có mục chưa duyệt → "ai_generated_unreviewed"; có mục AI đã duyệt →
+ * "ai_assisted_human_reviewed"; còn lại "editorial". `reviewedAt` = mốc cập nhật mới nhất của các mục AI.
+ * Trả null khi không có mục nào.
+ */
+export function provenanceMeta(
+  entries: Array<{ provenance: Provenance; updatedAt: Date | string | null | undefined }>,
+): { provenance: Provenance; reviewedAt: string | null } | null {
+  if (!entries.length) return null;
+  const ai = entries.filter((e) => e.provenance !== "editorial");
+  const provenance: Provenance = ai.some((e) => e.provenance === "ai_generated_unreviewed")
+    ? "ai_generated_unreviewed"
+    : ai.length
+      ? "ai_assisted_human_reviewed"
+      : "editorial";
+  const times = (provenance === "editorial" ? entries : ai)
+    .map((e) => (e.updatedAt ? new Date(e.updatedAt).getTime() : NaN))
+    .filter((t) => Number.isFinite(t) && t > 0);
+  return {
+    provenance,
+    reviewedAt:
+      provenance === "ai_generated_unreviewed" || !times.length ? null : new Date(Math.max(...times)).toISOString(),
+  };
+}
+
+/** Chú thích tham khảo cho nội dung về 1 công ty có thật. */
+export function companyDisclaimer(o: {
+  siteName: string;
+  companyName: string;
+  aiAssisted: boolean;
+  updatedAt: Date | string | null | undefined;
+  reportEmail: string;
+}): string {
+  return `---\n_Thông tin tham khảo do ${o.siteName} tổng hợp từ nguồn công khai${o.aiAssisted ? ", có hỗ trợ của AI" : ""} và được biên tập viên duyệt, cập nhật ngày ${formatDate(o.updatedAt)}. Đây không phải thông tin chính thức, cam kết hay quan điểm của ${o.companyName}; ${o.siteName} không liên kết với ${o.companyName} trừ khi ghi rõ. Quy trình và tiêu chí có thể đã thay đổi - hãy đối chiếu trang tuyển dụng chính thức. Báo sai sót: ${o.reportEmail}._`;
 }

@@ -11,6 +11,7 @@ import { clientIp } from "@/lib/client-ip";
 import { assertUser } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { invalidateKeyCache } from "@/server/mcp/keys";
+import { getPublishedDoc, recordConsent } from "@/server/legal";
 import { getSetting } from "@/server/settings";
 import { checkOtp, discardOtp, isVietnamMobile, issueOtp } from "./otp";
 import { deliverOtp } from "./deliver";
@@ -61,7 +62,20 @@ const phoneSchema = z.object({
     .max(20, "Số điện thoại cần 10 chữ số, bắt đầu bằng 0.")
     .transform((s) => normalizePhone(s))
     .refine(isVietnamMobile, "Số điện thoại cần 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09."),
+  /** Đồng ý riêng cho việc xử lý SĐT để xác minh (Luật BVDLCN 91/2025) - ô không tích sẵn. */
+  consent: z.literal(true, { error: "Bạn cần đồng ý để chúng tôi xử lý số điện thoại cho việc xác minh." }),
 });
+
+/** Ghi đồng ý xử lý SĐT (gắn phiên bản Chính sách bảo mật đang công bố, có IP/UA). Không ghi trùng khi đang còn hiệu lực. */
+async function ensurePhoneConsent(userId: string) {
+  const last = await db.consentRecord.findFirst({
+    where: { userId, type: "PHONE_VERIFICATION" },
+    orderBy: { createdAt: "desc" },
+    select: { granted: true },
+  });
+  if (last?.granted) return;
+  await recordConsent(userId, "PHONE_VERIFICATION", true, await getPublishedDoc("PRIVACY"));
+}
 
 /* ---------------- Email ---------------- */
 
@@ -104,6 +118,7 @@ export async function sendPhoneOtp(input: z.input<typeof phoneSchema>) {
       });
     if (owner && owner.id === viewer.id)
       throw new ActionError("Số điện thoại này đã được xác minh cho tài khoản của bạn.");
+    await ensurePhoneConsent(viewer.id);
     return sendOtp(viewer.id, "ZNS", phone);
   }, "Đã gửi mã xác minh qua Zalo.");
 }
@@ -130,4 +145,28 @@ export async function verifyPhoneOtp(input: z.input<typeof codeSchema>) {
     revalidatePath(PAGE);
     return { verified: true };
   }, "Đã xác minh số điện thoại.");
+}
+
+/** Rút đồng ý: gỡ SĐT đã xác minh. Khoá MCP ngừng hoạt động nếu Cài đặt bắt buộc xác minh SĐT. */
+export async function removeVerifiedPhone() {
+  return runAction(async () => {
+    const viewer = await assertUser();
+    const now = new Date();
+    const [r] = await db.$transaction([
+      db.user.updateMany({
+        where: { id: viewer.id, verifiedPhoneHash: { not: null } },
+        data: { phoneVerifiedAt: null, verifiedPhoneEnc: null, verifiedPhoneHash: null },
+      }),
+      db.verificationCode.updateMany({
+        where: { userId: viewer.id, channel: "ZNS", consumedAt: null },
+        data: { consumedAt: now },
+      }),
+    ]);
+    if (r.count === 0) throw new ActionError("Tài khoản chưa có số điện thoại đã xác minh.");
+    await recordConsent(viewer.id, "PHONE_VERIFICATION", false, await getPublishedDoc("PRIVACY"));
+    await invalidateKeyCache({ userId: viewer.id });
+    await audit({ actorId: viewer.id, action: "verification.phone.remove", targetType: "user", targetId: viewer.id });
+    revalidatePath(PAGE);
+    return { removed: true };
+  }, "Đã gỡ số điện thoại đã xác minh.");
 }

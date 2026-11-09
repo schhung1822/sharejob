@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { toast } from "sonner";
 import { Add01Icon, Alert02Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,8 +16,14 @@ import { Combobox } from "@/app/admin/_components/combobox";
 import { Field, TextAreaField, TextField } from "@/app/admin/_components/client";
 import { SECTION_KEYS, SECTION_LABELS_VI } from "@/server/knowledge/schema";
 import { lintSampleLine } from "@/server/knowledge/lint";
-import { LinesEditor, MoveButtons, SenioritySelect, moveItem } from "./inputs";
-import { newSection, type FieldErrors, type GuidelineFormSection, type GuidelineFormValue, type KnowledgeOptions } from "./values";
+import { LinesEditor, MoveButtons, SenioritySelect, focusSoon, moveItem, useAnnouncer } from "./inputs";
+import {
+  newSection,
+  type FieldErrors,
+  type GuidelineFormSection,
+  type GuidelineFormValue,
+  type KnowledgeOptions,
+} from "./values";
 
 type SectionKey = (typeof SECTION_KEYS)[number];
 
@@ -43,6 +51,7 @@ function SectionRow({
   onChange,
   onMove,
   onRemove,
+  announce,
   errors,
   idPrefix,
 }: {
@@ -53,6 +62,7 @@ function SectionRow({
   onChange: (v: GuidelineFormSection) => void;
   onMove: (to: number) => void;
   onRemove: () => void;
+  announce: (msg: string) => void;
   errors: FieldErrors;
   idPrefix: string;
 }) {
@@ -63,7 +73,14 @@ function SectionRow({
     <li className="flex gap-2 rounded-2xl border bg-background p-3 md:gap-3 md:p-4">
       <div className="flex flex-col items-center gap-1 pt-1">
         <span className="font-mono text-xs text-muted-foreground tabular">{index + 1}</span>
-        <MoveButtons index={index} count={count} label={`mục ${index + 1}`} onMove={onMove} />
+        <MoveButtons
+          uid={s.uid}
+          index={index}
+          count={count}
+          label={`mục ${index + 1}`}
+          onMove={onMove}
+          announce={announce}
+        />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
@@ -111,13 +128,18 @@ function SectionRow({
         </Field>
         <div className="flex items-center justify-between gap-3">
           <label className="flex items-center gap-2 text-sm">
-            <Switch checked={s.required} onCheckedChange={(v) => set("required", v)} aria-label={`Mục ${index + 1} bắt buộc`} />
+            <Switch
+              checked={s.required}
+              onCheckedChange={(v) => set("required", v)}
+              aria-label={`Bắt buộc có - mục ${index + 1}`}
+            />
             Bắt buộc có
           </label>
           <Button
             type="button"
             variant="ghost"
             size="icon"
+            data-del={s.uid}
             aria-label={`Xoá mục ${index + 1}`}
             disabled={count <= 1}
             onClick={onRemove}
@@ -149,6 +171,7 @@ export function GuidelineEditor({
 }) {
   const set = <K extends keyof GuidelineFormValue>(k: K, v: GuidelineFormValue[K]) => onChange({ ...value, [k]: v });
   const id = (s: string) => `${idPrefix}-${s}`;
+  const { announce, region } = useAnnouncer();
   const used = new Set(value.sections.map((s) => s.key));
   const nextKey = SECTION_KEYS.find((k) => !used.has(k));
   const roles = React.useMemo(
@@ -158,8 +181,19 @@ export function GuidelineEditor({
   const knownTemplates = new Set(options.templates.map((t) => t.slug));
   const unknownTemplates = value.templateSlugs.filter((s) => !knownTemplates.has(s));
 
+  const removeSection = (i: number) => {
+    const prev = value;
+    const next = value.sections[i + 1]?.uid ?? value.sections[i - 1]?.uid;
+    const label = value.sections[i].label || SECTION_LABELS_VI[value.sections[i].key];
+    onChange({ ...value, sections: value.sections.filter((_, j) => j !== i) });
+    announce(`Đã xoá mục ${label}.`);
+    focusSoon(next ? `[data-del="${next}"]` : "", `[data-add="${id("sections")}"]`);
+    toast(`Đã xoá mục ${label}`, { action: { label: "Hoàn tác", onClick: () => onChange(prev) } });
+  };
+
   return (
     <div className="flex flex-col gap-5">
+      {region}
       <Panel title="Áp dụng cho" description="Bố cục theo vị trí ưu tiên hơn bố cục mặc định của ngành.">
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -173,14 +207,10 @@ export function GuidelineEditor({
                 }}
                 options={options.fields}
                 placeholder="Chọn ngành"
+                invalid={Boolean(errors.fieldId)}
               />
             </Field>
-            <Field
-              id={id("role")}
-              label="Vị trí"
-              error={errors.roleId}
-              hint="Bỏ trống = bố cục mặc định cho cả ngành."
-            >
+            <Field id={id("role")} label="Vị trí" error={errors.roleId} hint="Bỏ trống = bố cục mặc định cho cả ngành.">
               <Combobox
                 id={id("role")}
                 value={value.roleId}
@@ -190,6 +220,7 @@ export function GuidelineEditor({
                 }}
                 options={roles}
                 allLabel="Mọi vị trí trong ngành"
+                invalid={Boolean(errors.roleId)}
               />
             </Field>
             <Field id={id("seniority")} label="Cấp bậc" error={errors.seniority}>
@@ -255,6 +286,7 @@ export function GuidelineEditor({
               usedKeys={used}
               errors={errors}
               idPrefix={id("sec")}
+              announce={announce}
               onChange={(v) =>
                 set(
                   "sections",
@@ -262,12 +294,7 @@ export function GuidelineEditor({
                 )
               }
               onMove={(to) => set("sections", moveItem(value.sections, i, to))}
-              onRemove={() =>
-                set(
-                  "sections",
-                  value.sections.filter((_, j) => j !== i),
-                )
-              }
+              onRemove={() => removeSection(i)}
             />
           ))}
         </ol>
@@ -276,8 +303,13 @@ export function GuidelineEditor({
           variant="outline"
           size="lg"
           className="mt-3 w-full border-dashed"
+          data-add={id("sections")}
           disabled={!nextKey}
-          onClick={() => nextKey && set("sections", [...value.sections, newSection(nextKey)])}
+          onClick={() => {
+            if (!nextKey) return;
+            set("sections", [...value.sections, newSection(nextKey)]);
+            focusSoon(`#${CSS.escape(`${id("sec")}-${value.sections.length}-key`)}`);
+          }}
         >
           <Icon icon={Add01Icon} /> {nextKey ? "Thêm mục" : "Đã dùng hết các mục"}
         </Button>
@@ -290,6 +322,7 @@ export function GuidelineEditor({
             value={value.tips}
             onChange={(v) => set("tips", v)}
             addLabel="Thêm mẹo"
+            itemLabel="Mẹo"
             errors={errors}
             errorKey="tips"
           />
@@ -300,6 +333,7 @@ export function GuidelineEditor({
             value={value.pitfalls}
             onChange={(v) => set("pitfalls", v)}
             addLabel="Thêm lỗi cần tránh"
+            itemLabel="Lỗi cần tránh"
             errors={errors}
             errorKey="pitfalls"
           />
@@ -315,6 +349,7 @@ export function GuidelineEditor({
           value={value.sampleLines}
           onChange={(v) => set("sampleLines", v)}
           addLabel="Thêm câu mẫu"
+          itemLabel="Câu mẫu"
           placeholder="VD: Phụ trách {{nhiem_vu}}, đạt {{ket_qua}} trong {{thoi_gian}}"
           errors={errors}
           errorKey="sampleLines"
@@ -355,7 +390,12 @@ export function GuidelineEditor({
             })}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">Chưa có mẫu CV nào đang bật.</p>
+          <p className="text-sm text-muted-foreground">
+            Chưa có mẫu CV nào đang bật.{" "}
+            <Link prefetch={false} href="/admin/mau-cv" className="font-medium text-primary hover:underline">
+              Bật mẫu CV
+            </Link>
+          </p>
         )}
         {unknownTemplates.length ? (
           <p className="mt-3 flex items-center gap-1.5 text-xs text-warning-foreground">

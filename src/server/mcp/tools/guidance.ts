@@ -9,17 +9,29 @@ import {
 import { CRITERIA_SCOPE_LABELS, CRITERION_KIND_LABELS, SECTION_LABELS_VI } from "@/server/knowledge/schema";
 import { clip, errorResult, joinList, moreNote, siteUrl, stars, textResult } from "../format";
 import {
+  companyFooter,
   createCvLink,
   defineTool,
+  disclosureSettings,
+  joinFooter,
   limitParam,
+  provenanceFooter,
   refParam,
   resolveRef,
   seniorityLabel,
   seniorityParam,
+  type ProvenanceEntry,
   type ToolContext,
 } from "./shared";
 
 /** Tool hướng dẫn: tiêu chí tuyển dụng, bố cục CV, mẫu CV, checklist. */
+
+/** Mục nguồn gốc cho các bộ tiêu chí đã dùng. */
+export function criteriaSetEntries(
+  sets: Array<{ title: string; sourceId: string | null; updatedAt: Date }>,
+): ProvenanceEntry[] {
+  return sets.map((s) => ({ label: `Tiêu chí "${s.title}"`, item: s }));
+}
 
 export function formatCriteriaList(items: MergedCriterion[], max: number, detailed = true): string {
   return items
@@ -46,7 +58,7 @@ export const getHiringCriteriaTool = defineTool({
     company: refParam("Công ty (slug hoặc tên - lấy từ search_companies)").optional(),
     seniority: seniorityParam,
   },
-  run: async ({ role, industry, company, seniority }) => {
+  run: async ({ role, industry, company, seniority }, ctx) => {
     if (!role && !industry && !company) {
       return errorResult(
         "Cần ít nhất một trong các tham số role, industry hoặc company.",
@@ -62,12 +74,15 @@ export const getHiringCriteriaTool = defineTool({
     const roleItem = r?.ok ? r.item : null;
     const fieldItem = f?.ok ? f.item : null;
     const companyItem = c?.ok ? c.item : null;
-    const merged = await getMergedCriteria({
-      roleId: roleItem?.id,
-      fieldId: fieldItem?.id,
-      companyId: companyItem?.id,
-      seniority,
-    });
+    const [merged, disc] = await Promise.all([
+      getMergedCriteria({
+        roleId: roleItem?.id,
+        fieldId: fieldItem?.id,
+        companyId: companyItem?.id,
+        seniority,
+      }),
+      disclosureSettings(),
+    ]);
     const scope = joinList(
       [
         roleItem && `vị trí ${roleItem.name}`,
@@ -97,7 +112,15 @@ export const getHiringCriteriaTool = defineTool({
     parts.push(
       "Chỉ dùng dữ kiện thật của người dùng để chứng minh tiêu chí - thiếu thông tin thì hỏi lại, không tự bịa.",
     );
-    return textResult(parts.join("\n\n"));
+    const prov = provenanceFooter(criteriaSetEntries(merged.sets), disc.autoPublish);
+    const companySets = merged.sets.filter((s) => s.scope === "COMPANY");
+    return textResult(parts.join("\n\n"), {
+      meta: prov.meta,
+      footer: joinFooter(
+        prov.text,
+        companyItem ? companyFooter(ctx, companyItem, [companyItem, ...companySets], disc.reportEmail) : null,
+      ),
+    });
   },
 });
 
@@ -138,15 +161,10 @@ export const getCvLayoutTool = defineTool({
     if (f && !f.ok) return f.result;
     const roleItem = r?.ok ? r.item : null;
     const fieldItem = f?.ok ? f.item : null;
-    const {
-      guideline: gl,
-      matchedBy,
-      isDefault,
-    } = await getGuideline({
-      roleId: roleItem?.id,
-      fieldId: fieldItem?.id,
-      seniority,
-    });
+    const [{ guideline: gl, matchedBy, isDefault }, disc] = await Promise.all([
+      getGuideline({ roleId: roleItem?.id, fieldId: fieldItem?.id, seniority }),
+      disclosureSettings(),
+    ]);
     const target = joinList(
       [roleItem?.name, fieldItem && `ngành ${fieldItem.name}`, seniority && `cấp ${seniorityLabel(seniority)}`],
       " · ",
@@ -195,7 +213,10 @@ export const getCvLayoutTool = defineTool({
     const tpl = await templateLines(gl.templateSlugs, ctx);
     if (tpl.length) parts.push(`### Mẫu CV gợi ý\n${tpl.join("\n")}`);
     else parts.push("Xem mẫu CV có sẵn: gọi list_cv_templates.");
-    return textResult(parts.join("\n\n") + createCvLink(ctx));
+    const prov = isDefault
+      ? { text: "", meta: undefined }
+      : provenanceFooter([{ label: `Bố cục "${gl.title}"`, item: gl }], disc.autoPublish);
+    return textResult(parts.join("\n\n") + createCvLink(ctx), { meta: prov.meta, footer: prov.text });
   },
 });
 
@@ -262,13 +283,19 @@ export const getCvChecklistTool = defineTool({
   run: async ({ role, seniority }, ctx) => {
     const parts = ["## Checklist rà CV trước khi nộp"];
     for (const g of GENERAL_CHECKLIST) parts.push(`### ${g.group}\n${g.items.map((i) => `- [ ] ${i}`).join("\n")}`);
+    let prov: { text: string; meta: Record<string, unknown> | undefined } = { text: "", meta: undefined };
     if (role) {
       const r = await resolveRef("role", role);
       if (!r.ok) return r.result;
-      const [{ guideline: gl, isDefault }, merged] = await Promise.all([
+      const [{ guideline: gl, isDefault }, merged, disc] = await Promise.all([
         getGuideline({ roleId: r.item.id, seniority }),
         getMergedCriteria({ roleId: r.item.id, seniority }),
+        disclosureSettings(),
       ]);
+      prov = provenanceFooter(
+        [...(isDefault ? [] : [{ label: `Bố cục "${gl.title}"`, item: gl }]), ...criteriaSetEntries(merged.sets)],
+        disc.autoPublish,
+      );
       const roleLines: string[] = [];
       if (!isDefault) {
         for (const t of gl.pitfalls.slice(0, 8)) roleLines.push(`- [ ] Tránh: ${clip(t, 220)}`);
@@ -286,7 +313,7 @@ export const getCvChecklistTool = defineTool({
     } else {
       parts.push("_Thêm role để có lưu ý riêng theo vị trí._");
     }
-    return textResult(parts.join("\n\n") + createCvLink(ctx));
+    return textResult(parts.join("\n\n") + createCvLink(ctx), { meta: prov.meta, footer: prov.text });
   },
 });
 

@@ -41,64 +41,64 @@ export function KeyLimitsForm({
 
   return (
     <>
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (v.expiresAt && v.expiresAt < today) {
-          setErrors((s) => ({ ...s, expiresAt: "Ngày hết hạn phải từ hôm nay trở đi." }));
-          return;
-        }
-        setConfirmOpen(true);
-      }}
-    >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <TextField
-          id="lim-daily"
-          label="Lượt gọi công cụ/ngày"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          placeholder={`Theo cài đặt: ${formatNumber(defaults.dailyLimit)}`}
-          value={v.dailyLimit}
-          onChange={set("dailyLimit")}
-          error={errors.dailyLimit || undefined}
-        />
-        <TextField
-          id="lim-minute"
-          label="Lượt/phút"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          placeholder={`Theo cài đặt: ${formatNumber(defaults.perMinuteLimit)}`}
-          value={v.perMinuteLimit}
-          onChange={set("perMinuteLimit")}
-          error={errors.perMinuteLimit || undefined}
-        />
-        <TextField
-          id="lim-exp"
-          label="Hết hạn vào ngày"
-          type="date"
-          min={today}
-          value={v.expiresAt}
-          onChange={set("expiresAt")}
-          error={errors.expiresAt || undefined}
-          hint="Để trống = không hết hạn. Khoá hết hiệu lực sau 23:59 ngày này."
-          className="sm:col-span-2"
-        />
-      </div>
-      <p className="text-xs text-muted-foreground">Để trống ô hạn mức để dùng mức chung trong Cài đặt MCP.</p>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="brand" size="lg" disabled={pending || !dirty}>
-          Lưu hạn mức
-        </Button>
-        {dirty ? (
-          <Button type="button" variant="ghost" size="lg" onClick={() => setV(start)}>
-            Hoàn tác
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (v.expiresAt && v.expiresAt < today) {
+            setErrors((s) => ({ ...s, expiresAt: "Ngày hết hạn phải từ hôm nay trở đi." }));
+            return;
+          }
+          setConfirmOpen(true);
+        }}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <TextField
+            id="lim-daily"
+            label="Lượt gọi công cụ/ngày"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            placeholder={`Theo cài đặt: ${formatNumber(defaults.dailyLimit)}`}
+            value={v.dailyLimit}
+            onChange={set("dailyLimit")}
+            error={errors.dailyLimit || undefined}
+          />
+          <TextField
+            id="lim-minute"
+            label="Lượt/phút"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            placeholder={`Theo cài đặt: ${formatNumber(defaults.perMinuteLimit)}`}
+            value={v.perMinuteLimit}
+            onChange={set("perMinuteLimit")}
+            error={errors.perMinuteLimit || undefined}
+          />
+          <TextField
+            id="lim-exp"
+            label="Hết hạn vào ngày"
+            type="date"
+            min={today}
+            value={v.expiresAt}
+            onChange={set("expiresAt")}
+            error={errors.expiresAt || undefined}
+            hint="Để trống = không hết hạn. Khoá hết hiệu lực sau 23:59 ngày này."
+            className="sm:col-span-2"
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">Để trống ô hạn mức để dùng mức chung trong Cài đặt MCP.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="brand" size="lg" disabled={pending || !dirty}>
+            Lưu hạn mức
           </Button>
-        ) : null}
-      </div>
-    </form>
+          {dirty ? (
+            <Button type="button" variant="ghost" size="lg" onClick={() => setV(start)}>
+              Hoàn tác
+            </Button>
+          ) : null}
+        </div>
+      </form>
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}

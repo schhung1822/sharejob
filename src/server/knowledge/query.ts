@@ -33,6 +33,9 @@ export type RoleRow = {
   levels: Seniority[];
   keywords: string[];
   fieldId: string;
+  /** Có = soạn từ nhập liệu AI (KnowledgeSource). */
+  sourceId: string | null;
+  updatedAt: Date;
 };
 export type CompanyRow = {
   id: string;
@@ -43,6 +46,8 @@ export type CompanyRow = {
   website: string | null;
   size: string | null;
   overview: string | null;
+  sourceId: string | null;
+  updatedAt: Date;
 };
 export type CriteriaScope = "FIELD" | "ROLE" | "COMPANY";
 export type CriteriaRow = {
@@ -56,6 +61,8 @@ export type CriteriaRow = {
   summary: string | null;
   items: CriterionItem[];
   keywords: string[];
+  sourceId: string | null;
+  updatedAt: Date;
 };
 export type GuidelineRow = {
   id: string;
@@ -70,6 +77,8 @@ export type GuidelineRow = {
   pitfalls: string[];
   sampleLines: string[];
   templateSlugs: string[];
+  sourceId: string | null;
+  updatedAt: Date;
 };
 
 type Snapshot = {
@@ -144,6 +153,8 @@ async function loadSnapshot(): Promise<Snapshot> {
         levels: true,
         keywords: true,
         fieldId: true,
+        sourceId: true,
+        updatedAt: true,
       },
       orderBy: [{ order: "asc" }, { name: "asc" }],
     }),
@@ -158,6 +169,8 @@ async function loadSnapshot(): Promise<Snapshot> {
         website: true,
         size: true,
         overview: true,
+        sourceId: true,
+        updatedAt: true,
       },
       orderBy: { name: "asc" },
     }),
@@ -174,6 +187,8 @@ async function loadSnapshot(): Promise<Snapshot> {
         summary: true,
         items: true,
         keywords: true,
+        sourceId: true,
+        updatedAt: true,
       },
       orderBy: { updatedAt: "desc" },
     }),
@@ -192,6 +207,8 @@ async function loadSnapshot(): Promise<Snapshot> {
         pitfalls: true,
         sampleLines: true,
         templateSlugs: true,
+        sourceId: true,
+        updatedAt: true,
       },
       orderBy: { updatedAt: "desc" },
     }),
@@ -402,6 +419,8 @@ export async function getCompanyProfile(id: string) {
       hiringProcess: true,
       notes: true,
       sources: true,
+      sourceId: true,
+      updatedAt: true,
     },
   });
   if (!row) return null;
@@ -484,6 +503,8 @@ export type MergedCriteriaResult = {
     seniority: Seniority | null;
     title: string;
     summary: string | null;
+    sourceId: string | null;
+    updatedAt: Date;
   }>;
   keywords: string[];
 };
@@ -533,6 +554,8 @@ export async function getMergedCriteria(opts: {
       seniority: row.seniority,
       title: row.title,
       summary: row.summary,
+      sourceId: row.sourceId,
+      updatedAt: row.updatedAt,
     })),
     keywords,
   };
@@ -593,6 +616,8 @@ export function defaultGuideline(seniority?: Seniority | null): GuidelineRow {
     ],
     sampleLines: [],
     templateSlugs: [],
+    sourceId: null,
+    updatedAt: new Date(0),
   };
 }
 

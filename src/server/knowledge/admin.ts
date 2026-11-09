@@ -8,11 +8,14 @@ import { runAction } from "@/lib/action";
 import { assertAdmin } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { KNOWLEDGE_ENTITY_TYPES, SENIORITIES, type KnowledgeEntityType } from "./schema";
+import { isCompanyContent } from "./lint";
 import {
   deleteKnowledgeEntity,
   duplicateKnowledgeEntity,
   saveKnowledgeEntity,
   setKnowledgeStatus,
+  publishGate,
+  takedownKnowledgeEntity,
 } from "./write";
 
 /**
@@ -27,17 +30,21 @@ const ENTITY_MESSAGES: Record<KnowledgeEntityType, string> = {
   guideline: "bố cục CV",
 };
 
-/** Đầu vào chung của 4 action lưu: dữ liệu form + `id` (sửa) + `publish`. */
+/** Đầu vào chung của 4 action lưu: dữ liệu form + `id` (sửa) + `publish` + `attest`. */
 export type KnowledgeSaveInput = Record<string, unknown> & {
   id?: string;
   /** true → Đã xuất bản · false → Bản nháp · bỏ trống → giữ trạng thái (tạo mới = Bản nháp). */
   publish?: boolean;
+  /** Ô xác nhận `COMPANY_ATTESTATION_TEXT` - bắt buộc khi xuất bản công ty / tiêu chí phạm vi Công ty. */
+  attest?: boolean;
 };
 
 const metaSchema = z.object({
   id: z.string().min(1).max(40).optional(),
   publish: z.boolean().optional(),
+  attest: z.boolean().optional(),
 });
+
 
 function done() {
   revalidatePath("/admin/tri-thuc", "layout");
@@ -46,17 +53,19 @@ function done() {
 async function save(type: KnowledgeEntityType, input: KnowledgeSaveInput) {
   const admin = await assertAdmin("knowledge.manage");
   const raw: Record<string, unknown> = input && typeof input === "object" ? input : {};
-  const { id: rawId, publish: rawPublish, ...data } = raw;
-  const meta = metaSchema.parse({ id: rawId || undefined, publish: rawPublish });
+  const { id: rawId, publish: rawPublish, attest: rawAttest, ...data } = raw;
+  const meta = metaSchema.parse({ id: rawId || undefined, publish: rawPublish, attest: rawAttest });
   const status: KnowledgeStatus | undefined =
     meta.publish === true ? "PUBLISHED" : meta.publish === false ? "DRAFT" : undefined;
-  const { id } = await saveKnowledgeEntity(type, data, { actorId: admin.id, id: meta.id, status });
+  const gate = publishGate(admin.admin.role, meta.attest);
+  const { id } = await saveKnowledgeEntity(type, data, { actorId: admin.id, id: meta.id, status, gate });
+  const companyContent = isCompanyContent(type, data);
   await audit({
     actorId: admin.id,
     action: `knowledge.${type}.${meta.id ? "update" : "create"}`,
     targetType: `knowledge_${type}`,
     targetId: id,
-    meta: status ? { status } : undefined,
+    meta: status || companyContent ? { status: status ?? null, ...(companyContent ? { attest: gate.attested } : {}) } : undefined,
   });
   if (status === "PUBLISHED")
     await audit({ actorId: admin.id, action: `knowledge.${type}.publish`, targetType: `knowledge_${type}`, targetId: id });
@@ -98,6 +107,7 @@ const statusSchema = z.object({
   type: z.enum(KNOWLEDGE_ENTITY_TYPES),
   id: z.string().min(1).max(40),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]),
+  attest: z.boolean().optional(),
 });
 
 export async function setStatusAction(input: z.input<typeof statusSchema>) {
@@ -105,12 +115,14 @@ export async function setStatusAction(input: z.input<typeof statusSchema>) {
     async () => {
       const admin = await assertAdmin("knowledge.manage");
       const d = statusSchema.parse(input);
-      await setKnowledgeStatus(d.type, d.id, d.status, admin.id);
+      const gate = publishGate(admin.admin.role, d.attest);
+      await setKnowledgeStatus(d.type, d.id, d.status, admin.id, gate);
       await audit({
         actorId: admin.id,
         action: `knowledge.${d.type}.${STATUS_AUDIT[d.status]}`,
         targetType: `knowledge_${d.type}`,
         targetId: d.id,
+        meta: d.status === "PUBLISHED" && (d.type === "company" || d.type === "criteria") ? { attest: gate.attested } : undefined,
       });
       done();
     },
@@ -176,4 +188,29 @@ export async function duplicateEntityAction(input: z.input<typeof duplicateSchem
     done();
     return { id };
   }, "Đã tạo bản sao ở dạng bản nháp.");
+}
+
+const takedownSchema = z.object({
+  type: z.enum(["company", "criteria"]),
+  id: z.string().min(1).max(40),
+  /** Lý do hoặc mã khiếu nại (bắt buộc). */
+  reason: z.string().trim().min(3, "Nhập lý do hoặc mã khiếu nại").max(300, "Tối đa 300 ký tự"),
+});
+
+/** "Tạm ẩn (khiếu nại)": gỡ ngay công ty / tiêu chí phạm vi Công ty khỏi MCP, ghi lý do vào nhật ký. */
+export async function takedownAction(input: z.input<typeof takedownSchema>) {
+  return runAction(async () => {
+    const admin = await assertAdmin("knowledge.manage");
+    const d = takedownSchema.parse(input);
+    const { archivedCriteria } = await takedownKnowledgeEntity(d.type, d.id, admin.id);
+    await audit({
+      actorId: admin.id,
+      action: `knowledge.${d.type}.takedown`,
+      targetType: `knowledge_${d.type}`,
+      targetId: d.id,
+      meta: { reason: d.reason, archivedCriteria },
+    });
+    done();
+    return { archivedCriteria };
+  }, "Đã tạm ẩn khỏi MCP.");
 }

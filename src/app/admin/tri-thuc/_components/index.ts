@@ -11,10 +11,23 @@
  * `options` nạp ở server bằng `loadKnowledgeOptions()` (`../_lib/queries.ts`).
  */
 export { RoleForm } from "./role-form";
-export { CompanyForm } from "./company-form";
-export { CriteriaEditor, CriteriaSummary, KIND_TONES } from "./criteria-editor";
+export { CompanyForm, CompanyTextHint } from "./company-form";
+export { CriteriaEditor, CriteriaSummary, DiscriminationAlert, KIND_TONES } from "./criteria-editor";
 export { GuidelineEditor, SampleLineHint } from "./guideline-editor";
 export { StarRating, IMPORTANCE_LABELS } from "./star-rating";
-export { TagsInput, LinesEditor, MoveButtons, SegmentedControl, SenioritySelect, SeniorityMulti, moveItem } from "./inputs";
+export {
+  TagsInput,
+  LinesEditor,
+  MoveButtons,
+  SegmentedControl,
+  SenioritySelect,
+  SeniorityMulti,
+  focusSoon,
+  moveItem,
+  useAnnouncer,
+} from "./inputs";
+export { CompanyPublishGate } from "./publish-gate";
+export { UnsavedLinkGuard } from "./unsaved-guard";
 export { useUnsaved } from "./use-unsaved";
+export { EditorSkeleton } from "./editor-skeleton";
 export * from "./values";

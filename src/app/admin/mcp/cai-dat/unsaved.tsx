@@ -76,7 +76,10 @@ export function SettingsTabs({
   const [pendingHref, setPendingHref] = React.useState<string | null>(null);
   return (
     <>
-      <nav aria-label="Nhóm cài đặt MCP" className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-4xl bg-muted p-1">
+      <nav
+        aria-label="Nhóm cài đặt MCP"
+        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-4xl bg-muted p-1"
+      >
         {tabs.map((t) => {
           const href = `/admin/mcp/cai-dat?tab=${t.id}`;
           return (

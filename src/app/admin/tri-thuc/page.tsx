@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { Add01Icon, DatabaseImportIcon, Layers01Icon } from "@hugeicons/core-free-icons";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/server/auth/session";
+import { can } from "@/server/auth/rbac";
 import { EmptyState, KpiCard, PageHeader, PrimaryLink } from "@/components/page";
 import { MoreMenu } from "@/components/dialogs";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,7 @@ import {
   CompaniesTab,
   CriteriaTab,
   GuidelinesTab,
+  KnowledgeListShell,
   KnowledgeToolbar,
   RolesTab,
   type CompanyRow,
@@ -54,7 +56,8 @@ export default async function KnowledgePage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  await requireAdmin("knowledge.manage");
+  const viewer = await requireAdmin("knowledge.manage");
+  const canPublishCompany = can(viewer.admin.role, "knowledge.publishCompany");
   const sp = await searchParams;
   const tab: TabId = TABS.some((t) => t.id === sp.tab) ? (sp.tab as TabId) : "tong-quan";
   const status = STATUSES.includes(sp.status as KStatus) ? (sp.status as KStatus) : undefined;
@@ -109,7 +112,7 @@ export default async function KnowledgePage({
       data: roleFormFromData(r),
     }));
     body = (
-      <>
+      <KnowledgeListShell>
         <KnowledgeToolbar
           key={tab}
           params={params}
@@ -119,7 +122,7 @@ export default async function KnowledgePage({
           searchPlaceholder="Tìm theo tên, mã, tên gọi khác"
         />
         <RolesTab rows={data} fields={options.fields} total={total} page={page} pageSize={PAGE_SIZE} params={params} />
-      </>
+      </KnowledgeListShell>
     );
   } else if (tab === "cong-ty") {
     const where: Prisma.CompanyWhereInput = {
@@ -160,7 +163,7 @@ export default async function KnowledgePage({
       data: companyFormFromData(r),
     }));
     body = (
-      <>
+      <KnowledgeListShell>
         <KnowledgeToolbar
           key={tab}
           params={params}
@@ -176,8 +179,9 @@ export default async function KnowledgePage({
           page={page}
           pageSize={PAGE_SIZE}
           params={params}
+          canPublishCompany={canPublishCompany}
         />
-      </>
+      </KnowledgeListShell>
     );
   } else if (tab === "tieu-chi") {
     const scope = sp.scope && sp.scope in CRITERIA_SCOPE_LABELS ? (sp.scope as CriteriaRow["scope"]) : undefined;
@@ -230,7 +234,7 @@ export default async function KnowledgePage({
       };
     });
     body = (
-      <>
+      <KnowledgeListShell>
         <KnowledgeToolbar
           key={tab}
           params={params}
@@ -240,8 +244,15 @@ export default async function KnowledgePage({
           searchPlaceholder="Tìm theo tiêu đề, vị trí, công ty"
           showScope
         />
-        <CriteriaTab rows={data} total={total} page={page} pageSize={PAGE_SIZE} params={params} />
-      </>
+        <CriteriaTab
+          rows={data}
+          total={total}
+          page={page}
+          pageSize={PAGE_SIZE}
+          params={params}
+          canPublishCompany={canPublishCompany}
+        />
+      </KnowledgeListShell>
     );
   } else {
     const and: Prisma.CvGuidelineWhereInput[] = [];
@@ -276,7 +287,7 @@ export default async function KnowledgePage({
       updatedBy: r.updatedBy ? (names.get(r.updatedBy) ?? null) : null,
     }));
     body = (
-      <>
+      <KnowledgeListShell>
         <KnowledgeToolbar
           key={tab}
           params={params}
@@ -286,11 +297,11 @@ export default async function KnowledgePage({
           searchPlaceholder="Tìm theo tiêu đề, vị trí"
         />
         <GuidelinesTab rows={data} total={total} page={page} pageSize={PAGE_SIZE} params={params} />
-      </>
+      </KnowledgeListShell>
     );
   }
 
-  const primary = PRIMARY[tab];
+  const primary = options.fields.length ? PRIMARY[tab] : { href: "/admin/danh-muc?tab=linh-vuc", label: "Thêm ngành" };
   return (
     <>
       <PageHeader
@@ -435,12 +446,7 @@ async function overview(fields: Array<{ id: string; name: string }>) {
         <EmptyState
           icon={Layers01Icon}
           title="Chưa có ngành nào"
-          description="Kho tri thức dùng danh mục Lĩnh vực làm ngành. Bạn thêm ngành trước nhé."
-          action={
-            <PrimaryLink href="/admin/danh-muc?tab=linh-vuc" icon={Add01Icon}>
-              Thêm ngành
-            </PrimaryLink>
-          }
+          description="Kho tri thức dùng danh mục Lĩnh vực làm ngành. Bạn thêm ngành trước bằng nút ở đầu trang."
         />
       </section>
     );
@@ -455,11 +461,11 @@ async function overview(fields: Array<{ id: string; name: string }>) {
     if (!fieldRoles.length) hints.push({ label: "Thêm vị trí", href: `/admin/tri-thuc?tab=vi-tri&moi=1&field=${f.id}` });
     if (noCriteria.length)
       hints.push({
-        label: `${noCriteria.length} vị trí chưa có tiêu chí`,
+        label: `Thêm tiêu chí (còn ${formatNumber(noCriteria.length)} vị trí)`,
         href: `/admin/tri-thuc/tieu-chi/moi?scope=ROLE&roleId=${noCriteria[0].id}`,
       });
     if (noGuideline.length && !fieldDefaults.has(f.id))
-      hints.push({ label: "Chưa có bố cục CV", href: `/admin/tri-thuc/bo-cuc/moi?fieldId=${f.id}` });
+      hints.push({ label: "Thêm bố cục CV", href: `/admin/tri-thuc/bo-cuc/moi?fieldId=${f.id}` });
     return { f, st, hints };
   });
 
@@ -489,7 +495,7 @@ async function overview(fields: Array<{ id: string; name: string }>) {
 
   return (
     <section className="overflow-hidden rounded-2xl border bg-card">
-      <div className="hidden overflow-x-auto md:block">
+      <div className="hidden overflow-x-auto lg:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
@@ -521,14 +527,15 @@ async function overview(fields: Array<{ id: string; name: string }>) {
           </tbody>
         </table>
       </div>
-      <ul className="flex flex-col divide-y md:hidden">
+      <ul className="flex flex-col divide-y lg:hidden">
         {rowsData.map(({ f, st, hints }) => (
           <li key={f.id} className="flex flex-col gap-2 p-4">
             <Link prefetch={false} href={`/admin/tri-thuc?tab=vi-tri&field=${f.id}`} className="font-semibold">
               {f.name}
             </Link>
             <span className="text-xs text-muted-foreground">
-              {st.roles.total} vị trí · {st.criteria.total} bộ tiêu chí · {st.guidelines.total} bố cục · {st.companies.total} công ty
+              {formatNumber(st.roles.total)} vị trí · {formatNumber(st.criteria.total)} bộ tiêu chí ·{" "}
+              {formatNumber(st.guidelines.total)} bố cục · {formatNumber(st.companies.total)} công ty
             </span>
             {hintsNode(hints)}
           </li>

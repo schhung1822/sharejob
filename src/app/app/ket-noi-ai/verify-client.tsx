@@ -1,11 +1,20 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { CheckmarkCircle02Icon, Mail01Icon, SentIcon, SmartPhone01Icon } from "@hugeicons/core-free-icons";
-import { sendEmailOtp, sendPhoneOtp, verifyEmailOtp, verifyPhoneOtp } from "@/server/verification/actions";
-import { toastResult } from "@/components/dialogs";
+import {
+  removeVerifiedPhone,
+  sendEmailOtp,
+  sendPhoneOtp,
+  verifyEmailOtp,
+  verifyPhoneOtp,
+} from "@/server/verification/actions";
+import { ConfirmDialog, toastResult } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Icon } from "@/components/icon";
@@ -222,56 +231,106 @@ export function PhoneStep({
   pending,
   suggestedPhone,
   otpLength,
+  companyName,
+  requirePhone,
 }: {
   verified: boolean;
   masked: string | null;
   pending: { resendInSec: number; phoneMasked: string } | null;
   suggestedPhone: string | null;
   otpLength: number;
+  companyName: string;
+  requirePhone: boolean;
 }) {
   const router = useRouter();
   const [changing, setChanging] = React.useState(false);
   const [phone, setPhone] = React.useState(verified ? "" : (suggestedPhone ?? ""));
+  // Số vừa gửi mã thành công (để "Gửi lại mã" gửi đúng số). Sau khi tải lại trang chỉ còn số đã che → null.
+  const [lastPhone, setLastPhone] = React.useState<string | null>(null);
+  const [consent, setConsent] = React.useState(false);
   const [sentTo, setSentTo] = React.useState<string | null>(pending?.phoneMasked ?? null);
   const [justSent, setJustSent] = React.useState(false);
   const [sending, setSending] = React.useState(false);
+  const [confirmRemove, setConfirmRemove] = React.useState(false);
   const [fieldError, setFieldError] = React.useState<string | null>(null);
   const [resendIn, setResendIn] = useCountdown(pending?.resendInSec ?? 0);
 
   // Mã đang chờ nhưng người dùng đã xác minh xong số khác → chỉ hiện khi đang đổi số.
   const showForm = !verified || changing;
 
-  const send = async () => {
+  const send = async (target: string) => {
     setSending(true);
     setFieldError(null);
-    const r = await safeCall(() => sendPhoneOtp({ phone }));
+    const r = await safeCall(() => sendPhoneOtp({ phone: target, consent: true }));
     setSending(false);
-    if (!r.ok) setFieldError(r.fieldErrors?.phone ?? null);
+    if (!r.ok) setFieldError(r.fieldErrors?.phone ?? r.fieldErrors?.consent ?? null);
     if (toastResult(r)) {
+      setLastPhone(target);
       setSentTo(r.data.target);
       setJustSent(true);
       setResendIn(r.data.resendInSec);
     }
   };
 
+  const resend = async () => {
+    if (lastPhone && consent) return send(lastPhone);
+    // Sau khi tải lại trang không còn số gốc → quay về ô nhập số (và ô đồng ý).
+    setSentTo(null);
+    toast.info("Bạn nhập lại số điện thoại để nhận mã mới.");
+  };
+
+  const remove = async () => {
+    const r = await safeCall(() => removeVerifiedPhone());
+    if (!toastResult(r)) return false;
+    setChanging(false);
+    setSentTo(null);
+    setConsent(false);
+    router.refresh();
+    return true;
+  };
+
   if (!showForm && masked) {
     return (
-      <VerifiedRow
-        icon={SmartPhone01Icon}
-        value={masked}
-        action={
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setChanging(true);
-              setSentTo(null);
-            }}
-          >
-            Đổi số
-          </Button>
-        }
-      />
+      <>
+        <VerifiedRow
+          icon={SmartPhone01Icon}
+          value={masked}
+          action={
+            <div className="flex flex-wrap gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setChanging(true);
+                  setSentTo(null);
+                }}
+              >
+                Đổi số
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => setConfirmRemove(true)}
+              >
+                Gỡ số đã xác minh
+              </Button>
+            </div>
+          }
+        />
+        <ConfirmDialog
+          open={confirmRemove}
+          onOpenChange={setConfirmRemove}
+          title="Gỡ số điện thoại đã xác minh?"
+          description={
+            requirePhone
+              ? "Chúng tôi xoá số này khỏi tài khoản và ghi nhận bạn rút đồng ý. Khoá MCP của bạn sẽ ngừng hoạt động cho tới khi bạn xác minh lại một số điện thoại."
+              : "Chúng tôi xoá số này khỏi tài khoản và ghi nhận bạn rút đồng ý. Bạn có thể xác minh lại bất cứ lúc nào."
+          }
+          confirmLabel="Gỡ số"
+          onConfirm={remove}
+        />
+      </>
     );
   }
 
@@ -286,7 +345,7 @@ export function PhoneStep({
           </>
         }
         resendIn={resendIn}
-        onResend={send}
+        onResend={resend}
         autoFocus={justSent}
         onVerify={async (code) => {
           const r = await safeCall(() => verifyPhoneOtp({ code }));
@@ -307,17 +366,19 @@ export function PhoneStep({
     );
   }
 
+  const canSend = !sending && Boolean(phone.trim()) && consent && resendIn <= 0;
+
   return (
     <form
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-3"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (!sending && phone.trim()) void send();
+        if (canSend) void send(phone);
       }}
     >
-      <Label htmlFor="verify-phone">Số điện thoại dùng Zalo</Label>
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="verify-phone">Số điện thoại dùng Zalo</Label>
         <Input
           id="verify-phone"
           type="tel"
@@ -333,7 +394,40 @@ export function PhoneStep({
             if (fieldError) setFieldError(null);
           }}
         />
-        <Button type="submit" variant="outline" size="lg" disabled={sending || !phone.trim() || resendIn > 0}>
+        <p
+          id="verify-phone-hint"
+          role={fieldError ? "alert" : undefined}
+          className={cn("text-xs", fieldError ? "text-destructive" : "text-muted-foreground")}
+        >
+          {fieldError ?? (
+            <>
+              {suggestedPhone && phone === suggestedPhone && !verified ? "Đã điền sẵn số trong hồ sơ của bạn. " : ""}
+              Số cần đã đăng ký Zalo. Mỗi số chỉ xác minh cho 1 tài khoản.
+            </>
+          )}
+        </p>
+      </div>
+
+      <div className="flex items-start gap-3 rounded-xl border p-3">
+        <Checkbox
+          id="phone-consent"
+          checked={consent}
+          onCheckedChange={(v) => setConsent(v === true)}
+          className="mt-0.5"
+        />
+        <Label htmlFor="phone-consent" className="block text-sm leading-relaxed font-normal">
+          Tôi đồng ý để {companyName} xử lý số điện thoại này nhằm xác minh tài khoản và bảo đảm mỗi số chỉ dùng cho một
+          tài khoản Kết nối AI. Mã xác minh được gửi qua Zalo (Công ty Cổ phần VNG). Số này không hiện trên CV, không
+          gửi cho AI và không dùng để gửi tin quảng cáo. Xem{" "}
+          <Link href="/bao-mat" target="_blank" className="font-semibold text-primary">
+            Chính sách bảo mật
+          </Link>{" "}
+          (mục 3, 4).
+        </Label>
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button type="submit" variant="outline" size="lg" disabled={!canSend}>
           <Icon icon={SentIcon} />
           {sending ? "Đang gửi..." : resendIn > 0 ? `Gửi lại sau ${formatNumber(resendIn)} giây` : "Gửi mã qua Zalo"}
         </Button>
@@ -343,18 +437,6 @@ export function PhoneStep({
           </Button>
         ) : null}
       </div>
-      <p
-        id="verify-phone-hint"
-        role={fieldError ? "alert" : undefined}
-        className={cn("text-xs", fieldError ? "text-destructive" : "text-muted-foreground")}
-      >
-        {fieldError ?? (
-          <>
-            {suggestedPhone && phone === suggestedPhone && !verified ? "Đã điền sẵn số trong hồ sơ của bạn. " : ""}
-            Mã gửi qua Zalo nên số cần đã đăng ký Zalo. Mỗi số chỉ xác minh cho 1 tài khoản.
-          </>
-        )}
-      </p>
     </form>
   );
 }

@@ -33,6 +33,7 @@ export function RoleForm({
           onChange={(v) => set("fieldId", v)}
           options={fields}
           placeholder="Chọn ngành"
+          invalid={Boolean(errors.fieldId)}
         />
       </Field>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
@@ -65,9 +66,19 @@ export function RoleForm({
           maxLength={80}
         />
       </Field>
-      <Field id={id("levels")} label="Cấp bậc phổ biến" error={errors.levels} hint="Bỏ trống nếu áp dụng mọi cấp bậc.">
-        <SeniorityMulti value={value.levels} onChange={(v) => set("levels", v)} />
-      </Field>
+      <fieldset className="flex min-w-0 flex-col gap-1.5">
+        <legend id={id("levels-label")} className="mb-1.5 text-sm leading-none font-medium">
+          Cấp bậc phổ biến
+        </legend>
+        <SeniorityMulti value={value.levels} onChange={(v) => set("levels", v)} labelledBy={id("levels-label")} />
+        {errors.levels ? (
+          <p className="text-xs text-destructive" role="alert">
+            {errors.levels}
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">Bỏ trống nếu áp dụng mọi cấp bậc.</p>
+        )}
+      </fieldset>
       <TextAreaField
         id={id("summary")}
         label="Mô tả ngắn"

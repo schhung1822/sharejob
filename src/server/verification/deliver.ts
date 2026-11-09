@@ -4,8 +4,9 @@ import { db } from "@/lib/db";
 import { ActionError } from "@/lib/action";
 import { redactText } from "@/lib/redact";
 import { formatNumber } from "@/lib/format";
-import { deliver, loadTemplate, type TemplateWithZns } from "@/server/messaging/send";
+import { deliver, loadTemplate } from "@/server/messaging/send";
 import { otpTarget } from "./otp";
+import { otpTemplateProblem } from "./template-check";
 
 /**
  * Gửi OTP ĐỒNG BỘ - không qua hàng đợi để mã không nằm trong Redis.
@@ -27,12 +28,6 @@ const SEND_FAILED: Record<VerificationChannel, string> = {
   ZNS: "Không gửi được mã qua Zalo. Bạn kiểm tra số điện thoại đã dùng Zalo chưa rồi thử lại nhé.",
 };
 
-function isConfigured(t: TemplateWithZns | null, channel: VerificationChannel): t is TemplateWithZns {
-  if (!t || !t.enabled || t.channel !== channel) return false;
-  if (channel === "EMAIL") return Boolean(t.subject && t.bodyHtml);
-  return Boolean(t.znsTemplate && t.znsTemplate.oa.enabled);
-}
-
 function isDev() {
   return process.env.NODE_ENV !== "production";
 }
@@ -51,12 +46,28 @@ export async function deliverOtp(input: {
 }): Promise<void> {
   const key = OTP_TEMPLATE_KEYS[input.channel];
   const template = await loadTemplate({ key });
-  if (!isConfigured(template, input.channel)) {
+  const { value, hash } = otpTarget(input.channel, input.target);
+  const problem = otpTemplateProblem(template, input.channel);
+  if (problem || !template) {
+    // Lý do cho admin (Admin › Nhật ký gửi tin + log server) - không có SĐT/email/mã.
+    console.warn(`[otp] mẫu "${key}" chưa dùng được: ${problem}`);
+    await db.messageLog.create({
+      data: {
+        userId: input.userId,
+        channel: input.channel,
+        purpose: "TRANSACTIONAL",
+        templateKey: key,
+        toHash: hash,
+        status: "failed",
+        error: problem,
+      },
+    });
     if (isDev()) return devPrint(input.channel, input.code);
     throw new ActionError(NOT_CONFIGURED[input.channel]);
   }
 
-  const { value, hash } = otpTarget(input.channel, input.target);
+  // Tin GIAO DỊCH: không xét đồng ý marketing hay danh sách Suppression (deliver() không kiểm tra - chỉ job
+  // marketing mới kiểm tra), nên người đã huỷ nhận tin quảng cáo vẫn nhận được mã xác minh.
   const log = await db.messageLog.create({
     data: {
       userId: input.userId,

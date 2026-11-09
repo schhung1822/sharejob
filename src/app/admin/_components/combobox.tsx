@@ -17,6 +17,7 @@ export function Combobox({
   placeholder = "Chọn...",
   allLabel,
   className,
+  invalid,
 }: {
   id?: string;
   value: string;
@@ -25,6 +26,8 @@ export function Combobox({
   placeholder?: string;
   allLabel?: string;
   className?: string;
+  /** Đánh dấu lỗi (aria-invalid + viền đỏ). */
+  invalid?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const current = options.find((o) => o.id === value);
@@ -37,6 +40,7 @@ export function Combobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-invalid={invalid || undefined}
           className={cn("h-10 w-full justify-between font-normal", !current && "text-muted-foreground", className)}
         >
           <span className="truncate">{current?.name ?? (value === "" && allLabel ? allLabel : placeholder)}</span>

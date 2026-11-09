@@ -135,7 +135,17 @@ function Meta({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function KeyCard({ k, endpoint, eligible }: { k: KeyView; endpoint: string; eligible: boolean }) {
+function KeyCard({
+  k,
+  endpoint,
+  eligible,
+  supportEmail,
+}: {
+  k: KeyView;
+  endpoint: string;
+  eligible: boolean;
+  supportEmail: string;
+}) {
   const { urls, ensureUrl, copyText } = useConnect();
   const { pending, create, regenerate, revoke } = useKeyActions();
   // Khoá vừa tạo/tạo lại: URL đã có sẵn → hiện luôn để người dùng sao chép.
@@ -218,7 +228,12 @@ function KeyCard({ k, endpoint, eligible }: { k: KeyView; endpoint: string; elig
         <p className="flex items-start gap-2 rounded-xl bg-warning/10 p-3 text-sm text-warning-foreground">
           <Icon icon={LockKeyIcon} className="mt-0.5" />
           <span>
-            Khoá đang bị tạm khoá{k.statusReason ? `: ${k.statusReason}` : ""}. Bạn liên hệ hỗ trợ để được mở lại.
+            Khoá đang bị tạm khoá{k.statusReason ? `: ${k.statusReason}` : ""}. Nếu bạn cho rằng đây là nhầm lẫn, gửi
+            giải trình tới{" "}
+            <a href={`mailto:${supportEmail}`} className="font-semibold underline underline-offset-2">
+              {supportEmail}
+            </a>{" "}
+            - chúng tôi phản hồi trong 2 ngày làm việc.
           </span>
         </p>
       ) : null}
@@ -322,11 +337,13 @@ export function KeyStep({
   endpoint,
   eligible,
   canCreate,
+  supportEmail,
 }: {
   keys: KeyView[];
   endpoint: string;
   eligible: boolean;
   canCreate: boolean;
+  supportEmail: string;
 }) {
   const { pending, create } = useKeyActions();
   const hasLive = keys.some((k) => k.state !== "revoked");
@@ -342,7 +359,7 @@ export function KeyStep({
   return (
     <div className="flex flex-col gap-3">
       {keys.map((k) => (
-        <KeyCard key={k.id} k={k} endpoint={endpoint} eligible={eligible} />
+        <KeyCard key={k.id} k={k} endpoint={endpoint} eligible={eligible} supportEmail={supportEmail} />
       ))}
       {canCreate && eligible && (hasLive || keys.length === 0) ? (
         <div>

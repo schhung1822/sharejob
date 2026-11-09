@@ -35,6 +35,8 @@ const kb = {
       levels: ["junior", "senior"],
       keywords: ["Node.js", "REST API", "SQL"],
       fieldId: "f-it",
+      sourceId: null,
+      updatedAt: new Date("2026-10-01T03:00:00Z"),
     },
   ],
   companies: [
@@ -47,6 +49,9 @@ const kb = {
       website: "https://fpt.example",
       size: "1000+ nhân sự",
       overview: "Công ty phần mềm.",
+      // soạn từ nhập liệu AI
+      sourceId: "src-1",
+      updatedAt: new Date("2026-11-01T03:00:00Z"),
     },
   ],
   criteria: [
@@ -61,6 +66,8 @@ const kb = {
       summary: null,
       keywords: ["Git"],
       items: [item("Tư duy logic", 3)],
+      sourceId: null,
+      updatedAt: new Date("2026-10-01T03:00:00Z"),
     },
     {
       id: "k2",
@@ -73,6 +80,8 @@ const kb = {
       summary: "Ưu tiên API",
       keywords: ["Docker"],
       items: [item("Thiết kế REST API", 5, "must", ["REST API"])],
+      sourceId: "src-2",
+      updatedAt: new Date("2026-11-05T03:00:00Z"),
     },
     {
       id: "k3",
@@ -130,7 +139,8 @@ const settings = {
   mcp: { ...mcpDefaults },
   site: { name: "AI-CV" },
   ai: { maxJdChars: 15000 },
-  knowledge: { showSources: true },
+  knowledge: { showSources: true, autoPublish: false },
+  company: { email: "baosaisot@example.test" },
 };
 
 const db = vi.hoisted(() => ({
@@ -234,6 +244,7 @@ beforeEach(() => {
   resetMemoryRateLimits();
   settings.mcp = { ...mcpDefaults, tools: {}, prompts: [] };
   settings.ai = { maxJdChars: 15000 };
+  settings.knowledge = { showSources: true, autoPublish: false };
   db.fieldCategory.findMany.mockResolvedValue(kb.fields);
   db.jobRole.findMany.mockResolvedValue(kb.roles);
   db.company.findMany.mockResolvedValue(kb.companies);
@@ -658,5 +669,73 @@ describe("phát hiện lạm dụng", () => {
     await vi.waitFor(() => expect(db.mcpUsageLog.groupBy).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 10));
     expect(db.mcpKey.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("nguồn gốc nội dung & chú thích tham khảo công ty", () => {
+  async function callMeta(name: string, args: Record<string, unknown>) {
+    const { json } = await call("tools/call", { name, arguments: args });
+    const result = json!.result as {
+      content: Array<{ text: string }>;
+      _meta?: { provenance?: string; reviewedAt?: string | null };
+    };
+    return { text: result.content.map((c) => c.text).join("\n"), meta: result._meta };
+  }
+
+  it("get_company_profile: nhãn AI đã duyệt + chú thích tham khảo, _meta provenance", async () => {
+    const r = await callMeta("get_company_profile", { company: "fpt-software" });
+    expect(r.text).toContain(
+      "_Biên soạn với hỗ trợ của AI từ nguồn công khai, đã được biên tập viên duyệt ngày 01/11/2026._",
+    );
+    expect(r.text).toContain(
+      "_Thông tin tham khảo do AI-CV tổng hợp từ nguồn công khai, có hỗ trợ của AI và được biên tập viên duyệt, cập nhật ngày 01/11/2026. Đây không phải thông tin chính thức, cam kết hay quan điểm của FPT Software; AI-CV không liên kết với FPT Software trừ khi ghi rõ.",
+    );
+    expect(r.text).toContain("Báo sai sót: baosaisot@example.test._");
+    expect(r.text.trimEnd().endsWith("baosaisot@example.test._")).toBe(true);
+    expect(r.meta).toEqual({ provenance: "ai_assisted_human_reviewed", reviewedAt: "2026-11-01T03:00:00.000Z" });
+
+    // Hồ sơ công ty không bao giờ tự xuất bản → vẫn "đã duyệt" kể cả khi autoPublish bật
+    settings.knowledge.autoPublish = true;
+    const again = await callMeta("get_company_profile", { company: "fpt-software" });
+    expect(again.meta?.provenance).toBe("ai_assisted_human_reviewed");
+  });
+
+  it("get_hiring_criteria: nhãn theo bộ tiêu chí AI, chú thích công ty chỉ khi có tham số company", async () => {
+    const role = await callMeta("get_hiring_criteria", { role: "backend-developer" });
+    expect(role.text).toContain("đã được biên tập viên duyệt ngày 05/11/2026");
+    expect(role.text).not.toContain("Thông tin tham khảo do");
+    expect(role.meta).toEqual({ provenance: "ai_assisted_human_reviewed", reviewedAt: "2026-11-05T03:00:00.000Z" });
+
+    const withCompany = await callMeta("get_hiring_criteria", { role: "backend-developer", company: "FSoft" });
+    expect(withCompany.text).toContain("Thông tin tham khảo do AI-CV tổng hợp từ nguồn công khai, có hỗ trợ của AI");
+    expect(withCompany.text).toContain("quan điểm của FPT Software");
+
+    settings.knowledge.autoPublish = true;
+    const unreviewed = await callMeta("get_hiring_criteria", { role: "backend-developer" });
+    expect(unreviewed.text).toContain("_Biên soạn tự động bằng AI, chưa được biên tập viên duyệt._");
+    expect(unreviewed.meta).toEqual({ provenance: "ai_generated_unreviewed", reviewedAt: null });
+  });
+
+  it("nội dung do biên tập viên soạn: không có nhãn AI, _meta editorial", async () => {
+    const r = await callMeta("get_hiring_criteria", { industry: "cong-nghe-thong-tin" });
+    expect(r.text).not.toContain("Biên soạn");
+    expect(r.meta?.provenance).toBe("editorial");
+    const layout = await callMeta("get_cv_layout", { role: "backend-developer" });
+    expect(layout.text).not.toContain("Biên soạn");
+    expect(layout.meta?.provenance).toBe("editorial");
+  });
+
+  it("danh sách đánh dấu mục AI; analyze_jd ghi nguồn gốc tiêu chí", async () => {
+    const companies = await callMeta("search_companies", {});
+    expect(companies.text).toContain("AI hỗ trợ, duyệt 01/11/2026");
+    expect(companies.text).toContain("không phải thông tin chính thức");
+    const roles = await callMeta("list_roles", {});
+    expect(roles.text).not.toContain("AI hỗ trợ");
+    expect(roles.meta?.provenance).toBe("editorial");
+    const jd = await callMeta("analyze_jd", {
+      jd: "Senior Backend Developer\nPhát triển REST API bằng Node.js, SQL. Yêu cầu 5 năm kinh nghiệm.",
+    });
+    expect(jd.text).toContain("đã được biên tập viên duyệt ngày 05/11/2026");
+    expect(jd.meta?.provenance).toBe("ai_assisted_human_reviewed");
   });
 });

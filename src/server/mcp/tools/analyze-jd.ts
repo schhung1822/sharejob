@@ -6,8 +6,15 @@ import { getMergedCriteria, knowledgeForJd } from "@/server/knowledge/query";
 import { getSetting } from "@/server/settings";
 import { formatPercent } from "@/lib/format";
 import { errorResult, joinList, textResult } from "../format";
-import { formatCriteriaList, nextStepArgs } from "./guidance";
-import { createCvLink, defineTool, seniorityLabel } from "./shared";
+import { criteriaSetEntries, formatCriteriaList, nextStepArgs } from "./guidance";
+import {
+  createCvLink,
+  defineTool,
+  disclosureSettings,
+  provenanceFooter,
+  seniorityLabel,
+  type ProvenanceEntry,
+} from "./shared";
 
 /**
  * analyze_jd: so khớp JD với kho tri thức hoàn toàn LOCAL.
@@ -66,6 +73,7 @@ export const analyzeJdTool = defineTool({
     );
     parts.push(joinList(summary, "\n"));
 
+    const provenance: ProvenanceEntry[] = [];
     if (top || m.field || company) {
       const merged = await getMergedCriteria({
         roleId: top?.role.id,
@@ -74,6 +82,7 @@ export const analyzeJdTool = defineTool({
         seniority,
       });
       if (merged.items.length) {
+        provenance.push(...criteriaSetEntries(merged.sets));
         parts.push(
           `### Tiêu chí liên quan (top ${Math.min(10, merged.items.length)} theo số sao)\n${formatCriteriaList(merged.items, 10, false)}`,
         );
@@ -96,6 +105,7 @@ export const analyzeJdTool = defineTool({
       );
     }
     parts.push("_JD không được lưu lại. Chỉ dùng dữ kiện thật của người dùng khi sửa CV._");
-    return textResult(parts.join("\n\n") + createCvLink(ctx));
+    const prov = provenanceFooter(provenance, (await disclosureSettings()).autoPublish);
+    return textResult(parts.join("\n\n") + createCvLink(ctx), { meta: prov.meta, footer: prov.text });
   },
 });

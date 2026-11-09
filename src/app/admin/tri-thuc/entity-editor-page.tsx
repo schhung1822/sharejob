@@ -1,16 +1,22 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon, FloppyDiskIcon, RepeatIcon } from "@hugeicons/core-free-icons";
 import { PageHeader } from "@/components/page";
 import { MoreMenu } from "@/components/dialogs";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/icon";
 import type { ActionResult } from "@/lib/action";
+import { cn } from "@/lib/utils";
 import { saveCriteriaAction, saveGuidelineAction, type KnowledgeSaveInput } from "@/server/knowledge/admin";
 import { useAction } from "../_components/client";
 import { ToneBadge } from "../_components/ui";
 import { CriteriaEditor } from "./_components/criteria-editor";
 import { GuidelineEditor } from "./_components/guideline-editor";
+import { CompanyPublishGate } from "./_components/publish-gate";
+import { UnsavedLinkGuard } from "./_components/unsaved-guard";
 import { useUnsaved } from "./_components/use-unsaved";
 import {
   toCriteriaData,
@@ -20,7 +26,7 @@ import {
   type GuidelineFormValue,
   type KnowledgeOptions,
 } from "./_components/values";
-import { SaveButtons, StatusBadge, type KStatus } from "./knowledge-client";
+import { SaveButtons, StatusBadge, UnpublishConfirm, VersionText, type KStatus } from "./knowledge-client";
 
 type Meta = { id: string | null; status: KStatus | null; version: number | null; updatedLabel: string | null };
 
@@ -30,71 +36,123 @@ function useEntitySave<T>({
   basePath,
   action,
   toData,
+  structureKey,
 }: {
   meta: Meta;
   initial: T;
   basePath: string;
   action: (input: KnowledgeSaveInput) => Promise<ActionResult<{ id: string }>>;
   toData: (v: T) => Record<string, unknown>;
+  /** Khoá thay đổi khi sắp xếp/xoá dòng - lỗi theo chỉ số dòng bị xoá để khỏi chỉ sai chỗ. */
+  structureKey: (v: T) => string;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
   const [value, setValue] = React.useState<T>(initial);
   const [errors, setErrors] = React.useState<FieldErrors>({});
-  const [status, setStatus] = React.useState<KStatus | null>(meta.status);
-  const [id, setId] = React.useState<string | null>(meta.id);
+  const [attested, setAttested] = React.useState(false);
   const { dirty, markSaved } = useUnsaved(value, initial);
 
+  const structure = structureKey(value);
+  const lastStructure = React.useRef(structure);
+  React.useEffect(() => {
+    if (lastStructure.current === structure) return;
+    lastStructure.current = structure;
+    setErrors((e) => (Object.keys(e).length ? {} : e));
+  }, [structure]);
+
   const save = async (publish: boolean) => {
-    const r = await run(() => action({ ...toData(value), id: id ?? undefined, publish }), { refresh: false });
+    const r = await run(
+      () => action({ ...toData(value), id: meta.id ?? undefined, publish, attest: publish ? attested : undefined }),
+      { refresh: false },
+    );
     if (!r.ok) {
       setErrors(r.fieldErrors ?? {});
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
     setErrors({});
     markSaved(value);
-    setStatus(publish ? "PUBLISHED" : "DRAFT");
-    if (!id) {
-      setId(r.data.id);
-      router.replace(`${basePath}/${r.data.id}`);
-    } else router.refresh();
+    if (!meta.id) router.replace(`${basePath}/${r.data.id}`);
+    else router.refresh();
   };
-  return { value, setValue, errors, pending, save, dirty, status, id };
+  return { value, setValue, errors, pending, save, dirty, attested, setAttested };
 }
 
-function Header({
+function EditorChrome({
   title,
   description,
-  status,
-  version,
-  updatedLabel,
+  backHref,
+  meta,
   dirty,
   pending,
+  publishDisabled,
   onSave,
+  children,
 }: {
   title: string;
   description: string;
-  status: KStatus | null;
-  version: number | null;
-  updatedLabel: string | null;
+  backHref: string;
+  meta: Meta;
   dirty: boolean;
   pending: boolean;
+  publishDisabled?: boolean;
   onSave: (publish: boolean) => void;
+  children: React.ReactNode;
 }) {
+  const [confirmUnpublish, setConfirmUnpublish] = React.useState(false);
+  const published = meta.status === "PUBLISHED";
+  const saveSecondary = () => (published ? setConfirmUnpublish(true) : onSave(false));
   return (
-    <PageHeader
-      title={title}
-      description={description}
-      more={<MoreMenu items={[{ label: "Về danh sách", icon: ArrowLeft01Icon, href: "/admin/tri-thuc" }]} />}
-      action={<SaveButtons pending={pending} status={status ?? undefined} onSave={onSave} />}
-    >
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {status ? <StatusBadge status={status} /> : <ToneBadge>Chưa lưu</ToneBadge>}
-        {version ? <span className="font-mono">phiên bản {version}</span> : null}
-        {updatedLabel ? <span>· cập nhật {updatedLabel}</span> : null}
-        {dirty ? <ToneBadge tone="warning">Có thay đổi chưa lưu</ToneBadge> : null}
+    <>
+      <PageHeader
+        title={title}
+        description={description}
+        more={
+          <>
+            <Button asChild variant="ghost" size="lg">
+              <Link prefetch={false} href={backHref}>
+                <Icon icon={ArrowLeft01Icon} /> Về danh sách
+              </Link>
+            </Button>
+            <MoreMenu
+              items={[
+                {
+                  label: published ? "Lưu, gỡ xuất bản" : "Lưu bản nháp",
+                  icon: published ? RepeatIcon : FloppyDiskIcon,
+                  onSelect: saveSecondary,
+                  disabled: pending,
+                },
+              ]}
+            />
+          </>
+        }
+        action={<SaveButtons pending={pending} status={meta.status} publishDisabled={publishDisabled} onSave={onSave} hideSecondary />}
+      >
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {meta.status ? <StatusBadge status={meta.status} /> : <ToneBadge>Chưa lưu</ToneBadge>}
+          {meta.version ? <VersionText version={meta.version} /> : null}
+          {meta.updatedLabel ? <span>· cập nhật {meta.updatedLabel}</span> : null}
+          {dirty ? <ToneBadge tone="warning">Có thay đổi chưa lưu</ToneBadge> : null}
+        </div>
+      </PageHeader>
+      {children}
+      <div
+        className={cn(
+          "glass sticky bottom-[calc(env(safe-area-inset-bottom)+4rem)] z-10 flex flex-wrap items-center justify-end gap-2 rounded-4xl p-2 md:bottom-4",
+          !dirty && "md:hidden",
+        )}
+      >
+        {dirty ? (
+          <ToneBadge tone="warning" className="mr-auto ml-2">
+            Có thay đổi chưa lưu
+          </ToneBadge>
+        ) : null}
+        <SaveButtons pending={pending} status={meta.status} publishDisabled={publishDisabled} onSave={onSave} />
       </div>
-    </PageHeader>
+      <UnpublishConfirm open={confirmUnpublish} onOpenChange={setConfirmUnpublish} onConfirm={() => onSave(false)} />
+      <UnsavedLinkGuard dirty={dirty} />
+    </>
   );
 }
 
@@ -102,10 +160,13 @@ export function CriteriaEditorPage({
   meta,
   initial,
   options,
+  canPublishCompany,
 }: {
   meta: Meta;
   initial: CriteriaFormValue;
   options: KnowledgeOptions;
+  /** Quyền `knowledge.publishCompany` (tiêu chí phạm vi Công ty). */
+  canPublishCompany: boolean;
 }) {
   const s = useEntitySave({
     meta,
@@ -113,21 +174,31 @@ export function CriteriaEditorPage({
     basePath: "/admin/tri-thuc/tieu-chi",
     action: saveCriteriaAction,
     toData: toCriteriaData,
+    structureKey: (v) => v.items.map((i) => i.uid).join(","),
   });
+  const companyScope = s.value.scope === "COMPANY";
   return (
-    <>
-      <Header
-        title={s.id ? "Sửa bộ tiêu chí" : "Thêm bộ tiêu chí"}
-        description="Mỗi tiêu chí có loại, số sao (mức quan trọng) và cách thể hiện trên CV."
-        status={s.status}
-        version={meta.version}
-        updatedLabel={meta.updatedLabel}
-        dirty={s.dirty}
-        pending={s.pending}
-        onSave={s.save}
-      />
+    <EditorChrome
+      title={meta.id ? "Sửa bộ tiêu chí" : "Thêm bộ tiêu chí"}
+      description="Mỗi tiêu chí có loại, số sao (mức quan trọng) và cách thể hiện trên CV."
+      backHref="/admin/tri-thuc?tab=tieu-chi"
+      meta={meta}
+      dirty={s.dirty}
+      pending={s.pending}
+      publishDisabled={companyScope && (!canPublishCompany || !s.attested)}
+      onSave={s.save}
+    >
       <CriteriaEditor value={s.value} onChange={s.setValue} options={options} errors={s.errors} />
-    </>
+      {companyScope ? (
+        <CompanyPublishGate
+          id="criteria-attest"
+          canPublish={canPublishCompany}
+          attested={s.attested}
+          onAttestedChange={s.setAttested}
+          error={s.errors.attest}
+        />
+      ) : null}
+    </EditorChrome>
   );
 }
 
@@ -146,20 +217,20 @@ export function GuidelineEditorPage({
     basePath: "/admin/tri-thuc/bo-cuc",
     action: saveGuidelineAction,
     toData: toGuidelineData,
+    structureKey: (v) =>
+      [v.sections.map((x) => x.uid).join(","), v.tips.length, v.pitfalls.length, v.sampleLines.length].join("|"),
   });
   return (
-    <>
-      <Header
-        title={s.id ? "Sửa bố cục CV" : "Thêm bố cục CV"}
-        description="Thứ tự mục, số trang, mẹo trình bày và câu mẫu có chỗ trống cho một ngành hoặc vị trí."
-        status={s.status}
-        version={meta.version}
-        updatedLabel={meta.updatedLabel}
-        dirty={s.dirty}
-        pending={s.pending}
-        onSave={s.save}
-      />
+    <EditorChrome
+      title={meta.id ? "Sửa bố cục CV" : "Thêm bố cục CV"}
+      description="Thứ tự mục, số trang, mẹo trình bày và câu mẫu có chỗ trống cho một ngành hoặc vị trí."
+      backHref="/admin/tri-thuc?tab=bo-cuc"
+      meta={meta}
+      dirty={s.dirty}
+      pending={s.pending}
+      onSave={s.save}
+    >
       <GuidelineEditor value={s.value} onChange={s.setValue} options={options} errors={s.errors} />
-    </>
+    </EditorChrome>
   );
 }

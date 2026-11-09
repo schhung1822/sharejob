@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { criteriaTarget, knowledgeSlug, lintSampleLine, matchesName, nameKey, pickFreeSlug } from "./write";
+import { ActionError } from "@/lib/action";
+import {
+  assertPublishable,
+  criteriaTarget,
+  knowledgeSlug,
+  lintSampleLine,
+  matchesName,
+  nameKey,
+  pickFreeSlug,
+  publishGate,
+} from "./write";
 
 describe("knowledgeSlug", () => {
   it("bỏ dấu tiếng Việt và ký tự đặc biệt", () => {
@@ -90,5 +100,53 @@ describe("lintSampleLine", () => {
   });
   it("số trong chỗ trống không bị tính", () => {
     expect(codes("Đạt {{ket_qua_2}} trong {{thoi_gian}}")).toEqual([]);
+  });
+});
+
+describe("publishGate / assertPublishable", () => {
+  const okCompany = { name: "Công ty A", sources: [{ label: "Trang tuyển dụng", url: "https://example.com" }] };
+  const catchErr = (fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      return e;
+    }
+    return null;
+  };
+
+  it("quyền knowledge.publishCompany theo vai trò", () => {
+    expect(publishGate("OWNER", true)).toEqual({ canPublishCompany: true, attested: true });
+    expect(publishGate("ADMIN", "true")).toEqual({ canPublishCompany: true, attested: false });
+    expect(publishGate("SUPPORT", true).canPublishCompany).toBe(false);
+    expect(publishGate(null, true).canPublishCompany).toBe(false);
+  });
+
+  it("công ty: thiếu gate / quyền / xác nhận / nguồn đều bị chặn", () => {
+    expect(catchErr(() => assertPublishable("company", okCompany))).toBeInstanceOf(ActionError);
+    expect(catchErr(() => assertPublishable("company", okCompany, { canPublishCompany: false, attested: true }))).toBeInstanceOf(
+      ActionError,
+    );
+    const noAttest = catchErr(() => assertPublishable("company", okCompany, { canPublishCompany: true, attested: false }));
+    expect((noAttest as ActionError).fieldErrors).toHaveProperty("attest");
+    const noSource = catchErr(() =>
+      assertPublishable("company", { name: "A", sources: [] }, { canPublishCompany: true, attested: true }),
+    );
+    expect((noSource as ActionError).fieldErrors).toHaveProperty("sources");
+    expect(catchErr(() => assertPublishable("company", okCompany, { canPublishCompany: true, attested: true }))).toBeNull();
+  });
+
+  it("tiêu chí phân biệt đối xử bị chặn ở mọi phạm vi; phạm vi Công ty cần gate", () => {
+    const bad = { scope: "ROLE", title: "T", items: [{ label: "Độ tuổi dưới 30 tuổi" }] };
+    const e = catchErr(() => assertPublishable("criteria", bad));
+    expect((e as ActionError).fieldErrors).toHaveProperty("items.0.label");
+    expect(catchErr(() => assertPublishable("criteria", { scope: "ROLE", title: "T", items: [{ label: "SQL" }] }))).toBeNull();
+    expect(catchErr(() => assertPublishable("criteria", { scope: "COMPANY", title: "T", items: [{ label: "SQL" }] }))).toBeInstanceOf(
+      ActionError,
+    );
+  });
+
+  it("vị trí, bố cục không cần gate", () => {
+    expect(catchErr(() => assertPublishable("role", { name: "X" }))).toBeNull();
+    expect(catchErr(() => assertPublishable("guideline", {}))).toBeNull();
   });
 });

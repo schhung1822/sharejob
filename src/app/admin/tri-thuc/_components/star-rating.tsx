@@ -14,9 +14,12 @@ export const IMPORTANCE_LABELS: Record<number, string> = {
   5: "Then chốt",
 };
 
+const FILLED = "text-warning-foreground [&_path]:fill-warning";
+const EMPTY = "text-muted-foreground/70";
+
 /**
- * Chọn số sao 1-5. Bàn phím: mũi tên trái/phải/lên/xuống, Home/End, phím số 1-5.
- * Ngữ nghĩa ARIA: radiogroup + radio, roving tabindex.
+ * Chọn số sao 1-5. Bàn phím theo mẫu ARIA radio group: mũi tên phải/xuống = +1 sao,
+ * trái/lên = -1 sao, Home/End, phím số 1-5. Roving tabindex.
  * `readOnly` để hiển thị (không nhận focus).
  */
 export function StarRating({
@@ -48,14 +51,15 @@ export function StarRating({
 
   const select = (v: number) => {
     const next = Math.min(max, Math.max(1, v));
+    setHover(null);
     onChange?.(next);
     refs.current[next - 1]?.focus();
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     let next: number | null = null;
-    if (e.key === "ArrowRight" || e.key === "ArrowUp") next = current + 1;
-    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = current - 1;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = current + 1;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = current - 1;
     else if (e.key === "Home") next = 1;
     else if (e.key === "End") next = max;
     else if (/^[1-9]$/.test(e.key) && Number(e.key) <= max) next = Number(e.key);
@@ -73,12 +77,7 @@ export function StarRating({
         aria-label={`${current}/${max} sao - ${IMPORTANCE_LABELS[current] ?? ""}`}
       >
         {Array.from({ length: max }, (_, i) => (
-          <Icon
-            key={i}
-            icon={StarIcon}
-            size={size}
-            className={cn(i < current ? "text-warning [&_path]:fill-current" : "text-muted-foreground/35")}
-          />
+          <Icon key={i} icon={StarIcon} size={size} className={i < current ? FILLED : EMPTY} />
         ))}
         {showLabel ? <span className="ml-1.5 text-xs text-muted-foreground">{IMPORTANCE_LABELS[current]}</span> : null}
       </span>
@@ -109,17 +108,10 @@ export function StarRating({
               aria-label={`${n} sao - ${IMPORTANCE_LABELS[n] ?? ""}`}
               tabIndex={n === current ? 0 : -1}
               onClick={() => select(n)}
-              onMouseEnter={() => setHover(n)}
-              className="rounded-md p-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              onPointerEnter={(e) => e.pointerType === "mouse" && setHover(n)}
+              className="inline-flex size-8 items-center justify-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 md:size-6"
             >
-              <Icon
-                icon={StarIcon}
-                size={size}
-                className={cn(
-                  "transition-colors",
-                  n <= shown ? "text-warning [&_path]:fill-current" : "text-muted-foreground/40",
-                )}
-              />
+              <Icon icon={StarIcon} size={size} className={cn("transition-colors", n <= shown ? FILLED : EMPTY)} />
             </button>
           );
         })}

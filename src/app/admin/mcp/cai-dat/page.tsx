@@ -6,7 +6,6 @@ import { mcpEndpointUrl } from "@/server/mcp/url";
 import { otpTemplateStatus } from "@/server/mcp/admin-queries";
 import { DEFAULT_MCP_PROMPTS, MCP_TOOL_NAMES, MCP_TOOLS } from "@/server/mcp/catalog";
 import { PageHeader, Panel, StatusDot } from "@/components/page";
-import { cn } from "@/lib/utils";
 import { GeneralForm, SettingsGroupForm, ToolsForm } from "./settings-forms";
 import { PromptsEditor } from "./prompts-editor";
 import { SettingsTabs } from "./unsaved";
@@ -91,7 +90,7 @@ export default async function McpSettingsPage({
             key: "logRetentionDays",
             label: "Giữ nhật ký MCP (ngày)",
             type: "number",
-            hint: "Nhật ký cũ hơn được xoá mỗi đêm.",
+            hint: "Từ 1 đến 90 ngày. Nhật ký chi tiết có thể là dữ liệu nhạy cảm - nên giữ ngắn.",
           },
           {
             key: "autoSuspendOnAbuse",

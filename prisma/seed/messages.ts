@@ -76,7 +76,7 @@ ${button("Đăng nhập")}`,
   {
     key: "email_otp",
     name: "Mã xác minh email (OTP)",
-    subject: "Mã xác minh {{siteName}}: {{otp}}",
+    subject: "Mã xác minh email {{siteName}}",
     bodyHtml: `<p>Chào bạn,</p>
 <p>Mã xác minh email của bạn là:</p>
 <p style="margin:20px 0;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:8px;font-family:'Geist Mono',Consolas,monospace;">{{otp}}</p>
