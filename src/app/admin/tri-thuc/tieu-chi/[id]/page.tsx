@@ -34,8 +34,14 @@ export default async function CriteriaPage({
       seniority: sp.seniority ?? "",
       title: role ? `Tiêu chí tuyển ${role.name}` : field ? `Tiêu chí chung ngành ${field.name}` : "",
     });
-    return <CriteriaEditorPage meta={{ id: null, status: null, version: null, updatedLabel: null }} initial={initial} options={options}
-      canPublishCompany={canPublishCompany} />;
+    return (
+      <CriteriaEditorPage
+        meta={{ id: null, status: null, version: null, updatedLabel: null }}
+        initial={initial}
+        options={options}
+        canPublishCompany={canPublishCompany}
+      />
+    );
   }
 
   const row = await db.hiringCriteria.findUnique({

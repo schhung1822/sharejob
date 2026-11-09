@@ -246,7 +246,8 @@ export default async function AccountPage() {
               <ul className="flex flex-col">
                 {cvs.map((cv) => (
                   <li key={cv.id}>
-                    <Link prefetch={false}
+                    <Link
+                      prefetch={false}
                       href={`/app/cv/${cv.id}`}
                       className="flex items-center gap-3 rounded-xl p-3 transition-colors hover:bg-muted/60"
                     >
@@ -434,7 +435,9 @@ export default async function AccountPage() {
                 </Badge>
               </li>
             </ul>
-            <p className="mt-3 text-xs text-muted-foreground">Tin giao dịch như &ldquo;CV đã sẵn sàng&rdquo; luôn được gửi.</p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Tin giao dịch như &ldquo;CV đã sẵn sàng&rdquo; luôn được gửi.
+            </p>
           </Panel>
 
           <Panel

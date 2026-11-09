@@ -299,9 +299,12 @@ export async function saveCriteria(data: unknown, opts: KnowledgeSaveOpts): Prom
     select: { id: true },
   });
   if (clash)
-    throw new ActionError("Đối tượng này đã có bộ tiêu chí cho cấp bậc đã chọn. Bạn sửa bộ đó hoặc chọn cấp bậc khác.", {
-      seniority: "Đã có bộ tiêu chí cho cấp bậc này",
-    });
+    throw new ActionError(
+      "Đối tượng này đã có bộ tiêu chí cho cấp bậc đã chọn. Bạn sửa bộ đó hoặc chọn cấp bậc khác.",
+      {
+        seniority: "Đã có bộ tiêu chí cho cấp bậc này",
+      },
+    );
 
   const items = d.items.map((it) => ({ ...it, keywords: uniq(it.keywords) }));
   const fields = {
@@ -361,7 +364,10 @@ export async function saveGuideline(data: unknown, opts: KnowledgeSaveOpts): Pro
   // Mẫu CV gợi ý: chỉ giữ slug của mẫu đang bật (AI nhập liệu có thể đoán sai) - bỏ qua slug lạ, không báo lỗi.
   const templateSlugs = d.templateSlugs.length
     ? (
-        await db.cvTemplate.findMany({ where: { slug: { in: d.templateSlugs }, isActive: true }, select: { slug: true } })
+        await db.cvTemplate.findMany({
+          where: { slug: { in: d.templateSlugs }, isActive: true },
+          select: { slug: true },
+        })
       ).map((t) => t.slug)
     : [];
   const orderedTemplates = d.templateSlugs.filter((s) => templateSlugs.includes(s));
@@ -426,7 +432,8 @@ export async function setKnowledgeStatus(
 ): Promise<void> {
   const data = { status, updatedBy: actorId };
   if (status === "PUBLISHED" && (type === "company" || type === "criteria")) {
-    const current = type === "company" ? await readEntityForEdit("company", id) : await readEntityForEdit("criteria", id);
+    const current =
+      type === "company" ? await readEntityForEdit("company", id) : await readEntityForEdit("criteria", id);
     assertPublishable(type, current, gate);
   }
   try {
@@ -536,9 +543,8 @@ export async function duplicateKnowledgeEntity(
   target: { seniority: string | null; roleId?: string | null },
   actorId: string | null,
 ): Promise<{ id: string }> {
-  const seniority = target.seniority && (SENIORITIES as readonly string[]).includes(target.seniority)
-    ? target.seniority
-    : null;
+  const seniority =
+    target.seniority && (SENIORITIES as readonly string[]).includes(target.seniority) ? target.seniority : null;
   const title = (t: string) => `${t.slice(0, 150)} (bản sao)`;
   if (type === "criteria") {
     const data = await readEntityForEdit("criteria", id);
@@ -682,8 +688,12 @@ export async function findExistingEntity(type: KnowledgeEntityType, data: unknow
     if (!keys.size && !slug) return null;
     const rows =
       type === "role"
-        ? await db.jobRole.findMany({ select: { id: true, name: true, slug: true, aliases: true, fieldId: true, status: true } })
-        : await db.company.findMany({ select: { id: true, name: true, slug: true, aliases: true, fieldId: true, status: true } });
+        ? await db.jobRole.findMany({
+            select: { id: true, name: true, slug: true, aliases: true, fieldId: true, status: true },
+          })
+        : await db.company.findMany({
+            select: { id: true, name: true, slug: true, aliases: true, fieldId: true, status: true },
+          });
     const hits = rows.filter((r) => (slug && r.slug === slug) || matchesName(r, keys));
     if (!hits.length) return null;
     const rank = (r: (typeof hits)[number]) =>

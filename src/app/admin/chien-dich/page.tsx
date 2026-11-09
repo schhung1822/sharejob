@@ -87,7 +87,11 @@ export default async function CampaignsPage() {
                   return (
                     <TableRow key={c.id}>
                       <TableCell className="pl-5">
-                        <Link prefetch={false} href={`/admin/chien-dich/${c.id}`} className="font-semibold hover:text-primary">
+                        <Link
+                          prefetch={false}
+                          href={`/admin/chien-dich/${c.id}`}
+                          className="font-semibold hover:text-primary"
+                        >
                           {c.name}
                         </Link>
                         <p className="text-xs text-muted-foreground">{c.template.name}</p>

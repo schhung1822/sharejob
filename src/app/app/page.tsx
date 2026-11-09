@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { ArrowRight01Icon, CheckmarkCircle02Icon, File01Icon, SecurityCheckIcon, UserIcon } from "@hugeicons/core-free-icons";
+import {
+  ArrowRight01Icon,
+  CheckmarkCircle02Icon,
+  File01Icon,
+  SecurityCheckIcon,
+  UserIcon,
+} from "@hugeicons/core-free-icons";
 import { PageHeader, Panel, EmptyState, PrimaryLink } from "@/components/page";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
@@ -42,7 +48,13 @@ export default async function CandidateHome() {
       href: "/app/ho-so?lan-dau=1",
       cta: "Nhập hồ sơ",
     },
-    { done: cvs.length > 0, title: "Tạo CV đầu tiên", text: "Dán JD vị trí bạn muốn ứng tuyển.", href: "/app/tao-cv", cta: "Tạo CV" },
+    {
+      done: cvs.length > 0,
+      title: "Tạo CV đầu tiên",
+      text: "Dán JD vị trí bạn muốn ứng tuyển.",
+      href: "/app/tao-cv",
+      cta: "Tạo CV",
+    },
     {
       done: Boolean(readyCv),
       title: "Xem trước & tải PDF",
@@ -64,7 +76,10 @@ export default async function CandidateHome() {
         }
       />
       {doneCount < steps.length ? (
-        <section aria-labelledby="getting-started" className="flex flex-col gap-4 rounded-2xl border bg-card p-5 md:p-6">
+        <section
+          aria-labelledby="getting-started"
+          className="flex flex-col gap-4 rounded-2xl border bg-card p-5 md:p-6"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h2 id="getting-started" className="text-base font-semibold">
@@ -95,7 +110,9 @@ export default async function CandidateHome() {
                         {i + 1}
                       </span>
                     )}
-                    <span className={`font-semibold ${st.done ? "text-muted-foreground line-through" : ""}`}>{st.title}</span>
+                    <span className={`font-semibold ${st.done ? "text-muted-foreground line-through" : ""}`}>
+                      {st.title}
+                    </span>
                   </div>
                   <p className="text-sm text-muted-foreground">{st.text}</p>
                   {current ? (

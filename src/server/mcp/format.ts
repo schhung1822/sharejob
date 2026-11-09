@@ -102,7 +102,10 @@ export function textResult(md: string, opts: { footer?: string; meta?: Record<st
 
 /** Lỗi đầu vào / không tìm thấy - kèm gợi ý tool nên gọi. */
 export function errorResult(message: string, hint?: string): CallToolResult {
-  return { content: [{ type: "text", text: finalize(neutralize(hint ? `${message}\n${hint}` : message)) }], isError: true };
+  return {
+    content: [{ type: "text", text: finalize(neutralize(hint ? `${message}\n${hint}` : message)) }],
+    isError: true,
+  };
 }
 
 /** Link tuyệt đối về site (baseUrl không có "/" cuối). */

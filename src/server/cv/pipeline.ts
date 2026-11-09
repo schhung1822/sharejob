@@ -126,7 +126,10 @@ export async function analyzeJob(cvId: string): Promise<void> {
 
 /** Đánh dấu lỗi chỉ khi CV vẫn ở trạng thái của job (không đè CV đã xong / đã bị xoá). */
 async function markFailed(cvId: string, from: "ANALYZING" | "BUILDING", e: unknown) {
-  await db.cvDocument.updateMany({ where: { id: cvId, status: from }, data: { status: "FAILED", error: friendlyError(e) } });
+  await db.cvDocument.updateMany({
+    where: { id: cvId, status: from },
+    data: { status: "FAILED", error: friendlyError(e) },
+  });
 }
 
 export async function buildJob(cvId: string): Promise<void> {

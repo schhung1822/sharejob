@@ -47,7 +47,8 @@ export function assertSafeZip(buf: Buffer, maxTotal = MAX_DOCX_UNZIPPED_BYTES): 
     total += size;
     if (size === 0xffffffff || compSize === 0xffffffff || total > maxTotal) fail();
     if (method !== 0 && method !== 8) fail();
-    if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) throw new ActionError("File .docx không hợp lệ.");
+    if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50)
+      throw new ActionError("File .docx không hợp lệ.");
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const data = buf.subarray(start, start + compSize);
     if (method === 0) {

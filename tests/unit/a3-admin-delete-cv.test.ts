@@ -12,7 +12,9 @@ vi.mock("@/lib/db", () => {
       delete: vi.fn(async ({ where }: { where: { id: string } }) => void deleted.push(`cv:${where.id}`)),
       count: vi.fn(async () => otherCvsOnJd),
     },
-    jobDescription: { delete: vi.fn(async ({ where }: { where: { id: string } }) => void deleted.push(`jd:${where.id}`)) },
+    jobDescription: {
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => void deleted.push(`jd:${where.id}`)),
+    },
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(db)),
   };
   return { db };
@@ -20,7 +22,8 @@ vi.mock("@/lib/db", () => {
 vi.mock("@/server/auth/session", () => ({
   assertAdmin: vi.fn(async () => ({ id: "admin_1", admin: { role: "ADMIN" } })),
   assertReauth: vi.fn(async (_u: string, code: string | null | undefined) => {
-    if (code !== "123456") throw new (await import("@/lib/action")).ActionError("Mã xác thực không đúng hoặc đã hết hạn.");
+    if (code !== "123456")
+      throw new (await import("@/lib/action")).ActionError("Mã xác thực không đúng hoặc đã hết hạn.");
   }),
 }));
 vi.mock("@/server/audit", () => ({ audit: vi.fn(async () => {}) }));

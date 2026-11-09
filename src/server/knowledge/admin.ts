@@ -45,7 +45,6 @@ const metaSchema = z.object({
   attest: z.boolean().optional(),
 });
 
-
 function done() {
   revalidatePath("/admin/tri-thuc", "layout");
 }
@@ -65,10 +64,18 @@ async function save(type: KnowledgeEntityType, input: KnowledgeSaveInput) {
     action: `knowledge.${type}.${meta.id ? "update" : "create"}`,
     targetType: `knowledge_${type}`,
     targetId: id,
-    meta: status || companyContent ? { status: status ?? null, ...(companyContent ? { attest: gate.attested } : {}) } : undefined,
+    meta:
+      status || companyContent
+        ? { status: status ?? null, ...(companyContent ? { attest: gate.attested } : {}) }
+        : undefined,
   });
   if (status === "PUBLISHED")
-    await audit({ actorId: admin.id, action: `knowledge.${type}.publish`, targetType: `knowledge_${type}`, targetId: id });
+    await audit({
+      actorId: admin.id,
+      action: `knowledge.${type}.publish`,
+      targetType: `knowledge_${type}`,
+      targetId: id,
+    });
   done();
   return { id };
 }
@@ -122,7 +129,10 @@ export async function setStatusAction(input: z.input<typeof statusSchema>) {
         action: `knowledge.${d.type}.${STATUS_AUDIT[d.status]}`,
         targetType: `knowledge_${d.type}`,
         targetId: d.id,
-        meta: d.status === "PUBLISHED" && (d.type === "company" || d.type === "criteria") ? { attest: gate.attested } : undefined,
+        meta:
+          d.status === "PUBLISHED" && (d.type === "company" || d.type === "criteria")
+            ? { attest: gate.attested }
+            : undefined,
       });
       done();
     },

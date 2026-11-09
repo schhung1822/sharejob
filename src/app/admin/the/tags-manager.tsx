@@ -30,14 +30,22 @@ export function TagsManager({ tags }: { tags: TagRow[] }) {
 
   return (
     <>
-      <PageHeader title="Thẻ ứng viên" description="Phân loại ứng viên bằng thẻ để lọc và gửi chiến dịch." action={add} />
+      <PageHeader
+        title="Thẻ ứng viên"
+        description="Phân loại ứng viên bằng thẻ để lọc và gửi chiến dịch."
+        action={add}
+      />
       <section className="rounded-2xl border bg-card">
         {tags.length ? (
           <ul className="divide-y">
             {tags.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                 <TagChip name={t.name} color={t.color} />
-                <Link prefetch={false} href={`/admin/ung-vien?tag=${t.id}`} className="text-sm text-muted-foreground hover:text-primary">
+                <Link
+                  prefetch={false}
+                  href={`/admin/ung-vien?tag=${t.id}`}
+                  className="text-sm text-muted-foreground hover:text-primary"
+                >
                   {formatNumber(t.count)} ứng viên
                 </Link>
                 <span className="ml-auto flex gap-1">

@@ -7,9 +7,9 @@ import { normalizeBaseUrl, pickBaseUrl } from "./url";
 
 describe("pickBaseUrl - không tin Host/X-Forwarded-Host của client", () => {
   it("APP_URL được ưu tiên", () => {
-    expect(pickBaseUrl({ env: "https://cv.example.vn/", siteUrl: "https://other.vn", requestBase: "https://evil.test" })).toBe(
-      "https://cv.example.vn",
-    );
+    expect(
+      pickBaseUrl({ env: "https://cv.example.vn/", siteUrl: "https://other.vn", requestBase: "https://evil.test" }),
+    ).toBe("https://cv.example.vn");
   });
   it("không có APP_URL: dùng site.url, bỏ qua host của request (host-header injection)", () => {
     expect(pickBaseUrl({ siteUrl: "https://cv.example.vn", requestBase: "https://evil.test" })).toBe(

@@ -113,7 +113,11 @@ export function FieldsTab({ fields }: { fields: FieldRow[] }) {
                   </span>
                 ) : null}
               </div>
-              <Link prefetch={false} href={`/admin/ung-vien?field=${f.id}`} className="text-sm text-muted-foreground hover:text-primary">
+              <Link
+                prefetch={false}
+                href={`/admin/ung-vien?field=${f.id}`}
+                className="text-sm text-muted-foreground hover:text-primary"
+              >
                 {formatNumber(f.candidates)} ứng viên
               </Link>
               <span className="flex gap-1">

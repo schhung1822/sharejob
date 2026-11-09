@@ -52,7 +52,9 @@ export async function verifyPassword(pw: string, stored: string | null | undefin
 /** Hash dùng tham số cũ hơn hiện tại → nên băm lại khi người dùng đăng nhập đúng. */
 export function needsRehash(stored: string | null | undefined): boolean {
   const parts = (stored ?? "").split("$");
-  return parts.length !== 6 || parts[0] !== "scrypt" || Number(parts[1]) < N || Number(parts[2]) < R || Number(parts[3]) < P;
+  return (
+    parts.length !== 6 || parts[0] !== "scrypt" || Number(parts[1]) < N || Number(parts[2]) < R || Number(parts[3]) < P
+  );
 }
 
 const lockData = () => ({ failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MS) });

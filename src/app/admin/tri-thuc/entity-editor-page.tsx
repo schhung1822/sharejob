@@ -127,7 +127,15 @@ function EditorChrome({
             />
           </>
         }
-        action={<SaveButtons pending={pending} status={meta.status} publishDisabled={publishDisabled} onSave={onSave} hideSecondary />}
+        action={
+          <SaveButtons
+            pending={pending}
+            status={meta.status}
+            publishDisabled={publishDisabled}
+            onSave={onSave}
+            hideSecondary
+          />
+        }
       >
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {meta.status ? <StatusBadge status={meta.status} /> : <ToneBadge>Chưa lưu</ToneBadge>}

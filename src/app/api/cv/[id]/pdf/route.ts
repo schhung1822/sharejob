@@ -30,7 +30,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const pdf = await htmlToPdf(html);
     if (isOwner) await trackServerEvent("cv_downloaded", { userId: viewer.id, path: `/app/cv/${cv.id}` });
     else
-      await audit({ actorId: viewer.id, action: "cv.view_pdf", targetType: "cv", targetId: cv.id, meta: { ownerId: cv.userId } });
+      await audit({
+        actorId: viewer.id,
+        action: "cv.view_pdf",
+        targetType: "cv",
+        targetId: cv.id,
+        meta: { ownerId: cv.userId },
+      });
     const inline = new URL(req.url).searchParams.get("xem") === "1";
     const name = `CV-${
       normalizeVi(cv.title)

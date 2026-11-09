@@ -168,7 +168,8 @@ export default async function CatalogPage({
       <PageHeader title="Danh mục" description="Lĩnh vực, trường học và kỹ năng ứng viên chọn khi nhập hồ sơ." />
       <nav aria-label="Loại danh mục" className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-4xl bg-muted p-1">
         {TABS.map((t) => (
-          <Link prefetch={false}
+          <Link
+            prefetch={false}
             key={t.id}
             href={`/admin/danh-muc?tab=${t.id}`}
             aria-current={tab === t.id ? "page" : undefined}

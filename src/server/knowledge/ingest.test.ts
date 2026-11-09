@@ -59,17 +59,17 @@ describe("approveKnowledgeDraft - giữ chỗ trước khi ghi", () => {
 
   it("đang có người khác duyệt → từ chối, KHÔNG ghi vào kho (không tạo thực thể trùng)", async () => {
     db.knowledgeDraft.updateMany.mockResolvedValueOnce({ count: 0 });
-    await expect(
-      approveKnowledgeDraft("d1", { publish: false, actorId: "admin-2", withDeps: false }),
-    ).rejects.toThrow(/đang được duyệt/);
+    await expect(approveKnowledgeDraft("d1", { publish: false, actorId: "admin-2", withDeps: false })).rejects.toThrow(
+      /đang được duyệt/,
+    );
     expect(saveKnowledgeEntity).not.toHaveBeenCalled();
   });
 
   it("ghi lỗi → nhả chỗ để duyệt lại được", async () => {
     saveKnowledgeEntity.mockRejectedValue(new ActionError("Trùng tên"));
-    await expect(
-      approveKnowledgeDraft("d1", { publish: false, actorId: "admin-1", withDeps: false }),
-    ).rejects.toThrow("Trùng tên");
+    await expect(approveKnowledgeDraft("d1", { publish: false, actorId: "admin-1", withDeps: false })).rejects.toThrow(
+      "Trùng tên",
+    );
     const release = db.knowledgeDraft.updateMany.mock.calls[1][0];
     expect(release.where).toMatchObject({ id: "d1", status: "PENDING" });
     expect(release.data).toEqual({ reviewedAt: null, reviewedBy: null });

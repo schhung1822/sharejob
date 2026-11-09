@@ -60,7 +60,9 @@ export function buildContent(
   const skillGroups: CvContent["skillGroups"] = [];
   const used = new Set<string>();
   for (const g of bp.skillGroups) {
-    const terms = criteria.filter((c) => g.criteriaIds.includes(c.id)).flatMap((c) => (c.keywords.length ? c.keywords : [c.label]));
+    const terms = criteria
+      .filter((c) => g.criteriaIds.includes(c.id))
+      .flatMap((c) => (c.keywords.length ? c.keywords : [c.label]));
     const items = match.derived.matchedSkills.filter(
       (sk) => !used.has(sk) && terms.some((t) => containsTerm(norm(sk), t) || containsTerm(norm(t), sk)),
     );

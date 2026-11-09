@@ -14,10 +14,7 @@ export default async function MyAdminAccount() {
   const member = await db.adminMember.findUnique({ where: { userId: viewer.id } });
   return (
     <>
-      <PageHeader
-        title="Tài khoản của tôi"
-        description="Thông tin quản trị, mật khẩu đăng nhập và xác thực 2 bước."
-      />
+      <PageHeader title="Tài khoản của tôi" description="Thông tin quản trị, mật khẩu đăng nhập và xác thực 2 bước." />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Panel title="Thông tin">
           <dl className="divide-y">

@@ -69,8 +69,7 @@ export function GoogleAuthClient({
   const [reauth, setReauth] = React.useState(false);
 
   const configured = summary.hasSecret || summary.envConfigured;
-  const needsReauth =
-    configured && (Boolean(secret) || clientId !== summary.clientId || enabled !== summary.enabled);
+  const needsReauth = configured && (Boolean(secret) || clientId !== summary.clientId || enabled !== summary.enabled);
 
   async function save(code?: string) {
     setPending(true);

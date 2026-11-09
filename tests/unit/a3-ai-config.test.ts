@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const existing = { id: "prov_aaaaaaaa1", baseUrl: "https://api.deepseek.com/v1", type: "OPENAI_COMPATIBLE" };
 const reauth = vi.fn(async (_userId: string, code: string | null | undefined) => {
-  if (code !== "123456") throw new (await import("@/lib/action")).ActionError("Mã xác thực không đúng hoặc đã hết hạn.");
+  if (code !== "123456")
+    throw new (await import("@/lib/action")).ActionError("Mã xác thực không đúng hoặc đã hết hạn.");
 });
 const updates: Array<Record<string, unknown>> = [];
 const promptWrites: Array<Record<string, unknown>> = [];
@@ -53,9 +54,8 @@ vi.mock("@/server/ai/router", () => ({
   testProvider: vi.fn(),
 }));
 
-const { saveAiProvider, moveAiProvider, createPromptVersion, activatePrompt, toggleAiProvider } = await import(
-  "@/server/ai-config/actions"
-);
+const { saveAiProvider, moveAiProvider, createPromptVersion, activatePrompt, toggleAiProvider } =
+  await import("@/server/ai-config/actions");
 
 const base = {
   id: existing.id,

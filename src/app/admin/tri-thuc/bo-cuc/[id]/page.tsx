@@ -30,7 +30,13 @@ export default async function GuidelinePage({
       seniority: sp.seniority ?? "",
       title: role ? `Bố cục CV ${role.name}` : field ? `Bố cục CV ngành ${field.name}` : "",
     });
-    return <GuidelineEditorPage meta={{ id: null, status: null, version: null, updatedLabel: null }} initial={initial} options={options} />;
+    return (
+      <GuidelineEditorPage
+        meta={{ id: null, status: null, version: null, updatedLabel: null }}
+        initial={initial}
+        options={options}
+      />
+    );
   }
 
   const row = await db.cvGuideline.findUnique({

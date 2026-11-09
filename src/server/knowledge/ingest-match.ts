@@ -158,7 +158,6 @@ export function looksLikeCandidateCv(text: string): boolean {
   return (groups.has("education") && groups.has("experience")) || groups.size >= 3;
 }
 
-
 const ALWAYS_PERSONAL_HOSTS = new Set([
   "zalo.me",
   "t.me",

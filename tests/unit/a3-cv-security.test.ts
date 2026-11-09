@@ -61,10 +61,21 @@ describe("validator - không lách được bằng tên riêng/số viết bằn
       seniority: "junior",
       tone: "formal",
       criteria: [{ id: "c1", label: "React", weight: 1, type: "skill", keywords: ["react"] }],
-      designSuggestion: { accentColor: "#1e3a8a", fontPairing: "inter", density: "normal", showPhoto: false, headerStyle: "classic" },
+      designSuggestion: {
+        accentColor: "#1e3a8a",
+        fontPairing: "inter",
+        density: "normal",
+        showPhoto: false,
+        headerStyle: "classic",
+      },
     });
     const manifest = templateManifestSchema.parse({ sections: [{ key: "summary" }, { key: "experience" }] });
-    const tokens = designTokensSchema.parse({ palette: ["#1e3a8a"], defaultAccent: "#1e3a8a", fonts: ["inter"], defaultFont: "inter" });
+    const tokens = designTokensSchema.parse({
+      palette: ["#1e3a8a"],
+      defaultAccent: "#1e3a8a",
+      fonts: ["inter"],
+      defaultFont: "inter",
+    });
     const r = sanitizeBlueprint(
       {
         sectionOrder: ["summary", "experience"],
@@ -72,14 +83,28 @@ describe("validator - không lách được bằng tên riêng/số viết bằn
         summaryVariants: ["{{profile.targetTitle}} với ba năm kinh nghiệm."],
         sectionTitles: { experience: "Ten years at Google" },
         skillGroups: [{ title: "Hai mươi phần trăm", criteriaIds: ["c1"] }],
-        design: { accentColor: "#1e3a8a", fontPairing: "inter", density: "normal", showPhoto: false, headerStyle: "classic" },
+        design: {
+          accentColor: "#1e3a8a",
+          fontPairing: "inter",
+          density: "normal",
+          showPhoto: false,
+          headerStyle: "classic",
+        },
       },
-      { analysis, manifest, tokens, availability: { "profile.targetTitle": true }, nonEmptySections: new Set(["summary", "experience"]) },
+      {
+        analysis,
+        manifest,
+        tokens,
+        availability: { "profile.targetTitle": true },
+        nonEmptySections: new Set(["summary", "experience"]),
+      },
     );
     expect(r.sectionTitles.experience).toBeUndefined();
     expect(r.skillGroups).toHaveLength(0);
     expect(r.summaryVariants.join(" ")).not.toContain("ba năm");
-    expect(r.rejected.map((x) => x.field)).toEqual(expect.arrayContaining(["summaryVariants.0", "sectionTitles.experience"]));
+    expect(r.rejected.map((x) => x.field)).toEqual(
+      expect.arrayContaining(["summaryVariants.0", "sectionTitles.experience"]),
+    );
   });
 });
 
@@ -99,7 +124,7 @@ describe("mẫu CV do admin soạn - không XSS/SSRF", () => {
     '<base href="https://evil.test/">',
     '<link rel="stylesheet" href="https://evil.test/x.css">',
     '<form action="https://evil.test"><button>x</button></form>',
-    "<frameset><frame src=\"file:///etc/passwd\"></frameset>",
+    '<frameset><frame src="file:///etc/passwd"></frameset>',
     '<img src="http://169.254.169.254/latest/meta-data/">',
     '<img src="//evil.test/p.gif">',
     '<img srcset="https://evil.test/a.png 1x">',

@@ -30,9 +30,10 @@ export function ownDataHits(
       ...(p.projects ?? []).map((x) => x.name),
     ].filter((x) => x && normalizeVi(x).length >= 5 && has(x)),
   ).size;
-  const sentences = [...(p.experience ?? []).flatMap((e) => e.bullets), ...(p.projects ?? []).flatMap((x) => x.bullets)].filter(
-    (b) => normalizeVi(b).length >= 25 && has(b),
-  ).length;
+  const sentences = [
+    ...(p.experience ?? []).flatMap((e) => e.bullets),
+    ...(p.projects ?? []).flatMap((x) => x.bullets),
+  ].filter((b) => normalizeVi(b).length >= 25 && has(b)).length;
   return { name, orgs, sentences };
 }
 

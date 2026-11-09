@@ -189,7 +189,8 @@ async function handlePost(req: Request, started: number): Promise<Response> {
   const minute = await hitRateLimit(key.keyId, "minute", perMinute, { amount: meta.messages });
   if (!minute.ok) {
     // Client spam liên tục: chỉ ghi vài dòng đầu mỗi phút, không để nhật ký phình theo tốc độ spam.
-    if (minute.count <= perMinute + AUTH_FAIL_PER_MINUTE) log(key, { status: "rate_limited", errorCode: "minute_limit" });
+    if (minute.count <= perMinute + AUTH_FAIL_PER_MINUTE)
+      log(key, { status: "rate_limited", errorCode: "minute_limit" });
     return rpcError(
       429,
       -32002,

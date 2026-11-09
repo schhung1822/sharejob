@@ -9,7 +9,10 @@ async function photo(width: number, height: number, format: "jpeg" | "png" = "jp
   const noise = Buffer.alloc(width * height * 3);
   for (let i = 0; i < noise.length; i++) noise[i] = (i * 2654435761) % 251;
   const img = sharp(noise, { raw: { width, height, channels: 3 } }).withMetadata({
-    exif: { IFD0: { Make: "PhoneMaker", Model: "Model X" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "21/1 1/1 30/1" } },
+    exif: {
+      IFD0: { Make: "PhoneMaker", Model: "Model X" },
+      IFD3: { GPSLatitudeRef: "N", GPSLatitude: "21/1 1/1 30/1" },
+    },
   });
   return format === "jpeg" ? img.jpeg({ quality: 95 }).toBuffer() : img.png().toBuffer();
 }

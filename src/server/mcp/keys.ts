@@ -101,9 +101,7 @@ async function cacheSet(keyHash: string, value: ResolvedKey | null) {
   if (redis) {
     try {
       // NX: không ghi đè "bia mộ" của một lần vô hiệu vừa xảy ra.
-      await redisCall(
-        redis.set(cacheKey(keyHash), value ? JSON.stringify(value) : "null", "EX", CACHE_TTL_SEC, "NX"),
-      );
+      await redisCall(redis.set(cacheKey(keyHash), value ? JSON.stringify(value) : "null", "EX", CACHE_TTL_SEC, "NX"));
     } catch {
       /* bỏ qua - cache chỉ để tăng tốc */
     }

@@ -130,11 +130,7 @@ export default async function KnowledgePage({
       ...(status ? { status } : {}),
       ...(q
         ? {
-            OR: [
-              { name: { contains: q, mode: ci } },
-              { slug: { contains: q, mode: ci } },
-              { aliases: { has: q } },
-            ],
+            OR: [{ name: { contains: q, mode: ci } }, { slug: { contains: q, mode: ci } }, { aliases: { has: q } }],
           }
         : {}),
     };
@@ -186,8 +182,7 @@ export default async function KnowledgePage({
   } else if (tab === "tieu-chi") {
     const scope = sp.scope && sp.scope in CRITERIA_SCOPE_LABELS ? (sp.scope as CriteriaRow["scope"]) : undefined;
     const and: Prisma.HiringCriteriaWhereInput[] = [];
-    if (field)
-      and.push({ OR: [{ fieldId: field }, { role: { fieldId: field } }, { company: { fieldId: field } }] });
+    if (field) and.push({ OR: [{ fieldId: field }, { role: { fieldId: field } }, { company: { fieldId: field } }] });
     if (q)
       and.push({
         OR: [
@@ -322,7 +317,11 @@ export default async function KnowledgePage({
         }
       />
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3 xl:grid-cols-5">
-        <KpiCard label="Vị trí đã xuất bản" value={formatNumber(kpi.roles)} hint={`/ ${formatNumber(kpi.rolesTotal)} vị trí`} />
+        <KpiCard
+          label="Vị trí đã xuất bản"
+          value={formatNumber(kpi.roles)}
+          hint={`/ ${formatNumber(kpi.rolesTotal)} vị trí`}
+        />
         <KpiCard
           label="Công ty đã xuất bản"
           value={formatNumber(kpi.companies)}
@@ -425,7 +424,11 @@ async function overview(fields: Array<{ id: string; name: string }>) {
       { roles: emptyCount(), companies: emptyCount(), criteria: emptyCount(), guidelines: emptyCount() },
     ]),
   );
-  const bump = (fieldId: string | null | undefined, key: "roles" | "companies" | "criteria" | "guidelines", s: KStatus) => {
+  const bump = (
+    fieldId: string | null | undefined,
+    key: "roles" | "companies" | "criteria" | "guidelines",
+    s: KStatus,
+  ) => {
     const st = fieldId ? stats.get(fieldId) : undefined;
     if (!st) return;
     st[key].total++;
@@ -458,7 +461,8 @@ async function overview(fields: Array<{ id: string; name: string }>) {
     const noCriteria = fieldRoles.filter((r) => !rolesWithCriteria.has(r.id));
     const noGuideline = fieldRoles.filter((r) => !rolesWithGuideline.has(r.id));
     const hints: Array<{ label: string; href: string }> = [];
-    if (!fieldRoles.length) hints.push({ label: "Thêm vị trí", href: `/admin/tri-thuc?tab=vi-tri&moi=1&field=${f.id}` });
+    if (!fieldRoles.length)
+      hints.push({ label: "Thêm vị trí", href: `/admin/tri-thuc?tab=vi-tri&moi=1&field=${f.id}` });
     if (noCriteria.length)
       hints.push({
         label: `Thêm tiêu chí (còn ${formatNumber(noCriteria.length)} vị trí)`,
@@ -511,7 +515,11 @@ async function overview(fields: Array<{ id: string; name: string }>) {
             {rowsData.map(({ f, st, hints }) => (
               <tr key={f.id} className="border-b last:border-0 hover:bg-muted/40">
                 <td className="px-5 py-3">
-                  <Link prefetch={false} href={`/admin/tri-thuc?tab=vi-tri&field=${f.id}`} className="font-semibold hover:text-primary">
+                  <Link
+                    prefetch={false}
+                    href={`/admin/tri-thuc?tab=vi-tri&field=${f.id}`}
+                    className="font-semibold hover:text-primary"
+                  >
                     {f.name}
                   </Link>
                 </td>
@@ -519,9 +527,7 @@ async function overview(fields: Array<{ id: string; name: string }>) {
                 <td className="px-3 py-3 text-right">{cell(st.criteria)}</td>
                 <td className="px-3 py-3 text-right">{cell(st.guidelines)}</td>
                 <td className="px-3 py-3 text-right">{cell(st.companies)}</td>
-                <td className="px-5 py-3">
-                  {hintsNode(hints)}
-                </td>
+                <td className="px-5 py-3">{hintsNode(hints)}</td>
               </tr>
             ))}
           </tbody>

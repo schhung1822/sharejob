@@ -232,8 +232,7 @@ export function HelpTab({ rows, routeKeys }: { rows: Help[]; routeKeys: Array<{ 
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="font-medium">{h.title}</span>
                 <span className="text-xs text-muted-foreground">
-                  {label(h.routeKey)} · <span className="font-mono">{h.routeKey}</span> · sửa{" "}
-                  {h.updatedAt}
+                  {label(h.routeKey)} · <span className="font-mono">{h.routeKey}</span> · sửa {h.updatedAt}
                 </span>
               </div>
               <Button variant="ghost" size="icon" aria-label="Sửa" onClick={() => setEdit(h)}>

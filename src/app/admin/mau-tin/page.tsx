@@ -47,7 +47,11 @@ export default async function MessageTemplatesPage() {
                 {templates.map((t) => (
                   <TableRow key={t.id}>
                     <TableCell className="pl-5">
-                      <Link prefetch={false} href={`/admin/mau-tin/${t.id}`} className="font-semibold hover:text-primary">
+                      <Link
+                        prefetch={false}
+                        href={`/admin/mau-tin/${t.id}`}
+                        className="font-semibold hover:text-primary"
+                      >
                         {t.name}
                       </Link>
                       <p className="max-w-md truncate text-xs text-muted-foreground">

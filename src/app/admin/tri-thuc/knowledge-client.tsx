@@ -602,7 +602,12 @@ export function SaveButtons({
         </Button>
       )}
       {hidePrimary ? null : (
-        <Button variant="brand" size="lg" disabled={pending || disabled || publishDisabled} onClick={() => onSave(true)}>
+        <Button
+          variant="brand"
+          size="lg"
+          disabled={pending || disabled || publishDisabled}
+          onClick={() => onSave(true)}
+        >
           <Icon icon={SentIcon} /> {pending ? "Đang lưu..." : "Lưu & xuất bản"}
         </Button>
       )}

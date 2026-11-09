@@ -70,7 +70,13 @@ const ANALYSIS = {
   seniority: "junior",
   tone: "formal",
   criteria: [{ id: "c1", label: "React", weight: 1, type: "skill", keywords: ["react"] }],
-  designSuggestion: { accentColor: "#1e3a8a", fontPairing: "inter", density: "normal", showPhoto: false, headerStyle: "classic" },
+  designSuggestion: {
+    accentColor: "#1e3a8a",
+    fontPairing: "inter",
+    density: "normal",
+    showPhoto: false,
+    headerStyle: "classic",
+  },
 };
 const CV_ID = "cv_aaaaaaaaaa1";
 const content = cvContentSchema.parse({

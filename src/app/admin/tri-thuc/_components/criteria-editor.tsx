@@ -267,7 +267,10 @@ export function CriteriaEditor({
             label="Phạm vi"
             value={value.scope}
             onChange={(v) => set("scope", v)}
-            options={(["FIELD", "ROLE", "COMPANY"] as const).map((s) => ({ value: s, label: CRITERIA_SCOPE_LABELS[s] }))}
+            options={(["FIELD", "ROLE", "COMPANY"] as const).map((s) => ({
+              value: s,
+              label: CRITERIA_SCOPE_LABELS[s],
+            }))}
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id={id("target")} label={CRITERIA_SCOPE_LABELS[value.scope]} error={errors[targetKey]}>

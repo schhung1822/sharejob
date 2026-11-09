@@ -57,7 +57,12 @@ export function RoleForm({
           onChange={(e) => set("slug", e.target.value)}
         />
       </div>
-      <Field id={id("aliases")} label="Tên gọi khác" error={errors.aliases} hint="Tên tiếng Anh, cách gọi khác trong JD. VD: Digital Marketing Executive">
+      <Field
+        id={id("aliases")}
+        label="Tên gọi khác"
+        error={errors.aliases}
+        hint="Tên tiếng Anh, cách gọi khác trong JD. VD: Digital Marketing Executive"
+      >
         <TagsInput
           id={id("aliases")}
           value={value.aliases}

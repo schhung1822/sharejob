@@ -14,7 +14,9 @@ const codes = (issues: Array<{ code: string }>) => issues.map((i) => i.code);
 describe("findDiscrimination / lintCriterion", () => {
   it("bắt tiêu chí giới tính, tuổi, ngoại hình, hôn nhân, quê quán, tôn giáo, dân tộc", () => {
     expect(codes(findDiscrimination("Chỉ tuyển nam"))).toContain("gender");
-    expect(codes(findDiscrimination("Ưu tiên nữ, ngoại hình ưa nhìn"))).toEqual(expect.arrayContaining(["gender", "appearance"]));
+    expect(codes(findDiscrimination("Ưu tiên nữ, ngoại hình ưa nhìn"))).toEqual(
+      expect.arrayContaining(["gender", "appearance"]),
+    );
     expect(codes(findDiscrimination("Độ tuổi từ 22 đến 28"))).toContain("age");
     expect(codes(findDiscrimination("Dưới 30 tuổi"))).toContain("age");
     expect(codes(findDiscrimination("Cao từ 1m60, cân nặng phù hợp"))).toContain("appearance");
@@ -58,7 +60,9 @@ describe("publishBlockers", () => {
   it("công ty cần ít nhất 1 nguồn có link", () => {
     expect(publishBlockers("company", { sources: [] })).toHaveProperty("sources");
     expect(publishBlockers("company", { sources: [{ label: "Báo", url: "" }] })).toHaveProperty("sources");
-    expect(publishBlockers("company", { sources: [{ label: "Trang tuyển dụng", url: "https://example.com/jobs" }] })).toEqual({});
+    expect(
+      publishBlockers("company", { sources: [{ label: "Trang tuyển dụng", url: "https://example.com/jobs" }] }),
+    ).toEqual({});
     expect(hasSourceUrl([{ url: "ftp://x.y" }])).toBe(false);
   });
   it("tiêu chí phân biệt đối xử bị chặn theo đúng dòng", () => {

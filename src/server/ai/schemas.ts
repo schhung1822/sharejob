@@ -139,34 +139,46 @@ const looseText = (max: number) =>
     .transform((v) => (typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v) : ""));
 
 const looseList = (maxItems: number, maxLen: number) =>
-  z.unknown().optional().transform((v) => {
-    const arr: unknown[] = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,\n;]/) : [];
-    const out = arr.filter((s): s is string => typeof s === "string").map((s) => s.trim().slice(0, maxLen));
-    return Array.from(new Set(out.filter(Boolean))).slice(0, maxItems);
-  });
+  z
+    .unknown()
+    .optional()
+    .transform((v) => {
+      const arr: unknown[] = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,\n;]/) : [];
+      const out = arr.filter((s): s is string => typeof s === "string").map((s) => s.trim().slice(0, maxLen));
+      return Array.from(new Set(out.filter(Boolean))).slice(0, maxItems);
+    });
 
 /** Mảng mà phần tử sai schema bị bỏ qua (không làm hỏng cả output). */
 const looseArray = <T>(item: z.ZodType<T>, max: number) =>
-  z.unknown().optional().transform((v): T[] =>
-    (Array.isArray(v) ? v : [])
-      .flatMap((x) => {
-        const r = item.safeParse(x);
-        return r.success ? [r.data] : [];
-      })
-      .slice(0, max),
-  );
+  z
+    .unknown()
+    .optional()
+    .transform((v): T[] =>
+      (Array.isArray(v) ? v : [])
+        .flatMap((x) => {
+          const r = item.safeParse(x);
+          return r.success ? [r.data] : [];
+        })
+        .slice(0, max),
+    );
 
 const looseEnum = <T extends readonly [string, ...string[]]>(values: T, fallback: T[number] | null) =>
-  z.unknown().optional().transform((v): T[number] | null => {
-    const s = typeof v === "string" ? v.trim().toLowerCase() : "";
-    return (values as readonly string[]).includes(s) ? (s as T[number]) : fallback;
-  });
+  z
+    .unknown()
+    .optional()
+    .transform((v): T[number] | null => {
+      const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+      return (values as readonly string[]).includes(s) ? (s as T[number]) : fallback;
+    });
 
 const looseInt = (min: number, max: number, def: number) =>
-  z.unknown().optional().transform((v) => {
-    const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
-    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
-  });
+  z
+    .unknown()
+    .optional()
+    .transform((v) => {
+      const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
+    });
 
 export const extractedRoleSchema = z
   .object({
@@ -223,7 +235,10 @@ export const extractedSectionSchema = z
   .object({
     key: looseEnum(SECTION_KEYS, null),
     label: looseText(60),
-    required: z.unknown().optional().transform((v) => v === true),
+    required: z
+      .unknown()
+      .optional()
+      .transform((v) => v === true),
     tips: looseText(400),
     maxItems: looseInt(0, 20, 0),
   })

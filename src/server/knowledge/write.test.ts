@@ -16,9 +16,9 @@ describe("companyDataSchema - link chỉ http(s)", () => {
   const base = { name: "Công ty A" };
   it("từ chối javascript:/data: ở website và nguồn", () => {
     expect(companyDataSchema.safeParse({ ...base, website: "javascript:alert(1)" }).success).toBe(false);
-    expect(
-      companyDataSchema.safeParse({ ...base, sources: [{ label: "x", url: "data:text/html,hi" }] }).success,
-    ).toBe(false);
+    expect(companyDataSchema.safeParse({ ...base, sources: [{ label: "x", url: "data:text/html,hi" }] }).success).toBe(
+      false,
+    );
   });
   it("nhận https, chuỗi rỗng, null", () => {
     expect(companyDataSchema.safeParse({ ...base, website: " https://a.vn " }).data?.website).toBe("https://a.vn");
@@ -141,26 +141,32 @@ describe("publishGate / assertPublishable", () => {
 
   it("công ty: thiếu gate / quyền / xác nhận / nguồn đều bị chặn", () => {
     expect(catchErr(() => assertPublishable("company", okCompany))).toBeInstanceOf(ActionError);
-    expect(catchErr(() => assertPublishable("company", okCompany, { canPublishCompany: false, attested: true }))).toBeInstanceOf(
-      ActionError,
+    expect(
+      catchErr(() => assertPublishable("company", okCompany, { canPublishCompany: false, attested: true })),
+    ).toBeInstanceOf(ActionError);
+    const noAttest = catchErr(() =>
+      assertPublishable("company", okCompany, { canPublishCompany: true, attested: false }),
     );
-    const noAttest = catchErr(() => assertPublishable("company", okCompany, { canPublishCompany: true, attested: false }));
     expect((noAttest as ActionError).fieldErrors).toHaveProperty("attest");
     const noSource = catchErr(() =>
       assertPublishable("company", { name: "A", sources: [] }, { canPublishCompany: true, attested: true }),
     );
     expect((noSource as ActionError).fieldErrors).toHaveProperty("sources");
-    expect(catchErr(() => assertPublishable("company", okCompany, { canPublishCompany: true, attested: true }))).toBeNull();
+    expect(
+      catchErr(() => assertPublishable("company", okCompany, { canPublishCompany: true, attested: true })),
+    ).toBeNull();
   });
 
   it("tiêu chí phân biệt đối xử bị chặn ở mọi phạm vi; phạm vi Công ty cần gate", () => {
     const bad = { scope: "ROLE", title: "T", items: [{ label: "Độ tuổi dưới 30 tuổi" }] };
     const e = catchErr(() => assertPublishable("criteria", bad));
     expect((e as ActionError).fieldErrors).toHaveProperty("items.0.label");
-    expect(catchErr(() => assertPublishable("criteria", { scope: "ROLE", title: "T", items: [{ label: "SQL" }] }))).toBeNull();
-    expect(catchErr(() => assertPublishable("criteria", { scope: "COMPANY", title: "T", items: [{ label: "SQL" }] }))).toBeInstanceOf(
-      ActionError,
-    );
+    expect(
+      catchErr(() => assertPublishable("criteria", { scope: "ROLE", title: "T", items: [{ label: "SQL" }] })),
+    ).toBeNull();
+    expect(
+      catchErr(() => assertPublishable("criteria", { scope: "COMPANY", title: "T", items: [{ label: "SQL" }] })),
+    ).toBeInstanceOf(ActionError);
   });
 
   it("vị trí, bố cục không cần gate", () => {

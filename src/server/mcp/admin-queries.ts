@@ -110,8 +110,7 @@ export function normalizeKeyLimits(input: unknown, now: Date = new Date()) {
     if (v.expiresAt < vnDayKey(now))
       return { ok: false as const, fieldErrors: { expiresAt: "Ngày hết hạn phải từ hôm nay trở đi." } };
     expiresAt = vnDayEnd(v.expiresAt);
-    if (!expiresAt)
-      return { ok: false as const, fieldErrors: { expiresAt: "Ngày hết hạn chưa đúng định dạng." } };
+    if (!expiresAt) return { ok: false as const, fieldErrors: { expiresAt: "Ngày hết hạn chưa đúng định dạng." } };
   }
   return {
     ok: true as const,

@@ -256,7 +256,18 @@ body{font-size:10pt;line-height:1.5}
 .main h2{margin:0 0 calc(8px*var(--density));font-size:12pt;color:var(--accent);border-bottom:2px solid var(--accent-soft);padding-bottom:4px}`,
 };
 
-const ALL: TemplateSeedInput[] = [gonGang, hienDai, coDien, thanhLich, ...INTERNATIONAL_TEMPLATES, ...INDUSTRY_TEMPLATES, ...LEVEL_TEMPLATES];
+const ALL: TemplateSeedInput[] = [
+  gonGang,
+  hienDai,
+  coDien,
+  thanhLich,
+  ...INTERNATIONAL_TEMPLATES,
+  ...INDUSTRY_TEMPLATES,
+  ...LEVEL_TEMPLATES,
+];
 
 /** Toàn bộ mẫu hệ thống, manifest đã chuẩn hoá qua Zod. */
-export const DEFAULT_TEMPLATES: TemplateSeed[] = ALL.map((t) => ({ ...t, manifest: templateManifestSchema.parse(t.manifest) }));
+export const DEFAULT_TEMPLATES: TemplateSeed[] = ALL.map((t) => ({
+  ...t,
+  manifest: templateManifestSchema.parse(t.manifest),
+}));

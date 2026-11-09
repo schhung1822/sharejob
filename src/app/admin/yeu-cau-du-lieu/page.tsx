@@ -92,7 +92,8 @@ export default async function DsrPage({ searchParams }: { searchParams: Promise<
           { id: "closed", label: "Đã đóng" },
           { id: "all", label: "Tất cả" },
         ].map((t) => (
-          <Link prefetch={false}
+          <Link
+            prefetch={false}
             key={t.id}
             href={`/admin/yeu-cau-du-lieu${t.id === "open" ? "" : `?view=${t.id}`}`}
             className={cn(

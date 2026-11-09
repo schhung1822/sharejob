@@ -101,10 +101,20 @@ async function seedPrompts() {
     await db.$transaction([
       ...(activate ? [db.prompt.updateMany({ where: { key }, data: { isActive: false } })] : []),
       db.prompt.create({
-        data: { key, version, system: p.system, content: p.content, isActive: activate, note: p.note, createdBy: "seed" },
+        data: {
+          key,
+          version,
+          system: p.system,
+          content: p.content,
+          isActive: activate,
+          note: p.note,
+          createdBy: "seed",
+        },
       }),
     ]);
-    console.log(`Prompt ${key}: thêm v${version}${activate ? " (đang chạy)" : " (chưa kích hoạt - admin đã tuỳ chỉnh)"}`);
+    console.log(
+      `Prompt ${key}: thêm v${version}${activate ? " (đang chạy)" : " (chưa kích hoạt - admin đã tuỳ chỉnh)"}`,
+    );
   }
 }
 

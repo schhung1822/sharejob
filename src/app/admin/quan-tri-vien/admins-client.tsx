@@ -96,8 +96,8 @@ export function AdminsManager({
         <section className="rounded-2xl border bg-card p-5">
           <h2 className="mb-3 font-semibold">Lời mời đang chờ</h2>
           <p className="mb-3 text-sm text-muted-foreground">
-            Người được mời đăng nhập bằng Google với đúng email này để nhận quyền. Lời mời hết hạn sau 7 ngày - mời
-            lại để gia hạn.
+            Người được mời đăng nhập bằng Google với đúng email này để nhận quyền. Lời mời hết hạn sau 7 ngày - mời lại
+            để gia hạn.
           </p>
           <ul className="divide-y rounded-xl border">
             {invites.map((i) => (

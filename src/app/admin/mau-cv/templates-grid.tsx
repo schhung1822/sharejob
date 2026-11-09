@@ -111,7 +111,11 @@ export function TemplatesGrid({
       ) : null}
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {items.map((t, i) => (
-          <li key={t.id} hidden={!show(t)} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 [contain-intrinsic-size:auto_720px] [content-visibility:auto]">
+          <li
+            key={t.id}
+            hidden={!show(t)}
+            className="flex flex-col gap-3 rounded-2xl border bg-card p-4 [contain-intrinsic-size:auto_720px] [content-visibility:auto]"
+          >
             <Link
               prefetch={false}
               href={`/admin/mau-cv/${t.id}`}

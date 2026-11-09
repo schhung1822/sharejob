@@ -82,11 +82,12 @@ export default async function SourceReviewPage({ params }: { params: Promise<{ i
             status: d.status,
             note: d.note,
             // PENDING có reviewedAt = đang được giữ chỗ duyệt, chưa phải đã duyệt
-            reviewed: d.reviewedAt && d.status !== "PENDING"
-              ? [formatRelative(d.reviewedAt, now), d.reviewedBy ? people.get(d.reviewedBy) : null]
-                  .filter(Boolean)
-                  .join(" · ")
-              : null,
+            reviewed:
+              d.reviewedAt && d.status !== "PENDING"
+                ? [formatRelative(d.reviewedAt, now), d.reviewedBy ? people.get(d.reviewedBy) : null]
+                    .filter(Boolean)
+                    .join(" · ")
+                : null,
             resultHref: d.status === "APPROVED" && d.resultId ? resultHref(type, d.resultId, d.title) : null,
             entity: payload.entity,
             warnings: d.status === "PENDING" ? (payload.warnings ?? []) : [],

@@ -7,7 +7,10 @@ import { decrypt, encrypt } from "@/lib/crypto";
 import { compressAvatar } from "@/server/profile/avatar";
 
 (async () => {
-  const rows = await db.candidateProfile.findMany({ where: { avatarEnc: { not: null } }, select: { id: true, avatarEnc: true } });
+  const rows = await db.candidateProfile.findMany({
+    where: { avatarEnc: { not: null } },
+    select: { id: true, avatarEnc: true },
+  });
   let before = 0;
   let after = 0;
   let failed = 0;

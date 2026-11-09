@@ -37,9 +37,15 @@ const obj = (v: unknown): Loose => (v && typeof v === "object" && !Array.isArray
 const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 const list = (v: unknown): string[] =>
   Array.isArray(v)
-    ? v.map(str).map((s) => s.trim()).filter(Boolean)
+    ? v
+        .map(str)
+        .map((s) => s.trim())
+        .filter(Boolean)
     : typeof v === "string"
-      ? v.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)
+      ? v
+          .split(/[,\n]/)
+          .map((s) => s.trim())
+          .filter(Boolean)
       : [];
 const num = (v: unknown, def: number, min: number, max: number) => {
   const n = Number(v);
@@ -110,7 +116,10 @@ export function companyFormFromData(data?: unknown): CompanyFormValue {
     culture: str(d.culture),
     hiringProcess: str(d.hiringProcess),
     notes: str(d.notes),
-    sources: (Array.isArray(d.sources) ? d.sources : []).map((s) => ({ label: str(obj(s).label), url: str(obj(s).url) })),
+    sources: (Array.isArray(d.sources) ? d.sources : []).map((s) => ({
+      label: str(obj(s).label),
+      url: str(obj(s).url),
+    })),
   };
 }
 
@@ -222,16 +231,14 @@ export function guidelineFormFromData(data?: unknown): GuidelineFormValue {
   const sections = (Array.isArray(d.sections) ? d.sections : [])
     .map(obj)
     .filter((s) => (SECTION_KEYS as readonly string[]).includes(str(s.key)))
-    .map(
-      (s): GuidelineFormSection => ({
-        uid: newUid(),
-        key: str(s.key) as GuidelineSection["key"],
-        label: str(s.label),
-        required: s.required === true,
-        tips: str(s.tips),
-        maxItems: num(s.maxItems, 0, 0, 20),
-      }),
-    );
+    .map((s): GuidelineFormSection => ({
+      uid: newUid(),
+      key: str(s.key) as GuidelineSection["key"],
+      label: str(s.label),
+      required: s.required === true,
+      tips: str(s.tips),
+      maxItems: num(s.maxItems, 0, 0, 20),
+    }));
   return {
     fieldId: str(d.fieldId),
     roleId: str(d.roleId),

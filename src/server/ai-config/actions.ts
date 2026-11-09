@@ -127,7 +127,9 @@ export async function saveAiProvider(input: z.input<typeof providerInput>) {
 export async function moveAiProvider(input: { id: string; direction: "up" | "down" }) {
   return runAction(async () => {
     const admin = await assertAdmin("ai.config");
-    const { id, direction } = z.object({ id: z.string().min(1).max(40), direction: z.enum(["up", "down"]) }).parse(input);
+    const { id, direction } = z
+      .object({ id: z.string().min(1).max(40), direction: z.enum(["up", "down"]) })
+      .parse(input);
     const list = await db.aiProvider.findMany({
       orderBy: [{ role: "asc" }, { priority: "asc" }, { createdAt: "asc" }],
     });

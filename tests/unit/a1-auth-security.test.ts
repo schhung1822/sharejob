@@ -55,38 +55,51 @@ const db = {
       applyData(m, data);
       return { count: 1 };
     }),
-    update: vi.fn(async ({ where, data }: { where: { id?: string; userId?: string }; data: Record<string, unknown> }) => {
-      const m = memberBy(where);
-      if (!m) throw new Error("not found");
-      applyData(m, data);
-      return { ...m };
-    }),
-    create: vi.fn(async ({ data }: { data: Omit<Member, "id" | "passwordHash" | "totpEnabled" | "totpSecretEnc" | "failedLogins" | "lockedUntil"> }) => {
-      const m: Member = {
-        id: `m${store.members.size + 1}`,
-        passwordHash: null,
-        totpEnabled: false,
-        totpSecretEnc: null,
-        failedLogins: 0,
-        lockedUntil: null,
-        ...data,
-      };
-      store.members.set(m.id, m);
-      return m;
-    }),
-    count: vi.fn(async ({ where }: { where: { role: string } }) =>
-      [...store.members.values()].filter((m) => m.role === where.role).length,
+    update: vi.fn(
+      async ({ where, data }: { where: { id?: string; userId?: string }; data: Record<string, unknown> }) => {
+        const m = memberBy(where);
+        if (!m) throw new Error("not found");
+        applyData(m, data);
+        return { ...m };
+      },
+    ),
+    create: vi.fn(
+      async ({
+        data,
+      }: {
+        data: Omit<Member, "id" | "passwordHash" | "totpEnabled" | "totpSecretEnc" | "failedLogins" | "lockedUntil">;
+      }) => {
+        const m: Member = {
+          id: `m${store.members.size + 1}`,
+          passwordHash: null,
+          totpEnabled: false,
+          totpSecretEnc: null,
+          failedLogins: 0,
+          lockedUntil: null,
+          ...data,
+        };
+        store.members.set(m.id, m);
+        return m;
+      },
+    ),
+    count: vi.fn(
+      async ({ where }: { where: { role: string } }) =>
+        [...store.members.values()].filter((m) => m.role === where.role).length,
     ),
   },
   adminInvite: {
-    findUnique: vi.fn(async ({ where }: { where: { email: string } }) =>
-      [...store.invites.values()].find((i) => i.email === where.email) ?? null,
+    findUnique: vi.fn(
+      async ({ where }: { where: { email: string } }) =>
+        [...store.invites.values()].find((i) => i.email === where.email) ?? null,
     ),
-    deleteMany: vi.fn(async ({ where }: { where: { id: string } }) => ({ count: store.invites.delete(where.id) ? 1 : 0 })),
+    deleteMany: vi.fn(async ({ where }: { where: { id: string } }) => ({
+      count: store.invites.delete(where.id) ? 1 : 0,
+    })),
   },
   auditLog: {
-    findFirst: vi.fn(async ({ where }: { where: { action: string; targetId: string } }) =>
-      store.audits.find((a) => a.action === where.action && a.targetId === where.targetId) ?? null,
+    findFirst: vi.fn(
+      async ({ where }: { where: { action: string; targetId: string } }) =>
+        store.audits.find((a) => a.action === where.action && a.targetId === where.targetId) ?? null,
     ),
   },
 };

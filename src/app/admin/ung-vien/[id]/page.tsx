@@ -234,7 +234,10 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
                   ["Từ khoá", user.acquisition.utmTerm ?? "-"],
                   ["Mã click", user.acquisition.clickIdType ?? "-"],
                   ["Trang đích", user.acquisition.landingPath ?? "-"],
-                  ["Lần đầu truy cập", user.acquisition.firstSeenAt ? formatDateTime(user.acquisition.firstSeenAt) : "-"],
+                  [
+                    "Lần đầu truy cập",
+                    user.acquisition.firstSeenAt ? formatDateTime(user.acquisition.firstSeenAt) : "-",
+                  ],
                 ].map(([k, v]) => (
                   <div key={k} className="flex min-w-0 flex-col gap-0.5">
                     <dt className="text-xs text-muted-foreground">{k}</dt>
@@ -243,7 +246,9 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
                 ))}
               </dl>
             ) : (
-              <p className="text-sm text-muted-foreground">Không có dữ liệu nguồn (đăng ký trước khi bật theo dõi hoặc truy cập trực tiếp).</p>
+              <p className="text-sm text-muted-foreground">
+                Không có dữ liệu nguồn (đăng ký trước khi bật theo dõi hoặc truy cập trực tiếp).
+              </p>
             )}
           </Panel>
 
@@ -320,7 +325,11 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
               <ul className="divide-y">
                 {requests.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-2 px-5 py-3 text-sm md:px-6">
-                    <Link prefetch={false} href={`/admin/yeu-cau-du-lieu?id=${r.id}`} className="font-medium hover:text-primary">
+                    <Link
+                      prefetch={false}
+                      href={`/admin/yeu-cau-du-lieu?id=${r.id}`}
+                      className="font-medium hover:text-primary"
+                    >
                       {DSR_LABELS[r.type]}
                     </Link>
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">

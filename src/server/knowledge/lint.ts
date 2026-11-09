@@ -8,12 +8,7 @@
  */
 
 export type SampleLineWarningCode =
-  | "no_placeholder"
-  | "bad_placeholder"
-  | "percent"
-  | "year"
-  | "number"
-  | "proper_noun";
+  "no_placeholder" | "bad_placeholder" | "percent" | "year" | "number" | "proper_noun";
 
 export type SampleLineWarning = { code: SampleLineWarningCode; message: string };
 
@@ -51,9 +46,7 @@ export function lintSampleLine(line: string): SampleLineWarning[] {
 
 /** Cảnh báo cho nhiều câu: trả về theo chỉ số dòng, bỏ dòng không có cảnh báo. */
 export function lintSampleLines(lines: string[]): Array<{ index: number; warnings: SampleLineWarning[] }> {
-  return lines
-    .map((l, index) => ({ index, warnings: lintSampleLine(l) }))
-    .filter((r) => r.warnings.length > 0);
+  return lines.map((l, index) => ({ index, warnings: lintSampleLine(l) })).filter((r) => r.warnings.length > 0);
 }
 
 /* =====================================================================
@@ -101,26 +94,34 @@ const DISCRIMINATION: Array<{ code: string; label: string; re: RegExp }> = [
   {
     code: "gender",
     label: "giới tính",
-    re: word(
-      "giới tính|nam giới|nữ giới|(?:chỉ|ưu tiên|tuyển|yêu cầu|ứng viên|cần|là) (?:nam|nữ)|male|female",
-    ),
+    re: word("giới tính|nam giới|nữ giới|(?:chỉ|ưu tiên|tuyển|yêu cầu|ứng viên|cần|là) (?:nam|nữ)|male|female"),
   },
   {
     code: "age",
     label: "độ tuổi",
-    re: word("độ tuổi|trẻ tuổi|tuổi (?:từ|dưới|trên|không quá|tối đa|tối thiểu)|\\d{2}\\s*(?:-|đến|tới)\\s*\\d{2}\\s*tuổi|(?:dưới|trên|từ|không quá|tối đa) \\d{2}\\s*tuổi|\\d{2}\\s*tuổi|sinh năm"),
+    re: word(
+      "độ tuổi|trẻ tuổi|tuổi (?:từ|dưới|trên|không quá|tối đa|tối thiểu)|\\d{2}\\s*(?:-|đến|tới)\\s*\\d{2}\\s*tuổi|(?:dưới|trên|từ|không quá|tối đa) \\d{2}\\s*tuổi|\\d{2}\\s*tuổi|sinh năm",
+    ),
   },
   {
     code: "appearance",
     label: "ngoại hình",
-    re: word("ngoại hình|ưa nhìn|dễ nhìn|xinh xắn|xinh đẹp|chiều cao|cân nặng|cao (?:từ |trên )?1m\\d*|\\d{3}\\s*cm|\\d{2}\\s*kg"),
+    re: word(
+      "ngoại hình|ưa nhìn|dễ nhìn|xinh xắn|xinh đẹp|chiều cao|cân nặng|cao (?:từ |trên )?1m\\d*|\\d{3}\\s*cm|\\d{2}\\s*kg",
+    ),
   },
   {
     code: "marital",
     label: "tình trạng hôn nhân, con cái",
-    re: word("hôn nhân|độc thân|(?:đã|chưa) (?:lập gia đình|kết hôn|có gia đình)|(?:chưa|đã) có con|có con nhỏ|mang thai|có thai|kết hôn"),
+    re: word(
+      "hôn nhân|độc thân|(?:đã|chưa) (?:lập gia đình|kết hôn|có gia đình)|(?:chưa|đã) có con|có con nhỏ|mang thai|có thai|kết hôn",
+    ),
   },
-  { code: "hometown", label: "quê quán, hộ khẩu", re: word("quê quán|hộ khẩu|quê ở|người miền (?:bắc|trung|nam)|người gốc") },
+  {
+    code: "hometown",
+    label: "quê quán, hộ khẩu",
+    re: word("quê quán|hộ khẩu|quê ở|người miền (?:bắc|trung|nam)|người gốc"),
+  },
   { code: "religion", label: "tôn giáo", re: word("tôn giáo|theo đạo|không theo đạo") },
   { code: "ethnicity", label: "dân tộc", re: word("dân tộc|sắc tộc") },
 ];

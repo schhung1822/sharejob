@@ -51,11 +51,7 @@ export function CompanyForm({
       "sources",
       value.sources.map((s, j) => (j === i ? { ...s, ...patch } : s)),
     );
-  const longText = (
-    key: "overview" | "culture" | "hiringProcess" | "notes",
-    label: string,
-    placeholder?: string,
-  ) => (
+  const longText = (key: "overview" | "culture" | "hiringProcess" | "notes", label: string, placeholder?: string) => (
     <div className="flex flex-col gap-1.5">
       <TextAreaField
         id={id(key)}
@@ -176,7 +172,12 @@ export function CompanyForm({
                     variant="ghost"
                     size="icon"
                     aria-label={`Xoá nguồn ${i + 1}`}
-                    onClick={() => set("sources", value.sources.filter((_, j) => j !== i))}
+                    onClick={() =>
+                      set(
+                        "sources",
+                        value.sources.filter((_, j) => j !== i),
+                      )
+                    }
                   >
                     <Icon icon={Delete02Icon} />
                   </Button>

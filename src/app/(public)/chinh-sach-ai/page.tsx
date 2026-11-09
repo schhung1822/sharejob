@@ -5,9 +5,5 @@ export const generateMetadata = () => legalMetadata("AI_NOTICE");
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ "phien-ban"?: string }> }) {
   const { "phien-ban": version } = await searchParams;
-  return (
-    <LegalPage type="AI_NOTICE" version={version}>
-      
-    </LegalPage>
-  );
+  return <LegalPage type="AI_NOTICE" version={version}></LegalPage>;
 }

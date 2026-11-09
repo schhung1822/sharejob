@@ -50,7 +50,8 @@ export default async function FeedbackPage({
           Tất cả
         </Link>
         {FEEDBACK_STATUSES.map((s) => (
-          <Link prefetch={false}
+          <Link
+            prefetch={false}
             key={s}
             href={`/admin/phan-hoi?status=${s}`}
             className={`rounded-4xl px-4 py-2 text-sm font-semibold ${status === s ? "bg-foreground text-background" : "border bg-card"}`}

@@ -71,7 +71,8 @@ export default async function LegalAdminPage() {
                     </Link>
                   ) : null}
                   {draft ? (
-                    <Link prefetch={false}
+                    <Link
+                      prefetch={false}
                       href={`/admin/chinh-sach/${draft.id}`}
                       className="rounded-4xl bg-primary/10 px-3 py-1.5 text-sm font-semibold text-primary"
                     >

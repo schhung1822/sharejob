@@ -250,8 +250,12 @@ describe("template admin - kiểm tra HTML", () => {
   it("chấp nhận mọi mẫu mặc định", () => {
     for (const t of DEFAULT_TEMPLATES) expect(validateTemplateHtml(t.html).ok).toBe(true);
   });
-  it.each(["<script>alert(1)</script>", '<img src=x onerror="alert(1)">', "{{{profile.fullName}}}", "{{& profile.fullName}}", "<iframe src=x>", "{{#if}}"])(
-    "từ chối: %s",
-    (html) => expect(validateTemplateHtml(`<div>${html}</div>`).ok).toBe(false),
-  );
+  it.each([
+    "<script>alert(1)</script>",
+    '<img src=x onerror="alert(1)">',
+    "{{{profile.fullName}}}",
+    "{{& profile.fullName}}",
+    "<iframe src=x>",
+    "{{#if}}",
+  ])("từ chối: %s", (html) => expect(validateTemplateHtml(`<div>${html}</div>`).ok).toBe(false));
 });

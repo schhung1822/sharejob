@@ -430,16 +430,10 @@ const minimal: TemplateSeedInput = {
   manifest: {
     ...IND,
     columns: 1,
-    sections: standardSections([
-      "summary",
-      "experience",
-      "education",
-      "skills",
-      "projects",
-      "certificates",
-      "languages",
-      "activities",
-    ], { experience: { maxItems: 4, maxBullets: 4 }, projects: { maxItems: 2 } }),
+    sections: standardSections(
+      ["summary", "experience", "education", "skills", "projects", "certificates", "languages", "activities"],
+      { experience: { maxItems: 4, maxBullets: 4 }, projects: { maxItems: 2 } },
+    ),
     summaryMaxChars: 340,
     supportsPhoto: false,
     atsFriendly: true,

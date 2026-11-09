@@ -92,7 +92,9 @@ describe("fetchWithTimeout - timeout bao cả phần đọc thân", () => {
         const body = new ReadableStream<Uint8Array>({
           start(ctrl) {
             ctrl.enqueue(new TextEncoder().encode("{"));
-            init.signal?.addEventListener("abort", () => ctrl.error(Object.assign(new Error("aborted"), { name: "AbortError" })));
+            init.signal?.addEventListener("abort", () =>
+              ctrl.error(Object.assign(new Error("aborted"), { name: "AbortError" })),
+            );
           },
         });
         return new Response(body, { status: 200 });
@@ -108,6 +110,10 @@ describe("fetchWithTimeout - timeout bao cả phần đọc thân", () => {
       "fetch",
       vi.fn(async () => new Response("lỗi", { status: 503 })),
     );
-    await expect(fetchWithTimeout("https://a.test", {}, 1000)).resolves.toEqual({ ok: false, status: 503, text: "lỗi" });
+    await expect(fetchWithTimeout("https://a.test", {}, 1000)).resolves.toEqual({
+      ok: false,
+      status: 503,
+      text: "lỗi",
+    });
   });
 });

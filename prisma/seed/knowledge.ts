@@ -21,7 +21,14 @@ const SEED_ACTOR = "seed";
 
 type Kind = CriterionItem["kind"];
 type C = { label: string; importance: number; kind: Kind; description: string; keywords: string[]; evidence: string };
-const c = (label: string, importance: number, kind: Kind, description: string, keywords: string[], evidence: string): C => ({
+const c = (
+  label: string,
+  importance: number,
+  kind: Kind,
+  description: string,
+  keywords: string[],
+  evidence: string,
+): C => ({
   label,
   importance,
   kind,
@@ -66,7 +73,7 @@ const REDFLAG_GENERIC = c(
   "Mô tả công việc chung chung, không có kết quả",
   4,
   "redflag",
-  "Chỉ liệt kê nhiệm vụ (\"phụ trách\", \"hỗ trợ\") mà không nói rõ làm được gì, quy mô ra sao.",
+  'Chỉ liệt kê nhiệm vụ ("phụ trách", "hỗ trợ") mà không nói rõ làm được gì, quy mô ra sao.',
   ["kết quả", "thành tích"],
   "Mỗi gạch đầu dòng bắt đầu bằng động từ, nêu việc đã làm và kết quả đo được nếu có.",
 );
@@ -81,7 +88,16 @@ const ROLES: RoleSeed[] = [
     summary:
       "Lên kế hoạch và triển khai các kênh marketing trực tuyến (quảng cáo trả phí, mạng xã hội, email, SEO cơ bản), theo dõi số liệu và tối ưu chi phí theo mục tiêu kinh doanh.",
     levels: ["fresher", "junior", "middle", "senior"],
-    keywords: ["digital marketing", "facebook ads", "google ads", "tiktok ads", "performance", "chạy quảng cáo", "cpa", "roas"],
+    keywords: [
+      "digital marketing",
+      "facebook ads",
+      "google ads",
+      "tiktok ads",
+      "performance",
+      "chạy quảng cáo",
+      "cpa",
+      "roas",
+    ],
     criteria: {
       summary:
         "Nhà tuyển dụng ưu tiên người đã tự tay vận hành chiến dịch quảng cáo, đọc được số liệu và biết tối ưu theo mục tiêu (đơn hàng, khách hàng tiềm năng) thay vì chỉ đăng bài.",
@@ -147,11 +163,17 @@ const ROLES: RoleSeed[] = [
       ],
     },
     guideline: {
-      summary: "CV nên làm nổi bật chiến dịch đã vận hành và kết quả theo chỉ số. 1 trang với ứng viên dưới 3 năm kinh nghiệm.",
+      summary:
+        "CV nên làm nổi bật chiến dịch đã vận hành và kết quả theo chỉ số. 1 trang với ứng viên dưới 3 năm kinh nghiệm.",
       pages: 1,
       sections: [
         { key: "summary", required: true, tips: "2-3 câu: số năm làm digital, kênh mạnh nhất, loại sản phẩm đã làm." },
-        { key: "experience", required: true, maxItems: 4, tips: "Mỗi vị trí 3-5 gạch đầu dòng, ưu tiên kết quả theo chỉ số." },
+        {
+          key: "experience",
+          required: true,
+          maxItems: 4,
+          tips: "Mỗi vị trí 3-5 gạch đầu dòng, ưu tiên kết quả theo chỉ số.",
+        },
         { key: "projects", tips: "Chiến dịch tiêu biểu: mục tiêu, kênh, ngân sách, kết quả." },
         { key: "skills", required: true, tips: "Tách nhóm: nền tảng quảng cáo, công cụ đo lường, công cụ thiết kế." },
         { key: "certificates" },
@@ -163,7 +185,7 @@ const ROLES: RoleSeed[] = [
         "Gom kỹ năng theo nhóm để nhà tuyển dụng quét nhanh.",
       ],
       pitfalls: [
-        "Chỉ ghi \"chạy quảng cáo Facebook\" mà không có mục tiêu hay kết quả.",
+        'Chỉ ghi "chạy quảng cáo Facebook" mà không có mục tiêu hay kết quả.',
         "Liệt kê quá nhiều công cụ chưa từng dùng thực tế.",
         "Đưa số liệu nội bộ của công ty cũ khi chưa được phép.",
       ],
@@ -185,7 +207,8 @@ const ROLES: RoleSeed[] = [
     levels: ["fresher", "junior", "middle", "senior"],
     keywords: ["seo", "search engine optimization", "từ khoá", "onpage", "offpage", "technical seo", "backlink"],
     criteria: {
-      summary: "Ưu tiên người đã làm SEO cho website thật, hiểu cả nội dung lẫn kỹ thuật và chứng minh được tăng trưởng truy cập tự nhiên.",
+      summary:
+        "Ưu tiên người đã làm SEO cho website thật, hiểu cả nội dung lẫn kỹ thuật và chứng minh được tăng trưởng truy cập tự nhiên.",
       keywords: ["seo", "organic", "từ khoá", "google search console"],
       items: [
         c(
@@ -247,11 +270,17 @@ const ROLES: RoleSeed[] = [
       ],
     },
     guideline: {
-      summary: "Làm nổi bật website đã SEO (lĩnh vực, quy mô) và thay đổi về truy cập tự nhiên. Có thể kèm link bài viết công khai.",
+      summary:
+        "Làm nổi bật website đã SEO (lĩnh vực, quy mô) và thay đổi về truy cập tự nhiên. Có thể kèm link bài viết công khai.",
       pages: 1,
       sections: [
         { key: "summary", required: true },
-        { key: "experience", required: true, maxItems: 4, tips: "Nêu lĩnh vực website, phần việc SEO phụ trách và kết quả." },
+        {
+          key: "experience",
+          required: true,
+          maxItems: 4,
+          tips: "Nêu lĩnh vực website, phần việc SEO phụ trách và kết quả.",
+        },
         { key: "projects", tips: "Dự án SEO tiêu biểu: hiện trạng, việc đã làm, kết quả sau một khoảng thời gian." },
         { key: "skills", required: true, tips: "Tách: SEO nội dung, SEO kỹ thuật, công cụ." },
         { key: "certificates" },
@@ -263,7 +292,7 @@ const ROLES: RoleSeed[] = [
         "Nếu có blog hoặc website cá nhân đã SEO, thêm link vào phần liên hệ.",
       ],
       pitfalls: [
-        "Cam kết \"lên top\" mà không nói từ khoá, lĩnh vực hay thời gian.",
+        'Cam kết "lên top" mà không nói từ khoá, lĩnh vực hay thời gian.',
         "Chỉ liệt kê số bài viết đã đăng, không có kết quả.",
       ],
       sampleLines: [
@@ -358,7 +387,7 @@ const ROLES: RoleSeed[] = [
         "Nếu có portfolio chiến dịch, thêm link vào phần liên hệ.",
       ],
       pitfalls: [
-        "Viết chung chung \"tham gia các chiến dịch marketing\".",
+        'Viết chung chung "tham gia các chiến dịch marketing".',
         "Kể quá nhiều chiến dịch nhỏ thay vì chọn chiến dịch tiêu biểu.",
       ],
       sampleLines: [
@@ -447,7 +476,11 @@ const ROLES: RoleSeed[] = [
       summary: "CV ngắn gọn, văn phong chỉn chu - bản thân CV là một bài mẫu. Link portfolio đặt ở đầu.",
       pages: 1,
       sections: [
-        { key: "summary", required: true, tips: "Viết như một đoạn giới thiệu bản thân có giọng văn riêng nhưng chuyên nghiệp." },
+        {
+          key: "summary",
+          required: true,
+          tips: "Viết như một đoạn giới thiệu bản thân có giọng văn riêng nhưng chuyên nghiệp.",
+        },
         { key: "experience", required: true, maxItems: 4 },
         { key: "projects", label: "Nội dung tiêu biểu", tips: "Chọn 3-5 bài/chiến dịch nội dung, kèm link." },
         { key: "skills", required: true },
@@ -461,7 +494,7 @@ const ROLES: RoleSeed[] = [
       ],
       pitfalls: [
         "Không có link bài viết nào để kiểm chứng.",
-        "Lạm dụng tính từ sáo rỗng như \"sáng tạo, năng động\" mà không có ví dụ.",
+        'Lạm dụng tính từ sáo rỗng như "sáng tạo, năng động" mà không có ví dụ.',
         "Sai chính tả trong chính CV.",
       ],
       sampleLines: [
@@ -555,12 +588,18 @@ const ROLES: RoleSeed[] = [
       ],
     },
     guideline: {
-      summary: "Ưu tiên kỹ năng và dự án. Mỗi dự án nêu công nghệ, vai trò, vấn đề kỹ thuật đã giải quyết. Kèm link GitHub nếu có.",
+      summary:
+        "Ưu tiên kỹ năng và dự án. Mỗi dự án nêu công nghệ, vai trò, vấn đề kỹ thuật đã giải quyết. Kèm link GitHub nếu có.",
       pages: 1,
       sections: [
         { key: "summary", tips: "1-2 câu: số năm kinh nghiệm, ngôn ngữ chính, loại hệ thống đã làm." },
         { key: "skills", required: true, tips: "Nhóm: ngôn ngữ, framework, cơ sở dữ liệu, hạ tầng." },
-        { key: "experience", required: true, maxItems: 4, tips: "Mỗi công việc: sản phẩm, công nghệ, đóng góp kỹ thuật." },
+        {
+          key: "experience",
+          required: true,
+          maxItems: 4,
+          tips: "Mỗi công việc: sản phẩm, công nghệ, đóng góp kỹ thuật.",
+        },
         { key: "projects", tips: "Dự án cá nhân/mã nguồn mở có link kho mã." },
         { key: "education" },
         { key: "certificates" },
@@ -594,7 +633,8 @@ const ROLES: RoleSeed[] = [
     levels: ["intern", "fresher", "junior", "middle", "senior", "lead"],
     keywords: ["frontend", "react", "vue", "angular", "next.js", "typescript", "javascript", "html", "css", "ui"],
     criteria: {
-      summary: "Nhà tuyển dụng muốn thấy sản phẩm chạy được: link demo, kho mã, và khả năng biến thiết kế thành giao diện chính xác.",
+      summary:
+        "Nhà tuyển dụng muốn thấy sản phẩm chạy được: link demo, kho mã, và khả năng biến thiết kế thành giao diện chính xác.",
       keywords: ["frontend", "react", "javascript", "ui"],
       items: [
         c(
@@ -656,13 +696,19 @@ const ROLES: RoleSeed[] = [
       ],
     },
     guideline: {
-      summary: "Kỹ năng và dự án có link demo đặt lên trước. Thiết kế CV gọn, dễ quét - chính CV cũng thể hiện con mắt giao diện.",
+      summary:
+        "Kỹ năng và dự án có link demo đặt lên trước. Thiết kế CV gọn, dễ quét - chính CV cũng thể hiện con mắt giao diện.",
       pages: 1,
       sections: [
         { key: "summary" },
         { key: "skills", required: true, tips: "Nhóm: ngôn ngữ, framework, styling, công cụ." },
         { key: "experience", required: true, maxItems: 4 },
-        { key: "projects", required: true, maxItems: 4, tips: "Mỗi dự án: link demo, link mã, công nghệ, phần bạn làm." },
+        {
+          key: "projects",
+          required: true,
+          maxItems: 4,
+          tips: "Mỗi dự án: link demo, link mã, công nghệ, phần bạn làm.",
+        },
         { key: "education" },
         { key: "languages" },
       ],
@@ -671,10 +717,7 @@ const ROLES: RoleSeed[] = [
         "Nêu sản phẩm phục vụ ai, phần giao diện nào do bạn làm.",
         "Giữ CV một cột để hệ thống lọc hồ sơ đọc tốt.",
       ],
-      pitfalls: [
-        "Dự án theo hướng dẫn khoá học không chỉnh sửa gì thêm.",
-        "Link demo hỏng hoặc kho mã để riêng tư.",
-      ],
+      pitfalls: ["Dự án theo hướng dẫn khoá học không chỉnh sửa gì thêm.", "Link demo hỏng hoặc kho mã để riêng tư."],
       sampleLines: [
         "Xây dựng {{man_hinh}} bằng {{cong_nghe}}, phục vụ {{doi_tuong_nguoi_dung}}.",
         "Cải thiện {{chi_so_hieu_nang}} từ {{gia_tri_truoc}} lên {{gia_tri_sau}} bằng {{giai_phap}}.",
@@ -695,7 +738,8 @@ const ROLES: RoleSeed[] = [
     levels: ["intern", "fresher", "junior", "middle", "senior"],
     keywords: ["data analyst", "sql", "excel", "power bi", "tableau", "python", "dashboard", "phân tích dữ liệu"],
     criteria: {
-      summary: "Ưu tiên người viết SQL tốt, trực quan hoá rõ ràng và quan trọng nhất là biến số liệu thành đề xuất kinh doanh.",
+      summary:
+        "Ưu tiên người viết SQL tốt, trực quan hoá rõ ràng và quan trọng nhất là biến số liệu thành đề xuất kinh doanh.",
       keywords: ["data", "sql", "dashboard", "phân tích"],
       items: [
         c(
@@ -765,7 +809,8 @@ const ROLES: RoleSeed[] = [
       ],
     },
     guideline: {
-      summary: "Làm nổi bật các phân tích có tác động và công cụ chính. Ứng viên mới nên có 2-3 dự án phân tích với dữ liệu công khai.",
+      summary:
+        "Làm nổi bật các phân tích có tác động và công cụ chính. Ứng viên mới nên có 2-3 dự án phân tích với dữ liệu công khai.",
       pages: 1,
       sections: [
         { key: "summary" },
@@ -781,7 +826,7 @@ const ROLES: RoleSeed[] = [
         "Nếu có dashboard công khai, thêm link xem trực tiếp.",
       ],
       pitfalls: [
-        "Viết \"làm báo cáo hàng tuần\" mà không nói báo cáo dùng để làm gì.",
+        'Viết "làm báo cáo hàng tuần" mà không nói báo cáo dùng để làm gì.',
         "Ghi kỹ năng học máy nâng cao khi vị trí chỉ cần phân tích mô tả.",
       ],
       sampleLines: [
@@ -804,7 +849,8 @@ const ROLES: RoleSeed[] = [
     levels: ["intern", "fresher", "junior", "middle", "senior", "lead"],
     keywords: ["ui", "ux", "figma", "product design", "prototype", "wireframe", "design system", "user research"],
     criteria: {
-      summary: "Portfolio là yếu tố quyết định. Nhà tuyển dụng muốn thấy quá trình tư duy (vấn đề - nghiên cứu - giải pháp), không chỉ ảnh đẹp.",
+      summary:
+        "Portfolio là yếu tố quyết định. Nhà tuyển dụng muốn thấy quá trình tư duy (vấn đề - nghiên cứu - giải pháp), không chỉ ảnh đẹp.",
       keywords: ["ui", "ux", "figma", "portfolio"],
       items: [
         c(
@@ -866,12 +912,18 @@ const ROLES: RoleSeed[] = [
       ],
     },
     guideline: {
-      summary: "CV ngắn, gọn, thẩm mỹ - đóng vai trò dẫn tới portfolio. Thiết kế CV phải dễ đọc, không lấn át nội dung.",
+      summary:
+        "CV ngắn, gọn, thẩm mỹ - đóng vai trò dẫn tới portfolio. Thiết kế CV phải dễ đọc, không lấn át nội dung.",
       pages: 1,
       sections: [
         { key: "summary", required: true },
         { key: "experience", required: true, maxItems: 4 },
-        { key: "projects", label: "Dự án tiêu biểu", maxItems: 4, tips: "Mỗi dự án: loại sản phẩm, vai trò, link case study." },
+        {
+          key: "projects",
+          label: "Dự án tiêu biểu",
+          maxItems: 4,
+          tips: "Mỗi dự án: loại sản phẩm, vai trò, link case study.",
+        },
         { key: "skills", required: true },
         { key: "education" },
       ],
@@ -880,10 +932,7 @@ const ROLES: RoleSeed[] = [
         "Dùng thống nhất một bộ phông, căn lề chuẩn - CV cũng là sản phẩm thiết kế.",
         "Gắn mỗi dự án với loại sản phẩm (ứng dụng di động, web, hệ thống nội bộ).",
       ],
-      pitfalls: [
-        "CV quá nhiều màu, hình trang trí khiến khó đọc.",
-        "Không nêu vai trò khi dự án làm theo nhóm.",
-      ],
+      pitfalls: ["CV quá nhiều màu, hình trang trí khiến khó đọc.", "Không nêu vai trò khi dự án làm theo nhóm."],
       sampleLines: [
         "Thiết kế lại {{luong_trai_nghiem}} cho {{san_pham}}, giúp {{ket_qua}}.",
         "Thực hiện {{so_buoi}} buổi phỏng vấn người dùng để xác định {{van_de}}.",
@@ -900,9 +949,18 @@ const ROLES: RoleSeed[] = [
     summary:
       "Thiết kế ấn phẩm truyền thông in ấn và trực tuyến (bài đăng mạng xã hội, banner, quảng cáo, nhận diện thương hiệu) theo yêu cầu của đội marketing.",
     levels: ["intern", "fresher", "junior", "middle", "senior"],
-    keywords: ["graphic design", "photoshop", "illustrator", "thiết kế", "banner", "key visual", "nhận diện thương hiệu"],
+    keywords: [
+      "graphic design",
+      "photoshop",
+      "illustrator",
+      "thiết kế",
+      "banner",
+      "key visual",
+      "nhận diện thương hiệu",
+    ],
     criteria: {
-      summary: "Nhà tuyển dụng đánh giá qua portfolio: thẩm mỹ, sự đa dạng ấn phẩm, tốc độ và mức độ tuân thủ nhận diện thương hiệu.",
+      summary:
+        "Nhà tuyển dụng đánh giá qua portfolio: thẩm mỹ, sự đa dạng ấn phẩm, tốc độ và mức độ tuân thủ nhận diện thương hiệu.",
       keywords: ["thiết kế", "graphic", "portfolio"],
       items: [
         c(
@@ -994,13 +1052,27 @@ const ROLES: RoleSeed[] = [
     field: "sales",
     slug: "nhan-vien-kinh-doanh-b2b",
     name: "Nhân viên Kinh doanh B2B",
-    aliases: ["B2B Sales Executive", "Account Executive", "Nhân viên kinh doanh doanh nghiệp", "Business Development Executive"],
+    aliases: [
+      "B2B Sales Executive",
+      "Account Executive",
+      "Nhân viên kinh doanh doanh nghiệp",
+      "Business Development Executive",
+    ],
     summary:
       "Tìm kiếm và phát triển khách hàng doanh nghiệp, tư vấn giải pháp, đàm phán hợp đồng và chăm sóc quan hệ khách hàng lâu dài để đạt chỉ tiêu doanh số.",
     levels: ["fresher", "junior", "middle", "senior", "manager"],
-    keywords: ["sales b2b", "kinh doanh", "account executive", "business development", "khách hàng doanh nghiệp", "crm", "đàm phán"],
+    keywords: [
+      "sales b2b",
+      "kinh doanh",
+      "account executive",
+      "business development",
+      "khách hàng doanh nghiệp",
+      "crm",
+      "đàm phán",
+    ],
     criteria: {
-      summary: "Nhà tuyển dụng nhìn vào thành tích doanh số so với chỉ tiêu, loại khách hàng đã bán và chu kỳ bán hàng đã xử lý.",
+      summary:
+        "Nhà tuyển dụng nhìn vào thành tích doanh số so với chỉ tiêu, loại khách hàng đã bán và chu kỳ bán hàng đã xử lý.",
       keywords: ["sales", "b2b", "doanh số", "khách hàng"],
       items: [
         c(
@@ -1066,7 +1138,12 @@ const ROLES: RoleSeed[] = [
       pages: 1,
       sections: [
         { key: "summary", required: true, tips: "Ngành hàng, loại khách hàng, thành tích nổi bật nhất." },
-        { key: "experience", required: true, maxItems: 4, tips: "Gạch đầu dòng đầu tiên luôn là kết quả so với chỉ tiêu." },
+        {
+          key: "experience",
+          required: true,
+          maxItems: 4,
+          tips: "Gạch đầu dòng đầu tiên luôn là kết quả so với chỉ tiêu.",
+        },
         { key: "skills", required: true },
         { key: "certificates" },
         { key: "education" },
@@ -1077,7 +1154,7 @@ const ROLES: RoleSeed[] = [
         "Ghi rõ chu kỳ bán hàng (ngắn/dài) và giá trị hợp đồng điển hình.",
       ],
       pitfalls: [
-        "Chỉ viết \"tìm kiếm khách hàng, chăm sóc khách hàng\" mà không có kết quả.",
+        'Chỉ viết "tìm kiếm khách hàng, chăm sóc khách hàng" mà không có kết quả.',
         "Đưa tên khách hàng doanh nghiệp khi chưa được phép.",
       ],
       sampleLines: [
@@ -1098,9 +1175,18 @@ const ROLES: RoleSeed[] = [
     summary:
       "Tiếp nhận và giải đáp yêu cầu, khiếu nại của khách hàng qua điện thoại, chat, email, mạng xã hội; ghi nhận phản hồi và phối hợp bộ phận liên quan xử lý.",
     levels: ["intern", "fresher", "junior", "middle", "lead"],
-    keywords: ["chăm sóc khách hàng", "cskh", "customer service", "call center", "tổng đài", "hỗ trợ khách hàng", "khiếu nại"],
+    keywords: [
+      "chăm sóc khách hàng",
+      "cskh",
+      "customer service",
+      "call center",
+      "tổng đài",
+      "hỗ trợ khách hàng",
+      "khiếu nại",
+    ],
     criteria: {
-      summary: "Nhà tuyển dụng cần người giao tiếp tốt, kiên nhẫn, xử lý tình huống khó và tuân thủ quy trình, chỉ số chất lượng.",
+      summary:
+        "Nhà tuyển dụng cần người giao tiếp tốt, kiên nhẫn, xử lý tình huống khó và tuân thủ quy trình, chỉ số chất lượng.",
       keywords: ["cskh", "khách hàng", "hỗ trợ"],
       items: [
         c(
@@ -1167,7 +1253,11 @@ const ROLES: RoleSeed[] = [
       sections: [
         { key: "summary", required: true },
         { key: "experience", required: true, maxItems: 4 },
-        { key: "skills", required: true, tips: "Giao tiếp, xử lý tình huống, hệ thống đã dùng, tốc độ gõ nếu nổi bật." },
+        {
+          key: "skills",
+          required: true,
+          tips: "Giao tiếp, xử lý tình huống, hệ thống đã dùng, tốc độ gõ nếu nổi bật.",
+        },
         { key: "languages", tips: "Quan trọng nếu hỗ trợ khách nước ngoài." },
         { key: "education" },
         { key: "activities" },
@@ -1176,7 +1266,10 @@ const ROLES: RoleSeed[] = [
         "Ghi rõ kênh hỗ trợ: điện thoại, chat, email, mạng xã hội.",
         "Ứng viên mới có thể dùng kinh nghiệm bán hàng, phục vụ, tình nguyện để chứng minh kỹ năng giao tiếp.",
       ],
-      pitfalls: ["Chỉ viết \"nghe và trả lời điện thoại khách hàng\".", "Bỏ qua chỉ số chất lượng khi vị trí cũ có đo lường."],
+      pitfalls: [
+        'Chỉ viết "nghe và trả lời điện thoại khách hàng".',
+        "Bỏ qua chỉ số chất lượng khi vị trí cũ có đo lường.",
+      ],
       sampleLines: [
         "Hỗ trợ khách hàng qua {{kenh_ho_tro}} cho sản phẩm {{linh_vuc_san_pham}}, đạt {{chi_so_chat_luong}}.",
         "Xử lý {{so_yeu_cau}} yêu cầu mỗi ngày, giải quyết ngay lần đầu {{ty_le}}.",
@@ -1196,7 +1289,8 @@ const ROLES: RoleSeed[] = [
     levels: ["intern", "fresher", "junior", "middle", "senior", "lead"],
     keywords: ["tuyển dụng", "recruiter", "talent acquisition", "headhunt", "sourcing", "phỏng vấn", "ats"],
     criteria: {
-      summary: "Nhà tuyển dụng quan tâm loại vị trí bạn đã tuyển, kênh tìm nguồn, khối lượng và chất lượng tuyển (thời gian tuyển, tỷ lệ giữ chân).",
+      summary:
+        "Nhà tuyển dụng quan tâm loại vị trí bạn đã tuyển, kênh tìm nguồn, khối lượng và chất lượng tuyển (thời gian tuyển, tỷ lệ giữ chân).",
       keywords: ["tuyển dụng", "recruitment", "sourcing"],
       items: [
         c(
@@ -1258,7 +1352,8 @@ const ROLES: RoleSeed[] = [
       ],
     },
     guideline: {
-      summary: "Trình bày theo khối lượng và loại vị trí đã tuyển, kênh tìm nguồn và chỉ số. 1 trang với dưới 5 năm kinh nghiệm.",
+      summary:
+        "Trình bày theo khối lượng và loại vị trí đã tuyển, kênh tìm nguồn và chỉ số. 1 trang với dưới 5 năm kinh nghiệm.",
       pages: 1,
       sections: [
         { key: "summary", required: true },
@@ -1292,7 +1387,8 @@ const ROLES: RoleSeed[] = [
     levels: ["fresher", "junior", "middle", "senior", "lead"],
     keywords: ["kế toán tổng hợp", "báo cáo tài chính", "thuế", "misa", "hạch toán", "quyết toán", "vas", "công nợ"],
     criteria: {
-      summary: "Nhà tuyển dụng ưu tiên người đã tự lập báo cáo tài chính, quyết toán thuế, thành thạo phần mềm kế toán và cẩn thận, trung thực.",
+      summary:
+        "Nhà tuyển dụng ưu tiên người đã tự lập báo cáo tài chính, quyết toán thuế, thành thạo phần mềm kế toán và cẩn thận, trung thực.",
       keywords: ["kế toán", "thuế", "báo cáo tài chính"],
       items: [
         c(
@@ -1359,7 +1455,12 @@ const ROLES: RoleSeed[] = [
       pages: 1,
       sections: [
         { key: "summary", required: true },
-        { key: "experience", required: true, maxItems: 4, tips: "Mỗi công ty: loại hình, quy mô, phần hành phụ trách." },
+        {
+          key: "experience",
+          required: true,
+          maxItems: 4,
+          tips: "Mỗi công ty: loại hình, quy mô, phần hành phụ trách.",
+        },
         { key: "skills", required: true },
         { key: "certificates", required: true },
         { key: "education", required: true },
@@ -1368,7 +1469,10 @@ const ROLES: RoleSeed[] = [
         "Ghi rõ loại hình doanh nghiệp (thương mại, sản xuất, dịch vụ) vì nghiệp vụ khác nhau.",
         "Liệt kê phần mềm kế toán đã dùng thực tế.",
       ],
-      pitfalls: ["Thiết kế CV quá màu mè với ngành cần sự chỉn chu.", "Không nêu rõ đã tự lập hay chỉ hỗ trợ lập báo cáo."],
+      pitfalls: [
+        "Thiết kế CV quá màu mè với ngành cần sự chỉn chu.",
+        "Không nêu rõ đã tự lập hay chỉ hỗ trợ lập báo cáo.",
+      ],
       sampleLines: [
         "Lập báo cáo tài chính và quyết toán thuế {{ky}} cho doanh nghiệp {{loai_hinh}}.",
         "Phụ trách phần hành {{phan_hanh}}, đối chiếu {{so_doi_tuong}} đầu mối công nợ mỗi tháng.",
@@ -1383,13 +1487,28 @@ const ROLES: RoleSeed[] = [
     field: "ecommerce",
     slug: "nhan-vien-van-hanh-san-tmdt",
     name: "Nhân viên Vận hành sàn TMĐT",
-    aliases: ["E-commerce Executive", "Nhân viên vận hành Shopee", "Ecommerce Operation", "Nhân viên quản lý gian hàng"],
+    aliases: [
+      "E-commerce Executive",
+      "Nhân viên vận hành Shopee",
+      "Ecommerce Operation",
+      "Nhân viên quản lý gian hàng",
+    ],
     summary:
       "Quản lý gian hàng trên các sàn thương mại điện tử (đăng sản phẩm, giá, tồn kho, khuyến mãi), theo dõi đơn hàng, chỉ số vận hành và phối hợp chạy chương trình của sàn.",
     levels: ["intern", "fresher", "junior", "middle", "senior"],
-    keywords: ["thương mại điện tử", "shopee", "lazada", "tiktok shop", "tiki", "vận hành sàn", "ecommerce", "gian hàng"],
+    keywords: [
+      "thương mại điện tử",
+      "shopee",
+      "lazada",
+      "tiktok shop",
+      "tiki",
+      "vận hành sàn",
+      "ecommerce",
+      "gian hàng",
+    ],
     criteria: {
-      summary: "Nhà tuyển dụng cần người đã trực tiếp vận hành gian hàng, hiểu quy định từng sàn và tối ưu được doanh số, chỉ số vận hành.",
+      summary:
+        "Nhà tuyển dụng cần người đã trực tiếp vận hành gian hàng, hiểu quy định từng sàn và tối ưu được doanh số, chỉ số vận hành.",
       keywords: ["ecommerce", "sàn", "gian hàng", "vận hành"],
       items: [
         c(
@@ -1464,7 +1583,7 @@ const ROLES: RoleSeed[] = [
         "Ghi rõ bạn vận hành gian hàng chính hãng hay gian hàng thường - yêu cầu khác nhau.",
         "Ứng viên mới có thể nêu gian hàng tự kinh doanh nhỏ nếu có.",
       ],
-      pitfalls: ["Chỉ ghi \"đăng sản phẩm lên Shopee\".", "Không nêu ngành hàng đã làm."],
+      pitfalls: ['Chỉ ghi "đăng sản phẩm lên Shopee".', "Không nêu ngành hàng đã làm."],
       sampleLines: [
         "Vận hành gian hàng {{ten_san}} ngành {{nganh_hang}} với {{so_ma_san_pham}} mã sản phẩm.",
         "Chuẩn bị chương trình {{ten_chuong_trinh}}, đạt {{ket_qua}} so với ngày thường.",
@@ -1479,13 +1598,19 @@ const ROLES: RoleSeed[] = [
     field: "automation",
     slug: "chuyen-vien-tu-dong-hoa-quy-trinh",
     name: "Chuyên viên Tự động hoá quy trình",
-    aliases: ["Automation Specialist", "Workflow Automation Specialist", "No-code Automation Developer", "RPA Developer"],
+    aliases: [
+      "Automation Specialist",
+      "Workflow Automation Specialist",
+      "No-code Automation Developer",
+      "RPA Developer",
+    ],
     summary:
       "Phân tích quy trình làm việc thủ công, thiết kế và vận hành luồng tự động bằng công cụ no-code/low-code hoặc script, tích hợp các hệ thống qua API.",
     levels: ["fresher", "junior", "middle", "senior"],
     keywords: ["automation", "tự động hoá", "n8n", "zapier", "make", "workflow", "api", "rpa", "low-code"],
     criteria: {
-      summary: "Nhà tuyển dụng muốn thấy các luồng tự động đã chạy thật: quy trình gì, công cụ gì, tiết kiệm được gì và độ ổn định.",
+      summary:
+        "Nhà tuyển dụng muốn thấy các luồng tự động đã chạy thật: quy trình gì, công cụ gì, tiết kiệm được gì và độ ổn định.",
       keywords: ["automation", "workflow", "tích hợp"],
       items: [
         c(
@@ -1547,7 +1672,8 @@ const ROLES: RoleSeed[] = [
       ],
     },
     guideline: {
-      summary: "Trình bày theo luồng tự động đã xây: vấn đề, giải pháp, công cụ, kết quả. Có thể kèm sơ đồ trong portfolio.",
+      summary:
+        "Trình bày theo luồng tự động đã xây: vấn đề, giải pháp, công cụ, kết quả. Có thể kèm sơ đồ trong portfolio.",
       pages: 1,
       sections: [
         { key: "summary", required: true },
@@ -1561,7 +1687,10 @@ const ROLES: RoleSeed[] = [
         "Định lượng thời gian tiết kiệm hoặc lỗi giảm được nếu đo được.",
         "Không chụp màn hình luồng có chứa dữ liệu thật của khách hàng.",
       ],
-      pitfalls: ["Liệt kê tên công cụ mà không có luồng nào chạy thật.", "Đưa khoá API hoặc thông tin nội bộ vào portfolio."],
+      pitfalls: [
+        "Liệt kê tên công cụ mà không có luồng nào chạy thật.",
+        "Đưa khoá API hoặc thông tin nội bộ vào portfolio.",
+      ],
       sampleLines: [
         "Tự động hoá quy trình {{ten_quy_trinh}} bằng {{cong_cu}}, tiết kiệm {{thoi_gian_tiet_kiem}} mỗi tuần.",
         "Tích hợp {{he_thong_a}} với {{he_thong_b}} qua {{phuong_thuc}}, đồng bộ {{loai_du_lieu}}.",
@@ -1655,11 +1784,28 @@ function fresherGuideline(d: FieldDefault) {
       "Chưa có nhiều kinh nghiệm: đưa học vấn, dự án và hoạt động lên trước, chứng minh kỹ năng bằng sản phẩm cụ thể. Giữ 1 trang.",
     pages: 1,
     sections: [
-      { key: "summary", required: true, tips: "2-3 câu: chuyên ngành, mục tiêu nghề nghiệp, kỹ năng nổi bật liên quan tới vị trí." },
-      { key: "education", required: true, tips: "Trường, chuyên ngành, thời gian; điểm trung bình nếu khá trở lên; môn học liên quan." },
+      {
+        key: "summary",
+        required: true,
+        tips: "2-3 câu: chuyên ngành, mục tiêu nghề nghiệp, kỹ năng nổi bật liên quan tới vị trí.",
+      },
+      {
+        key: "education",
+        required: true,
+        tips: "Trường, chuyên ngành, thời gian; điểm trung bình nếu khá trở lên; môn học liên quan.",
+      },
       { key: "projects", required: true, maxItems: 4, tips: d.projectsTip },
-      { key: "experience", label: "Kinh nghiệm thực tập", maxItems: 3, tips: "Thực tập, việc làm thêm liên quan; nêu việc đã làm và học được gì." },
-      { key: "activities", maxItems: 3, tips: "Câu lạc bộ, tình nguyện, cuộc thi - chọn hoạt động thể hiện kỹ năng liên quan." },
+      {
+        key: "experience",
+        label: "Kinh nghiệm thực tập",
+        maxItems: 3,
+        tips: "Thực tập, việc làm thêm liên quan; nêu việc đã làm và học được gì.",
+      },
+      {
+        key: "activities",
+        maxItems: 3,
+        tips: "Câu lạc bộ, tình nguyện, cuộc thi - chọn hoạt động thể hiện kỹ năng liên quan.",
+      },
       { key: "skills", required: true },
       { key: "certificates" },
       { key: "languages" },
@@ -1670,7 +1816,7 @@ function fresherGuideline(d: FieldDefault) {
       ...d.extraTips,
     ],
     pitfalls: [
-      "Kê khai kỹ năng mềm chung chung (\"năng động, chăm chỉ\") mà không có ví dụ.",
+      'Kê khai kỹ năng mềm chung chung ("năng động, chăm chỉ") mà không có ví dụ.',
       "CV dài 2 trang với nội dung không liên quan tới vị trí.",
       "Ảnh đại diện không phù hợp môi trường công sở (nếu có dùng ảnh).",
     ],
