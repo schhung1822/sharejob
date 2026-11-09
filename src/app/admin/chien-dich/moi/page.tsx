@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/server/auth/session";
+import { can } from "@/server/auth/rbac";
 import { db } from "@/lib/db";
 import { candidateFilterSchema } from "@/server/candidates/filter";
 import { getFilterOptions } from "@/server/messaging/options";
@@ -9,7 +10,7 @@ export const metadata = { title: "Tạo chiến dịch" };
 export const dynamic = "force-dynamic";
 
 export default async function NewCampaignPage({ searchParams }: { searchParams: Promise<{ segment?: string }> }) {
-  await requireAdmin("campaigns.send");
+  const viewer = await requireAdmin("campaigns.send");
   const { segment } = await searchParams;
   const [options, segments, templates, messaging, emailChannels, zaloOas] = await Promise.all([
     getFilterOptions(),
@@ -30,6 +31,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
   return (
     <CampaignForm
       options={options}
+      showInterest={can(viewer.admin.role, "mcp.view")}
       segments={segments.map((s) => {
         const f = candidateFilterSchema.safeParse(s.filter ?? {});
         return { id: s.id, name: s.name, filter: f.success ? f.data : {} };

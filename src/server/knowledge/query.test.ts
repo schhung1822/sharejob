@@ -263,6 +263,7 @@ vi.mock("@/server/cv/templates-repo", () => ({ listActiveTemplates: vi.fn(async 
 import {
   catalogLabels,
   criteriaApplies,
+  criteriaSpecificity,
   findCompany,
   findProvince,
   findRole,
@@ -315,6 +316,20 @@ describe("mergeCriteria (thuần)", () => {
     expect(out.find((c) => c.label === "A")).toMatchObject({ importance: 3, source: { location: "Hà Nội" } });
     expect(out.find((c) => c.label === "B")?.source.scope).toBe("ROLE");
     expect(out.find((c) => c.label === "C")?.source.scope).toBe("COMPANY");
+  });
+
+  it("bộ công ty có gắn vị trí cụ thể hơn bộ chung của công ty (kể cả khi bộ chung có tỉnh + cấp bậc)", () => {
+    const out = mergeCriteria([
+      { scope: "COMPANY", name: "FPT · BE", seniority: null, hasRole: true, items: [item("D", 2)] },
+      { scope: "COMPANY", name: "FPT", seniority: "senior", location: "Hà Nội", items: [item("D", 5)] },
+    ]);
+    expect(out.find((c) => c.label === "D")).toMatchObject({ importance: 2, source: { name: "FPT · BE" } });
+    expect(criteriaSpecificity("COMPANY", false, null, true)).toBeGreaterThan(
+      criteriaSpecificity("COMPANY", true, "senior", false),
+    );
+    expect(criteriaSpecificity("COMPANY", false, null, false)).toBeGreaterThan(
+      criteriaSpecificity("ROLE", true, "senior", true),
+    );
   });
 
   it("criteriaApplies: bộ gắn vị trí/công ty chỉ áp dụng đúng thực thể; chỉ hỏi công ty → mọi bộ riêng công ty", () => {

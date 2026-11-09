@@ -58,6 +58,8 @@ export function warnedBeforeDeletion(
  * 5. Nhắc yêu cầu dữ liệu sắp đến hạn / quá hạn trên ticker admin.
  * 6. MCP: xoá nhật ký gọi MCP quá `mcp.logRetentionDays`, xoá mã OTP cũ hơn 7 ngày.
  * 7. Nhập liệu AI: xoá văn bản nguồn thô + bản nháp chưa duyệt/từ chối quá `knowledge.rawRetentionDays`.
+ * 8. Nhu cầu tìm việc (Kết nối AI): xoá JobInterest không tra cứu lại quá `mcp.interestRetentionDays`, bỏ
+ *    `jobSeekingAt` cũ hơn mốc đó.
  *
  * Mỗi bước độc lập: lỗi một bước không chặn các bước còn lại; cuối cùng ghi AuditLog rồi mới ném lỗi
  * (job hiện "failed" trong hàng đợi). Job lập lịch không retry nên không gửi cảnh báo trùng.
@@ -171,6 +173,14 @@ export async function dailyMaintenance(): Promise<void> {
   const analyticsPurged = await step("analytics", 0, () => purgeOldAnalytics(now));
   const mcp = await purgeMcpData(now);
   const knowledge = await purgeKnowledgeSources(now);
+  // Nhu cầu tìm việc (Kết nối AI): xoá mục không tra cứu lại quá mcp.interestRetentionDays, bỏ jobSeekingAt cũ
+  const interest = await step("job-interest", { interests: 0, users: 0 }, async () => {
+    const [{ purgeStaleJobInterest }, cfg] = await Promise.all([
+      import("@/server/candidates/interest"),
+      getSetting("mcp"),
+    ]);
+    return purgeStaleJobInterest(cfg.interestRetentionDays, now);
+  });
   // Tin "đang gửi" bị kẹt quá lâu (worker chết giữa chừng) → đánh dấu lỗi, không tự gửi lại (tránh gửi trùng)
   const stuckSendingFailed = await step("stuck-sending", 0, async () => {
     const { failStuckSending } = await import("@/server/messaging/send");
@@ -231,6 +241,8 @@ export async function dailyMaintenance(): Promise<void> {
       verificationCodesDeleted: mcp.codesDeleted,
       knowledgeSourcesScrubbed: knowledge.sourcesScrubbed,
       knowledgeDraftsDeleted: knowledge.draftsDeleted,
+      jobInterestsDeleted: interest.interests,
+      jobSeekingCleared: interest.users,
       stuckSendingFailed,
       dsrOverdue: dsr.overdue,
       dsrDueSoon: dsr.dueSoon,

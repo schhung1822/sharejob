@@ -1,6 +1,6 @@
 /**
  * Lọc người nhận chiến dịch - hàm thuần, có unit test.
- * Thứ tự: khớp phân khúc → (marketing) đã đồng ý kênh → có liên hệ hợp lệ → không bị huỷ đăng ký → chưa vượt tần suất.
+ * Thứ tự: khớp phân khúc → (marketing) đã đồng ý kênh → (lọc theo nhu cầu tìm việc) đã đồng ý riêng → có liên hệ hợp lệ → không bị huỷ đăng ký → chưa vượt tần suất.
  */
 
 export type AudienceUser = {
@@ -9,6 +9,8 @@ export type AudienceUser = {
   marketingZns: boolean;
   emailHash: string | null; // hash email nhận tin (email công việc nếu có, không thì email đăng nhập)
   phoneHash: string | null;
+  /** Đã tự bật "Gợi ý theo nhu cầu tìm việc" (đồng ý riêng MARKETING_PERSONALIZED). */
+  interestMarketing?: boolean;
 };
 
 export type SkipReason = "no_contact" | "suppressed" | "over_limit";
@@ -39,6 +41,8 @@ export function selectRecipients(
     weekCounts: Map<string, number>;
     maxPerDay: number;
     maxPerWeek: number;
+    /** Bộ lọc dùng điều kiện nhu cầu tìm việc → chỉ người đã bật "Gợi ý theo nhu cầu tìm việc". */
+    requireInterestConsent?: boolean;
   },
 ): AudienceResult {
   const res: AudienceResult = {
@@ -54,6 +58,7 @@ export function selectRecipients(
   const seen = new Set<string>();
   for (const u of users) {
     if (marketing && !(opts.channel === "EMAIL" ? u.marketingEmail : u.marketingZns)) continue;
+    if (opts.requireInterestConsent && !u.interestMarketing) continue;
     res.consented++;
     const toHash = opts.channel === "EMAIL" ? u.emailHash : u.phoneHash;
     if (!toHash) {

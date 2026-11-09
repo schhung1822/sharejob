@@ -104,7 +104,7 @@ export default async function AdminDashboard() {
     db.adminMember.findUnique({ where: { userId: viewer.id } }),
     // Đang tìm việc = tra cứu qua Kết nối AI trong mcp.jobSeekingDays ngày
     getSetting("mcp").then((m) =>
-      m.enabled
+      m.enabled && can(viewer.admin.role, "mcp.view")
         ? db.user.count({ where: { ...active, jobSeekingAt: { gte: jobSeekingCutoff(m.jobSeekingDays, now) } } })
         : null,
     ),

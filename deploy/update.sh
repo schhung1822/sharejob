@@ -94,8 +94,10 @@ else
 fi
 # UPDATE_REMOTE_URL: chỉ dùng khi kiểm thử hoặc dùng mirror; mặc định là GitHub
 git remote set-url origin "${UPDATE_REMOTE_URL:-https://github.com/$GH_REPO.git}"
-# --tags --force: lấy mọi tag (kể cả tag bị gắn lại trên GitHub); --prune: bỏ nhánh/tag đã xoá trên GitHub
-git_auth fetch --prune --force --tags origin "$GH_BRANCH"
+# Refspec tag tường minh + --prune: tag đã xoá trên GitHub cũng bị xoá ở đây (--tags không prune tag);
+# "+" / --force: tag bị gắn lại trên GitHub được cập nhật theo
+git_auth fetch --prune --force origin \
+  "+refs/heads/$GH_BRANCH:refs/remotes/origin/$GH_BRANCH" "+refs/tags/*:refs/tags/*"
 PREV="$(git rev-parse HEAD)"
 if [[ -n "$REQUESTED_REF" ]]; then
   if ! TARGET="$(git rev-parse --verify --quiet "refs/tags/$REQUESTED_REF^{commit}")"; then
@@ -119,6 +121,16 @@ TARGET_LABEL="$(label "$TARGET")"
 info "Hiện tại: $PREV_LABEL · Đích: $TARGET_LABEL"
 if [[ "$PREV" == "$TARGET" && "${FORCE_REBUILD:-}" != "1" ]]; then
   info "Hệ thống đã ở phiên bản này."
+  echo "CAP_NHAT_THANH_CONG"
+  exit 0
+fi
+# Không tự hạ phiên bản: chỉ quay lại bản cũ khi tag được chỉ định rõ (từ web hoặc tham số dòng lệnh)
+if [[ -z "$REQUESTED_REF" && "$PREV" != "$TARGET" ]] && git merge-base --is-ancestor "$TARGET" "$PREV" 2>/dev/null; then
+  if [[ -n "$TARGET_TAG" ]]; then
+    info "Đang chạy bản mới hơn $TARGET_TAG - không cần cập nhật (muốn quay lại: sudo bash deploy/update.sh $TARGET_TAG)"
+  else
+    info "Đang chạy bản mới hơn đầu nhánh $GH_BRANCH - không cần cập nhật."
+  fi
   echo "CAP_NHAT_THANH_CONG"
   exit 0
 fi

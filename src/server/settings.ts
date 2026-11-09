@@ -93,9 +93,11 @@ export const settingSchemas = {
      * Ghi nhận nhu cầu tìm việc (ngành, vị trí, công ty, khu vực, cấp bậc đã tra cứu qua MCP) vào hồ sơ ứng viên
      * phía Admin. Đã công khai trong Chính sách bảo mật - tắt nếu không dùng.
      */
-    trackJobInterest: z.boolean().default(true),
+    trackJobInterest: z.boolean().default(false), // bật sau khi Chính sách bảo mật ≥ 1.2.0 đã có hiệu lực
     /** Không dùng MCP quá số ngày này → thôi coi là "đang tìm việc". */
     jobSeekingDays: z.number().int().min(1).max(365).default(60),
+    /** Xoá nhu cầu tìm việc không được tra cứu lại sau số ngày này (thời hạn lưu công bố trong Chính sách bảo mật). */
+    interestRetentionDays: z.number().int().min(30).max(730).default(365),
     /** Bật/tắt và sửa mô tả từng công cụ MCP: { [toolName]: { enabled, description? } } */
     tools: z
       .record(z.string(), z.object({ enabled: z.boolean().default(true), description: z.string().optional() }))

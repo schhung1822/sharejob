@@ -18,7 +18,7 @@ const PAGE_SIZE = 25;
 
 type SP = Record<string, string | undefined>;
 
-function filterFromParams(sp: SP): CandidateFilter {
+function filterFromParams(sp: SP, interest: boolean): CandidateFilter {
   const f: CandidateFilter = {};
   if (sp.q) f.q = sp.q;
   if (sp.field) f.fieldIds = [sp.field];
@@ -40,7 +40,8 @@ function filterFromParams(sp: SP): CandidateFilter {
   if (sp.utmCampaign) f.utmCampaign = sp.utmCampaign;
   if (sp.minCv && Number(sp.minCv) > 0) f.minCv = Number(sp.minCv);
   if (sp.city) f.city = sp.city;
-  // Nhu cầu tìm việc (từ Kết nối AI)
+  // Nhu cầu tìm việc (từ Kết nối AI) - dữ liệu hành vi, chỉ admin có quyền mcp.view
+  if (!interest) return f;
   if (sp.seeking === "yes") f.jobSeeking = true;
   if (sp.seeking === "no") f.jobSeeking = false;
   if (sp.iField) f.interestFieldIds = [sp.iField];
@@ -56,11 +57,13 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
   const viewer = await requireAdmin("candidates.view");
   const sp = await searchParams;
   const page = parsePage(sp.page);
-  const filter = filterFromParams(sp);
+  // Nhu cầu tìm việc (badge, bộ lọc) = dữ liệu hành vi từ Kết nối AI → chỉ admin có quyền mcp.view
+  const canInterest = can(viewer.admin.role, "mcp.view");
+  const filter = filterFromParams(sp, canInterest);
   const where = await buildCandidateWhere(filter);
   const showPii = can(viewer.admin.role, "candidates.viewPii");
 
-  const [total, users, fields, schools, tags, roles, provinces, mcp] = await Promise.all([
+  const [total, users, fields, schools, tags, roles, companies, provinces, mcp] = await Promise.all([
     db.user.count({ where }),
     db.user.findMany({
       where,
@@ -96,10 +99,16 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
       select: { id: true, name: true },
       take: 2000,
     }),
+    db.company.findMany({
+      where: { status: "PUBLISHED" },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+      take: 2000,
+    }),
     db.province.findMany({
       where: { isActive: true },
       orderBy: [{ order: "asc" }, { name: "asc" }],
-      select: { id: true, name: true },
+      select: { id: true, name: true, slug: true, region: true, aliases: true, isRemote: true, isActive: true },
     }),
     getSetting("mcp"),
   ]);
@@ -123,7 +132,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
       status: u.status === "LOCKED" ? "LOCKED" : "ACTIVE",
       hasProfile: Boolean(u.profile?.isComplete),
       isAdmin: Boolean(u.admin),
-      jobSeeking: isJobSeeking(u, mcp.jobSeekingDays),
+      jobSeeking: canInterest && isJobSeeking(u, mcp.jobSeekingDays),
     };
   });
 
@@ -153,6 +162,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
           schools: schools.map((s) => ({ id: s.id, name: s.shortName ? `${s.name} (${s.shortName})` : s.name })),
           tags,
           roles,
+          companies,
           provinces,
         }}
         perms={{
@@ -160,6 +170,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
           del: can(role, "candidates.delete"),
           exp: can(role, "candidates.export"),
           segment: can(role, "campaigns.send"),
+          interest: canInterest,
         }}
       />
     </>

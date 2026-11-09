@@ -7,12 +7,19 @@ import { encrypt } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
 import { assertAdmin, assertReauth, assertUser } from "@/server/auth/session";
 import { audit } from "@/server/audit";
-import { candidateFilterSchema } from "@/server/candidates/filter";
+import {
+  candidateFilterSchema,
+  hasInterestFilter,
+  interestPurposeError,
+  type CandidateFilter,
+} from "@/server/candidates/filter";
+import type { AdminRole } from "@prisma/client";
+import { can } from "@/server/auth/rbac";
 import { enqueue } from "@/server/queue";
 import { getSetting } from "@/server/settings";
 import { computeAudience } from "./campaign";
 import { gmailConfigSchema, readGmailConfig, readSmtpConfig, smtpConfigSchema, writeConfig } from "./channels";
-import { setMarketingConsent } from "./consent";
+import { setInterestMarketingConsent, setMarketingConsent } from "./consent";
 import { sendEmail } from "./email";
 import { renderEmail, SAMPLE_VARS, validateTemplate } from "./render";
 import { deliver, loadTemplate, renderContext } from "./send";
@@ -27,10 +34,22 @@ const purposeEnum = z.enum(["TRANSACTIONAL", "MARKETING"]);
 
 const audienceInput = z.object({ channel: channelEnum, purpose: purposeEnum, filter: candidateFilterSchema });
 
+/**
+ * Điều kiện nhu cầu tìm việc (dữ liệu hành vi từ Kết nối AI): cần thêm quyền mcp.view, và không dùng cho tin giao
+ * dịch (nội dung theo sở thích là tin quảng cáo).
+ */
+function assertInterestFilter(role: AdminRole, filter: CandidateFilter, purpose?: "TRANSACTIONAL" | "MARKETING") {
+  if (!hasInterestFilter(filter)) return;
+  if (!can(role, "mcp.view")) throw new ActionError("Bạn cần quyền xem Kết nối AI (MCP) để lọc theo nhu cầu tìm việc.");
+  const err = purpose ? interestPurposeError(purpose, filter) : null;
+  if (err) throw new ActionError(err);
+}
+
 export async function previewAudience(input: z.input<typeof audienceInput>) {
   return runAction(async () => {
-    await assertAdmin("campaigns.send");
+    const admin = await assertAdmin("campaigns.send");
     const d = audienceInput.parse(input);
+    assertInterestFilter(admin.admin.role, d.filter, d.purpose);
     const a = await computeAudience(d.channel, d.purpose, d.filter);
     return {
       matched: a.matched,
@@ -72,6 +91,7 @@ export async function saveCampaign(input: z.input<typeof campaignInput>) {
     async () => {
       const admin = await assertAdmin("campaigns.send");
       const d = campaignInput.parse(input);
+      assertInterestFilter(admin.admin.role, d.filter, d.purpose);
       await validateCampaignTemplate(d.templateId, d.channel, d.purpose);
       const scheduledAt = d.scheduledAt ? new Date(d.scheduledAt) : null;
       if (scheduledAt && scheduledAt.getTime() < Date.now() - 60_000) throw new ActionError("Thời điểm gửi đã qua.");
@@ -119,6 +139,9 @@ export async function launchCampaign(input: z.input<typeof launchInput>) {
     const d = launchInput.parse(input);
     const c = await db.campaign.findUnique({ where: { id: d.id } });
     if (!c || c.status !== "DRAFT") throw new ActionError("Chỉ phát được chiến dịch đang ở trạng thái nháp.");
+    const filter = candidateFilterSchema.safeParse(c.filter ?? {});
+    if (!filter.success) throw new ActionError("Điều kiện lọc của chiến dịch không hợp lệ. Bạn tạo lại chiến dịch.");
+    assertInterestFilter(admin.admin.role, filter.data, c.purpose);
     await validateCampaignTemplate(c.templateId, c.channel, c.purpose);
     const scheduledAt = d.scheduledAt ? new Date(d.scheduledAt) : c.scheduledAt;
     if (d.scheduledAt && scheduledAt && scheduledAt.getTime() < Date.now() - 60_000)
@@ -287,6 +310,7 @@ export async function saveSegment(input: z.input<typeof segmentInput>) {
   return runAction(async () => {
     const admin = await assertAdmin("campaigns.send");
     const d = segmentInput.parse(input);
+    assertInterestFilter(admin.admin.role, d.filter);
     await assertReauth(admin.id, d.code);
     const s = d.id
       ? await db.segment.update({ where: { id: d.id }, data: { name: d.name, filter: d.filter as object } })
@@ -316,8 +340,9 @@ export async function deleteSegment(input: { id: string; code?: string }) {
 
 export async function countSegment(input: { filter: unknown }) {
   return runAction(async () => {
-    await assertAdmin("campaigns.send");
+    const admin = await assertAdmin("campaigns.send");
     const filter = candidateFilterSchema.parse(input.filter ?? {});
+    assertInterestFilter(admin.admin.role, filter);
     const a = await computeAudience("EMAIL", "TRANSACTIONAL", filter);
     const mk = await computeAudience("EMAIL", "MARKETING", filter);
     const zns = await computeAudience("ZNS", "MARKETING", filter);
@@ -687,6 +712,24 @@ export async function updateMyMarketingPrefs(input: { email: boolean; zns: boole
     });
     revalidatePath("/app/thong-bao");
     return r;
+  }, "Đã cập nhật tuỳ chọn nhận tin.");
+}
+
+/** Bật/tắt "Gợi ý theo nhu cầu tìm việc" (đồng ý riêng, mặc định tắt). */
+export async function updateMyInterestMarketing(input: { enabled: boolean }) {
+  return runAction(async () => {
+    const viewer = await assertUser();
+    const d = z.object({ enabled: z.boolean() }).parse(input);
+    const enabled = await setInterestMarketingConsent(viewer.id, d.enabled);
+    await audit({
+      actorId: viewer.id,
+      action: "user.interestMarketing",
+      targetType: "user",
+      targetId: viewer.id,
+      meta: { enabled },
+    });
+    revalidatePath("/app/thong-bao");
+    return { enabled };
   }, "Đã cập nhật tuỳ chọn nhận tin.");
 }
 

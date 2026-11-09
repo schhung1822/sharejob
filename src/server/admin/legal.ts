@@ -135,6 +135,13 @@ async function notifyPolicyUpdate(docTitle: string, version: string, summary: st
   }
 }
 
+/** Báo trước 7 ngày với thay đổi trọng yếu (Chính sách bảo mật mục 12 / Điều khoản mục 10). */
+const MATERIAL_NOTICE_DAYS = 7;
+
+function defaultEffectiveAt(material: boolean, now: Date): Date {
+  return material ? new Date(now.getTime() + MATERIAL_NOTICE_DAYS * 86_400_000) : now;
+}
+
 export async function publishLegal(input: { id: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("legal.manage");
@@ -150,7 +157,7 @@ export async function publishLegal(input: { id: string }) {
         data: {
           status: "PUBLISHED",
           publishedAt: now,
-          effectiveAt: doc.effectiveAt ?? now,
+          effectiveAt: doc.effectiveAt ?? defaultEffectiveAt(doc.material, now),
           contentHash: hashContent(doc.content),
         },
       }),

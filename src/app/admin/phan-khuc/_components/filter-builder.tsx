@@ -7,30 +7,25 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field, MultiSelect } from "@/app/admin/chien-dich/_components/bits";
 import { SENIORITIES, SENIORITY_LABELS } from "@/server/knowledge/schema";
-import { loadInterestFilterOptions, type InterestFilterOptions } from "@/app/admin/ung-vien/interest-actions";
+import { ProvinceMultiPicker } from "@/app/admin/tri-thuc/_components/province-picker";
 
 const SENIORITY_OPTIONS = SENIORITIES.map((s) => ({ value: s, label: SENIORITY_LABELS[s] }));
 
-/** Danh mục vị trí / tỉnh cho bộ lọc nhu cầu tìm việc: dùng `options` nếu trang đã truyền, không thì tự tải 1 lần. */
-function useInterestOptions(options: Partial<InterestFilterOptions>): InterestFilterOptions {
-  const given = options.roles && options.provinces;
-  const [loaded, setLoaded] = React.useState<InterestFilterOptions | null>(null);
-  React.useEffect(() => {
-    if (given) return;
-    let alive = true;
-    void loadInterestFilterOptions()
-      .then((r) => {
-        if (alive && r.ok) setLoaded(r.data);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [given]);
-  return {
-    roles: options.roles ?? loaded?.roles ?? [],
-    provinces: options.provinces ?? loaded?.provinces ?? [],
-  };
+/** Ghi chú khi bộ lọc dùng điều kiện nhu cầu tìm việc (người nhận cần đồng ý riêng). */
+export const INTEREST_CONSENT_NOTE = "Chỉ gửi cho người đã bật 'Gợi ý theo nhu cầu tìm việc'.";
+
+/** Bộ lọc có điều kiện nhu cầu tìm việc không (bản client của hasInterestFilter). */
+export function filterUsesInterest(f: CandidateFilter): boolean {
+  return (
+    f.jobSeeking !== undefined ||
+    Boolean(
+      f.interestFieldIds?.length ||
+      f.interestRoleIds?.length ||
+      f.interestCompanyIds?.length ||
+      f.interestProvinceIds?.length ||
+      f.interestSeniorities?.length,
+    )
+  );
 }
 
 type Tri = "any" | "yes" | "no";
@@ -70,13 +65,15 @@ export function FilterBuilder({
   onChange,
   options,
   hideConsent = false,
+  showInterest = false,
 }: {
   value: CandidateFilter;
   onChange: (v: CandidateFilter) => void;
-  options: FilterOptions & Partial<InterestFilterOptions>;
+  options: FilterOptions;
   hideConsent?: boolean;
+  /** Hiện điều kiện nhu cầu tìm việc (cần quyền mcp.view - dữ liệu hành vi). */
+  showInterest?: boolean;
 }) {
-  const interest = useInterestOptions(options);
   const set = <K extends keyof CandidateFilter>(k: K, v: CandidateFilter[K]) => {
     const next = { ...value, [k]: v };
     if (v === undefined || v === "" || (Array.isArray(v) && v.length === 0)) delete next[k];
@@ -176,63 +173,79 @@ export function FilterBuilder({
           />
         </Field>
       </div>
-      <fieldset className="grid grid-cols-1 gap-4 border-t pt-4 md:col-span-2 md:grid-cols-2">
-        <legend className="sr-only">Nhu cầu tìm việc</legend>
-        <p className="text-xs font-semibold text-muted-foreground md:col-span-2">
-          Nhu cầu tìm việc (ghi nhận khi ứng viên tra cứu qua Kết nối AI)
-        </p>
-        <Field label="Đang tìm việc" htmlFor="f-seeking" hint="Tra cứu qua Kết nối AI trong thời gian cài đặt MCP">
-          <TriSelect
-            id="f-seeking"
-            value={triOf(value.jobSeeking)}
-            onChange={(t) => set("jobSeeking", fromTri(t))}
-            yes="Đang tìm việc"
-            no="Không tra cứu gần đây"
-          />
-        </Field>
-        <Field label="Ngành quan tâm" htmlFor="f-ifields">
-          <MultiSelect
-            id="f-ifields"
-            options={options.fields}
-            value={value.interestFieldIds ?? []}
-            onChange={(v) => set("interestFieldIds", v)}
-            placeholder="Tất cả ngành"
-          />
-        </Field>
-        <Field label="Vị trí quan tâm" htmlFor="f-iroles">
-          <MultiSelect
-            id="f-iroles"
-            options={interest.roles}
-            value={value.interestRoleIds ?? []}
-            onChange={(v) => set("interestRoleIds", v)}
-            placeholder="Tất cả vị trí"
-            emptyText="Chưa có vị trí đã xuất bản trong kho tri thức."
-          />
-        </Field>
-        <Field label="Khu vực quan tâm" htmlFor="f-iprovinces">
-          <MultiSelect
-            id="f-iprovinces"
-            options={interest.provinces}
-            value={value.interestProvinceIds ?? []}
-            onChange={(v) => set("interestProvinceIds", v)}
-            placeholder="Tất cả khu vực"
-          />
-        </Field>
-        <Field label="Cấp bậc quan tâm" htmlFor="f-ilevels">
-          <MultiSelect
-            id="f-ilevels"
-            options={SENIORITY_OPTIONS}
-            value={value.interestSeniorities ?? []}
-            onChange={(v) =>
-              set(
-                "interestSeniorities",
-                v.filter((s): s is (typeof SENIORITIES)[number] => (SENIORITIES as readonly string[]).includes(s)),
-              )
-            }
-            placeholder="Tất cả cấp bậc"
-          />
-        </Field>
-      </fieldset>
+      {showInterest ? (
+        <fieldset className="grid grid-cols-1 gap-4 border-t pt-4 md:col-span-2 md:grid-cols-2">
+          <legend className="float-left mb-1 w-full text-xs font-semibold text-muted-foreground md:col-span-2">
+            Nhu cầu tìm việc (ghi nhận khi ứng viên tra cứu qua Kết nối AI)
+          </legend>
+          {filterUsesInterest(value) ? (
+            <p className="rounded-xl bg-warning/15 px-3 py-2 text-xs text-warning-foreground md:col-span-2" role="note">
+              {INTEREST_CONSENT_NOTE} Tin giao dịch không được lọc theo các điều kiện này.
+            </p>
+          ) : null}
+          <Field label="Đang tìm việc" htmlFor="f-seeking" hint="Tra cứu qua Kết nối AI trong thời gian cài đặt MCP">
+            <TriSelect
+              id="f-seeking"
+              value={triOf(value.jobSeeking)}
+              onChange={(t) => set("jobSeeking", fromTri(t))}
+              yes="Đang tìm việc"
+              no="Không tra cứu gần đây"
+            />
+          </Field>
+          <Field label="Ngành quan tâm" htmlFor="f-ifields">
+            <MultiSelect
+              id="f-ifields"
+              options={options.fields}
+              value={value.interestFieldIds ?? []}
+              onChange={(v) => set("interestFieldIds", v)}
+              placeholder="Tất cả ngành"
+            />
+          </Field>
+          <Field label="Vị trí quan tâm" htmlFor="f-iroles">
+            <MultiSelect
+              id="f-iroles"
+              options={options.roles ?? []}
+              value={value.interestRoleIds ?? []}
+              onChange={(v) => set("interestRoleIds", v)}
+              placeholder="Tất cả vị trí"
+              emptyText="Chưa có vị trí đã xuất bản trong kho tri thức."
+            />
+          </Field>
+          <Field label="Công ty quan tâm" htmlFor="f-icompanies">
+            <MultiSelect
+              id="f-icompanies"
+              options={options.companies ?? []}
+              value={value.interestCompanyIds ?? []}
+              onChange={(v) => set("interestCompanyIds", v)}
+              placeholder="Tất cả công ty"
+              emptyText="Chưa có công ty đã xuất bản trong kho tri thức."
+            />
+          </Field>
+          <Field label="Khu vực quan tâm" htmlFor="f-iprovinces">
+            <ProvinceMultiPicker
+              id="f-iprovinces"
+              provinces={options.provinceOpts ?? []}
+              value={value.interestProvinceIds ?? []}
+              onChange={(v) => set("interestProvinceIds", v)}
+              placeholder="Tất cả khu vực"
+            />
+          </Field>
+          <Field label="Cấp bậc quan tâm" htmlFor="f-ilevels">
+            <MultiSelect
+              id="f-ilevels"
+              options={SENIORITY_OPTIONS}
+              value={value.interestSeniorities ?? []}
+              onChange={(v) =>
+                set(
+                  "interestSeniorities",
+                  v.filter((s): s is (typeof SENIORITIES)[number] => (SENIORITIES as readonly string[]).includes(s)),
+                )
+              }
+              placeholder="Tất cả cấp bậc"
+            />
+          </Field>
+        </fieldset>
+      ) : null}
       <div className="grid grid-cols-2 gap-4 md:col-span-2">
         <Field label="Đăng ký từ ngày" htmlFor="f-from">
           <Input

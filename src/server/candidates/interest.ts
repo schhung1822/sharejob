@@ -3,6 +3,7 @@ import type { InterestKind } from "@prisma/client";
 import { db } from "@/lib/db";
 import { errorSummary } from "@/lib/utils";
 import { getSetting } from "@/server/settings";
+import { compareSemver, parseSemver } from "@/server/system/semver";
 
 /**
  * Nhu cầu tìm việc ghi nhận từ Kết nối AI (MCP): ngành, vị trí, công ty, khu vực, cấp bậc ứng viên tra cứu.
@@ -40,6 +41,47 @@ export function dedupeInterest(entities: InterestEntity[], max = MAX_INTEREST_EN
   return out;
 }
 
+/** Phiên bản Chính sách bảo mật đầu tiên công khai việc ghi nhận nhu cầu tìm việc. */
+export const INTEREST_POLICY_VERSION = "1.2.0";
+
+/**
+ * Chính sách bảo mật đang công bố đã có hiệu lực và đủ mới (≥ 1.2.0) để ghi nhận nhu cầu tìm việc (thuần, để test).
+ * Chưa có hiệu lực (còn trong thời gian báo trước) → chưa ghi.
+ */
+export function policyAllowsInterest(
+  doc: { version: string; effectiveAt: Date | null } | null | undefined,
+  now = new Date(),
+): boolean {
+  if (!doc) return false;
+  const v = parseSemver(doc.version.trim());
+  const min = parseSemver(INTEREST_POLICY_VERSION);
+  if (!v || !min || compareSemver(v, min) < 0) return false;
+  return Boolean(doc.effectiveAt && doc.effectiveAt.getTime() <= now.getTime());
+}
+
+const POLICY_CACHE_MS = 60_000;
+const policyCache = ((globalThis as unknown as { __interestPolicy?: { at: number; doc: unknown } }).__interestPolicy ??=
+  { at: 0, doc: undefined }) as { at: number; doc: { version: string; effectiveAt: Date | null } | null | undefined };
+
+/** Bản PRIVACY đang công bố (cache 60 giây trong tiến trình). */
+async function publishedPrivacy() {
+  if (policyCache.doc !== undefined && Date.now() - policyCache.at < POLICY_CACHE_MS) return policyCache.doc;
+  const doc = await db.legalDocument.findFirst({
+    where: { type: "PRIVACY", status: "PUBLISHED" },
+    orderBy: { publishedAt: "desc" },
+    select: { version: true, effectiveAt: true },
+  });
+  policyCache.doc = doc;
+  policyCache.at = Date.now();
+  return doc;
+}
+
+/** Xoá cache chính sách (test). */
+export function resetInterestPolicyCache() {
+  policyCache.doc = undefined;
+  policyCache.at = 0;
+}
+
 /** Có ít nhất 1 id/cấp bậc để ghi không (tránh truy vấn thừa). */
 export function hasInterest(input: InterestInput): boolean {
   return Object.values(input).some((list) => Array.isArray(list) && list.some(Boolean));
@@ -54,6 +96,8 @@ export async function recordJobInterest(userId: string, input: InterestInput, no
     if (!userId || !hasInterest(input)) return 0;
     const cfg = await getSetting("mcp");
     if (!cfg.trackJobInterest) return 0;
+    // Chỉ ghi khi Chính sách bảo mật công khai việc này đã có hiệu lực
+    if (!policyAllowsInterest(await publishedPrivacy(), now)) return 0;
     const bounded: InterestInput = Object.fromEntries(
       Object.entries(input).map(([k, v]) => [k, (Array.isArray(v) ? v : []).slice(0, MAX_INTEREST_ENTITIES)]),
     );
@@ -61,9 +105,9 @@ export async function recordJobInterest(userId: string, input: InterestInput, no
     const { catalogLabels } = await import("@/server/knowledge/query");
     const entities = dedupeInterest(await catalogLabels(bounded));
     if (!entities.length) return 0;
-    // Chỉ tài khoản đang hoạt động (bị khoá / đang xoá thì không ghi).
+    // Chỉ tài khoản đang hoạt động và chưa bấm "Xoá và ngừng ghi nhận" (bị khoá / đang xoá thì không ghi).
     const touched = await db.user.updateMany({
-      where: { id: userId, status: "ACTIVE" },
+      where: { id: userId, status: "ACTIVE", jobInterestOptOutAt: null },
       data: { jobSeekingAt: now },
     });
     if (!touched.count) return 0;
@@ -106,6 +150,8 @@ export const INTEREST_KIND_LABELS: Record<InterestKind, string> = {
 
 export type JobInterestSummary = {
   jobSeekingAt: string | null;
+  /** Ứng viên đã bấm "Xoá và ngừng ghi nhận". */
+  optOutAt: string | null;
   seeking: boolean;
   days: number;
   tracking: boolean;
@@ -123,7 +169,7 @@ const KIND_ORDER: InterestKind[] = ["FIELD", "ROLE", "COMPANY", "PROVINCE", "SEN
 export async function getJobInterestSummary(userId: string, perKind = 8): Promise<JobInterestSummary> {
   const [cfg, user, rows] = await Promise.all([
     getSetting("mcp"),
-    db.user.findUnique({ where: { id: userId }, select: { jobSeekingAt: true } }),
+    db.user.findUnique({ where: { id: userId }, select: { jobSeekingAt: true, jobInterestOptOutAt: true } }),
     db.jobInterest.findMany({
       where: { userId },
       orderBy: [{ count: "desc" }, { lastSeenAt: "desc" }],
@@ -134,6 +180,7 @@ export async function getJobInterestSummary(userId: string, perKind = 8): Promis
   const jobSeekingAt = user?.jobSeekingAt ?? null;
   return {
     jobSeekingAt: jobSeekingAt?.toISOString() ?? null,
+    optOutAt: user?.jobInterestOptOutAt?.toISOString() ?? null,
     seeking: isJobSeeking({ jobSeekingAt }, cfg.jobSeekingDays),
     days: cfg.jobSeekingDays,
     tracking: cfg.trackJobInterest,
@@ -155,11 +202,35 @@ export async function getJobInterestSummary(userId: string, perKind = 8): Promis
   };
 }
 
-/** Xoá toàn bộ nhu cầu tìm việc đã ghi nhận + bỏ trạng thái "đang tìm việc". Trả số dòng đã xoá. */
-export async function clearJobInterest(userId: string): Promise<number> {
+/**
+ * Xoá toàn bộ nhu cầu tìm việc đã ghi nhận + bỏ trạng thái "đang tìm việc". `optOut` = đồng thời ngừng ghi nhận
+ * (người dùng phản đối xử lý) - `jobInterestOptOutAt = now`. Trả số dòng đã xoá.
+ */
+export async function clearJobInterest(userId: string, opts: { optOut?: boolean; now?: Date } = {}): Promise<number> {
   const [del] = await db.$transaction([
     db.jobInterest.deleteMany({ where: { userId } }),
-    db.user.update({ where: { id: userId }, select: { id: true }, data: { jobSeekingAt: null } }),
+    db.user.update({
+      where: { id: userId },
+      select: { id: true },
+      data: { jobSeekingAt: null, ...(opts.optOut ? { jobInterestOptOutAt: opts.now ?? new Date() } : {}) },
+    }),
   ]);
   return del.count;
+}
+
+/** Bật lại ghi nhận sau khi đã ngừng. */
+export async function resumeJobInterest(userId: string): Promise<void> {
+  await db.user.update({ where: { id: userId }, select: { id: true }, data: { jobInterestOptOutAt: null } });
+}
+
+/**
+ * Thời hạn lưu: xoá JobInterest không được tra cứu lại trong `days` ngày và bỏ `jobSeekingAt` cũ hơn mốc đó.
+ */
+export async function purgeStaleJobInterest(days: number, now = new Date()) {
+  const cutoff = new Date(now.getTime() - Math.max(1, days) * 86_400_000);
+  const [interests, users] = await db.$transaction([
+    db.jobInterest.deleteMany({ where: { lastSeenAt: { lt: cutoff } } }),
+    db.user.updateMany({ where: { jobSeekingAt: { lt: cutoff } }, data: { jobSeekingAt: null } }),
+  ]);
+  return { interests: interests.count, users: users.count };
 }

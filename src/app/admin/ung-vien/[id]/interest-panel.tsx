@@ -37,6 +37,14 @@ export function InterestPanel({
             </span>
           </span>
         </InfoRow>
+        {data.optOutAt ? (
+          <InfoRow label="Ghi nhận">
+            <span className="flex flex-wrap items-center gap-2">
+              <ToneBadge tone="warning">Ứng viên đã ngừng ghi nhận</ToneBadge>
+              <span className="text-xs text-muted-foreground">{formatDateTime(data.optOutAt)}</span>
+            </span>
+          </InfoRow>
+        ) : null}
         <InfoRow label="Tra cứu gần nhất">
           {data.jobSeekingAt ? (
             <span title={formatDateTime(data.jobSeekingAt)}>{formatRelative(data.jobSeekingAt)}</span>

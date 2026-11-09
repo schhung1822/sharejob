@@ -6,9 +6,9 @@ import { getSetting } from "@/server/settings";
 import { PageHeader, Panel } from "@/components/page";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { DSR_LABELS, DSR_STATUS_LABELS, effectiveDue } from "@/server/privacy/dsr";
-import { PrivacyActions, RequestForm, DeleteAccount } from "./privacy-client";
+import { PrivacyActions, RequestForm, DeleteAccount, InterestTracking } from "./privacy-client";
 
 export const metadata = { title: "Quyền dữ liệu của tôi" };
 export const dynamic = "force-dynamic";
@@ -20,6 +20,7 @@ const CONSENT_LABELS: Record<string, string> = {
   MARKETING_EMAIL: "Nhận email giới thiệu",
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh số điện thoại (Kết nối AI)",
+  MARKETING_PERSONALIZED: "Gợi ý tin theo nhu cầu tìm việc",
 };
 
 function Badge({ tone, children }: { tone: "ok" | "muted" | "warn"; children: React.ReactNode }) {
@@ -36,7 +37,7 @@ function Badge({ tone, children }: { tone: "ok" | "muted" | "warn"; children: Re
 
 export default async function PrivacyPage() {
   const viewer = await requireUser();
-  const [user, cvCount, jdCount, consents, requests, company] = await Promise.all([
+  const [user, cvCount, jdCount, consents, requests, company, interestCount, mcp] = await Promise.all([
     db.user.findUnique({
       where: { id: viewer.id },
       include: { profile: { select: { isComplete: true, updatedAt: true, completeness: true } } },
@@ -46,8 +47,11 @@ export default async function PrivacyPage() {
     db.consentRecord.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" }, take: 30 }),
     db.dataSubjectRequest.findMany({ where: { userId: viewer.id }, orderBy: { receivedAt: "desc" }, take: 20 }),
     getSetting("company"),
+    db.jobInterest.count({ where: { userId: viewer.id } }),
+    getSetting("mcp"),
   ]);
   if (!user) return null;
+  const showInterest = mcp.trackJobInterest || interestCount > 0 || Boolean(user.jobInterestOptOutAt);
 
   return (
     <>
@@ -93,6 +97,19 @@ export default async function PrivacyPage() {
                 {cvCount}
               </Link>
             </li>
+            {showInterest ? (
+              <li id="nhu-cau" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3 py-2.5">
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span>Nhu cầu tìm việc (từ Kết nối AI)</span>
+                  <span className="text-xs text-muted-foreground">
+                    {user.jobInterestOptOutAt
+                      ? `Đã ngừng ghi nhận · ${formatDate(user.jobInterestOptOutAt)}`
+                      : `${formatNumber(interestCount)} mục${user.jobSeekingAt ? ` · tra cứu gần nhất ${formatRelative(user.jobSeekingAt)}` : ""}`}
+                  </span>
+                </span>
+                <InterestTracking stopped={Boolean(user.jobInterestOptOutAt)} count={interestCount} />
+              </li>
+            ) : null}
             <li className="flex items-center justify-between gap-3 py-2.5">
               <span>Lịch sử đồng ý, nhật ký bảo mật, nhật ký gửi tin</span>
               <span className="text-muted-foreground">theo thời hạn công bố</span>

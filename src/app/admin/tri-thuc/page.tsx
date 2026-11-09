@@ -624,7 +624,20 @@ async function locationOverview(provinces: ProvinceOpt[]) {
     .map((g) => ({ ...g, items: shown.filter((p) => p.region === g.region) }))
     .filter((g) => g.items.length);
   const href = (q: string) => `/admin/tri-thuc?tab=tieu-chi&${q}`;
-  const missing = shown.filter((p) => p.isActive && !p.isRemote && !of(p.id).total).length;
+  const missing = shown.filter((p) => p.isActive && !p.isRemote && !of(p.id).total);
+  /** Tỉnh chưa có bộ riêng → mở form thêm bộ tiêu chí điền sẵn nơi làm việc. */
+  const addHref = (id: string) => `/admin/tri-thuc/tieu-chi/moi?provinceId=${id}`;
+  const units = (criteriaN: number, companiesN: number) => (
+    <span className="shrink-0 font-mono text-xs tabular">
+      <span className={criteriaN ? "font-semibold" : "text-muted-foreground"}>{formatNumber(criteriaN)}</span>
+      <span className="sr-only"> bộ tiêu chí,</span>
+      <span className="text-muted-foreground">
+        <span aria-hidden> · </span>
+        {formatNumber(companiesN)}
+      </span>
+      <span className="sr-only"> công ty</span>
+    </span>
+  );
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border bg-card p-4 md:p-5" aria-labelledby="geo-title">
@@ -648,10 +661,27 @@ async function locationOverview(provinces: ProvinceOpt[]) {
           <span className="text-xs text-muted-foreground">{formatNumber(nationwide.published)} đã xuất bản</span>
         </Link>
       </div>
-      {missing ? (
-        <p className="text-sm text-muted-foreground">
-          <ToneBadge tone="warning">{formatNumber(missing)} tỉnh/thành</ToneBadge> chưa có bộ tiêu chí riêng.
-        </p>
+      {missing.length ? (
+        <details className="group rounded-xl border px-3">
+          <summary className="flex cursor-pointer flex-wrap items-center gap-2 py-2 text-sm text-muted-foreground">
+            <ToneBadge tone="warning">{formatNumber(missing.length)} tỉnh/thành</ToneBadge> chưa có bộ tiêu chí riêng -
+            xem danh sách
+          </summary>
+          <ul className="flex flex-wrap gap-1.5 pb-3" aria-label="Tỉnh/thành chưa có bộ tiêu chí riêng">
+            {missing.map((p) => (
+              <li key={p.id}>
+                <Link
+                  prefetch={false}
+                  href={addHref(p.id)}
+                  className="inline-flex h-7 items-center rounded-4xl bg-muted px-3 text-xs font-medium hover:bg-muted/70 hover:text-primary"
+                >
+                  {p.name}
+                  <span className="sr-only">: thêm bộ tiêu chí</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {groups.map((g) => {
@@ -665,35 +695,46 @@ async function locationOverview(provinces: ProvinceOpt[]) {
                   className="flex items-center justify-between gap-2 border-b px-3 py-2 text-sm font-semibold hover:text-primary"
                 >
                   {g.label}
-                  <span className="font-mono tabular">{formatNumber(total)}</span>
+                  <span className="font-mono tabular">
+                    {formatNumber(total)}
+                    <span className="sr-only"> bộ tiêu chí</span>
+                  </span>
                 </Link>
               ) : (
                 <span className="flex items-center justify-between gap-2 border-b px-3 py-2 text-sm font-semibold">
                   {g.label}
-                  <span className="font-mono tabular">{formatNumber(total)}</span>
+                  <span className="font-mono tabular">
+                    {formatNumber(total)}
+                    <span className="sr-only"> bộ tiêu chí</span>
+                  </span>
                 </span>
               )}
+              <p
+                aria-hidden
+                className="flex justify-between gap-2 px-3 pt-1.5 text-[11px] font-semibold text-muted-foreground"
+              >
+                <span>Tỉnh/thành</span>
+                <span>Tiêu chí · Công ty</span>
+              </p>
               <ul className="flex flex-col py-1">
                 {g.items.map((p) => {
                   const c = of(p.id);
                   const co = companies.get(p.id) ?? 0;
+                  // Chưa có bộ riêng (tỉnh đang dùng) → link thẳng tới form thêm bộ tiêu chí cho tỉnh đó.
+                  const add = !c.total && p.isActive;
                   return (
                     <li key={p.id}>
                       <Link
                         prefetch={false}
-                        href={href(`province=${p.id}`)}
+                        href={add ? addHref(p.id) : href(`province=${p.id}`)}
                         className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm hover:bg-muted/50"
                       >
                         <span className={cn("truncate", !c.total && "text-muted-foreground")}>
                           {p.name}
                           {!p.isActive ? <span className="text-xs"> (đã ẩn)</span> : null}
+                          {add ? <span className="sr-only">: chưa có bộ riêng, thêm bộ tiêu chí</span> : null}
                         </span>
-                        <span className="shrink-0 font-mono text-xs tabular">
-                          <span className={c.total ? "font-semibold" : "text-muted-foreground"}>
-                            {formatNumber(c.total)}
-                          </span>
-                          <span className="text-muted-foreground"> · {formatNumber(co)}</span>
-                        </span>
+                        {units(c.total, co)}
                       </Link>
                     </li>
                   );

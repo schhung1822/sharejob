@@ -1,7 +1,7 @@
 ---
 type: privacy
 version: 1.2.0
-summary: Bổ sung việc ghi nhận nhu cầu tìm việc (ngành, vị trí, công ty, khu vực, cấp bậc bạn tra cứu qua tính năng Kết nối AI) để phân loại hồ sơ và gợi ý cơ hội phù hợp; không lưu nội dung bạn gửi.
+summary: Bổ sung việc ghi nhận nhu cầu tìm việc (ngành, vị trí, công ty, khu vực, cấp bậc bạn tra cứu qua Kết nối AI) để phân loại hồ sơ và gợi ý nội dung trong Dịch vụ, cách xoá và ngừng ghi nhận, thời hạn lưu; tuỳ chọn riêng (mặc định tắt) để nhận tin giới thiệu theo nhu cầu tìm việc.
 material: true
 ---
 
@@ -33,9 +33,9 @@ Chính sách này giải thích cách {{company.name}} ("chúng tôi") thu thậ
 | Nguồn đăng ký | Kênh và chiến dịch đưa bạn đến website (tham số UTM như utm_source, utm_campaign; trang giới thiệu; loại mã nhấp quảng cáo), trang đầu tiên bạn truy cập | Tự động, khi bạn tạo tài khoản |
 | Phân tích truy cập | Trang đã xem, thời gian tương tác, loại thiết bị/trình duyệt/hệ điều hành, quốc gia (nếu có). Khi bạn **chưa** đồng ý cookie phân tích: chỉ đếm ẩn danh bằng mã xoay theo ngày, không đặt cookie, không lưu IP, không gắn với tài khoản. Khi bạn **đã** đồng ý: dùng cookie định danh ngẫu nhiên để đếm lượt quay lại và gắn với tài khoản | Tự động |
 
-Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thông tin sức khoẻ, tài khoản ngân hàng/thẻ, mật khẩu tài khoản định danh điện tử, hay dữ liệu theo dõi hành vi cho mục đích quảng cáo **khi bạn chưa đồng ý cookie Quảng cáo**. Vui lòng không nhập các thông tin này vào CV.
+Chúng tôi **không** thu thập: số CCCD/CMND hoặc ảnh giấy tờ, thông tin sức khoẻ, tài khoản ngân hàng/thẻ, mật khẩu tài khoản định danh điện tử, hay dữ liệu theo dõi hành vi cho mục đích quảng cáo **khi chưa có đồng ý tương ứng** (cookie Quảng cáo trên website; tuỳ chọn "Gợi ý theo nhu cầu tìm việc" đối với dữ liệu từ Kết nối AI). Vui lòng không nhập các thông tin này vào CV.
 
-Nhật ký sử dụng Kết nối AI và nhật ký bảo mật có thể thuộc nhóm "dữ liệu về hoạt động sử dụng dịch vụ trên không gian mạng" (dữ liệu cá nhân nhạy cảm theo Nghị định 356/2025/NĐ-CP). Chúng tôi chỉ dùng các nhật ký này để tính hạn mức, phát hiện lạm dụng và xử lý sự cố; chỉ nhân sự được phân quyền mới xem được; nhật ký chi tiết của Kết nối AI giữ tối đa {{mcp.logRetentionDays}} ngày.
+Nhật ký sử dụng Kết nối AI, **nhu cầu tìm việc ghi nhận từ Kết nối AI** và nhật ký bảo mật có thể thuộc nhóm "dữ liệu về hoạt động sử dụng dịch vụ trên không gian mạng" (dữ liệu cá nhân nhạy cảm theo Nghị định 356/2025/NĐ-CP). Chúng tôi chỉ dùng nhật ký để tính hạn mức, phát hiện lạm dụng và xử lý sự cố, và chỉ dùng nhu cầu tìm việc cho các mục đích nêu tại mục 3; chỉ nhân sự được phân quyền mới xem được; nhật ký chi tiết của Kết nối AI giữ tối đa {{mcp.logRetentionDays}} ngày.
 
 ## 3. Mục đích và căn cứ xử lý
 
@@ -48,7 +48,8 @@ Nhật ký sử dụng Kết nối AI và nhật ký bảo mật có thể thu�
 | Xác minh email và số điện thoại trước khi cấp khoá Kết nối AI (MCP); bảo đảm mỗi số điện thoại chỉ xác minh cho một tài khoản | Sự đồng ý của bạn, ghi nhận khi bạn tích ô đồng ý và gửi mã tại trang Kết nối AI; bạn rút lại bằng cách gỡ số đã xác minh (khoá MCP sẽ ngừng hoạt động) |
 | Phát hiện chia sẻ hoặc lạm dụng khoá MCP (đếm số địa chỉ IP đã băm dùng một khoá trong 24 giờ; vượt ngưỡng có thể **tự động** tạm khoá) và giới hạn lượt dùng | Thực hiện thoả thuận giữa bạn và chúng tôi (Điều khoản dịch vụ mục 4a) |
 | Cung cấp tri thức tuyển dụng cho ứng dụng AI bạn tự kết nối (MCP) và giới hạn lượt dùng | Thực hiện hợp đồng dịch vụ |
-| Ghi nhận nhu cầu tìm việc từ Kết nối AI để phân loại hồ sơ, thống kê và gợi ý nội dung, cơ hội việc làm phù hợp (kể cả trong tin giới thiệu nếu bạn nhận tin) | Thực hiện hợp đồng dịch vụ; bạn có thể yêu cầu xoá hoặc phản đối tại Quyền dữ liệu của tôi |
+| Ghi nhận nhu cầu tìm việc từ Kết nối AI để phân loại hồ sơ, thống kê và gợi ý nội dung trong Dịch vụ | Thực hiện thoả thuận giữa bạn và chúng tôi (Điều khoản dịch vụ mục 4a); bạn có thể xoá và ngừng ghi nhận bất cứ lúc nào tại Tài khoản › Quyền dữ liệu của tôi |
+| Chọn nội dung email/ZNS giới thiệu theo nhu cầu tìm việc | **Chỉ khi bạn bật** "Gợi ý theo nhu cầu tìm việc" tại Tài khoản › Thông báo (không bật sẵn); tắt bất cứ lúc nào |
 | Bảo đảm an ninh hệ thống, phòng chống gian lận | Nghĩa vụ pháp lý; lợi ích chính đáng được pháp luật cho phép |
 | Thống kê tổng hợp, ẩn danh để cải thiện dịch vụ | Dữ liệu đã ẩn danh hoá |
 | Ghi nhận nguồn đăng ký (kênh, chiến dịch) để đánh giá hiệu quả truyền thông | Lợi ích chính đáng được pháp luật cho phép; bạn có thể phản đối |
@@ -109,7 +110,7 @@ Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có th�
 | Mã xác minh (OTP) | Mã hết hiệu lực sau {{verification.otpTtlMinutes}} phút; bản ghi xác minh (mã đã băm, email/số điện thoại đang xác minh ở dạng mã hoá, IP đã băm) xoá sau 7 ngày |
 | Nhật ký sử dụng Kết nối AI (MCP) | {{mcp.logRetentionDays}} ngày |
 | Số điện thoại đã xác minh | Đến khi bạn đổi số, gỡ số hoặc xoá tài khoản |
-| Nhu cầu tìm việc (từ Kết nối AI) | Đến khi bạn yêu cầu xoá hoặc xoá tài khoản |
+| Nhu cầu tìm việc (từ Kết nối AI) | {{mcp.interestRetentionDays}} ngày kể từ lần tra cứu gần nhất; xoá sớm hơn khi bạn bấm "Xoá và ngừng ghi nhận" hoặc xoá tài khoản |
 | Khoá MCP | Khoá bị thu hồi ngừng hoạt động ngay; thông tin mô tả khoá (tên, tiền tố, ngày tạo/thu hồi, lý do, số lượt) giữ đến khi bạn xoá tài khoản |
 | Danh sách từ chối nhận tin (mã băm một chiều của email/số điện thoại) | Giữ sau khi xoá tài khoản để bảo đảm không gửi tin quảng cáo cho bạn nữa |
 | Sự kiện phân tích truy cập | 14 tháng, sau đó tự động xoá |

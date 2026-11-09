@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Icon } from "@/components/icon";
 import { formatNumber, formatRelative } from "@/lib/format";
 import { Field } from "@/app/admin/chien-dich/_components/bits";
-import { FilterBuilder } from "./_components/filter-builder";
+import { FilterBuilder, filterUsesInterest, INTEREST_CONSENT_NOTE } from "./_components/filter-builder";
 
 type Row = { id: string; name: string; filter: CandidateFilter; summary: string[]; count: number; updatedAt: string };
 
@@ -48,11 +48,13 @@ function SegmentEditor({
   onOpenChange,
   initial,
   options,
+  showInterest,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initial: Row | null;
   options: FilterOptions;
+  showInterest: boolean;
 }) {
   const router = useRouter();
   const [name, setName] = React.useState(initial?.name ?? "");
@@ -117,7 +119,7 @@ function SegmentEditor({
             placeholder="VD: Digital Marketing đã đồng ý nhận email"
           />
         </Field>
-        <FilterBuilder value={filter} onChange={setFilter} options={options} />
+        <FilterBuilder value={filter} onChange={setFilter} options={options} showInterest={showInterest} />
         <ReauthField value={code} onChange={setCode} />
         <div
           className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-muted px-4 py-3 text-sm"
@@ -138,7 +140,16 @@ function SegmentEditor({
   );
 }
 
-export function SegmentsClient({ segments, options }: { segments: Row[]; options: FilterOptions }) {
+export function SegmentsClient({
+  segments,
+  options,
+  showInterest = false,
+}: {
+  segments: Row[];
+  options: FilterOptions;
+  /** Quyền mcp.view: hiện điều kiện nhu cầu tìm việc. */
+  showInterest?: boolean;
+}) {
   const router = useRouter();
   const [editing, setEditing] = React.useState<Row | null>(null);
   const [open, setOpen] = React.useState(false);
@@ -192,6 +203,9 @@ export function SegmentsClient({ segments, options }: { segments: Row[]; options
                   </li>
                 ))}
               </ul>
+              {filterUsesInterest(s.filter) ? (
+                <p className="text-xs text-muted-foreground">{INTEREST_CONSENT_NOTE}</p>
+              ) : null}
               <div className="mt-auto flex flex-wrap gap-2 pt-1">
                 <Button asChild variant="outline" size="sm">
                   <Link prefetch={false} href={`/admin/chien-dich/moi?segment=${s.id}`}>
@@ -216,7 +230,13 @@ export function SegmentsClient({ segments, options }: { segments: Row[]; options
           ))}
         </div>
       )}
-      <SegmentEditor open={open} onOpenChange={setOpen} initial={editing} options={options} />
+      <SegmentEditor
+        open={open}
+        onOpenChange={setOpen}
+        initial={editing}
+        options={options}
+        showInterest={showInterest}
+      />
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(o) => !o && setDeleting(null)}

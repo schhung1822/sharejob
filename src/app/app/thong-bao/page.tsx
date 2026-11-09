@@ -12,14 +12,18 @@ const TYPE_LABEL: Record<string, string> = {
   MARKETING_EMAIL: "Email giới thiệu",
   MARKETING_ZNS: "Tin Zalo (ZNS) giới thiệu",
   PHONE_VERIFICATION: "Xác minh số điện thoại",
+  MARKETING_PERSONALIZED: "Gợi ý theo nhu cầu tìm việc",
 };
 
 export default async function NotificationsPage() {
   const viewer = await requireUser();
   const [user, history, hasPhone] = await Promise.all([
-    db.user.findUniqueOrThrow({ where: { id: viewer.id }, select: { marketingEmail: true, marketingZns: true } }),
+    db.user.findUniqueOrThrow({
+      where: { id: viewer.id },
+      select: { marketingEmail: true, marketingZns: true, interestMarketing: true },
+    }),
     db.consentRecord.findMany({
-      where: { userId: viewer.id, type: { in: ["MARKETING_EMAIL", "MARKETING_ZNS"] } },
+      where: { userId: viewer.id, type: { in: ["MARKETING_EMAIL", "MARKETING_ZNS", "MARKETING_PERSONALIZED"] } },
       orderBy: { createdAt: "desc" },
       take: 20,
     }),
@@ -32,6 +36,7 @@ export default async function NotificationsPage() {
         <div className="flex min-w-0 flex-[999_1_480px] flex-col gap-5">
           <NotificationPrefs
             initial={{ email: user.marketingEmail, zns: user.marketingZns }}
+            initialInterest={user.interestMarketing}
             email={viewer.email}
             hasPhone={hasPhone > 0}
           />

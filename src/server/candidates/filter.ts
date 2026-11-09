@@ -72,6 +72,14 @@ export function interestWhere(f: CandidateFilter, cutoff: Date): Prisma.UserWher
   return and;
 }
 
+export const INTEREST_TRANSACTIONAL_ERROR =
+  "Tin giao dịch không được lọc theo nhu cầu tìm việc - nội dung theo sở thích là tin quảng cáo.";
+
+/** Tin giao dịch + điều kiện nhu cầu tìm việc → lỗi (nội dung theo sở thích là tin quảng cáo). */
+export function interestPurposeError(purpose: "TRANSACTIONAL" | "MARKETING", f: CandidateFilter): string | null {
+  return purpose === "TRANSACTIONAL" && hasInterestFilter(f) ? INTEREST_TRANSACTIONAL_ERROR : null;
+}
+
 /** Bộ lọc có dùng điều kiện nhu cầu tìm việc không. */
 export function hasInterestFilter(f: CandidateFilter): boolean {
   return (

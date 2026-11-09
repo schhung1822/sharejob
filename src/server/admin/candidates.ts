@@ -10,7 +10,7 @@ import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { can } from "@/server/auth/rbac";
 import { audit } from "@/server/audit";
 import { invalidateKeyCache } from "@/server/mcp/keys";
-import { buildCandidateWhere, candidateFilterSchema } from "@/server/candidates/filter";
+import { buildCandidateWhere, candidateFilterSchema, hasInterestFilter } from "@/server/candidates/filter";
 import { EraseBlocked, scheduleErase } from "@/server/privacy/erase";
 import { formatDate } from "@/lib/format";
 
@@ -134,10 +134,14 @@ function csvCell(v: unknown) {
 export async function exportCandidatesCsv(input: { filter?: unknown; userIds?: string[]; code: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("candidates.export");
+    const filter = input.userIds?.length ? null : candidateFilterSchema.parse(input.filter ?? {});
+    // Lọc theo nhu cầu tìm việc (dữ liệu hành vi từ Kết nối AI) chỉ dành cho người có quyền xem MCP
+    if (filter && hasInterestFilter(filter) && !can(admin.admin.role, "mcp.view"))
+      throw new ActionError("Bạn không có quyền lọc theo nhu cầu tìm việc.");
     await assertReauth(admin.id, input.code);
-    const where = input.userIds?.length
-      ? { id: { in: ids.parse(input.userIds) }, status: { not: "DELETED" as const } }
-      : await buildCandidateWhere(candidateFilterSchema.parse(input.filter ?? {}));
+    const where = filter
+      ? await buildCandidateWhere(filter)
+      : { id: { in: ids.parse(input.userIds) }, status: { not: "DELETED" as const } };
     const rows = await db.user.findMany({
       where,
       take: 10000,

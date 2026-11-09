@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/server/auth/session";
+import { can } from "@/server/auth/rbac";
 import { db } from "@/lib/db";
 import { countCandidates, candidateFilterSchema } from "@/server/candidates/filter";
 import { describeFilter, getFilterOptions } from "@/server/messaging/options";
@@ -8,7 +9,7 @@ export const metadata = { title: "Phân khúc" };
 export const dynamic = "force-dynamic";
 
 export default async function SegmentsPage() {
-  await requireAdmin("campaigns.send");
+  const viewer = await requireAdmin("campaigns.send");
   const [segments, options] = await Promise.all([
     db.segment.findMany({ orderBy: { updatedAt: "desc" } }),
     getFilterOptions(),
@@ -27,5 +28,5 @@ export default async function SegmentsPage() {
       };
     }),
   );
-  return <SegmentsClient segments={rows} options={options} />;
+  return <SegmentsClient segments={rows} options={options} showInterest={can(viewer.admin.role, "mcp.view")} />;
 }

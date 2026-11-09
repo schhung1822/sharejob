@@ -10,6 +10,7 @@ import { assertUser } from "@/server/auth/session";
 import { signOut } from "@/auth";
 import { setMarketingConsent } from "@/server/messaging/consent";
 import { audit } from "@/server/audit";
+import { clearJobInterest, resumeJobInterest } from "@/server/candidates/interest";
 import { createDsr, OPEN_DSR } from "./dsr";
 import { EraseBlocked, scheduleErase } from "./erase";
 
@@ -38,6 +39,39 @@ export async function withdrawMarketing(input: z.input<typeof withdrawSchema>) {
     });
     revalidatePath("/app/quyen-du-lieu");
   }, "Đã rút đồng ý nhận tin. Chúng tôi ngừng gửi tin giới thiệu cho bạn.");
+}
+
+/**
+ * Nhu cầu tìm việc (từ Kết nối AI): tắt = xoá dữ liệu đã ghi nhận và ngừng ghi nhận (quyền phản đối xử lý - tạo
+ * yêu cầu OBJECT đã hoàn tất, không gửi email); bật lại = tiếp tục ghi nhận.
+ */
+export async function setJobInterestTracking(input: { enabled: boolean }) {
+  return runAction(
+    async () => {
+      const viewer = await assertUser();
+      const { enabled } = z.object({ enabled: z.boolean() }).parse(input);
+      if (enabled) {
+        await resumeJobInterest(viewer.id);
+        await audit({ actorId: viewer.id, action: "privacy.interest.resume", targetType: "user", targetId: viewer.id });
+      } else {
+        const removed = await clearJobInterest(viewer.id, { optOut: true });
+        const req = await createDsr(viewer.id, "OBJECT", "Xoá và ngừng ghi nhận nhu cầu tìm việc (Kết nối AI)", {
+          completed: true,
+          notify: false,
+        });
+        await audit({
+          actorId: viewer.id,
+          action: "privacy.interest.optout",
+          targetType: "user",
+          targetId: viewer.id,
+          meta: { removed, requestId: req.id },
+        });
+      }
+      revalidatePath("/app/quyen-du-lieu");
+      return { enabled };
+    },
+    input.enabled ? "Đã bật lại ghi nhận nhu cầu tìm việc." : "Đã xoá và ngừng ghi nhận nhu cầu tìm việc.",
+  );
 }
 
 const requestSchema = z.object({

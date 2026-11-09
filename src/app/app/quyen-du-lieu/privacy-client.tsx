@@ -12,7 +12,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Icon } from "@/components/icon";
 import { ConfirmDialog, toastResult } from "@/components/dialogs";
-import { deleteMyAccount, submitDataRequest, withdrawMarketing } from "@/server/privacy/actions";
+import {
+  deleteMyAccount,
+  setJobInterestTracking,
+  submitDataRequest,
+  withdrawMarketing,
+} from "@/server/privacy/actions";
 
 /** Lỗi mạng khi gọi server action (không để promise bị từ chối không xử lý). */
 const NET_ERROR = { ok: false as const, error: "Không kết nối được máy chủ. Bạn thử lại nhé.", fieldErrors: undefined };
@@ -56,6 +61,41 @@ export function PrivacyActions({ marketingEmail, marketingZns }: { marketingEmai
         .
       </p>
     </div>
+  );
+}
+
+/** Nút "Xoá và ngừng ghi nhận" / "Bật lại" cho nhu cầu tìm việc (từ Kết nối AI). */
+export function InterestTracking({ stopped, count }: { stopped: boolean; count: number }) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState(false);
+  const [pending, setPending] = React.useState(false);
+  const set = async (enabled: boolean) => {
+    setPending(true);
+    const r = await setJobInterestTracking({ enabled }).catch(() => NET_ERROR);
+    setPending(false);
+    if (toastResult(r)) router.refresh();
+    return r.ok;
+  };
+  if (stopped)
+    return (
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => void set(true)}>
+        Bật lại
+      </Button>
+    );
+  return (
+    <>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => setOpen(true)}>
+        Xoá và ngừng ghi nhận
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Xoá và ngừng ghi nhận nhu cầu tìm việc?"
+        description={`Xoá ${count} mục ngành, vị trí, công ty, khu vực, cấp bậc đã ghi nhận từ Kết nối AI và ngừng ghi nhận từ nay. Kết nối AI vẫn dùng bình thường. Bạn bật lại lúc nào cũng được.`}
+        confirmLabel="Xoá và ngừng ghi nhận"
+        onConfirm={() => set(false)}
+      />
+    </>
   );
 }
 

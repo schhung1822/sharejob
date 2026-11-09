@@ -35,7 +35,7 @@ curl -fsSL -H "Authorization: token <GITHUB_TOKEN>" \
 sudo bash install.sh
 ```
 
-Script hỏi lần lượt: GitHub username + token (lưu vào `.env` để cập nhật sau này), thư mục cài (mặc định `/opt/ai-cv`), **cách dùng domain**, email chủ sở hữu. Sau đó tự sinh khoá bí mật, build, tạo cơ sở dữ liệu và chạy.
+Script hỏi lần lượt: GitHub username + token (lưu vào `.env` để cập nhật sau này), thư mục cài (mặc định `/opt/ai-cv`), **cách dùng domain**, email chủ sở hữu. Sau đó tải **bản phát hành mới nhất** (tag semver ổn định; repo chưa có tag thì đầu nhánh), tự sinh khoá bí mật, build, tạo cơ sở dữ liệu và chạy.
 
 | Lựa chọn | Khi nào dùng | Cần chuẩn bị |
 |---|---|---|
@@ -70,7 +70,7 @@ Chạy lại script bất cứ lúc nào để đổi domain/chế độ - **kho
 Máy chủ production **cập nhật theo git tag** (bản phát hành), không theo từng commit trên nhánh.
 
 - **Từ web:** Admin › **Cập nhật hệ thống** (chỉ Chủ sở hữu, cần 2FA) → *Kiểm tra cập nhật* → xem phiên bản đang chạy, tag mới nhất và danh sách thay đổi → *Cập nhật lên vX.Y.Z*. Mục *Chọn phiên bản khác* cho cài một tag bất kỳ - chọn tag **cũ hơn** để quay lại bản trước. Tiến độ (bước x/7) và nhật ký hiện trực tiếp trên trang.
-- **Bằng SSH:** `sudo bash /opt/ai-cv/deploy/update.sh` (tag semver mới nhất, bỏ qua pre-release; repo chưa có tag nào thì lấy đầu nhánh `GITHUB_BRANCH`) hoặc `sudo bash /opt/ai-cv/deploy/update.sh v1.2.3` (đúng tag đó).
+- **Bằng SSH:** `sudo bash /opt/ai-cv/deploy/update.sh` (tag semver mới nhất, bỏ qua pre-release; repo chưa có tag nào thì lấy đầu nhánh `GITHUB_BRANCH`; không bao giờ tự hạ phiên bản nếu bản đang chạy mới hơn) hoặc `sudo bash /opt/ai-cv/deploy/update.sh v1.2.3` (đúng tag đó - tag cũ hơn = quay lại).
 
 Quy trình (`deploy/update.sh`, chạy trong container `updater` riêng - web không có quyền Docker):
 lấy tag từ GitHub bằng token trong `.env` → sao lưu DB vào `backups/` (giữ 10 bản) → build bản mới trong khi bản cũ vẫn chạy → `prisma migrate deploy` + seed → chuyển bản (gián đoạn 10-30 giây) → kiểm tra `/api/health` → lỗi ở bất kỳ bước nào thì **tự quay về bản cũ**.

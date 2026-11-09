@@ -535,7 +535,7 @@ describe("khu vực làm việc & nhu cầu tìm việc", () => {
     await callTool("list_roles", { industry: "cong-nghe-thong-tin" });
     expect(recordInterestMock).toHaveBeenLastCalledWith("user-1", { fieldIds: ["f-it"] });
 
-    // analyze_jd: vị trí đủ tin cậy + khu vực sau "Địa điểm làm việc" + công ty + cấp bậc
+    // analyze_jd: vị trí đủ tin cậy + khu vực sau "Địa điểm làm việc" + cấp bậc (không ghi công ty)
     recordInterestMock.mockClear();
     const jd = `Senior Backend Developer - FPT Software
 - Phát triển REST API bằng Node.js, SQL, Docker
@@ -548,11 +548,11 @@ describe("khu vực làm việc & nhu cầu tìm việc", () => {
       expect.objectContaining({
         roleIds: ["r-be"],
         fieldIds: ["f-it"],
-        companyIds: ["c-fpt"],
         provinceIds: ["p-hn"],
         seniorities: ["senior"],
       }),
     );
+    expect((recordInterestMock.mock.lastCall as unknown[] | undefined)?.[1]).not.toHaveProperty("companyIds");
 
     settings.mcp.trackJobInterest = false;
     recordInterestMock.mockClear();

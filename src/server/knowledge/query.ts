@@ -561,6 +561,8 @@ export type CriteriaGroup = {
   seniority: Seniority | null;
   /** Tên tỉnh/thành áp dụng - null/không có = Toàn quốc. */
   location?: string | null;
+  /** Bộ công ty có gắn vị trí (cụ thể hơn bộ chung của công ty). */
+  hasRole?: boolean;
   items: CriterionItem[];
 };
 
@@ -568,9 +570,17 @@ export type MergedCriterion = CriterionItem & {
   source: { scope: CriteriaScope; name: string; seniority: Seniority | null; location: string | null };
 };
 
-/** Độ cụ thể: công ty > vị trí > ngành, rồi đúng tỉnh > toàn quốc, rồi đúng cấp bậc > mọi cấp. */
-export function criteriaSpecificity(scope: CriteriaScope, hasLocation: boolean, seniority: Seniority | null): number {
-  return SCOPE_RANK[scope] * 4 + (hasLocation ? 2 : 0) + (seniority ? 1 : 0);
+/**
+ * Độ cụ thể: công ty (có gắn vị trí > chung của công ty) > vị trí > ngành, rồi đúng tỉnh > toàn quốc, rồi đúng cấp
+ * bậc > mọi cấp.
+ */
+export function criteriaSpecificity(
+  scope: CriteriaScope,
+  hasLocation: boolean,
+  seniority: Seniority | null,
+  hasRole = false,
+): number {
+  return SCOPE_RANK[scope] * 8 + (scope === "COMPANY" && hasRole ? 4 : 0) + (hasLocation ? 2 : 0) + (seniority ? 1 : 0);
 }
 
 /**
@@ -583,7 +593,7 @@ export function mergeCriteria(groups: CriteriaGroup[]): MergedCriterion[] {
   const byLabel = new Map<string, { item: MergedCriterion; spec: number }>();
   for (const gr of groups) {
     const location = gr.location ?? null;
-    const spec = criteriaSpecificity(gr.scope, Boolean(location), gr.seniority);
+    const spec = criteriaSpecificity(gr.scope, Boolean(location), gr.seniority, Boolean(gr.hasRole));
     for (const it of gr.items) {
       const key = normalizePhrase(it.label);
       if (!key) continue;
@@ -726,8 +736,8 @@ export async function getMergedCriteria(opts: {
     // chung → riêng (ngành → vị trí → công ty; toàn quốc → tỉnh; mọi cấp → đúng cấp)
     .sort(
       (a, b) =>
-        criteriaSpecificity(a.row.scope, Boolean(a.location), a.row.seniority) -
-        criteriaSpecificity(b.row.scope, Boolean(b.location), b.row.seniority),
+        criteriaSpecificity(a.row.scope, Boolean(a.location), a.row.seniority, Boolean(a.row.roleId)) -
+        criteriaSpecificity(b.row.scope, Boolean(b.location), b.row.seniority, Boolean(b.row.roleId)),
     );
 
   const items = mergeCriteria(
@@ -736,6 +746,7 @@ export async function getMergedCriteria(opts: {
       name,
       seniority: row.seniority,
       location,
+      hasRole: Boolean(row.roleId),
       items: row.items,
     })),
   );

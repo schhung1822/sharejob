@@ -18,7 +18,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Icon } from "@/components/icon";
 import { formatNumber, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { FilterBuilder } from "@/app/admin/phan-khuc/_components/filter-builder";
+import {
+  FilterBuilder,
+  filterUsesInterest,
+  INTEREST_CONSENT_NOTE,
+} from "@/app/admin/phan-khuc/_components/filter-builder";
 import { Field } from "../_components/bits";
 
 type Channel = "EMAIL" | "ZNS";
@@ -94,6 +98,7 @@ function vnLocalToIso(local: string): string | null {
 
 export function CampaignForm({
   options,
+  showInterest = false,
   segments,
   templates,
   initialSegmentId,
@@ -101,6 +106,8 @@ export function CampaignForm({
   channelNotes,
 }: {
   options: FilterOptions;
+  /** Quyền mcp.view: hiện điều kiện nhu cầu tìm việc. */
+  showInterest?: boolean;
   segments: Array<{ id: string; name: string; filter: CandidateFilter }>;
   templates: TemplateOpt[];
   initialSegmentId?: string;
@@ -363,8 +370,21 @@ export function CampaignForm({
                 onChange={setCustom}
                 options={options}
                 hideConsent={purpose === "MARKETING"}
+                showInterest={showInterest}
               />
             )}
+            {filterUsesInterest(filter) ? (
+              purpose === "TRANSACTIONAL" ? (
+                <p className="mt-3 rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+                  Tin giao dịch không được lọc theo nhu cầu tìm việc - nội dung theo sở thích là tin quảng cáo. Bạn đổi
+                  sang tin quảng cáo hoặc bỏ các điều kiện nhu cầu.
+                </p>
+              ) : segMode === "saved" ? (
+                <p className="mt-3 rounded-xl bg-warning/15 px-3 py-2 text-xs text-warning-foreground" role="note">
+                  Phân khúc có điều kiện nhu cầu tìm việc. {INTEREST_CONSENT_NOTE}
+                </p>
+              ) : null
+            ) : null}
           </Step>
 
           <Step n={4} title="Mẫu tin & lịch gửi">

@@ -197,4 +197,19 @@ describe("lọc người nhận", () => {
     });
     expect(r.final.map((f) => f.userId)).toEqual(["u4", "u6"]);
   });
+
+  it("lọc theo nhu cầu tìm việc: chỉ người đã bật Gợi ý theo nhu cầu tìm việc", () => {
+    const withInterest = users.map((u) => ({ ...u, interestMarketing: u.id === "u4" || u.id === "u5" }));
+    const r = selectRecipients(withInterest, {
+      ...base,
+      channel: "ZNS",
+      purpose: "MARKETING",
+      requireInterestConsent: true,
+    });
+    expect(r.matched).toBe(6);
+    expect(r.consented).toBe(2);
+    expect(r.final.map((f) => f.userId)).toEqual(["u5"]); // u4 vượt tần suất ngày
+    // không bật điều kiện → như cũ
+    expect(selectRecipients(withInterest, { ...base, channel: "ZNS", purpose: "MARKETING" }).consented).toBe(5);
+  });
 });

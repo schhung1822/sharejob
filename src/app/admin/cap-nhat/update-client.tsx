@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EmptyState, KpiCard, PageHeader, Panel } from "@/components/page";
+import { EmptyState, ErrorState, KpiCard, PageHeader, Panel } from "@/components/page";
 import { ConfirmDialog } from "@/components/dialogs";
 import { Icon } from "@/components/icon";
 import { formatDateTime, formatDuration, formatNumber, formatRelative } from "@/lib/format";
@@ -73,26 +73,41 @@ export function UpdateClient({
   const [picked, setPicked] = React.useState<string>("");
   const [preview, setPreview] = React.useState<Preview | null>(null);
   const [previewing, setPreviewing] = React.useState(false);
+  const [checkError, setCheckError] = React.useState<string | null>(null);
+  const [previewError, setPreviewError] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState<Status | null>(null);
   const [lostConnection, setLostConnection] = React.useState(false);
+  // Chỉ báo kết quả (toast, tải lại trang) cho lần cập nhật mà trang này đã thấy đang chạy hoặc vừa bắt đầu -
+  // mất kết nối tạm thời lúc trang đứng yên không được hiểu thành "cập nhật xong"
+  const [watching, setWatching] = React.useState(false);
+  const watchingRef = React.useRef(false);
   const logRef = React.useRef<HTMLPreElement>(null);
+  const stickToBottom = React.useRef(true);
 
   const live = status && status.available ? status : null;
   const running = Boolean(live && (live.running || live.status === "running"));
   const supportsRef = live ? live.supportsRef : true;
+  const updaterDown = updaterReady && status !== null && !status.available;
+
+  const watch = React.useCallback((on: boolean) => {
+    watchingRef.current = on;
+    setWatching(on);
+  }, []);
 
   const loadStatus = React.useCallback(async () => {
     try {
       const r = await updateStatusAction();
       setLostConnection(false);
-      if (r.ok) setStatus(r.data);
-      return r.ok ? r.data : null;
+      if (!r.ok) return null;
+      setStatus(r.data);
+      if (r.data.available && (r.data.running || r.data.status === "running")) watch(true);
+      return r.data;
     } catch {
       // Web đang khởi động lại trong lúc cập nhật
       setLostConnection(true);
       return null;
     }
-  }, []);
+  }, [watch]);
 
   React.useEffect(() => {
     void loadStatus();
@@ -100,11 +115,13 @@ export function UpdateClient({
 
   // Theo dõi khi đang cập nhật (kể cả lúc web khởi động lại)
   React.useEffect(() => {
-    if (!running && !lostConnection) return;
+    if (!running && !(lostConnection && watching)) return;
     const t = setInterval(async () => {
       const s = await loadStatus();
       if (s && s.available && !s.running && s.status !== "running") {
         clearInterval(t);
+        if (!watchingRef.current) return;
+        watch(false);
         if (s.status === "success") {
           toast.success("Cập nhật thành công. Đang tải lại trang...");
           setTimeout(() => window.location.reload(), 1500);
@@ -114,36 +131,57 @@ export function UpdateClient({
       }
     }, POLL_MS);
     return () => clearInterval(t);
-  }, [running, lostConnection, loadStatus]);
+  }, [running, lostConnection, watching, loadStatus, watch]);
 
+  // Tự cuộn xuống cuối nhật ký chỉ khi người dùng đang ở gần cuối (không giật khi đang đọc phần trên)
   React.useEffect(() => {
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+    const el = logRef.current;
+    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
   }, [status]);
 
   async function runCheck() {
     setChecking(true);
-    const r = await checkUpdateAction();
-    setChecking(false);
-    if (r.ok) {
-      setCheck(r.data);
-      setPicked("");
-      setPreview(null);
-      if (r.data.latest && !r.data.hasUpdate && !r.data.note) toast.success("Bạn đang dùng phiên bản mới nhất.");
-    } else toast.error(r.error);
+    setCheckError(null);
+    try {
+      const r = await checkUpdateAction();
+      if (r.ok) {
+        setCheck(r.data);
+        setPicked("");
+        setPreview(null);
+        setPreviewError(null);
+        if (r.data.latest && !r.data.hasUpdate && !r.data.note) toast.success("Bạn đang dùng phiên bản mới nhất.");
+      } else setCheckError(r.error);
+    } catch {
+      setCheckError("Không kết nối được máy chủ. Bạn thử lại nhé.");
+    } finally {
+      setChecking(false);
+    }
   }
 
   async function pickTag(tag: string) {
     setPicked(tag);
     setPreview(null);
+    setPreviewError(null);
     setPreviewing(true);
-    const r = await previewTagAction({ tag });
-    setPreviewing(false);
-    if (r.ok) setPreview(r.data);
-    else toast.error(r.error);
+    try {
+      const r = await previewTagAction({ tag });
+      if (r.ok) setPreview(r.data);
+      else setPreviewError(r.error);
+    } catch {
+      setPreviewError("Không kết nối được máy chủ. Bạn thử lại nhé.");
+    } finally {
+      setPreviewing(false);
+    }
   }
 
   const step = live?.step ?? null;
-  const canStart = updaterReady && has2fa && !running;
+  const canStart = Boolean(live) && updaterReady && has2fa && !running;
+  const checkButton = (variant: "brand" | "outline") => (
+    <Button variant={variant} size="lg" onClick={runCheck} disabled={checking || !github || running}>
+      <Icon icon={checking ? Loading03Icon : RefreshIcon} className={checking ? "animate-spin" : undefined} />
+      {checking ? "Đang kiểm tra..." : check ? "Kiểm tra lại" : "Kiểm tra cập nhật"}
+    </Button>
+  );
   const runningLabel = check?.current.resolvedTag ?? currentLabel.title;
   const latest = check?.latest ?? null;
 
@@ -153,10 +191,21 @@ export function UpdateClient({
         title="Cập nhật hệ thống"
         description="Cập nhật theo phiên bản phát hành (git tag) trên GitHub. Dữ liệu được sao lưu trước mỗi lần cập nhật."
         action={
-          <Button variant="brand" size="lg" onClick={runCheck} disabled={checking || !github || running}>
-            <Icon icon={checking ? Loading03Icon : RefreshIcon} className={checking ? "animate-spin" : undefined} />
-            {checking ? "Đang kiểm tra..." : "Kiểm tra cập nhật"}
-          </Button>
+          check?.hasUpdate && latest ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {checkButton("outline")}
+              <Button
+                variant="brand"
+                size="lg"
+                onClick={() => setTarget({ tag: latest.tag, relation: "newer", count: check.changelog?.count ?? null })}
+                disabled={!canStart}
+              >
+                <Icon icon={Download01Icon} /> Cập nhật lên {latest.tag}
+              </Button>
+            </div>
+          ) : (
+            checkButton("brand")
+          )
         }
       />
 
@@ -189,15 +238,27 @@ export function UpdateClient({
         />
         <KpiCard
           label="Bộ cập nhật"
-          value={!updaterReady ? "Chưa cài" : !live ? "Đang kiểm tra" : supportsRef ? "Sẵn sàng" : "Bản cũ"}
-          hint={
-            live && !supportsRef
-              ? "Lần cập nhật tới chạy theo nhánh, sau đó tự nâng cấp"
-              : deployMode
-                ? `${MODE_LABEL[deployMode] ?? deployMode}${domain ? ` · ${domain}` : ""}`
-                : "Cài bằng deploy/install.sh"
+          value={
+            !updaterReady
+              ? "Chưa cài"
+              : updaterDown
+                ? "Không kết nối"
+                : !live
+                  ? "Đang kiểm tra"
+                  : supportsRef
+                    ? "Sẵn sàng"
+                    : "Bản cũ"
           }
-          tone={!updaterReady || (live && !supportsRef) ? "warning" : "success"}
+          hint={
+            updaterDown
+              ? "Container updater không phản hồi - kiểm tra: docker compose ps updater"
+              : live && !supportsRef
+                ? "Lần cập nhật tới chạy theo nhánh, sau đó tự nâng cấp"
+                : deployMode
+                  ? `${MODE_LABEL[deployMode] ?? deployMode}${domain ? ` · ${domain}` : ""}`
+                  : "Cài bằng deploy/install.sh"
+          }
+          tone={updaterDown ? "danger" : !updaterReady || (live && !supportsRef) ? "warning" : "success"}
         />
       </div>
 
@@ -210,7 +271,7 @@ export function UpdateClient({
         </div>
       ) : null}
 
-      {running || lostConnection ? (
+      {running || (lostConnection && watching) ? (
         <Panel
           title={live?.ref ? `Đang cập nhật lên ${live.ref}` : "Đang cập nhật"}
           description={
@@ -221,7 +282,7 @@ export function UpdateClient({
         >
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="flex min-w-0 items-center gap-2 font-medium">
+              <span className="flex min-w-0 items-center gap-2 font-medium" role="status">
                 <Icon icon={Loading03Icon} className="shrink-0 animate-spin text-primary" />
                 <span className="truncate">
                   {step ? `Bước ${step.n}/${step.total}: ${step.label}` : "Đang bắt đầu..."}
@@ -245,19 +306,6 @@ export function UpdateClient({
                 ? `Từ ${github.repo} · theo tag phát hành · tài khoản ${github.username} (${github.tokenHint})`
                 : undefined
             }
-            actions={
-              check?.hasUpdate && latest ? (
-                <Button
-                  variant="brand"
-                  onClick={() =>
-                    setTarget({ tag: latest.tag, relation: "newer", count: check.changelog?.count ?? null })
-                  }
-                  disabled={!canStart}
-                >
-                  <Icon icon={Download01Icon} /> Cập nhật lên {latest.tag}
-                </Button>
-              ) : null
-            }
           >
             {!github ? (
               <EmptyState
@@ -271,11 +319,26 @@ export function UpdateClient({
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-5/6" />
               </div>
+            ) : checkError ? (
+              <ErrorState
+                title="Không kiểm tra được cập nhật"
+                description={checkError}
+                action={
+                  <Button variant="outline" size="lg" onClick={runCheck}>
+                    <Icon icon={RefreshIcon} /> Thử lại
+                  </Button>
+                }
+              />
             ) : !check ? (
               <EmptyState
                 icon={RefreshIcon}
                 title="Chưa kiểm tra"
-                description="Bấm Kiểm tra cập nhật để so sánh với phiên bản phát hành mới nhất trên GitHub."
+                description="So sánh bản đang chạy với phiên bản phát hành mới nhất trên GitHub."
+                action={
+                  <Button variant="outline" size="lg" onClick={runCheck}>
+                    <Icon icon={RefreshIcon} /> Kiểm tra cập nhật
+                  </Button>
+                }
               />
             ) : !latest ? (
               <EmptyState icon={Tag01Icon} title="Chưa có phiên bản phát hành" description={check.note ?? undefined} />
@@ -348,7 +411,7 @@ export function UpdateClient({
                   </Select>
                   {preview && preview.target.tag === picked && preview.relation !== "current" ? (
                     <Button
-                      variant={preview.relation === "older" ? "outline" : "brand"}
+                      variant="outline"
                       size="lg"
                       disabled={!canStart || (preview.relation === "older" && !supportsRef)}
                       onClick={() =>
@@ -369,6 +432,16 @@ export function UpdateClient({
                     <Skeleton className="h-4 w-2/3" />
                     <Skeleton className="h-4 w-1/2" />
                   </div>
+                ) : previewError ? (
+                  <ErrorState
+                    title="Không xem trước được phiên bản"
+                    description={previewError}
+                    action={
+                      <Button variant="outline" size="lg" onClick={() => pickTag(picked)}>
+                        <Icon icon={RefreshIcon} /> Thử lại
+                      </Button>
+                    }
+                  />
                 ) : preview && preview.target.tag === picked ? (
                   <TagPreview preview={preview} supportsRef={supportsRef} />
                 ) : null}
@@ -457,8 +530,14 @@ export function UpdateClient({
         >
           <pre
             ref={logRef}
-            className="max-h-[28rem] overflow-auto rounded-xl border bg-muted/40 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap"
-            aria-live="polite"
+            role="log"
+            aria-label="Nhật ký cập nhật"
+            tabIndex={0}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            }}
+            className="max-h-[28rem] overflow-auto rounded-xl border bg-muted/40 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             {live.log}
           </pre>
@@ -489,6 +568,8 @@ export function UpdateClient({
             toast.warning(
               `Bộ cập nhật đời cũ: lần này cập nhật theo nhánh ${github?.branch ?? "main"}. Từ lần sau sẽ theo tag.`,
             );
+          watch(true);
+          stickToBottom.current = true;
           await loadStatus();
           setStatus((s) => (s && s.available ? { ...s, running: true, status: "running" as const } : s));
         }}

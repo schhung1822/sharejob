@@ -262,7 +262,13 @@ export default async function ConnectAiPage() {
               {mcp.trackJobInterest ? (
                 <Bullet icon={Briefcase01Icon}>
                   Khi bạn tra cứu qua Kết nối AI, hệ thống ghi nhận ngành, vị trí, công ty, khu vực và cấp bậc bạn quan
-                  tâm (không lưu câu chữ bạn gửi) để phân loại hồ sơ và gợi ý cơ hội phù hợp.
+                  tâm (chỉ tên mục trong danh mục, không lưu câu chữ bạn gửi, không ghi vào hồ sơ CV) để phân loại hồ sơ
+                  và gợi ý nội dung phù hợp. Lưu tối đa {formatNumber(mcp.interestRetentionDays)} ngày kể từ lần tra cứu
+                  gần nhất.{" "}
+                  <Link href="/app/quyen-du-lieu#nhu-cau" className="font-medium text-primary">
+                    Xem, xoá hoặc ngừng ghi nhận
+                  </Link>
+                  .
                 </Bullet>
               ) : null}
               <Bullet icon={LockKeyIcon}>

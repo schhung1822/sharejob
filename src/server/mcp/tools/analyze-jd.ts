@@ -67,13 +67,13 @@ export const analyzeJdTool = defineTool({
           ? { kind: "province", id: fromJd.province.id, name: fromJd.province.name, isRemote: fromJd.province.isRemote }
           : { kind: "unknown" };
 
-    // Nhu cầu tìm việc: chỉ thực thể đủ tin cậy (không ghi nội dung JD)
+    // Nhu cầu tìm việc: chỉ thực thể đủ tin cậy (không ghi nội dung JD). KHÔNG ghi công ty từ JD - lộ việc
+    // "đang ứng tuyển công ty X" (người dùng tự tra get_company_profile thì mới ghi).
     const confidentRole = top && top.confidence >= INTEREST_ROLE_CONFIDENCE ? top.role : null;
     const jdProvinces = places.filter((p) => p.cue || places.length === 1).slice(0, 2);
     ctx.recordInterest?.({
       roleIds: [confidentRole?.id],
       fieldIds: [confidentRole ? confidentRole.fieldId : m.field && m.field.score >= 3 ? m.field.field.id : null],
-      companyIds: m.companies.slice(0, 2).map((c) => c.id),
       provinceIds: l.loc.kind === "province" ? [l.loc.id] : jdProvinces.map((p) => p.province.id),
       seniorities: [seniority],
     });

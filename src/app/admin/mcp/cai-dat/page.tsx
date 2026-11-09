@@ -211,25 +211,32 @@ export default async function McpSettingsPage({
           askLocation: mcp.askLocation,
           trackJobInterest: mcp.trackJobInterest,
           jobSeekingDays: mcp.jobSeekingDays,
+          interestRetentionDays: mcp.interestRetentionDays,
         }}
         fields={[
           {
             key: "askLocation",
             label: "Nhắc AI hỏi khu vực làm việc",
             type: "bool",
-            hint: "Khi lấy tiêu chí tuyển dụng / bố cục CV mà chưa có location, kết quả có dòng nhắc AI hỏi người dùng muốn làm việc ở tỉnh/thành nào hoặc làm từ xa.",
+            hint: "Khi lấy tiêu chí tuyển dụng / bố cục CV mà chưa có khu vực, kết quả có dòng nhắc AI hỏi người dùng muốn làm việc ở tỉnh/thành nào hoặc làm từ xa.",
           },
           {
             key: "trackJobInterest",
             label: "Ghi nhận nhu cầu tìm việc",
             type: "bool",
-            hint: "Chỉ lưu thực thể trong danh mục (ngành, vị trí, công ty, khu vực, cấp bậc), không lưu câu chữ ứng viên gửi, không ghi vào hồ sơ CV. Đã công khai trong Chính sách bảo mật.",
+            hint: "Chỉ bật sau khi Chính sách bảo mật 1.2.0 đã có hiệu lực (hệ thống tự bỏ qua nếu chưa). Chỉ lưu thực thể trong danh mục (ngành, vị trí, công ty, khu vực, cấp bậc), không lưu câu chữ ứng viên gửi, không ghi vào hồ sơ CV.",
           },
           {
             key: "jobSeekingDays",
             label: "Coi là đang tìm việc trong (ngày)",
             type: "number",
             hint: "Từ 1 đến 365. Không tra cứu qua Kết nối AI quá số ngày này thì bỏ nhãn Đang tìm việc.",
+          },
+          {
+            key: "interestRetentionDays",
+            label: "Giữ nhu cầu tìm việc (ngày)",
+            type: "number",
+            hint: "Từ 30 đến 730. Mục không được tra cứu lại quá số ngày này bị xoá tự động (bảo trì hằng ngày). Hiển thị trong Chính sách bảo mật.",
           },
         ]}
       />

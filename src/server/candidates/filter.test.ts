@@ -3,7 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/server/settings", () => ({ getSetting: vi.fn(async () => ({ jobSeekingDays: 30 })) }));
 
-import { buildCandidateWhere, candidateFilterSchema, hasInterestFilter, interestWhere } from "./filter";
+import {
+  buildCandidateWhere,
+  candidateFilterSchema,
+  hasInterestFilter,
+  INTEREST_TRANSACTIONAL_ERROR,
+  interestPurposeError,
+  interestWhere,
+} from "./filter";
 
 const CUTOFF = new Date("2026-09-11T00:00:00Z");
 
@@ -57,5 +64,12 @@ describe("bộ lọc nhu cầu tìm việc", () => {
     const days = (before - seeking.jobSeekingAt.gte.getTime()) / 86_400_000;
     expect(Math.round(days)).toBe(30);
     expect(and).toContainEqual({ jobInterests: { some: { kind: "PROVINCE", refId: { in: ["p-hcm"] } } } });
+  });
+
+  it("tin giao dịch không được lọc theo nhu cầu tìm việc", () => {
+    expect(interestPurposeError("TRANSACTIONAL", { interestRoleIds: ["r1"] })).toBe(INTEREST_TRANSACTIONAL_ERROR);
+    expect(interestPurposeError("TRANSACTIONAL", { jobSeeking: true })).toBe(INTEREST_TRANSACTIONAL_ERROR);
+    expect(interestPurposeError("TRANSACTIONAL", { fieldIds: ["f1"] })).toBeNull();
+    expect(interestPurposeError("MARKETING", { interestRoleIds: ["r1"] })).toBeNull();
   });
 });

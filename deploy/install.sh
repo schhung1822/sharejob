@@ -101,15 +101,38 @@ git_auth() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VAL
 
 ask "Thư mục cài đặt" "$DEFAULT_DIR"; APP_DIR="$REPLY"
 [[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ ]] || die "Thư mục cài đặt phải là đường dẫn tuyệt đối, chỉ gồm chữ, số, . _ - /"
+# Production chạy theo bản phát hành: tag semver ổn định mới nhất (bỏ pre-release); repo chưa có tag thì đầu nhánh
+STABLE_TAG_RE='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+latest_stable_tag() {
+  git -C "$APP_DIR" tag -l | grep -E "$STABLE_TAG_RE" \
+    | sed -E 's/^(v?)([0-9]+)\.([0-9]+)\.([0-9]+)$/\2 \3 \4 &/' \
+    | sort -k1,1n -k2,2n -k3,3n | tail -n1 | awk '{print $4}' || true
+}
+EXISTING=""
 if [[ -d "$APP_DIR/.git" ]]; then
-  ok "Đã có mã nguồn tại $APP_DIR - cập nhật lên bản mới nhất"
+  EXISTING=1
+  ok "Đã có mã nguồn tại $APP_DIR - cập nhật lên bản phát hành mới nhất"
   git -C "$APP_DIR" remote set-url origin "https://github.com/$GH_REPO.git"
-  git_auth -C "$APP_DIR" fetch -q origin "$GH_BRANCH"
-  git -C "$APP_DIR" checkout -q -B "$GH_BRANCH" "origin/$GH_BRANCH"
 else
   mkdir -p "$(dirname "$APP_DIR")"
   git_auth clone -q --branch "$GH_BRANCH" "https://github.com/$GH_REPO.git" "$APP_DIR"
   ok "Đã tải mã nguồn vào $APP_DIR"
+fi
+git_auth -C "$APP_DIR" fetch -q --prune --force origin \
+  "+refs/heads/$GH_BRANCH:refs/remotes/origin/$GH_BRANCH" "+refs/tags/*:refs/tags/*"
+INSTALL_TAG="$(latest_stable_tag)"
+if [[ -n "$INSTALL_TAG" ]]; then
+  INSTALL_REF="$(git -C "$APP_DIR" rev-parse --verify "refs/tags/$INSTALL_TAG^{commit}")"
+else
+  INSTALL_REF="$(git -C "$APP_DIR" rev-parse "origin/$GH_BRANCH")"
+fi
+if [[ -n "$EXISTING" ]] && [[ "$(git -C "$APP_DIR" rev-parse HEAD)" != "$INSTALL_REF" ]] \
+  && git -C "$APP_DIR" merge-base --is-ancestor "$INSTALL_REF" HEAD 2>/dev/null; then
+  # Không tự hạ phiên bản khi chạy lại script (VD chỉ để đổi domain)
+  ok "Đang chạy bản mới hơn ${INSTALL_TAG:-đầu nhánh $GH_BRANCH} - giữ nguyên mã nguồn"
+else
+  git -C "$APP_DIR" checkout -q -B "$GH_BRANCH" "$INSTALL_REF"
+  if [[ -n "$INSTALL_TAG" ]]; then ok "Phiên bản: $INSTALL_TAG"; else warn "Repo chưa có tag phát hành - dùng đầu nhánh $GH_BRANCH"; fi
 fi
 cd "$APP_DIR"
 mkdir -p deploy/generated deploy/certs deploy/state backups
@@ -532,8 +555,10 @@ ok "Đã ghi .env (chỉ root đọc được)"
 
 # ---------------------------------------------------------------- Build & chạy
 title "5. Build và khởi động (lần đầu mất 5-15 phút)"
-export GIT_SHA BUILD_TIME
+export GIT_SHA GIT_TAG BUILD_TIME
 GIT_SHA="$(git rev-parse HEAD)"; BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# Tag ổn định gắn đúng commit đang build (rỗng nếu build từ nhánh) - Admin › Cập nhật hệ thống hiển thị
+GIT_TAG="$(git tag --points-at HEAD | grep -E "$STABLE_TAG_RE" | head -n1 || true)"
 docker compose build
 docker compose up -d postgres redis
 say "Đang tạo cấu trúc cơ sở dữ liệu..."

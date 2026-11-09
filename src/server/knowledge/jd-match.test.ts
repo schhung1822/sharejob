@@ -67,12 +67,28 @@ Công ty có văn phòng tại Hà Nội và TP.HCM.
 Ưu tiên ứng viên quê Trà Vinh. HN team hỗ trợ.`;
     const hits = detectJdProvinces(jd, provinces);
     expect(hits[0]).toMatchObject({ province: { id: "p-hcm" }, cue: true });
-    expect(hits.map((h) => h.province.id)).toEqual(expect.arrayContaining(["p-hn", "p-vl"]));
-    // "Vinh" trong "Trà Vinh" không bị tính cho Nghệ An
+    expect(hits.map((h) => h.province.id)).toContain("p-hn");
+    // "Trà Vinh" chỉ là tên cũ (alias) và không đứng sau cụm địa điểm → không nhận; "Vinh" không bị tính cho Nghệ An
+    expect(hits.map((h) => h.province.id)).not.toContain("p-vl");
     expect(hits.map((h) => h.province.id)).not.toContain("p-na");
     expect(hits.find((h) => h.province.id === "p-hn")?.mentions).toBe(1);
     expect(detectJdProvinces("Làm việc remote 100%, lương thoả thuận", provinces)[0].province.id).toBe("p-r");
     expect(detectJdProvinces("Không nêu nơi làm việc.", provinces)).toEqual([]);
+  });
+
+  it("detectJdProvinces: tên gọi khác chỉ được nhận khi có cụm chỉ địa điểm", () => {
+    // "vinh danh", "vinh dự" không phải Vinh (Nghệ An)
+    expect(detectJdProvinces("Được vinh danh nhân viên xuất sắc, vinh dự đóng góp cho công ty.", provinces)).toEqual(
+      [],
+    );
+    expect(detectJdProvinces("Nhà máy ở Bình Dương, ca kíp linh hoạt.", provinces)).toEqual([]);
+    expect(detectJdProvinces("Địa điểm làm việc: Bình Dương", provinces)[0]).toMatchObject({
+      province: { id: "p-hcm" },
+      cue: true,
+      fullName: false,
+    });
+    expect(detectJdProvinces("Làm việc tại Vinh, Nghệ An", provinces)[0].province.id).toBe("p-na");
+    expect(detectJdProvinces("Văn phòng Đà Nẵng tuyển gấp", provinces)[0]).toMatchObject({ fullName: true });
   });
 });
 

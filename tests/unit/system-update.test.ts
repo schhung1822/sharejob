@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   checkForUpdate,
@@ -16,6 +16,16 @@ import { compareSemver, isValidTag, parseSemver, sortTags, TAG_RE } from "@/serv
 import { currentStep, supportsRef } from "@/server/system/updater";
 import { clientIp } from "@/lib/client-ip";
 import { isValidRef, parseUpdateBody, TAG_RE as UPDATER_TAG_RE } from "../../deploy/updater/ref.mjs";
+import { startUpdateAction } from "@/server/system/actions";
+
+const reauth = vi.hoisted(() => ({ calls: 0 }));
+vi.mock("@/server/auth/session", () => ({
+  assertAdmin: vi.fn(async () => ({ id: "admin_1", email: "owner@noti.vn", admin: { role: "OWNER" } })),
+  assertReauth: vi.fn(async () => {
+    reauth.calls++;
+  }),
+}));
+vi.mock("@/server/audit", () => ({ audit: vi.fn(async () => {}) }));
 
 const cfg = { username: "u", token: "ghp_x", repo: "gdtnoti/AI-CV-v2", branch: "main" };
 const A = "a".repeat(40);
@@ -35,12 +45,12 @@ const tag = (name: string, sha: string) => ({ name, commit: { sha } });
 
 /** Route khớp theo đoạn URL; route dài hơn được ưu tiên (VD "/compare/v1...x" trước "/compare/"). */
 function mockGithub(routes: Record<string, { status?: number; body?: unknown }>) {
-  const calls: Array<{ url: string; auth: string | null }> = [];
+  const calls: Array<{ url: string; auth: string | null; body?: string }> = [];
   const keys = Object.keys(routes).sort((a, b) => b.length - a.length);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
-      calls.push({ url, auth: new Headers(init.headers).get("authorization") });
+      calls.push({ url, auth: new Headers(init.headers).get("authorization"), body: init.body as string | undefined });
       const key = keys.find((k) => url.includes(k));
       const r = key ? routes[key] : { status: 404 };
       return new Response(JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
@@ -300,14 +310,124 @@ describe("kiểm tra cập nhật theo tag trên GitHub", () => {
   });
 });
 
+describe("startUpdateAction: kiểm tra trước khi dùng mã 2FA", () => {
+  function setup(updaterStatus: Record<string, unknown>, routes: Record<string, { status?: number; body?: unknown }>) {
+    reauth.calls = 0;
+    vi.stubEnv("UPDATER_URL", "http://updater:9000");
+    vi.stubEnv("UPDATER_TOKEN", "x".repeat(32));
+    vi.stubEnv("GITHUB_USERNAME", "u");
+    vi.stubEnv("GITHUB_TOKEN", "ghp_x");
+    vi.stubEnv("GITHUB_REPO", "gdtnoti/AI-CV-v2");
+    return mockGithub({
+      "updater:9000/status": { body: { status: "idle", running: false, log: "", history: [], ...updaterStatus } },
+      "updater:9000/update": { status: 202, body: { started: true } },
+      "/tags?": { body: [tag("v1.4.0", B), tag("v1.3.0", A)] },
+      ...routes,
+    });
+  }
+
+  it("bộ cập nhật đời cũ: chặn tag không phải bản mới nhất, không dùng mã 2FA", async () => {
+    const calls = setup({}, {});
+    const r = await startUpdateAction({ code: "123456", ref: "v1.3.0" });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/bản cũ.*v1\.4\.0/);
+    expect(reauth.calls).toBe(0);
+    expect(calls.some((c) => c.url.endsWith("9000/update"))).toBe(false);
+  });
+
+  it("bộ cập nhật đời cũ: cho cập nhật lên tag mới nhất, báo refHonored=false", async () => {
+    const calls = setup({}, {});
+    const r = await startUpdateAction({ code: "123456", ref: "v1.4.0" });
+    expect(r.ok && r.data).toEqual({ started: true, ref: "v1.4.0", refHonored: false });
+    expect(reauth.calls).toBe(1);
+    expect(JSON.parse(calls.find((c) => c.url.endsWith("9000/update"))!.body!)).toEqual({
+      requestedBy: "owner@noti.vn",
+      ref: "v1.4.0",
+    });
+  });
+
+  it("bộ cập nhật mới: tag không có trên GitHub → lỗi, không dùng mã 2FA; có tag → chạy", async () => {
+    setup({ features: ["ref"] }, { "/git/ref/tags/v1.3.0": { body: { ref: "refs/tags/v1.3.0" } } });
+    const missing = await startUpdateAction({ code: "123456", ref: "v1.2.0" });
+    expect(!missing.ok && missing.error).toMatch(/Không tìm thấy tag v1\.2\.0/);
+    expect(reauth.calls).toBe(0);
+    const ok = await startUpdateAction({ code: "123456", ref: "v1.3.0" });
+    expect(ok.ok && ok.data.refHonored).toBe(true);
+    expect(reauth.calls).toBe(1);
+  });
+
+  it("đang có lần cập nhật chạy / tag sai định dạng → từ chối trước 2FA", async () => {
+    setup({ running: true, status: "running", features: ["ref"] }, {});
+    expect((await startUpdateAction({ code: "123456", ref: "v1.4.0" })).ok).toBe(false);
+    expect((await startUpdateAction({ code: "123456", ref: "main" })).ok).toBe(false);
+    expect(reauth.calls).toBe(0);
+  });
+});
+
+// Windows: dùng Git Bash (bash.exe trong System32 là WSL - đường dẫn khác hệ)
+const GIT_BASH = "C:\\Program Files\\Git\\bin\\bash.exe";
+const BASH = process.platform === "win32" ? (existsSync(GIT_BASH) ? GIT_BASH : null) : "bash";
+const hasBash = Boolean(BASH) && spawnSync(BASH!, ["--version"], { encoding: "utf8" }).status === 0;
+// Bỏ \r: bản checkout trên Windows (autocrlf) có CRLF, trên máy chủ Linux là LF
+const lf = (file: string) => readFileSync(join(process.cwd(), file), "utf8").replace(/\r\n/g, "\n");
+
+/** Chạy update.sh với repo git giả (không cần Docker - các kịch bản dưới dừng trước bước sao lưu). */
+function runUpdateScenario(setup: string, args = "", env = "") {
+  const script = `
+set -e
+T="$(mktemp -d)"; export GIT_CONFIG_GLOBAL="$T/gitconfig"; : > "$GIT_CONFIG_GLOBAL"
+g() { git -c user.email=t@t -c user.name=t -c init.defaultBranch=main "$@"; }
+cat > "$T/update.sh"
+g init -q "$T/src"; cd "$T/src"
+g commit -q --allow-empty -m c1; g tag v1.0.0
+g commit -q --allow-empty -m c2; g tag v1.1.0
+g commit -q --allow-empty -m c3
+g clone -q "$T/src" "$T/app"; cd "$T/app"
+printf 'GITHUB_USERNAME=u\\nGITHUB_TOKEN=t\\nGITHUB_REPO=o/r\\nGITHUB_BRANCH=main\\n' > .env
+${setup}
+set +e
+APP_DIR="$T/app" RUN_FROM_UPDATER=1 UPDATE_REMOTE_URL="$T/src" ${env} bash "$T/update.sh" ${args} 2>&1
+echo "EXIT=$?"
+echo "HEAD=$(git -C "$T/app" log -1 --format=%s)"
+echo "TAGS=$(git -C "$T/app" tag -l | tr '\\n' ' ')"
+rm -rf "$T"
+`;
+  return spawnSync(BASH!, ["-c", script], { input: lf("deploy/update.sh"), encoding: "utf8" }).stdout;
+}
+
 describe("deploy/update.sh", () => {
-  const bash = spawnSync("bash", ["--version"], { encoding: "utf8" });
-  it.skipIf(bash.status !== 0)("cú pháp bash hợp lệ (bash -n)", () => {
-    // Bỏ \r: bản checkout trên Windows (autocrlf) có CRLF, trên máy chủ Linux là LF
-    const src = readFileSync(join(process.cwd(), "deploy/update.sh"), "utf8").replace(/\r\n/g, "\n");
-    const r = spawnSync("bash", ["-n"], { input: src, encoding: "utf8" });
-    expect(r.stderr).toBe("");
-    expect(r.status).toBe(0);
+  it.skipIf(!hasBash)("cú pháp bash hợp lệ (bash -n) - update.sh và install.sh", () => {
+    for (const f of ["deploy/update.sh", "deploy/install.sh"]) {
+      const r = spawnSync(BASH!, ["-n"], { input: lf(f), encoding: "utf8" });
+      expect(r.stderr, f).toBe("");
+      expect(r.status, f).toBe(0);
+    }
+  });
+
+  it.skipIf(!hasBash)(
+    "không tự hạ phiên bản khi đang chạy bản mới hơn tag mới nhất; tag xoá trên GitHub bị prune",
+    () => {
+      const out = runUpdateScenario(`git -C "$T/src" tag -d v1.1.0 >/dev/null`);
+      expect(out).toContain("Đang chạy bản mới hơn v1.0.0");
+      expect(out).toContain("CAP_NHAT_THANH_CONG");
+      expect(out).toContain("EXIT=0");
+      expect(out).toContain("HEAD=c3");
+      expect(out).toContain("TAGS=v1.0.0 \n");
+    },
+  );
+
+  it.skipIf(!hasBash)("từ chối tag sai định dạng và tag không tồn tại", () => {
+    const bad = runUpdateScenario("", "main");
+    expect(bad).toContain("Tag không hợp lệ");
+    expect(bad).toContain("EXIT=1");
+    const missing = runUpdateScenario("", "", "UPDATE_REF=v9.9.9");
+    expect(missing).toContain("Không tìm thấy tag v9.9.9");
+    expect(missing).toContain("EXIT=1");
+    expect(missing).toContain("HEAD=c3");
+  });
+
+  it("fetch tag bằng refspec tường minh (để --prune xoá được tag)", () => {
+    expect(lf("deploy/update.sh")).toContain(`"+refs/tags/*:refs/tags/*"`);
   });
 
   it("tag chỉ đi vào script qua biến môi trường, không nối vào lệnh", () => {

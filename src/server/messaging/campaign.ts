@@ -1,7 +1,13 @@
 import "server-only";
 import type { Channel, MessagePurpose } from "@prisma/client";
 import { db } from "@/lib/db";
-import { buildCandidateWhere, candidateFilterSchema, type CandidateFilter } from "@/server/candidates/filter";
+import {
+  buildCandidateWhere,
+  candidateFilterSchema,
+  hasInterestFilter,
+  interestPurposeError,
+  type CandidateFilter,
+} from "@/server/candidates/filter";
 import { enqueue } from "@/server/queue";
 import { getSetting } from "@/server/settings";
 import { selectRecipients, SKIP_REASON_LABELS, type AudienceResult, type AudienceUser } from "./audience";
@@ -16,13 +22,15 @@ export async function computeAudience(
   purpose: MessagePurpose,
   filter: CandidateFilter,
 ): Promise<AudienceResult> {
-  const where = await buildCandidateWhere(candidateFilterSchema.parse(filter));
+  const parsed = candidateFilterSchema.parse(filter);
+  const where = await buildCandidateWhere(parsed);
   const rows = await db.user.findMany({
     where: { AND: [where, { status: "ACTIVE" }] },
     select: {
       id: true,
       marketingEmail: true,
       marketingZns: true,
+      interestMarketing: true,
       emailHash: true,
       profile: { select: { workEmailHash: true, phoneHash: true } },
     },
@@ -31,6 +39,7 @@ export async function computeAudience(
     id: r.id,
     marketingEmail: r.marketingEmail,
     marketingZns: r.marketingZns,
+    interestMarketing: r.interestMarketing,
     emailHash: r.profile?.workEmailHash ?? r.emailHash,
     phoneHash: r.profile?.phoneHash ?? null,
   }));
@@ -62,6 +71,8 @@ export async function computeAudience(
     weekCounts: toMap(week),
     maxPerDay: settings.maxMarketingPerDay,
     maxPerWeek: settings.maxMarketingPerWeek,
+    // Lọc theo nhu cầu tìm việc: chỉ người đã tự bật "Gợi ý theo nhu cầu tìm việc" (cả xem trước lẫn lúc gửi)
+    requireInterestConsent: hasInterestFilter(parsed),
   });
 }
 
@@ -82,6 +93,12 @@ export async function dispatchCampaignJob(campaignId: string): Promise<void> {
       await enqueue("campaign.dispatch", { campaignId }, { delay: at.getTime() - now.getTime() });
       return;
     }
+  }
+  // Chốt phòng thủ: tin giao dịch không được lọc theo nhu cầu tìm việc (chiến dịch cũ / dữ liệu sửa tay)
+  const parsedFilter = candidateFilterSchema.safeParse(c.filter ?? {});
+  if (!parsedFilter.success || interestPurposeError(c.purpose, parsedFilter.data)) {
+    await db.campaign.update({ where: { id: c.id }, data: { status: "FAILED", finishedAt: new Date() } });
+    return;
   }
   if (!c.template.enabled || c.template.channel !== c.channel) {
     await db.campaign.update({ where: { id: c.id }, data: { status: "FAILED", finishedAt: new Date() } });

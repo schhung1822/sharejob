@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { SENIORITY_LABELS } from "@/server/ai/schemas";
+import type { ProvinceOpt } from "@/app/admin/tri-thuc/_components/values";
 
 export type FilterOptions = {
   fields: Array<{ value: string; label: string }>;
@@ -10,6 +11,8 @@ export type FilterOptions = {
   roles?: Array<{ value: string; label: string }>;
   companies?: Array<{ value: string; label: string }>;
   provinces?: Array<{ value: string; label: string }>;
+  /** Tỉnh/thành đầy đủ (tên cũ, miền) cho ô chọn có tìm theo tên cũ/viết tắt. */
+  provinceOpts?: ProvinceOpt[];
 };
 
 /** Danh mục cho trình dựng điều kiện phân khúc. */
@@ -28,7 +31,11 @@ export async function getFilterOptions(): Promise<FilterOptions> {
     db.tag.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.jobRole.findMany({ where: { status: "PUBLISHED" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.company.findMany({ where: { status: "PUBLISHED" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.province.findMany({ where: { isActive: true }, orderBy: { order: "asc" }, select: { id: true, name: true } }),
+    db.province.findMany({
+      where: { isActive: true },
+      orderBy: { order: "asc" },
+      select: { id: true, name: true, slug: true, region: true, aliases: true, isRemote: true, isActive: true },
+    }),
   ]);
   return {
     fields: fields.map((f) => ({ value: f.id, label: f.name })),
@@ -37,6 +44,7 @@ export async function getFilterOptions(): Promise<FilterOptions> {
     roles: roles.map((r) => ({ value: r.id, label: r.name })),
     companies: companies.map((c) => ({ value: c.id, label: c.name })),
     provinces: provinces.map((p) => ({ value: p.id, label: p.name })),
+    provinceOpts: provinces,
   };
 }
 
@@ -62,7 +70,7 @@ export function describeFilter(filter: Record<string, unknown>, opts: FilterOpti
   if (typeof filter.minCv === "number" && filter.minCv > 0) out.push(`Số CV ≥ ${filter.minCv}`);
   if (typeof filter.minYears === "number" && filter.minYears > 0) out.push(`Kinh nghiệm ≥ ${filter.minYears} năm`);
   // Nhu cầu tìm việc (ghi nhận từ Kết nối AI)
-  if (filter.jobSeeking !== undefined) out.push(filter.jobSeeking ? "Đang tìm việc" : "Không có hoạt động tìm việc gần đây");
+  if (filter.jobSeeking !== undefined) out.push(filter.jobSeeking ? "Đang tìm việc" : "Không tra cứu gần đây");
   if (Array.isArray(filter.interestFieldIds) && filter.interestFieldIds.length)
     out.push(`Quan tâm ngành: ${names(filter.interestFieldIds, opts.fields)}`);
   if (Array.isArray(filter.interestRoleIds) && filter.interestRoleIds.length)

@@ -20,28 +20,32 @@ enum UserStatus {
 }
 
 model User {
-  id                String     @id @default(cuid())
-  googleSub         String?    @unique
-  emailHash         String     @unique
-  emailEnc          String
-  nameEnc           String?
-  imageUrl          String?
-  status            UserStatus @default(ACTIVE)
-  marketingEmail    Boolean    @default(false)
-  marketingZns      Boolean    @default(false)
-  createdAt         DateTime   @default(now())
-  lastLoginAt       DateTime?
-  deletedAt         DateTime?
-  needsReconsentAt  DateTime?
+  id                  String     @id @default(cuid())
+  googleSub           String?    @unique
+  emailHash           String     @unique
+  emailEnc            String
+  nameEnc             String?
+  imageUrl            String?
+  status              UserStatus @default(ACTIVE)
+  marketingEmail      Boolean    @default(false)
+  marketingZns        Boolean    @default(false)
+  createdAt           DateTime   @default(now())
+  lastLoginAt         DateTime?
+  deletedAt           DateTime?
+  needsReconsentAt    DateTime?
   /// Xác minh cho tính năng MCP: email đăng nhập + SĐT (OTP qua ZNS)
-  emailVerifiedAt   DateTime?
-  phoneVerifiedAt   DateTime?
-  verifiedPhoneEnc  String?
-  verifiedPhoneHash String?    @unique
+  emailVerifiedAt     DateTime?
+  phoneVerifiedAt     DateTime?
+  verifiedPhoneEnc    String?
+  verifiedPhoneHash   String?    @unique
   /// Tăng lên để thu hồi mọi phiên đăng nhập (JWT) hiện có: đổi mật khẩu, tắt 2FA, đổi quyền, khoá tài khoản
-  sessionVersion    Int        @default(0)
+  sessionVersion      Int        @default(0)
   /// Lần gần nhất người dùng tra cứu tiêu chí / bố cục / JD qua MCP → coi là "đang tìm việc"
-  jobSeekingAt      DateTime?
+  jobSeekingAt        DateTime?
+  /// Người dùng đã bấm "Xoá và ngừng ghi nhận" nhu cầu tìm việc (quyền phản đối) - khác null thì không ghi nhận nữa
+  jobInterestOptOutAt DateTime?
+  /// Đồng ý riêng: chọn email/ZNS giới thiệu theo nhu cầu tìm việc (Luật 91/2025 Đ.28.8) - mặc định tắt
+  interestMarketing   Boolean    @default(false)
 
   profile           CandidateProfile?
   admin             AdminMember?
@@ -547,6 +551,7 @@ enum ConsentType {
   MARKETING_EMAIL
   MARKETING_ZNS
   PHONE_VERIFICATION // đồng ý xử lý SĐT để xác minh tài khoản (Kết nối AI / MCP)
+  MARKETING_PERSONALIZED // đồng ý chọn tin giới thiệu theo nhu cầu tìm việc (Kết nối AI)
 }
 
 model ConsentRecord {

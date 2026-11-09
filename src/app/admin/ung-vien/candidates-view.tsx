@@ -35,6 +35,8 @@ import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CandidateFilter } from "@/server/candidates/filter";
 import { SENIORITIES, SENIORITY_LABELS } from "@/server/knowledge/schema";
+import { ProvincePicker } from "../tri-thuc/_components/province-picker";
+import type { ProvinceOpt } from "../tri-thuc/_components/values";
 import { deleteCandidates, exportCandidatesCsv, setCandidatesLocked, tagCandidates } from "@/server/admin/candidates";
 import { saveSegment } from "@/server/messaging/actions";
 import { Combobox } from "../_components/combobox";
@@ -107,9 +109,11 @@ export function CandidatesView({
     schools: Opt[];
     tags: Array<{ id: string; name: string; color: string }>;
     roles: Opt[];
-    provinces: Opt[];
+    companies: Opt[];
+    provinces: ProvinceOpt[];
   };
-  perms: { edit: boolean; del: boolean; exp: boolean; segment: boolean };
+  /** interest = quyền mcp.view (nhu cầu tìm việc là dữ liệu hành vi). */
+  perms: { edit: boolean; del: boolean; exp: boolean; segment: boolean; interest: boolean };
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -276,69 +280,82 @@ export function CandidatesView({
               defaultValue={params.minCv}
               onBlur={(e) => setParam({ minCv: e.target.value && e.target.value !== "0" ? e.target.value : undefined })}
             />
-            <p className="col-span-full border-t pt-3 text-xs font-semibold text-muted-foreground">
-              Nhu cầu tìm việc (từ Kết nối AI)
-            </p>
-            <Field id="f-seeking" label="Đang tìm việc">
-              <Select
-                value={params.seeking ?? "all"}
-                onValueChange={(v) => setParam({ seeking: v === "all" ? undefined : v })}
-              >
-                <SelectTrigger id="f-seeking" className="h-10 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả</SelectItem>
-                  <SelectItem value="yes">Đang tìm việc</SelectItem>
-                  <SelectItem value="no">Không tra cứu gần đây</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field id="f-ifield" label="Ngành quan tâm">
-              <Combobox
-                id="f-ifield"
-                value={params.iField ?? ""}
-                onChange={(v) => setParam({ iField: v || undefined })}
-                options={options.fields}
-                allLabel="Tất cả ngành"
-              />
-            </Field>
-            <Field id="f-irole" label="Vị trí quan tâm">
-              <Combobox
-                id="f-irole"
-                value={params.iRole ?? ""}
-                onChange={(v) => setParam({ iRole: v || undefined })}
-                options={options.roles}
-                allLabel="Tất cả vị trí"
-              />
-            </Field>
-            <Field id="f-iprovince" label="Khu vực quan tâm">
-              <Combobox
-                id="f-iprovince"
-                value={params.iProvince ?? ""}
-                onChange={(v) => setParam({ iProvince: v || undefined })}
-                options={options.provinces}
-                allLabel="Tất cả khu vực"
-              />
-            </Field>
-            <Field id="f-ilevel" label="Cấp bậc quan tâm">
-              <Select
-                value={params.iLevel ?? "all"}
-                onValueChange={(v) => setParam({ iLevel: v === "all" ? undefined : v })}
-              >
-                <SelectTrigger id="f-ilevel" className="h-10 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả cấp bậc</SelectItem>
-                  {SENIORITIES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {SENIORITY_LABELS[s]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            {perms.interest ? (
+              <>
+                <p className="col-span-full border-t pt-3 text-xs font-semibold text-muted-foreground">
+                  Nhu cầu tìm việc (từ Kết nối AI)
+                </p>
+                <Field id="f-seeking" label="Đang tìm việc">
+                  <Select
+                    value={params.seeking ?? "all"}
+                    onValueChange={(v) => setParam({ seeking: v === "all" ? undefined : v })}
+                  >
+                    <SelectTrigger id="f-seeking" className="h-10 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Tất cả</SelectItem>
+                      <SelectItem value="yes">Đang tìm việc</SelectItem>
+                      <SelectItem value="no">Không tra cứu gần đây</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field id="f-ifield" label="Ngành quan tâm">
+                  <Combobox
+                    id="f-ifield"
+                    value={params.iField ?? ""}
+                    onChange={(v) => setParam({ iField: v || undefined })}
+                    options={options.fields}
+                    allLabel="Tất cả ngành"
+                  />
+                </Field>
+                <Field id="f-irole" label="Vị trí quan tâm">
+                  <Combobox
+                    id="f-irole"
+                    value={params.iRole ?? ""}
+                    onChange={(v) => setParam({ iRole: v || undefined })}
+                    options={options.roles}
+                    allLabel="Tất cả vị trí"
+                  />
+                </Field>
+                <Field id="f-icompany" label="Công ty quan tâm">
+                  <Combobox
+                    id="f-icompany"
+                    value={params.iCompany ?? ""}
+                    onChange={(v) => setParam({ iCompany: v || undefined })}
+                    options={options.companies}
+                    allLabel="Tất cả công ty"
+                  />
+                </Field>
+                <Field id="f-iprovince" label="Khu vực quan tâm">
+                  <ProvincePicker
+                    id="f-iprovince"
+                    value={params.iProvince ?? ""}
+                    onChange={(v) => setParam({ iProvince: v || undefined })}
+                    provinces={options.provinces}
+                    leading={[{ value: "", label: "Tất cả khu vực" }]}
+                  />
+                </Field>
+                <Field id="f-ilevel" label="Cấp bậc quan tâm">
+                  <Select
+                    value={params.iLevel ?? "all"}
+                    onValueChange={(v) => setParam({ iLevel: v === "all" ? undefined : v })}
+                  >
+                    <SelectTrigger id="f-ilevel" className="h-10 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Tất cả cấp bậc</SelectItem>
+                      {SENIORITIES.map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {SENIORITY_LABELS[s]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </>
+            ) : null}
           </div>
         ) : null}
       </section>
@@ -485,11 +502,11 @@ export function CandidatesView({
                             {initials(r.name)}
                           </span>
                           <span className="flex min-w-0 flex-col">
-                            <span className="flex items-center gap-2 font-semibold group-hover:text-primary">
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold group-hover:text-primary">
                               {r.name}
                               {r.status === "LOCKED" ? <ToneBadge tone="danger">Đã khoá</ToneBadge> : null}
                               {r.isAdmin ? <ToneBadge tone="info">Admin</ToneBadge> : null}
-                              {r.jobSeeking ? <ToneBadge tone="brand">Đang tìm việc</ToneBadge> : null}
+                              {r.jobSeeking ? <ToneBadge tone="success">Đang tìm việc</ToneBadge> : null}
                             </span>
                             <span className="truncate text-xs text-muted-foreground">
                               {r.email}
@@ -559,10 +576,10 @@ export function CandidatesView({
                     href={`/admin/ung-vien/${r.id}`}
                     className="flex min-w-0 flex-1 flex-col gap-1.5"
                   >
-                    <span className="flex flex-wrap items-center gap-2 font-semibold">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
                       {r.name}
                       {r.status === "LOCKED" ? <ToneBadge tone="danger">Đã khoá</ToneBadge> : null}
-                      {r.jobSeeking ? <ToneBadge tone="brand">Đang tìm việc</ToneBadge> : null}
+                      {r.jobSeeking ? <ToneBadge tone="success">Đang tìm việc</ToneBadge> : null}
                     </span>
                     <span className="truncate text-xs text-muted-foreground">{r.email}</span>
                     <span className="flex flex-wrap gap-1">

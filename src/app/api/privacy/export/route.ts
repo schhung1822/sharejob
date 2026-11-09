@@ -136,6 +136,8 @@ export async function GET() {
     jobInterest: {
       note: "Ngành, vị trí, công ty, khu vực, cấp bậc bạn đã tra cứu qua Kết nối AI.",
       lastActivityAt: user.jobSeekingAt,
+      trackingStoppedAt: user.jobInterestOptOutAt,
+      interestMarketing: user.interestMarketing,
       items: jobInterests.map((i) => ({
         kind: i.kind,
         label: i.label,

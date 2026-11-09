@@ -51,7 +51,8 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
     db.auditLog.findMany({ where: { targetId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
     db.tag.findMany({ orderBy: { name: "asc" } }),
     canMcp ? userMcpSummary(id, { showPii }) : Promise.resolve(null),
-    getJobInterestSummary(id),
+    // Nhu cầu tìm việc = dữ liệu hành vi từ Kết nối AI → chỉ admin có quyền mcp.view
+    canMcp ? getJobInterestSummary(id) : Promise.resolve(null),
   ]);
 
   const accountEmail = decryptOptional(user.emailEnc) ?? "";
@@ -83,7 +84,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
             <ToneBadge tone="success">Hoạt động</ToneBadge>
           )}
           {user.admin ? <ToneBadge tone="info">Quản trị viên</ToneBadge> : null}
-          {interest.seeking ? <ToneBadge tone="brand">Đang tìm việc</ToneBadge> : null}
+          {interest?.seeking ? <ToneBadge tone="success">Đang tìm việc</ToneBadge> : null}
           {user.profile?.isComplete ? (
             <ToneBadge>Hồ sơ {user.profile.completeness}%</ToneBadge>
           ) : (
@@ -296,7 +297,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <InterestPanel userId={user.id} data={interest} canEdit={can(role, "candidates.edit")} />
+          {interest ? <InterestPanel userId={user.id} data={interest} canEdit={can(role, "candidates.edit")} /> : null}
 
           {mcp ? (
             <McpPanel userId={user.id} data={mcp} perms={{ view: canMcp, manage: can(role, "mcp.manage") }} />

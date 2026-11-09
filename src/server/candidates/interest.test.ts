@@ -4,6 +4,7 @@ const settings = vi.hoisted(() => ({ mcp: { trackJobInterest: true, jobSeekingDa
 const db = vi.hoisted(() => ({
   user: { updateMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   jobInterest: { upsert: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
+  legalDocument: { findFirst: vi.fn() },
   $transaction: vi.fn(),
 }));
 const catalogLabels = vi.hoisted(() => vi.fn());
@@ -17,7 +18,10 @@ import {
   dedupeInterest,
   hasInterest,
   isJobSeeking,
+  policyAllowsInterest,
+  purgeStaleJobInterest,
   recordJobInterest,
+  resetInterestPolicyCache,
   type InterestEntity,
 } from "./interest";
 
@@ -29,6 +33,8 @@ beforeEach(() => {
   db.user.updateMany.mockResolvedValue({ count: 1 });
   db.jobInterest.upsert.mockImplementation((args: unknown) => args);
   db.$transaction.mockResolvedValue([]);
+  db.legalDocument.findFirst.mockResolvedValue({ version: "1.2.0", effectiveAt: new Date("2026-11-01T00:00:00Z") });
+  resetInterestPolicyCache();
   // Danh mục giả: chỉ id bắt đầu bằng "ok-" là thực thể có thật
   catalogLabels.mockImplementation(async (input: Record<string, Array<string | null | undefined>>) => {
     const kinds: Record<string, InterestEntity["kind"]> = {
@@ -75,7 +81,7 @@ describe("recordJobInterest", () => {
     );
     expect(n).toBe(3);
     expect(db.user.updateMany).toHaveBeenCalledWith({
-      where: { id: "u1", status: "ACTIVE" },
+      where: { id: "u1", status: "ACTIVE", jobInterestOptOutAt: null },
       data: { jobSeekingAt: NOW },
     });
     const upserts = db.jobInterest.upsert.mock.calls.map((c) => c[0]);
@@ -118,6 +124,38 @@ describe("recordJobInterest", () => {
     await expect(recordJobInterest("u1", { roleIds: ["ok-r1"] })).resolves.toBe(0);
     expect(spy.mock.calls.map((c) => c.join(" ")).join(" ")).not.toContain("u1");
     spy.mockRestore();
+  });
+});
+
+describe("chính sách có hiệu lực", () => {
+  it("policyAllowsInterest: cần bản ≥ 1.2.0 đã tới ngày hiệu lực", () => {
+    const past = new Date("2026-11-01T00:00:00Z");
+    expect(policyAllowsInterest({ version: "1.2.0", effectiveAt: past }, NOW)).toBe(true);
+    expect(policyAllowsInterest({ version: "1.10.0", effectiveAt: past }, NOW)).toBe(true);
+    expect(policyAllowsInterest({ version: "2.0", effectiveAt: past }, NOW)).toBe(false);
+    expect(policyAllowsInterest({ version: "1.1.9", effectiveAt: past }, NOW)).toBe(false);
+    expect(policyAllowsInterest({ version: "1.2.0", effectiveAt: new Date("2026-11-17T00:00:00Z") }, NOW)).toBe(false);
+    expect(policyAllowsInterest({ version: "1.2.0", effectiveAt: null }, NOW)).toBe(false);
+    expect(policyAllowsInterest(null, NOW)).toBe(false);
+  });
+
+  it("chính sách chưa hiệu lực → không ghi (kể cả khi bật cài đặt)", async () => {
+    db.legalDocument.findFirst.mockResolvedValue({ version: "1.2.0", effectiveAt: new Date("2026-11-17T00:00:00Z") });
+    expect(await recordJobInterest("u1", { roleIds: ["ok-r1"] }, NOW)).toBe(0);
+    expect(db.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("purgeStaleJobInterest xoá mục quá hạn + bỏ jobSeekingAt cũ", async () => {
+    db.$transaction.mockImplementation(async (ops: unknown[]) => ops.map(() => ({ count: 2 })));
+    db.jobInterest.deleteMany.mockImplementation((a: unknown) => a);
+    db.user.updateMany.mockImplementation((a: unknown) => a);
+    expect(await purgeStaleJobInterest(365, NOW)).toEqual({ interests: 2, users: 2 });
+    const cutoff = new Date(NOW.getTime() - 365 * 86_400_000);
+    expect(db.jobInterest.deleteMany).toHaveBeenCalledWith({ where: { lastSeenAt: { lt: cutoff } } });
+    expect(db.user.updateMany).toHaveBeenCalledWith({
+      where: { jobSeekingAt: { lt: cutoff } },
+      data: { jobSeekingAt: null },
+    });
   });
 });
 

@@ -4,7 +4,7 @@ import type { PrismaClient, Region } from "@prisma/client";
  * 34 tỉnh/thành phố sau sắp xếp đơn vị hành chính (hiệu lực 01/07/2025) + "Làm việc từ xa".
  * "Toàn quốc" không phải bản ghi: là giá trị rỗng (provinceId = null).
  * aliases: tên tỉnh cũ đã sáp nhập + cách viết tắt phổ biến - để nhận diện khu vực người dùng nói qua MCP / JD.
- * Admin sửa trong Admin › Danh mục › Tỉnh/thành. Seed chạy lại an toàn (không ghi đè chỉnh sửa của admin).
+ * Admin sửa trong Admin › Danh mục › Tỉnh/thành. Seed chỉ chạy khi bảng Province còn trống (không tạo lại tỉnh admin đã xoá, không ghi đè chỉnh sửa).
  */
 export const PROVINCES: Array<{ slug: string; name: string; region: Region | null; aliases: string[]; isRemote?: boolean }> = [
   // Thành phố trực thuộc trung ương
@@ -55,6 +55,8 @@ export const PROVINCES: Array<{ slug: string; name: string; region: Region | nul
 ];
 
 export async function seedProvinces(db: PrismaClient) {
+  // Chỉ seed khi danh mục còn trống: tỉnh admin đã xoá/đổi không bị tạo lại mỗi lần cập nhật hệ thống.
+  if (await db.province.count()) return;
   for (const [i, p] of PROVINCES.entries()) {
     await db.province.upsert({
       where: { slug: p.slug },

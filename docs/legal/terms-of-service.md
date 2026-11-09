@@ -1,7 +1,7 @@
 ---
 type: terms
-version: 1.1.0
-summary: Bổ sung mục 4a về tính năng Kết nối AI (MCP): điều kiện xác minh email và số điện thoại, quy tắc sử dụng khoá cá nhân và hạn mức, việc tạm khoá/thu hồi khoá khi lạm dụng và quyền giải trình, giới hạn trách nhiệm đối với ứng dụng AI của bên thứ ba. Các phần khác không đổi.
+version: 1.2.0
+summary: Bổ sung mục 4a - Kết nối AI (MCP): xác minh, quy tắc dùng khoá, tạm khoá/thu hồi và giải trình, ghi nhận nhu cầu tìm việc khi bạn tra cứu (xoá và ngừng ghi nhận bất cứ lúc nào), giới hạn trách nhiệm với ứng dụng AI của bên thứ ba.
 material: true
 ---
 
@@ -52,6 +52,7 @@ Phiên bản {{doc.version}} · Hiệu lực từ {{doc.effectiveAt}}
 - Chúng tôi có thể tạm khoá khoá MCP khi phát hiện dấu hiệu chia sẻ hoặc lạm dụng (ví dụ khoá được dùng từ quá nhiều địa chỉ IP trong 24 giờ - việc này có thể do hệ thống tự động thực hiện). Lý do được hiển thị tại trang Kết nối AI; bạn có thể gửi giải trình tới {{company.email}} và chúng tôi phản hồi trong 2 ngày làm việc. Việc thu hồi hẳn khoá chỉ thực hiện sau khi thông báo và cho bạn cơ hội giải trình, trừ trường hợp khẩn cấp để bảo vệ hệ thống.
 - Tri thức tuyển dụng là sưu tập dữ liệu thuộc {{company.name}}. Bạn được dùng nội dung nhận qua khoá MCP cho mục đích cá nhân là chuẩn bị hồ sơ ứng tuyển của chính bạn; không được sao chép hàng loạt, công bố lại hoặc thương mại hoá.
 - Tri thức tuyển dụng (tiêu chí, đặc điểm công ty, bố cục CV) mang tính tham khảo, được biên soạn từ nguồn công khai và kinh nghiệm thực tế, **không phải cam kết hay quan điểm chính thức của doanh nghiệp được nhắc tới**, và có thể chưa cập nhật. Kết quả do ứng dụng AI của bạn tạo ra là nội dung được hỗ trợ bởi AI - bạn tự kiểm tra và chịu trách nhiệm về CV trước khi nộp.
+- Khi bạn dùng Kết nối AI để tra cứu tiêu chí, bố cục CV, công ty hoặc phân tích JD, chúng tôi ghi nhận ngành, vị trí, công ty, khu vực và cấp bậc tương ứng trong danh mục của chúng tôi (không lưu câu chữ bạn gửi) để phân loại hồ sơ và gợi ý nội dung phù hợp trong Dịch vụ. Bạn có thể xoá và ngừng ghi nhận bất cứ lúc nào tại Tài khoản › Quyền dữ liệu của tôi; chi tiết tại Chính sách bảo mật mục 2, 3, 7. Việc dùng thông tin này để chọn tin giới thiệu chỉ áp dụng khi bạn tự bật tuỳ chọn "Gợi ý theo nhu cầu tìm việc".
 - Ứng dụng AI bạn kết nối do bên thứ ba cung cấp theo điều khoản riêng của họ. Chúng tôi không chịu trách nhiệm về cách họ xử lý nội dung bạn nhập vào ứng dụng đó.
 - Doanh nghiệp hoặc cá nhân cho rằng thông tin về mình chưa chính xác có thể yêu cầu đính chính hoặc gỡ qua {{company.email}}. Chúng tôi tạm ẩn nội dung bị khiếu nại trong 1 ngày làm việc và phản hồi trong 5 ngày làm việc. {{site.name}} không liên kết với các doanh nghiệp được nhắc tới trừ khi ghi rõ.
 

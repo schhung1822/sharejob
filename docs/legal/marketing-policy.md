@@ -1,6 +1,7 @@
 ---
 type: marketing
-version: 1.0.0
+version: 1.1.0
+summary: Bổ sung tuỳ chọn "Gợi ý theo nhu cầu tìm việc" (mặc định tắt) cho tin giới thiệu chọn theo nhu cầu bạn tra cứu qua Kết nối AI.
 material: false
 ---
 
@@ -18,6 +19,7 @@ Thông báo cần thiết cho việc sử dụng dịch vụ: CV đã sẵn sàn
 - Nội dung: cơ hội việc làm, mẹo viết CV, sự kiện, tính năng mới.
 - Tần suất: tối đa {{messaging.maxMarketingPerWeek}} tin/tuần; chỉ gửi từ {{messaging.windowStart}} đến {{messaging.windowEnd}} (giờ Việt Nam).
 - Tiêu đề email quảng cáo có nhãn {{messaging.marketingSubjectPrefix}}.
+- Tin giới thiệu **được chọn theo nhu cầu tìm việc** (ngành, vị trí, công ty, khu vực bạn tra cứu qua Kết nối AI) chỉ gửi khi bạn bật tuỳ chọn "Gợi ý theo nhu cầu tìm việc" tại Tài khoản › Thông báo. Tuỳ chọn này không bật sẵn và bạn tắt được bất cứ lúc nào.
 
 ## 3. Huỷ đăng ký
 - Bấm "Huỷ đăng ký" ở cuối mỗi email quảng cáo (hỗ trợ huỷ một chạm).

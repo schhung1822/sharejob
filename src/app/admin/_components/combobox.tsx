@@ -18,6 +18,7 @@ export function Combobox({
   allLabel,
   className,
   invalid,
+  "aria-describedby": describedBy,
 }: {
   id?: string;
   value: string;
@@ -28,6 +29,8 @@ export function Combobox({
   className?: string;
   /** Đánh dấu lỗi (aria-invalid + viền đỏ). */
   invalid?: boolean;
+  /** Id phần mô tả/lỗi liên kết với nút chọn (Field truyền xuống). */
+  "aria-describedby"?: string;
 }) {
   const [open, setOpen] = React.useState(false);
   const current = options.find((o) => o.id === value);
@@ -41,6 +44,7 @@ export function Combobox({
           role="combobox"
           aria-expanded={open}
           aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
           className={cn("h-10 w-full justify-between font-normal", !current && "text-muted-foreground", className)}
         >
           <span className="truncate">{current?.name ?? (value === "" && allLabel ? allLabel : placeholder)}</span>

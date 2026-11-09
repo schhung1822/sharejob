@@ -695,13 +695,15 @@ const LOCATION_CUES = [
   "chi nhanh",
   "co so",
 ];
-const CUE_WINDOW = 80;
+const CUE_WINDOW = 120;
 
 export type JdProvinceHit<P extends KbProvince = KbProvince> = {
   province: P;
   mentions: number;
   /** Xuất hiện ngay sau cụm "địa điểm / nơi làm việc / location..." */
   cue: boolean;
+  /** Khớp tên đầy đủ hiện hành (không chỉ tên gọi khác/tên cũ như "Vinh", "Bình Dương"). */
+  fullName: boolean;
 };
 
 /**
@@ -722,25 +724,42 @@ export function detectJdProvinces<P extends KbProvince>(jd: string, provinces: P
     }
   }
   const phrases = provinces
-    .flatMap((p) => placeNames(p).map((n) => ({ p, n })))
+    .flatMap((p) => {
+      const official = new Set([normalizePlace(p.name), normalizePlace(p.slug.replace(/-/g, " "))]);
+      // Cụm "làm việc từ xa / remote" không mơ hồ → coi như tên đầy đủ
+      return placeNames(p).map((n) => ({ p, n, full: Boolean(p.isRemote) || official.has(n) }));
+    })
     .filter((x) => compact(x.n).length >= 3)
     .sort((a, b) => b.n.length - a.n.length);
-  const hits = new Map<string, JdProvinceHit<P>>();
-  for (const { p, n } of phrases) {
+  const occurrences: Array<{ p: P; pos: number; full: boolean }> = [];
+  for (const { p, n, full } of phrases) {
     const needle = ` ${n} `;
     let i = text.indexOf(needle);
     while (i >= 0) {
-      const cue = cueAt.some((c) => c <= i + 1 && i - c <= CUE_WINDOW);
-      const cur = hits.get(p.id) ?? { province: p, mentions: 0, cue: false };
-      cur.mentions++;
-      cur.cue ||= cue;
-      hits.set(p.id, cur);
+      occurrences.push({ p, pos: i + 1, full });
       // che cụm đã khớp (giữ độ dài để vị trí cue không lệch)
       text = `${text.slice(0, i + 1)}${"#".repeat(n.length)}${text.slice(i + 1 + n.length)}`;
       i = text.indexOf(needle, i + 1);
     }
   }
+  // Mỗi cụm chỉ địa điểm chỉ áp cho địa danh ĐẦU TIÊN đứng sau nó (trong CUE_WINDOW ký tự)
+  const cued = new Set<(typeof occurrences)[number]>();
+  for (const c of cueAt) {
+    let first: (typeof occurrences)[number] | null = null;
+    for (const o of occurrences) if (o.pos >= c && o.pos - c <= CUE_WINDOW && (!first || o.pos < first.pos)) first = o;
+    if (first) cued.add(first);
+  }
+  const hits = new Map<string, JdProvinceHit<P>>();
+  for (const o of occurrences) {
+    const cur = hits.get(o.p.id) ?? { province: o.p, mentions: 0, cue: false, fullName: false };
+    cur.mentions++;
+    cur.cue ||= cued.has(o);
+    cur.fullName ||= o.full;
+    hits.set(o.p.id, cur);
+  }
+  // Tên gọi khác / tên cũ ("Vinh" trong "vinh danh") chỉ được nhận khi đứng sau cụm chỉ địa điểm
   return Array.from(hits.values())
+    .filter((h) => h.cue || h.fullName)
     .sort((a, b) => Number(b.cue) - Number(a.cue) || b.mentions - a.mentions)
     .slice(0, max);
 }

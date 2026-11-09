@@ -4,8 +4,8 @@ import { z } from "zod";
 import { ActionError, runAction } from "@/lib/action";
 import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { audit } from "@/server/audit";
-import { MAX_TAG_LENGTH, TAG_RE } from "./semver";
-import { checkForUpdate, githubConfig, GithubError, previewTag, tagExists } from "./version";
+import { isPrerelease, MAX_TAG_LENGTH, TAG_RE } from "./semver";
+import { checkForUpdate, githubConfig, GithubError, listTags, previewTag, tagExists } from "./version";
 import { currentStep, startUpdater, supportsRef, updaterConfigured, updaterStatus } from "./updater";
 
 const tagSchema = z.string().trim().max(MAX_TAG_LENGTH).regex(TAG_RE, "Tag phiên bản không hợp lệ (dạng v1.2.3).");
@@ -60,7 +60,8 @@ export async function previewTagAction(input: { tag: string }) {
 
 /**
  * Bắt đầu cập nhật lên một tag - cần mã 2FA. Quá trình chạy trong container updater, web sẽ khởi động lại.
- * Bộ cập nhật đời cũ (chưa hiểu `ref`) vẫn chạy nhưng cập nhật theo đầu nhánh - trả `refHonored: false` để UI báo.
+ * Bộ cập nhật đời cũ (chưa hiểu `ref`) luôn cập nhật theo đầu nhánh: chỉ cho chạy khi đích là tag mới nhất
+ * (lần nâng cấp một lần, xong bộ cập nhật tự lên bản mới) - trả `refHonored: false` để UI báo.
  */
 export async function startUpdateAction(input: { code: string; ref: string }) {
   return runAction(async () => {
@@ -69,16 +70,25 @@ export async function startUpdateAction(input: { code: string; ref: string }) {
     if (!updaterConfigured())
       throw new ActionError("Bộ cập nhật chưa được cài (chỉ có khi cài bằng deploy/install.sh).");
     const cfg = requireGithub();
-    // Kiểm tra tag có thật TRƯỚC khi dùng mã 2FA (mã chỉ dùng được 1 lần)
-    let exists = false;
+    // Mọi kiểm tra chạy TRƯỚC khi dùng mã 2FA (mã chỉ dùng được 1 lần)
+    const status = await updaterStatus();
+    if (!status) throw new ActionError("Không kết nối được bộ cập nhật. Kiểm tra container updater đang chạy.");
+    if (status.running || status.status === "running") throw new ActionError("Đang có một lần cập nhật chạy.");
+    const refHonored = supportsRef(status);
     try {
-      exists = await tagExists(cfg, ref);
+      if (refHonored) {
+        if (!(await tagExists(cfg, ref))) throw new ActionError(`Không tìm thấy tag ${ref} trên GitHub.`);
+      } else {
+        const latest = (await listTags(cfg)).find((t) => !isPrerelease(t))?.tag;
+        if (ref !== latest)
+          throw new ActionError(
+            `Bộ cập nhật đang chạy là bản cũ, chỉ cập nhật được lên bản mới nhất${latest ? ` (${latest})` : ""}. Cập nhật một lần để nâng cấp bộ cập nhật, sau đó mới chọn được ${ref}.`,
+          );
+      }
     } catch (e) {
       githubFailure(e);
     }
-    if (!exists) throw new ActionError(`Không tìm thấy tag ${ref} trên GitHub.`);
     await assertReauth(admin.id, code);
-    const refHonored = supportsRef(await updaterStatus());
     const r = await startUpdater(admin.email, ref);
     if (!r.ok) throw new ActionError(r.error);
     await audit({ actorId: admin.id, action: "system.update.start", meta: { ref, refHonored } });

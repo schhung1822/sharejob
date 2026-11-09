@@ -22,6 +22,27 @@ export async function contactHashes(userId: string, channel: Channel): Promise<s
 export const USER_OPT_OUT_REASONS = ["web", "unsubscribe", "zalo"] as const;
 
 /**
+ * Đồng ý riêng "Gợi ý theo nhu cầu tìm việc" (MARKETING_PERSONALIZED): chiến dịch lọc theo nhu cầu tìm việc ghi nhận
+ * từ Kết nối AI chỉ gửi cho người đã bật. Mặc định tắt. Mỗi thay đổi ghi ConsentRecord theo bản MARKETING hiện hành.
+ */
+export async function setInterestMarketingConsent(userId: string, enabled: boolean): Promise<boolean> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { interestMarketing: true } });
+  if (!user) throw new Error("Không tìm thấy người dùng");
+  if (user.interestMarketing === enabled) return enabled;
+  const doc = await db.legalDocument.findFirst({
+    where: { type: "MARKETING", status: "PUBLISHED" },
+    orderBy: { publishedAt: "desc" },
+  });
+  await recordConsent(userId, "MARKETING_PERSONALIZED", enabled, doc);
+  const updated = await db.user.update({
+    where: { id: userId },
+    data: { interestMarketing: enabled },
+    select: { interestMarketing: true },
+  });
+  return updated.interestMarketing;
+}
+
+/**
  * Đổi trạng thái đồng ý nhận tin marketing. Mỗi thay đổi ghi ConsentRecord theo phiên bản
  * văn bản MARKETING hiện hành; rút đồng ý → thêm Suppression; đồng ý lại → gỡ Suppression.
  */
