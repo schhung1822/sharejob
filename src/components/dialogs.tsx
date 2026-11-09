@@ -214,6 +214,7 @@ export function ReauthField({ value, onChange }: { value: string; onChange: (v: 
 export function MoreMenu({
   items,
   label = "Thêm",
+  ariaLabel,
 }: {
   items: Array<
     | {
@@ -227,12 +228,14 @@ export function MoreMenu({
     | "separator"
   >;
   label?: string;
+  /** Tên đọc cho trình đọc màn hình khi nút chỉ có icon (label=""). */
+  ariaLabel?: string;
 }) {
   if (!items.length) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="lg">
+        <Button variant="outline" size="lg" aria-label={label === "" ? (ariaLabel ?? "Thao tác") : undefined}>
           {label === "" ? <Icon icon={MoreHorizontalIcon} /> : label}
           {label !== "" ? <Icon icon={ArrowDown01Icon} /> : null}
         </Button>

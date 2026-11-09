@@ -3,7 +3,7 @@ import { Prisma, type McpKeyStatus } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { decryptOptional, emailHash, maskEmail, maskPhone, nameTokenQuery } from "@/lib/crypto";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, toDateInputValue } from "@/lib/format";
 import { startOfVnDay } from "@/server/messaging/window";
 import { getSetting } from "@/server/settings";
 
@@ -61,7 +61,7 @@ export function isExpired(expiresAt: Date | string | null | undefined, now: Date
 
 /** Ngày dạng YYYY-MM-DD theo giờ Việt Nam. */
 export function vnDayKey(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
+  return toDateInputValue(d);
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

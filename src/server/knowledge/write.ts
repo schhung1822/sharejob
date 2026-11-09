@@ -1,0 +1,618 @@
+import "server-only";
+import { z } from "zod";
+import { Prisma, type KnowledgeStatus } from "@prisma/client";
+import { db } from "@/lib/db";
+import { normalizeVi } from "@/lib/crypto";
+import { ActionError } from "@/lib/action";
+import { invalidateKnowledgeCache } from "./query";
+import {
+  SENIORITIES,
+  companyDataSchema,
+  criteriaDataSchema,
+  guidelineDataSchema,
+  roleDataSchema,
+  type CompanyData,
+  type CriteriaData,
+  type GuidelineData,
+  type KnowledgeEntityType,
+  type RoleData,
+} from "./schema";
+
+export { lintSampleLine, lintSampleLines, type SampleLineWarning } from "./lint";
+
+/**
+ * Lớp ghi dùng chung cho kho tri thức (Admin CRUD + duyệt bản nháp nhập liệu AI).
+ *
+ * - KHÔNG kiểm tra quyền: người gọi (server action) tự `assertAdmin("knowledge.manage")`.
+ * - Dữ liệu vào là `unknown`, parse bằng Zod trong `schema.ts` → sai thì ném `ZodError`
+ *   (`runAction` đổi thành lỗi theo từng trường). Lỗi nghiệp vụ ném `ActionError` tiếng Việt.
+ * - Trạng thái: tạo mới mặc định DRAFT; sửa mà không truyền `status` thì giữ nguyên.
+ * - Tiêu chí / bố cục: mỗi lần sửa nội dung tăng `version`.
+ * - Mọi thao tác ghi thành công gọi `invalidateKnowledgeCache()` (query.ts) để MCP thấy thay đổi ngay.
+ *
+ * Quy ước lưu tham chiếu (bên đọc - query.ts/MCP - dựa vào đây):
+ * - HiringCriteria: chỉ lưu khoá đúng phạm vi (FIELD → fieldId, ROLE → roleId, COMPANY → companyId);
+ *   2 khoá còn lại luôn null.
+ * - CvGuideline: bố cục theo vị trí có `roleId` VÀ `fieldId` = ngành của vị trí; bố cục mặc định của ngành
+ *   có `roleId = null`.
+ * - Mỗi đối tượng (phạm vi + đích + cấp bậc) chỉ có 1 bộ tiêu chí / 1 bố cục chưa lưu trữ.
+ */
+
+export type KnowledgeWriteOpts = {
+  actorId: string | null;
+  status?: KnowledgeStatus;
+  sourceId?: string | null;
+};
+export type KnowledgeSaveOpts = KnowledgeWriteOpts & { id?: string };
+
+/* ---------------- Tiện ích thuần ---------------- */
+
+/** Slug không dấu, giống `slugify` của Danh mục (normalizeVi). */
+export function knowledgeSlug(s: string): string {
+  return normalizeVi(s)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+    .replace(/-+$/g, "");
+}
+
+/** Chọn slug còn trống: `base`, rồi `base-2`, `base-3`... */
+export function pickFreeSlug(base: string, taken: Iterable<string>): string {
+  const set = new Set(taken);
+  if (!set.has(base)) return base;
+  for (let i = 2; i < 10_000; i++) {
+    const suffix = `-${i}`;
+    const candidate = `${base.slice(0, 80 - suffix.length).replace(/-+$/g, "")}${suffix}`;
+    if (!set.has(candidate)) return candidate;
+  }
+  throw new ActionError("Không tạo được mã (slug) mới. Bạn đặt mã khác nhé.", { slug: "Mã đã bị dùng" });
+}
+
+/** Khoá so khớp tên: không dấu, thường, gộp khoảng trắng/ký tự đặc biệt. */
+export function nameKey(s: string): string {
+  return normalizeVi(s)
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Tên/alias có khớp khoá tên nào trong danh sách không. */
+export function matchesName(candidate: { name: string; slug: string; aliases: string[] }, keys: Set<string>): boolean {
+  if (keys.has(nameKey(candidate.name)) || keys.has(nameKey(candidate.slug))) return true;
+  return candidate.aliases.some((a) => keys.has(nameKey(a)));
+}
+
+const uniq = (arr: string[]) => Array.from(new Set(arr));
+const nul = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+
+/* ---------------- Vị trí ---------------- */
+
+async function assertField(fieldId: string | null | undefined, key = "fieldId") {
+  if (!fieldId) return;
+  const f = await db.fieldCategory.findUnique({ where: { id: fieldId }, select: { id: true } });
+  if (!f) throw new ActionError("Ngành đã chọn không còn tồn tại. Bạn chọn lại nhé.", { [key]: "Ngành không tồn tại" });
+}
+
+async function slugFor(
+  model: "role" | "company",
+  name: string,
+  explicit: string | undefined,
+  id: string | undefined,
+  current: string | null,
+): Promise<string> {
+  const find = (where: { slug: string | { startsWith: string } }) =>
+    model === "role"
+      ? db.jobRole.findMany({ where, select: { id: true, slug: true } })
+      : db.company.findMany({ where, select: { id: true, slug: true } });
+
+  if (explicit && explicit.trim()) {
+    const s = knowledgeSlug(explicit);
+    if (!s) throw new ActionError("Mã (slug) chưa hợp lệ.", { slug: "Chỉ dùng chữ, số và dấu gạch" });
+    const used = (await find({ slug: s })).find((r) => r.id !== id);
+    if (used) throw new ActionError("Mã (slug) này đã được dùng.", { slug: "Mã đã bị dùng - đổi mã khác" });
+    return s;
+  }
+  if (current) return current; // sửa: giữ slug cũ để link/MCP không đổi
+  const base = knowledgeSlug(name);
+  if (!base) throw new ActionError("Tên chưa hợp lệ để tạo mã.", { name: "Tên cần có chữ hoặc số" });
+  const taken = (await find({ slug: { startsWith: base } })).filter((r) => r.id !== id).map((r) => r.slug);
+  return pickFreeSlug(base, taken);
+}
+
+export async function saveRole(data: unknown, opts: KnowledgeSaveOpts): Promise<{ id: string }> {
+  const d: RoleData = roleDataSchema.parse(data);
+  await assertField(d.fieldId);
+  const current = opts.id
+    ? await db.jobRole.findUnique({ where: { id: opts.id }, select: { id: true, slug: true } })
+    : null;
+  if (opts.id && !current) throw new ActionError("Vị trí không còn tồn tại.");
+
+  const dupe = await db.jobRole.findFirst({
+    where: {
+      fieldId: d.fieldId,
+      name: { equals: d.name, mode: "insensitive" },
+      ...(opts.id ? { NOT: { id: opts.id } } : {}),
+    },
+    select: { id: true },
+  });
+  if (dupe) throw new ActionError("Ngành này đã có vị trí cùng tên.", { name: "Trùng tên vị trí trong ngành" });
+
+  const slug = await slugFor("role", d.name, d.slug, opts.id, current?.slug ?? null);
+  const fields = {
+    fieldId: d.fieldId,
+    name: d.name,
+    slug,
+    aliases: uniq(d.aliases.filter((a) => nameKey(a) !== nameKey(d.name))),
+    summary: nul(d.summary),
+    levels: d.levels,
+    keywords: d.keywords,
+    updatedBy: opts.actorId,
+    ...(opts.status ? { status: opts.status } : {}),
+    ...(opts.sourceId ? { sourceId: opts.sourceId } : {}),
+  };
+  const row = current
+    ? await db.jobRole.update({ where: { id: current.id }, data: fields, select: { id: true } })
+    : await db.jobRole.create({ data: { ...fields, status: opts.status ?? "DRAFT" }, select: { id: true } });
+  invalidateKnowledgeCache();
+  return { id: row.id };
+}
+
+/* ---------------- Công ty ---------------- */
+
+export async function saveCompany(data: unknown, opts: KnowledgeSaveOpts): Promise<{ id: string }> {
+  const d: CompanyData = companyDataSchema.parse(data);
+  const fieldId = nul(d.fieldId);
+  await assertField(fieldId);
+  const current = opts.id
+    ? await db.company.findUnique({ where: { id: opts.id }, select: { id: true, slug: true } })
+    : null;
+  if (opts.id && !current) throw new ActionError("Công ty không còn tồn tại.");
+
+  const dupe = await db.company.findFirst({
+    where: { name: { equals: d.name, mode: "insensitive" }, ...(opts.id ? { NOT: { id: opts.id } } : {}) },
+    select: { id: true },
+  });
+  if (dupe) throw new ActionError("Đã có công ty cùng tên.", { name: "Trùng tên công ty" });
+
+  const slug = await slugFor("company", d.name, d.slug, opts.id, current?.slug ?? null);
+  const sources = d.sources.filter((s) => s.label.trim()).map((s) => ({ label: s.label, url: s.url || "" }));
+  const fields = {
+    name: d.name,
+    slug,
+    aliases: uniq(d.aliases.filter((a) => nameKey(a) !== nameKey(d.name))),
+    fieldId,
+    website: nul(d.website),
+    size: nul(d.size),
+    overview: nul(d.overview),
+    culture: nul(d.culture),
+    hiringProcess: nul(d.hiringProcess),
+    notes: nul(d.notes),
+    sources: sources.length ? (sources as Prisma.InputJsonValue) : Prisma.DbNull,
+    updatedBy: opts.actorId,
+    ...(opts.status ? { status: opts.status } : {}),
+    ...(opts.sourceId ? { sourceId: opts.sourceId } : {}),
+  };
+  const row = current
+    ? await db.company.update({ where: { id: current.id }, data: fields, select: { id: true } })
+    : await db.company.create({ data: { ...fields, status: opts.status ?? "DRAFT" }, select: { id: true } });
+  invalidateKnowledgeCache();
+  return { id: row.id };
+}
+
+/* ---------------- Tiêu chí tuyển dụng ---------------- */
+
+/** Chuẩn hoá tham chiếu theo phạm vi (chỉ giữ khoá của phạm vi). */
+export function criteriaTarget(d: Pick<CriteriaData, "scope" | "fieldId" | "roleId" | "companyId">) {
+  return {
+    fieldId: d.scope === "FIELD" ? nul(d.fieldId) : null,
+    roleId: d.scope === "ROLE" ? nul(d.roleId) : null,
+    companyId: d.scope === "COMPANY" ? nul(d.companyId) : null,
+  };
+}
+
+async function assertCriteriaTarget(t: ReturnType<typeof criteriaTarget>) {
+  if (t.fieldId) await assertField(t.fieldId);
+  if (t.roleId && !(await db.jobRole.findUnique({ where: { id: t.roleId }, select: { id: true } })))
+    throw new ActionError("Vị trí đã chọn không còn tồn tại.", { roleId: "Vị trí không tồn tại" });
+  if (t.companyId && !(await db.company.findUnique({ where: { id: t.companyId }, select: { id: true } })))
+    throw new ActionError("Công ty đã chọn không còn tồn tại.", { companyId: "Công ty không tồn tại" });
+}
+
+export async function saveCriteria(data: unknown, opts: KnowledgeSaveOpts): Promise<{ id: string }> {
+  const d: CriteriaData = criteriaDataSchema.parse(data);
+  const target = criteriaTarget(d);
+  await assertCriteriaTarget(target);
+  if (opts.id && !(await db.hiringCriteria.findUnique({ where: { id: opts.id }, select: { id: true } })))
+    throw new ActionError("Bộ tiêu chí không còn tồn tại.");
+
+  const seniority = d.seniority ?? null;
+  const clash = await db.hiringCriteria.findFirst({
+    where: {
+      scope: d.scope,
+      ...target,
+      seniority,
+      status: { not: "ARCHIVED" },
+      ...(opts.id ? { NOT: { id: opts.id } } : {}),
+    },
+    select: { id: true },
+  });
+  if (clash)
+    throw new ActionError("Đối tượng này đã có bộ tiêu chí cho cấp bậc đã chọn. Bạn sửa bộ đó hoặc chọn cấp bậc khác.", {
+      seniority: "Đã có bộ tiêu chí cho cấp bậc này",
+    });
+
+  const items = d.items.map((it) => ({ ...it, keywords: uniq(it.keywords) }));
+  const fields = {
+    scope: d.scope,
+    ...target,
+    seniority,
+    title: d.title,
+    summary: nul(d.summary),
+    items: items as Prisma.InputJsonValue,
+    keywords: d.keywords,
+    updatedBy: opts.actorId,
+    ...(opts.status ? { status: opts.status } : {}),
+    ...(opts.sourceId ? { sourceId: opts.sourceId } : {}),
+  };
+  const row = opts.id
+    ? await db.hiringCriteria.update({
+        where: { id: opts.id },
+        data: { ...fields, version: { increment: 1 } },
+        select: { id: true },
+      })
+    : await db.hiringCriteria.create({ data: { ...fields, status: opts.status ?? "DRAFT" }, select: { id: true } });
+  invalidateKnowledgeCache();
+  return { id: row.id };
+}
+
+/* ---------------- Bố cục CV ---------------- */
+
+export async function saveGuideline(data: unknown, opts: KnowledgeSaveOpts): Promise<{ id: string }> {
+  const d: GuidelineData = guidelineDataSchema.parse(data);
+  let fieldId = nul(d.fieldId);
+  const roleId = nul(d.roleId);
+  if (roleId) {
+    const role = await db.jobRole.findUnique({ where: { id: roleId }, select: { fieldId: true } });
+    if (!role) throw new ActionError("Vị trí đã chọn không còn tồn tại.", { roleId: "Vị trí không tồn tại" });
+    fieldId = role.fieldId;
+  } else {
+    await assertField(fieldId);
+  }
+  if (opts.id && !(await db.cvGuideline.findUnique({ where: { id: opts.id }, select: { id: true } })))
+    throw new ActionError("Bố cục không còn tồn tại.");
+
+  const seniority = d.seniority ?? null;
+  const clash = await db.cvGuideline.findFirst({
+    where: {
+      ...(roleId ? { roleId } : { fieldId, roleId: null }),
+      seniority,
+      status: { not: "ARCHIVED" },
+      ...(opts.id ? { NOT: { id: opts.id } } : {}),
+    },
+    select: { id: true },
+  });
+  if (clash)
+    throw new ActionError("Đã có bố cục cho đối tượng và cấp bậc này. Bạn sửa bố cục đó hoặc chọn cấp bậc khác.", {
+      seniority: "Đã có bố cục cho cấp bậc này",
+    });
+
+  // Mẫu CV gợi ý: chỉ giữ slug của mẫu đang bật (AI nhập liệu có thể đoán sai) - bỏ qua slug lạ, không báo lỗi.
+  const templateSlugs = d.templateSlugs.length
+    ? (
+        await db.cvTemplate.findMany({ where: { slug: { in: d.templateSlugs }, isActive: true }, select: { slug: true } })
+      ).map((t) => t.slug)
+    : [];
+  const orderedTemplates = d.templateSlugs.filter((s) => templateSlugs.includes(s));
+
+  // Mỗi khoá mục chỉ 1 lần, giữ thứ tự admin sắp.
+  const seen = new Set<string>();
+  const sections = d.sections.filter((s) => (seen.has(s.key) ? false : (seen.add(s.key), true)));
+
+  const fields = {
+    fieldId,
+    roleId,
+    seniority,
+    title: d.title,
+    summary: nul(d.summary),
+    pages: d.pages,
+    sections: sections as Prisma.InputJsonValue,
+    tips: d.tips,
+    pitfalls: d.pitfalls,
+    sampleLines: d.sampleLines,
+    templateSlugs: orderedTemplates,
+    updatedBy: opts.actorId,
+    ...(opts.status ? { status: opts.status } : {}),
+    ...(opts.sourceId ? { sourceId: opts.sourceId } : {}),
+  };
+  const row = opts.id
+    ? await db.cvGuideline.update({
+        where: { id: opts.id },
+        data: { ...fields, version: { increment: 1 } },
+        select: { id: true },
+      })
+    : await db.cvGuideline.create({ data: { ...fields, status: opts.status ?? "DRAFT" }, select: { id: true } });
+  invalidateKnowledgeCache();
+  return { id: row.id };
+}
+
+/* ---------------- Dùng chung theo loại ---------------- */
+
+export async function saveKnowledgeEntity(
+  type: KnowledgeEntityType,
+  data: unknown,
+  opts: KnowledgeSaveOpts,
+): Promise<{ id: string }> {
+  switch (type) {
+    case "role":
+      return saveRole(data, opts);
+    case "company":
+      return saveCompany(data, opts);
+    case "criteria":
+      return saveCriteria(data, opts);
+    case "guideline":
+      return saveGuideline(data, opts);
+  }
+}
+
+export async function setKnowledgeStatus(
+  type: KnowledgeEntityType,
+  id: string,
+  status: KnowledgeStatus,
+  actorId: string | null,
+): Promise<void> {
+  const data = { status, updatedBy: actorId };
+  try {
+    if (type === "role") await db.jobRole.update({ where: { id }, data });
+    else if (type === "company") await db.company.update({ where: { id }, data });
+    else if (type === "criteria") {
+      if (status !== "ARCHIVED") await assertNoActiveClash("criteria", id);
+      await db.hiringCriteria.update({ where: { id }, data });
+    } else {
+      if (status !== "ARCHIVED") await assertNoActiveClash("guideline", id);
+      await db.cvGuideline.update({ where: { id }, data });
+    }
+    invalidateKnowledgeCache();
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025")
+      throw new ActionError("Mục này không còn tồn tại.");
+    throw e;
+  }
+}
+
+/** Khôi phục từ Lưu trữ: không được trùng với bộ đang dùng của cùng đối tượng + cấp bậc. */
+async function assertNoActiveClash(type: "criteria" | "guideline", id: string) {
+  if (type === "criteria") {
+    const c = await db.hiringCriteria.findUnique({ where: { id } });
+    if (!c || c.status !== "ARCHIVED") return;
+    const clash = await db.hiringCriteria.findFirst({
+      where: {
+        scope: c.scope,
+        fieldId: c.fieldId,
+        roleId: c.roleId,
+        companyId: c.companyId,
+        seniority: c.seniority,
+        status: { not: "ARCHIVED" },
+        NOT: { id },
+      },
+      select: { id: true },
+    });
+    if (clash) throw new ActionError("Đối tượng này đã có bộ tiêu chí khác cho cùng cấp bậc. Bạn lưu trữ bộ đó trước.");
+  } else {
+    const g = await db.cvGuideline.findUnique({ where: { id } });
+    if (!g || g.status !== "ARCHIVED") return;
+    const clash = await db.cvGuideline.findFirst({
+      where: {
+        ...(g.roleId ? { roleId: g.roleId } : { fieldId: g.fieldId, roleId: null }),
+        seniority: g.seniority,
+        status: { not: "ARCHIVED" },
+        NOT: { id },
+      },
+      select: { id: true },
+    });
+    if (clash) throw new ActionError("Đã có bố cục khác cho cùng đối tượng và cấp bậc. Bạn lưu trữ bố cục đó trước.");
+  }
+}
+
+/** Xoá cứng. Vị trí/công ty: tiêu chí & bố cục liên quan bị xoá theo (cascade trong schema). */
+export async function deleteKnowledgeEntity(type: KnowledgeEntityType, id: string): Promise<void> {
+  try {
+    if (type === "role") await db.jobRole.delete({ where: { id } });
+    else if (type === "company") await db.company.delete({ where: { id } });
+    else if (type === "criteria") await db.hiringCriteria.delete({ where: { id } });
+    else await db.cvGuideline.delete({ where: { id } });
+    invalidateKnowledgeCache();
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025")
+      throw new ActionError("Mục này không còn tồn tại.");
+    throw e;
+  }
+}
+
+/**
+ * Nhân bản tiêu chí / bố cục sang cấp bậc khác (và tuỳ chọn vị trí khác cùng loại phạm vi).
+ * Bản sao luôn là DRAFT, version 1.
+ */
+export async function duplicateKnowledgeEntity(
+  type: "criteria" | "guideline",
+  id: string,
+  target: { seniority: string | null; roleId?: string | null },
+  actorId: string | null,
+): Promise<{ id: string }> {
+  const seniority = target.seniority && (SENIORITIES as readonly string[]).includes(target.seniority)
+    ? target.seniority
+    : null;
+  const title = (t: string) => `${t.slice(0, 150)} (bản sao)`;
+  if (type === "criteria") {
+    const data = await readEntityForEdit("criteria", id);
+    return saveCriteria(
+      {
+        ...data,
+        title: title(data.title),
+        seniority,
+        ...(target.roleId && data.scope === "ROLE" ? { roleId: target.roleId } : {}),
+      },
+      { actorId, status: "DRAFT" },
+    );
+  }
+  const data = await readEntityForEdit("guideline", id);
+  return saveGuideline(
+    { ...data, title: title(data.title), seniority, ...(target.roleId ? { roleId: target.roleId } : {}) },
+    { actorId, status: "DRAFT" },
+  );
+}
+
+/* ---------------- Đọc để sửa / so khớp ---------------- */
+
+const criterionItemsLoose = z.array(z.unknown()).catch([]);
+
+/**
+ * Đọc 1 thực thể ở dạng dữ liệu form (đầu vào của `save*`). Dùng cho trang sửa và
+ * cho màn duyệt bản nháp (so sánh với bản đang có). Ném ActionError nếu không tồn tại.
+ */
+export async function readEntityForEdit(type: "role", id: string): Promise<RoleData>;
+export async function readEntityForEdit(type: "company", id: string): Promise<CompanyData>;
+export async function readEntityForEdit(type: "criteria", id: string): Promise<CriteriaData>;
+export async function readEntityForEdit(type: "guideline", id: string): Promise<GuidelineData>;
+export async function readEntityForEdit(
+  type: KnowledgeEntityType,
+  id: string,
+): Promise<RoleData | CompanyData | CriteriaData | GuidelineData>;
+export async function readEntityForEdit(
+  type: KnowledgeEntityType,
+  id: string,
+): Promise<RoleData | CompanyData | CriteriaData | GuidelineData> {
+  const missing = () => new ActionError("Mục này không còn tồn tại.");
+  if (type === "role") {
+    const r = await db.jobRole.findUnique({ where: { id } });
+    if (!r) throw missing();
+    return roleDataSchema.parse({
+      fieldId: r.fieldId,
+      name: r.name,
+      slug: r.slug,
+      aliases: r.aliases,
+      summary: r.summary,
+      levels: r.levels,
+      keywords: r.keywords,
+    });
+  }
+  if (type === "company") {
+    const c = await db.company.findUnique({ where: { id } });
+    if (!c) throw missing();
+    return companyDataSchema.parse({
+      name: c.name,
+      slug: c.slug,
+      aliases: c.aliases,
+      fieldId: c.fieldId,
+      website: c.website ?? "",
+      size: c.size,
+      overview: c.overview,
+      culture: c.culture,
+      hiringProcess: c.hiringProcess,
+      notes: c.notes,
+      sources: Array.isArray(c.sources) ? c.sources : [],
+    });
+  }
+  if (type === "criteria") {
+    const c = await db.hiringCriteria.findUnique({ where: { id } });
+    if (!c) throw missing();
+    return criteriaDataSchema.parse({
+      scope: c.scope,
+      fieldId: c.fieldId,
+      roleId: c.roleId,
+      companyId: c.companyId,
+      seniority: c.seniority,
+      title: c.title,
+      summary: c.summary,
+      items: criterionItemsLoose.parse(c.items),
+      keywords: c.keywords,
+    });
+  }
+  const g = await db.cvGuideline.findUnique({ where: { id } });
+  if (!g) throw missing();
+  return guidelineDataSchema.parse({
+    fieldId: g.fieldId,
+    roleId: g.roleId,
+    seniority: g.seniority,
+    title: g.title,
+    summary: g.summary,
+    pages: g.pages,
+    sections: Array.isArray(g.sections) ? g.sections : [],
+    tips: g.tips,
+    pitfalls: g.pitfalls,
+    sampleLines: g.sampleLines,
+    templateSlugs: g.templateSlugs,
+  });
+}
+
+const looseNamed = z.object({
+  name: z.string().optional(),
+  slug: z.string().optional(),
+  aliases: z.union([z.array(z.string()), z.string()]).optional(),
+  fieldId: z.string().nullish(),
+});
+const looseCriteria = z.object({
+  scope: z.enum(["FIELD", "ROLE", "COMPANY"]).optional(),
+  fieldId: z.string().nullish(),
+  roleId: z.string().nullish(),
+  companyId: z.string().nullish(),
+  seniority: z.string().nullish(),
+});
+const looseGuideline = z.object({
+  fieldId: z.string().nullish(),
+  roleId: z.string().nullish(),
+  seniority: z.string().nullish(),
+});
+
+function keysOf(d: z.infer<typeof looseNamed>): Set<string> {
+  const aliases = Array.isArray(d.aliases) ? d.aliases : (d.aliases ?? "").split(/[,\n]/);
+  return new Set([d.name ?? "", d.slug ?? "", ...aliases].map(nameKey).filter(Boolean));
+}
+
+/**
+ * Tìm thực thể đã có tương ứng với dữ liệu (thường là output AI nhập liệu) - để quyết định create hay update.
+ * - Vị trí / công ty: khớp slug, tên hoặc alias (không dấu, không phân biệt hoa thường). Vị trí ưu tiên cùng ngành.
+ * - Tiêu chí: cùng phạm vi + đối tượng + cấp bậc (null = mọi cấp).
+ * - Bố cục: cùng vị trí (hoặc ngành nếu không có vị trí) + cấp bậc.
+ * Ưu tiên bản chưa lưu trữ. Dữ liệu sai dạng → null (không ném lỗi).
+ */
+export async function findExistingEntity(type: KnowledgeEntityType, data: unknown): Promise<{ id: string } | null> {
+  if (type === "role" || type === "company") {
+    const p = looseNamed.safeParse(data);
+    if (!p.success) return null;
+    const keys = keysOf(p.data);
+    const slug = p.data.slug ? knowledgeSlug(p.data.slug) : p.data.name ? knowledgeSlug(p.data.name) : "";
+    if (!keys.size && !slug) return null;
+    const rows =
+      type === "role"
+        ? await db.jobRole.findMany({ select: { id: true, name: true, slug: true, aliases: true, fieldId: true, status: true } })
+        : await db.company.findMany({ select: { id: true, name: true, slug: true, aliases: true, fieldId: true, status: true } });
+    const hits = rows.filter((r) => (slug && r.slug === slug) || matchesName(r, keys));
+    if (!hits.length) return null;
+    const rank = (r: (typeof hits)[number]) =>
+      (r.status === "ARCHIVED" ? 2 : 0) + (p.data.fieldId && r.fieldId !== p.data.fieldId ? 1 : 0);
+    hits.sort((a, b) => rank(a) - rank(b));
+    return { id: hits[0].id };
+  }
+  if (type === "criteria") {
+    const p = looseCriteria.safeParse(data);
+    if (!p.success || !p.data.scope) return null;
+    const target = criteriaTarget({ ...p.data, scope: p.data.scope });
+    if (!target.fieldId && !target.roleId && !target.companyId) return null;
+    const row = await db.hiringCriteria.findFirst({
+      where: { scope: p.data.scope, ...target, seniority: p.data.seniority || null },
+      orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
+      select: { id: true, status: true },
+    });
+    return row ? { id: row.id } : null;
+  }
+  const p = looseGuideline.safeParse(data);
+  if (!p.success) return null;
+  const roleId = nul(p.data.roleId);
+  const fieldId = nul(p.data.fieldId);
+  if (!roleId && !fieldId) return null;
+  const row = await db.cvGuideline.findFirst({
+    where: { ...(roleId ? { roleId } : { fieldId, roleId: null }), seniority: p.data.seniority || null },
+    orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
+    select: { id: true },
+  });
+  return row ? { id: row.id } : null;
+}

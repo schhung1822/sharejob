@@ -9,6 +9,7 @@ import { seedCatalog } from "./catalog";
 import { seedHelp } from "./help";
 import { seedMessageTemplates } from "./messages";
 import { seedCvTemplates } from "./templates";
+import { seedKnowledge } from "./knowledge";
 import { DEFAULT_PROMPTS } from "../../src/server/ai/prompts/defaults";
 
 const db = new PrismaClient();
@@ -102,6 +103,7 @@ async function main() {
   await seedHelp(db);
   await seedMessageTemplates(db);
   await seedCvTemplates(db);
+  await seedKnowledge(db);
   console.log("Seed xong.");
 }
 

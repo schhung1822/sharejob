@@ -248,7 +248,6 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: BookOpen01Icon,
         permission: "knowledge.manage",
         helpKey: "admin.knowledge",
-        exact: true,
       },
       {
         title: "Nhập liệu bằng AI",
@@ -264,7 +263,6 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: SquareLock02Icon,
         permission: "mcp.view",
         helpKey: "admin.mcpKeys",
-        exact: true,
       },
       {
         title: "Nhật ký MCP",

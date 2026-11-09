@@ -1,0 +1,20 @@
+/**
+ * Form / editor Kho tri thức dùng lại được (Admin CRUD + màn duyệt bản nháp nhập liệu AI).
+ *
+ * Tất cả là component controlled: `value` + `onChange` + `errors` (khoá lỗi dạng "items.0.label"
+ * như `ActionResult.fieldErrors`). Không có nút lưu - nơi dùng tự đặt nút.
+ *
+ *   const [v, setV] = useState(() => criteriaFormFromData(draft.data));   // dữ liệu lỏng → giá trị form
+ *   <CriteriaEditor value={v} onChange={setV} options={options} errors={errors} />
+ *   await saveSomething({ ...toCriteriaData(v) });                        // giá trị form → dữ liệu cho write.ts
+ *
+ * `options` nạp ở server bằng `loadKnowledgeOptions()` (`../_lib/queries.ts`).
+ */
+export { RoleForm } from "./role-form";
+export { CompanyForm } from "./company-form";
+export { CriteriaEditor, CriteriaSummary, KIND_TONES } from "./criteria-editor";
+export { GuidelineEditor, SampleLineHint } from "./guideline-editor";
+export { StarRating, IMPORTANCE_LABELS } from "./star-rating";
+export { TagsInput, LinesEditor, MoveButtons, SegmentedControl, SenioritySelect, SeniorityMulti, moveItem } from "./inputs";
+export { useUnsaved } from "./use-unsaved";
+export * from "./values";

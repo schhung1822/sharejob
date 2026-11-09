@@ -143,3 +143,11 @@ export function addDays(from: Date, days: number): Date {
   d.setUTCDate(d.getUTCDate() + days);
   return d;
 }
+
+const dateInputFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Ngày dạng yyyy-MM-dd theo giờ Việt Nam - dùng cho <input type="date"> và so sánh ngày. */
+export function toDateInputValue(d: DateInput): string {
+  const date = toDate(d);
+  return date ? dateInputFmt.format(date) : "";
+}
