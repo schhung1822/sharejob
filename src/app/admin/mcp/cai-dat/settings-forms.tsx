@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { saveKnowledgeSettings, saveMcpSettings, saveVerificationSettings } from "@/server/mcp/admin";
 import { TextAreaField, TextField, useAction } from "../../_components/client";
 import { ToneBadge } from "../../_components/ui";
+import { SaveBar, useUnsavedGuard } from "./unsaved";
 
 type Kind = "mcp" | "verification" | "knowledge";
 const SAVE: Record<Kind, typeof saveMcpSettings> = {
@@ -188,6 +189,7 @@ export function SettingsGroupForm({
 }) {
   const { pending, run } = useAction();
   const s = useFormState(initial);
+  useUnsavedGuard(`group-${kind}`, s.dirty);
   return (
     <form
       className="flex flex-col gap-5 rounded-2xl border bg-card p-5 md:p-6"
@@ -202,7 +204,7 @@ export function SettingsGroupForm({
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       <FieldsGrid idPrefix={`mcp-${kind}`} fields={fields} values={s.values} errors={s.errors} set={s.set} />
-      <div className="flex gap-2">
+      <SaveBar dirty={s.dirty}>
         <Button type="submit" variant="brand" size="lg" disabled={pending || !s.dirty}>
           {submitLabel}
         </Button>
@@ -211,7 +213,7 @@ export function SettingsGroupForm({
             Hoàn tác
           </Button>
         ) : null}
-      </div>
+      </SaveBar>
     </form>
   );
 }
@@ -244,6 +246,7 @@ export function GeneralForm({
 }) {
   const { pending, run } = useAction();
   const s = useFormState(initial);
+  useUnsavedGuard("general", s.dirty);
   const [confirmOff, setConfirmOff] = React.useState(false);
   const save = async () => {
     const r = await run(() => saveMcpSettings(toPayload(GENERAL_FIELDS, s.values)));
@@ -273,7 +276,7 @@ export function GeneralForm({
           </ToneBadge>
         </div>
         <FieldsGrid idPrefix="mcp-general" fields={GENERAL_FIELDS} values={s.values} errors={s.errors} set={s.set} />
-        <div className="flex gap-2">
+        <SaveBar dirty={s.dirty}>
           <Button type="submit" variant="brand" size="lg" disabled={pending || !s.dirty}>
             Lưu cài đặt chung
           </Button>
@@ -282,7 +285,7 @@ export function GeneralForm({
               Hoàn tác
             </Button>
           ) : null}
-        </div>
+        </SaveBar>
       </form>
 
       <section className="flex flex-col gap-3 rounded-2xl border bg-card p-5 md:p-6">
@@ -344,6 +347,7 @@ export function ToolsForm({ tools }: { tools: ToolItem[] }) {
   const [values, setValues] = React.useState(initial);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
+  useUnsavedGuard("tools", dirty);
   const set = (name: string, patch: Partial<{ enabled: boolean; description: string }>) =>
     setValues((s) => ({ ...s, [name]: { ...s[name], ...patch } }));
   const enabledCount = Object.values(values).filter((v) => v.enabled).length;
@@ -365,7 +369,7 @@ export function ToolsForm({ tools }: { tools: ToolItem[] }) {
             định.
           </p>
         </div>
-        <ToneBadge tone="info">
+        <ToneBadge tone="neutral">
           {enabledCount}/{tools.length} đang bật
         </ToneBadge>
       </div>
@@ -408,7 +412,7 @@ export function ToolsForm({ tools }: { tools: ToolItem[] }) {
           );
         })}
       </ul>
-      <div className="flex gap-2">
+      <SaveBar dirty={dirty}>
         <Button type="submit" variant="brand" size="lg" disabled={pending || !dirty}>
           Lưu công cụ
         </Button>
@@ -417,7 +421,7 @@ export function ToolsForm({ tools }: { tools: ToolItem[] }) {
             Hoàn tác
           </Button>
         ) : null}
-      </div>
+      </SaveBar>
     </form>
   );
 }

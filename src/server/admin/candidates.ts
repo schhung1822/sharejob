@@ -7,6 +7,7 @@ import { decryptOptional } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
 import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { audit } from "@/server/audit";
+import { invalidateKeyCache } from "@/server/mcp/keys";
 import { buildCandidateWhere, candidateFilterSchema } from "@/server/candidates/filter";
 import { EraseBlocked, scheduleErase } from "@/server/privacy/erase";
 import { formatDate } from "@/lib/format";
@@ -59,6 +60,8 @@ export async function setCandidatesLocked(input: { userIds: string[]; locked: bo
         where: { id: { in: targets }, status: { not: "DELETED" } },
         data: { status: data.locked ? "LOCKED" : "ACTIVE" },
       });
+      // Khoá MCP của các tài khoản này có hiệu lực ngay (cache xác thực key 60 giây)
+      for (const id of targets) await invalidateKeyCache({ userId: id });
       await audit({
         actorId: admin.id,
         action: data.locked ? "candidate.lock" : "candidate.unlock",

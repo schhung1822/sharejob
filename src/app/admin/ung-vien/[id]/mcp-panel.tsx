@@ -21,7 +21,7 @@ export type McpSummary = {
   }>;
 };
 
-/** Khối "Xác minh & MCP" ở chi tiết ứng viên. SĐT đã che theo quyền ở phía server. */
+/** Khối "Xác minh và MCP" ở chi tiết ứng viên. SĐT đã che theo quyền ở phía server. */
 export function McpPanel({
   userId,
   data,
@@ -33,7 +33,7 @@ export function McpPanel({
 }) {
   return (
     <Panel
-      title="Xác minh & MCP"
+      title="Xác minh và MCP"
       description="Xác minh để tạo khoá kết nối AI. Quản trị viên chỉ thấy phần đầu của khoá."
       actions={
         perms.view && data.keys.length ? (

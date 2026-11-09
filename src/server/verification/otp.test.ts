@@ -12,6 +12,7 @@ import {
   normalizeOtpInput,
   otpHash,
   otpMatches,
+  otpRowState,
   otpTarget,
 } from "./otp";
 import { normalizePhone } from "@/lib/crypto";
@@ -116,5 +117,31 @@ describe("SĐT & mã nhập", () => {
   it("normalizeOtpInput bỏ khoảng trắng/ký tự lạ", () => {
     expect(normalizeOtpInput(" 123 456 ")).toBe("123456");
     expect(normalizeOtpInput("12-34-56")).toBe("123456");
+  });
+});
+
+describe("otpRowState - chỉ xét mã mới nhất", () => {
+  const now = new Date("2026-11-09T03:00:00Z");
+  const live = { consumedAt: null, expiresAt: new Date(now.getTime() + 60_000), attempts: 0 };
+
+  it("mã mới nhất còn hiệu lực → ok", () => {
+    expect(otpRowState(live, 5, now)).toBe("ok");
+    expect(otpRowState({ ...live, attempts: 4 }, 5, now)).toBe("ok");
+  });
+
+  it("không có mã → missing", () => {
+    expect(otpRowState(null, 5, now)).toBe("missing");
+    expect(otpRowState(undefined, 5, now)).toBe("missing");
+  });
+
+  it("mã mới nhất đã dùng / hết hạn / hết lượt → thất bại, không lùi về mã cũ", () => {
+    // Mã mới nhất đã dùng thì dù có mã cũ hơn còn sống cũng không được chấp nhận: hàm chỉ nhận 1 dòng mới nhất.
+    expect(otpRowState({ ...live, consumedAt: now }, 5, now)).toBe("consumed");
+    expect(otpRowState({ ...live, expiresAt: now }, 5, now)).toBe("expired");
+    expect(otpRowState({ ...live, attempts: 5 }, 5, now)).toBe("exhausted");
+  });
+
+  it("ưu tiên consumed trước expired/exhausted", () => {
+    expect(otpRowState({ consumedAt: now, expiresAt: new Date(0), attempts: 9 }, 5, now)).toBe("consumed");
   });
 });

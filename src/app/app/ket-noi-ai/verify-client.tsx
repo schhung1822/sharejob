@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Icon } from "@/components/icon";
 import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { safeCall } from "./safe-call";
 
 /* ---------------- tiện ích ---------------- */
 
@@ -40,7 +42,7 @@ function VerifiedRow({ icon, value, action }: { icon: typeof Mail01Icon; value: 
   );
 }
 
-/** Ô nhập mã OTP + nút xác minh + đếm ngược gửi lại. */
+/** Ô nhập mã OTP + nút xác minh + lỗi tại chỗ + đếm ngược gửi lại. */
 function OtpForm({
   id,
   length,
@@ -48,6 +50,7 @@ function OtpForm({
   resendIn,
   onResend,
   onVerify,
+  autoFocus,
   extra,
 }: {
   id: string;
@@ -55,20 +58,42 @@ function OtpForm({
   sentTo: React.ReactNode;
   resendIn: number;
   onResend: () => Promise<void>;
-  onVerify: (code: string) => Promise<boolean>;
+  /** Trả null khi xác minh thành công, hoặc thông báo lỗi để hiện ngay dưới ô nhập. */
+  onVerify: (code: string) => Promise<string | null>;
+  /** Chỉ focus ngay sau khi vừa gửi mã (không focus khi mở trang). */
+  autoFocus?: boolean;
   extra?: React.ReactNode;
 }) {
   const [code, setCode] = React.useState("");
   const [pending, setPending] = React.useState<"verify" | "resend" | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
   const ready = code.length === length;
+  const errorId = `${id}-error`;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ready || pending) return;
     setPending("verify");
-    const ok = await onVerify(code);
-    setPending(null);
-    if (!ok) setCode("");
+    setError(null);
+    try {
+      const err = await onVerify(code);
+      if (err) {
+        setError(err);
+        setCode("");
+      }
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const resend = async () => {
+    setPending("resend");
+    setError(null);
+    try {
+      await onResend();
+    } finally {
+      setPending(null);
+    }
   };
 
   return (
@@ -83,15 +108,25 @@ function OtpForm({
             autoComplete="one-time-code"
             placeholder={"0".repeat(length)}
             maxLength={length}
-            autoFocus
+            autoFocus={autoFocus}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             className="font-mono tracking-[0.3em] sm:max-w-48"
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, length))}
+            onChange={(e) => {
+              setCode(e.target.value.replace(/\D/g, "").slice(0, length));
+              if (error) setError(null);
+            }}
           />
           <Button type="submit" variant="outline" size="lg" disabled={!ready || pending !== null}>
             {pending === "verify" ? "Đang kiểm tra..." : "Xác minh"}
           </Button>
         </div>
+        {error ? (
+          <p id={errorId} role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         {resendIn > 0 ? (
@@ -99,17 +134,7 @@ function OtpForm({
             Gửi lại mã sau <span className="font-mono tabular">{formatNumber(resendIn)}</span> giây
           </span>
         ) : (
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto p-0"
-            disabled={pending !== null}
-            onClick={async () => {
-              setPending("resend");
-              await onResend();
-              setPending(null);
-            }}
-          >
+          <Button type="button" variant="link" className="h-auto p-0" disabled={pending !== null} onClick={resend}>
             {pending === "resend" ? "Đang gửi..." : "Gửi lại mã"}
           </Button>
         )}
@@ -134,6 +159,7 @@ export function EmailStep({
 }) {
   const router = useRouter();
   const [sent, setSent] = React.useState(Boolean(pending));
+  const [justSent, setJustSent] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const [resendIn, setResendIn] = useCountdown(pending?.resendInSec ?? 0);
 
@@ -141,10 +167,11 @@ export function EmailStep({
 
   const send = async () => {
     setSending(true);
-    const r = await sendEmailOtp();
+    const r = await safeCall(() => sendEmailOtp());
     setSending(false);
     if (toastResult(r)) {
       setSent(true);
+      setJustSent(true);
       setResendIn(r.data.resendInSec);
     }
   };
@@ -175,11 +202,13 @@ export function EmailStep({
       }
       resendIn={resendIn}
       onResend={send}
+      autoFocus={justSent}
       onVerify={async (code) => {
-        const r = await verifyEmailOtp({ code });
-        if (!toastResult(r)) return false;
+        const r = await safeCall(() => verifyEmailOtp({ code }));
+        if (!r.ok) return r.error;
+        toastResult(r);
         router.refresh();
-        return true;
+        return null;
       }}
     />
   );
@@ -204,6 +233,7 @@ export function PhoneStep({
   const [changing, setChanging] = React.useState(false);
   const [phone, setPhone] = React.useState(verified ? "" : (suggestedPhone ?? ""));
   const [sentTo, setSentTo] = React.useState<string | null>(pending?.phoneMasked ?? null);
+  const [justSent, setJustSent] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const [fieldError, setFieldError] = React.useState<string | null>(null);
   const [resendIn, setResendIn] = useCountdown(pending?.resendInSec ?? 0);
@@ -214,11 +244,12 @@ export function PhoneStep({
   const send = async () => {
     setSending(true);
     setFieldError(null);
-    const r = await sendPhoneOtp({ phone });
+    const r = await safeCall(() => sendPhoneOtp({ phone }));
     setSending(false);
     if (!r.ok) setFieldError(r.fieldErrors?.phone ?? null);
     if (toastResult(r)) {
       setSentTo(r.data.target);
+      setJustSent(true);
       setResendIn(r.data.resendInSec);
     }
   };
@@ -256,14 +287,16 @@ export function PhoneStep({
         }
         resendIn={resendIn}
         onResend={send}
+        autoFocus={justSent}
         onVerify={async (code) => {
-          const r = await verifyPhoneOtp({ code });
-          if (!toastResult(r)) return false;
+          const r = await safeCall(() => verifyPhoneOtp({ code }));
+          if (!r.ok) return r.error;
+          toastResult(r);
           setChanging(false);
           setSentTo(null);
           setPhone("");
           router.refresh();
-          return true;
+          return null;
         }}
         extra={
           <Button type="button" variant="link" className="h-auto p-0" onClick={() => setSentTo(null)}>
@@ -295,7 +328,10 @@ export function PhoneStep({
           aria-invalid={fieldError ? true : undefined}
           aria-describedby="verify-phone-hint"
           value={phone}
-          onChange={(e) => setPhone(e.target.value.slice(0, 20))}
+          onChange={(e) => {
+            setPhone(e.target.value.slice(0, 20));
+            if (fieldError) setFieldError(null);
+          }}
         />
         <Button type="submit" variant="outline" size="lg" disabled={sending || !phone.trim() || resendIn > 0}>
           <Icon icon={SentIcon} />
@@ -307,14 +343,18 @@ export function PhoneStep({
           </Button>
         ) : null}
       </div>
-      {fieldError ? (
-        <p className="text-xs text-destructive">{fieldError}</p>
-      ) : (
-        <p id="verify-phone-hint" className="text-xs text-muted-foreground">
-          {suggestedPhone && phone === suggestedPhone && !verified ? "Đã điền sẵn số trong hồ sơ của bạn. " : ""}
-          Mã gửi qua Zalo nên số cần đã đăng ký Zalo. Mỗi số chỉ xác minh cho 1 tài khoản.
-        </p>
-      )}
+      <p
+        id="verify-phone-hint"
+        role={fieldError ? "alert" : undefined}
+        className={cn("text-xs", fieldError ? "text-destructive" : "text-muted-foreground")}
+      >
+        {fieldError ?? (
+          <>
+            {suggestedPhone && phone === suggestedPhone && !verified ? "Đã điền sẵn số trong hồ sơ của bạn. " : ""}
+            Mã gửi qua Zalo nên số cần đã đăng ký Zalo. Mỗi số chỉ xác minh cho 1 tài khoản.
+          </>
+        )}
+      </p>
     </form>
   );
 }

@@ -59,6 +59,20 @@ describe("hạn mức trong bộ nhớ (không có Redis)", () => {
     const nextDay = new Date("2026-11-09T17:00:01Z");
     expect(await hitRateLimit("k1", "day", 5, { now: nextDay })).toMatchObject({ ok: true, count: 1 });
   });
+
+  it("refundOnReject: lượt bị từ chối không tốn quota", async () => {
+    const t = new Date("2026-11-09T10:00:00Z");
+    expect((await hitRateLimit("k9", "day", 2, { now: t, refundOnReject: true })).ok).toBe(true);
+    expect((await hitRateLimit("k9", "day", 2, { now: t, refundOnReject: true })).ok).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      const r = await hitRateLimit("k9", "day", 2, { now: t, refundOnReject: true });
+      expect(r).toMatchObject({ ok: false, count: 2 });
+    }
+    expect(await peekRateCount("k9", "day", t)).toBe(2);
+    // batch vượt hạn mức được hoàn lại toàn bộ
+    expect((await hitRateLimit("k8", "day", 2, { now: t, amount: 3, refundOnReject: true })).ok).toBe(false);
+    expect(await peekRateCount("k8", "day", t)).toBe(0);
+  });
 });
 
 describe("định dạng kết quả", () => {

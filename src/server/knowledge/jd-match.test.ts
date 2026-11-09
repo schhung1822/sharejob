@@ -117,6 +117,44 @@ describe("công cụ / kỹ năng", () => {
     expect(tools).not.toContain("BHXH");
     expect(tools).not.toContain("HCM");
   });
+
+  it("không lặp lại tên tài khoản / mã liên hệ mà redact bỏ sót", () => {
+    const jd = [
+      "Thành thạo Node.js, C#, AWS, ES6 và Facebook Ads.",
+      "Skype: thao.nguyen92",
+      "Telegram: HR_LinhTran",
+      "Zalo - TranVanBinh",
+      "fb: NguyenThao.HR",
+      "ID: AB12CD",
+      "MST: VN0312345",
+      "Liên hệ qua Instagram @LinhTranHR hoặc github ThaoNguyen1990",
+      "Tài khoản v1.2 portal",
+    ].join("\n");
+    const tools = extractTools(jd);
+    expect(tools).toEqual(expect.arrayContaining(["Node.js", "C#", "AWS", "ES6", "Facebook Ads"]));
+    for (const leaked of [
+      "thao.nguyen92",
+      "nguyen92",
+      "HR_LinhTran",
+      "LinhTran",
+      "TranVanBinh",
+      "NguyenThao.HR",
+      "NguyenThao",
+      "AB12CD",
+      "VN0312345",
+      "LinhTranHR",
+      "ThaoNguyen1990",
+      "v1.2",
+    ]) {
+      expect(tools.join(" | ")).not.toContain(leaked);
+    }
+  });
+
+  it("nhãn liên hệ không dấu / có dấu, hoa thường đều được nhận", () => {
+    expect(extractTools("SKYPE : JohnDoeHR")).toEqual([]);
+    expect(extractTools("Zálo: MinhAnhHR")).toEqual([]);
+    expect(extractTools("Dùng JavaScript hằng ngày")).toEqual(["JavaScript"]);
+  });
 });
 
 describe("matchJd", () => {

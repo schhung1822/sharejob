@@ -3,7 +3,7 @@ import { detachUserFromAnalytics } from "@/server/tracking/retention";
 import { db } from "@/lib/db";
 import { decryptOptional, emailHash, phoneHash, subjectRef } from "@/lib/crypto";
 import { audit } from "@/server/audit";
-import { enqueue } from "@/server/queue";
+import { enqueue, redisConnection } from "@/server/queue";
 import { sendTransactional } from "@/server/messaging/transactional";
 import { invalidateKeyCache } from "@/server/mcp/keys";
 
@@ -75,6 +75,25 @@ export async function scheduleErase(
   await enqueue("privacy.erase", { userId, requestId: opts.requestId });
 }
 
+/** Xoá dữ liệu MCP tạm trong Redis (đếm IP theo ngày, bộ đếm hạn mức) của các khoá thuộc user. Dùng SCAN, không KEYS. */
+async function purgeMcpRedis(keyIds: string[]) {
+  const redis = redisConnection();
+  if (!redis || keyIds.length === 0) return;
+  const patterns = keyIds.flatMap((id) => [`mcp:ips:${id}:*`, `mcp:rl:*:${id}:*`]);
+  for (const match of patterns) {
+    try {
+      let cursor = "0";
+      do {
+        const [next, found] = await redis.scan(cursor, "MATCH", match, "COUNT", 200);
+        cursor = next;
+        if (found.length) await redis.del(...found);
+      } while (cursor !== "0");
+    } catch {
+      /* Redis lỗi: dữ liệu tạm vẫn tự hết hạn (TTL) - không chặn việc xoá tài khoản */
+    }
+  }
+}
+
 export async function eraseUserJob(userId: string, requestId?: string): Promise<void> {
   const user = await db.user.findUnique({ where: { id: userId }, include: { profile: true } });
   if (!user) return;
@@ -89,6 +108,9 @@ export async function eraseUserJob(userId: string, requestId?: string): Promise<
   if (email) await sendTransactional(userId, "account_deleted", {}, { toEmail: email });
 
   await detachUserFromAnalytics(userId);
+  const mcpKeys = await db.mcpKey.findMany({ where: { userId }, select: { id: true } });
+  await invalidateKeyCache({ userId });
+  await purgeMcpRedis(mcpKeys.map((k) => k.id));
   await db.user.delete({ where: { id: userId } });
 
   if (requestId) {

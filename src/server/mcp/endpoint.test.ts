@@ -165,7 +165,7 @@ vi.mock("@/server/mcp/keys", async (orig) => ({
 
 import { DELETE, GET, OPTIONS, POST } from "@/app/mcp/route";
 import { invalidateKnowledgeCache } from "@/server/knowledge/query";
-import { resetMemoryRateLimits } from "./rate-limit";
+import { peekRateCount, resetMemoryRateLimits } from "./rate-limit";
 
 const keyState = (over: Record<string, unknown> = {}) => ({
   keyId: "key-1",
@@ -233,6 +233,7 @@ beforeEach(() => {
   invalidateKnowledgeCache();
   resetMemoryRateLimits();
   settings.mcp = { ...mcpDefaults, tools: {}, prompts: [] };
+  settings.ai = { maxJdChars: 15000 };
   db.fieldCategory.findMany.mockResolvedValue(kb.fields);
   db.jobRole.findMany.mockResolvedValue(kb.roles);
   db.company.findMany.mockResolvedValue(kb.companies);
@@ -366,6 +367,27 @@ describe("giao thức MCP", () => {
     expect(msg.role).toBe("user");
     expect(msg.content.text).toContain("vị trí: Kế toán.");
     expect(msg.content.text).not.toContain("{{");
+  });
+
+  it("prompts/get: giá trị tham số được redact và cắt độ dài", async () => {
+    settings.ai.maxJdChars = 500;
+    const role = `Kế toán, liên hệ ketoan.hr@cty.example hoặc 0912345678 ${"x".repeat(1000)}`;
+    const got = await call("prompts/get", { name: "ra-soat-cv", arguments: { role } });
+    const text = (got.json!.result!.messages as Array<{ content: { text: string } }>)[0].content.text;
+    expect(text).not.toContain("ketoan.hr@cty.example");
+    expect(text).not.toContain("0912345678");
+    expect(text).toContain("[email]");
+    expect(text).not.toContain("x".repeat(301));
+
+    const jd = await call("prompts/get", {
+      name: "sua-cv-theo-jd",
+      arguments: { jd: `JD Backend, gửi CV tới tuyendung@cty.example ${"y".repeat(2000)}` },
+    });
+    const jdText = (jd.json!.result!.messages as Array<{ content: { text: string } }>)[0].content.text;
+    expect(jdText).not.toContain("tuyendung@cty.example");
+    expect(jdText).toContain("y".repeat(300));
+    expect(jdText).not.toContain("y".repeat(501));
+    settings.ai.maxJdChars = 15000;
   });
 
   it("method không tồn tại → JSON-RPC error hợp lệ", async () => {
@@ -554,6 +576,10 @@ describe("xác thực, hạn mức, giới hạn HTTP", () => {
     const { res, json } = await call("tools/call", { name: "list_industries", arguments: {} });
     expect(res.status).toBe(429);
     expect(json?.error?.message).toContain("hôm nay");
+    // lượt bị từ chối không tốn quota: vẫn đúng 1 lượt đã dùng
+    expect(await peekRateCount("key-day", "day")).toBe(1);
+    expect((await call("tools/call", { name: "list_industries", arguments: {} })).res.status).toBe(429);
+    expect(await peekRateCount("key-day", "day")).toBe(1);
   });
 
   it("GET/DELETE → 405, OPTIONS → 204 CORS", async () => {
@@ -619,7 +645,9 @@ describe("phát hiện lạm dụng", () => {
       action: "mcp.key.auto_suspend",
       targetType: "mcp_key",
       targetId: "key-abuse",
+      ip: null,
     });
+    expect("ip" in auditMock.mock.calls[0][0]).toBe(true);
   });
 
   it("không bật tự khoá → không đổi trạng thái", async () => {

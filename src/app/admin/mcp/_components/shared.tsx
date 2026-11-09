@@ -140,57 +140,91 @@ export function Notice({
   );
 }
 
-/** Bảng nhật ký gọi MCP - dùng ở trang Nhật ký và chi tiết khoá. */
+/** Bảng nhật ký gọi MCP - dùng ở trang Nhật ký và chi tiết khoá. Dưới md hiển thị dạng thẻ. */
 export function LogTable({ rows, showKey = true }: { rows: LogRow[]; showKey?: boolean }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="pl-5 md:pl-6">Thời gian</TableHead>
-          {showKey ? <TableHead>Khoá · người dùng</TableHead> : null}
-          <TableHead>Thao tác</TableHead>
-          <TableHead>Ứng dụng</TableHead>
-          <TableHead>IP</TableHead>
-          <TableHead className="text-right">Độ trễ</TableHead>
-          <TableHead className="pr-5 md:pr-6">Kết quả</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
+    <>
+      <div className="hidden md:block">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5 md:pl-6">Thời gian</TableHead>
+              {showKey ? <TableHead>Khoá · người dùng</TableHead> : null}
+              <TableHead>Thao tác</TableHead>
+              <TableHead>Ứng dụng</TableHead>
+              <TableHead>IP</TableHead>
+              <TableHead className="text-right">Độ trễ</TableHead>
+              <TableHead className="pr-5 md:pr-6">Kết quả</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((l) => (
+              <TableRow key={l.id}>
+                <TableCell className="pl-5 font-mono text-xs whitespace-nowrap md:pl-6">
+                  {formatDateTime(l.createdAt)}
+                </TableCell>
+                {showKey ? (
+                  <TableCell>
+                    <Link
+                      prefetch={false}
+                      href={`/admin/mcp/${l.key.id}`}
+                      className="font-mono text-xs hover:text-primary"
+                    >
+                      {l.key.prefix}…
+                    </Link>
+                    <span className="block max-w-56 truncate text-xs text-muted-foreground">{l.user.email || "-"}</span>
+                  </TableCell>
+                ) : null}
+                <TableCell>
+                  <span className="text-sm">{l.tool ? toolTitle(l.tool) : l.method}</span>
+                  {l.tool ? <span className="block font-mono text-[11px] text-muted-foreground">{l.tool}</span> : null}
+                </TableCell>
+                <TableCell className="max-w-40 truncate text-sm" title={l.client ?? undefined}>
+                  {l.client ?? <span className="text-muted-foreground">-</span>}
+                </TableCell>
+                <TableCell className="font-mono text-xs text-muted-foreground">{l.ip}</TableCell>
+                <TableCell className="text-right font-mono text-xs">{formatDuration(l.latencyMs)}</TableCell>
+                <TableCell className="pr-5 md:pr-6">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <LogStatusBadge status={l.status} />
+                    {l.errorCode ? (
+                      <span className="text-xs text-muted-foreground" title={l.errorCode}>
+                        {errorCodeText(l.errorCode)}
+                      </span>
+                    ) : null}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <ul className="flex flex-col divide-y md:hidden">
         {rows.map((l) => (
-          <TableRow key={l.id}>
-            <TableCell className="pl-5 font-mono text-xs whitespace-nowrap md:pl-6">
-              {formatDateTime(l.createdAt)}
-            </TableCell>
+          <li key={l.id} className="flex flex-col gap-1 px-5 py-3 text-sm">
+            <span className="flex items-start justify-between gap-2">
+              <span className="min-w-0 font-medium">{l.tool ? toolTitle(l.tool) : l.method}</span>
+              <LogStatusBadge status={l.status} />
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {formatDateTime(l.createdAt)} · {l.client ?? "Không rõ ứng dụng"} · {formatDuration(l.latencyMs)}
+            </span>
             {showKey ? (
-              <TableCell>
-                <Link prefetch={false} href={`/admin/mcp/${l.key.id}`} className="font-mono text-xs hover:text-primary">
+              <span className="flex min-w-0 items-center gap-2 text-xs">
+                <Link prefetch={false} href={`/admin/mcp/${l.key.id}`} className="font-mono hover:text-primary">
                   {l.key.prefix}…
                 </Link>
-                <span className="block max-w-56 truncate text-xs text-muted-foreground">{l.user.email || "-"}</span>
-              </TableCell>
+                <span className="truncate text-muted-foreground">{l.user.email || "-"}</span>
+              </span>
             ) : null}
-            <TableCell>
-              <span className="text-sm">{l.tool ? toolTitle(l.tool) : l.method}</span>
-              {l.tool ? <span className="block font-mono text-[11px] text-muted-foreground">{l.tool}</span> : null}
-            </TableCell>
-            <TableCell className="max-w-40 truncate text-sm" title={l.client ?? undefined}>
-              {l.client ?? <span className="text-muted-foreground">-</span>}
-            </TableCell>
-            <TableCell className="font-mono text-xs text-muted-foreground">{l.ip}</TableCell>
-            <TableCell className="text-right font-mono text-xs">{formatDuration(l.latencyMs)}</TableCell>
-            <TableCell className="pr-5 md:pr-6">
-              <div className="flex flex-wrap items-center gap-1">
-                <LogStatusBadge status={l.status} />
-                {l.errorCode ? (
-                  <span className="font-mono text-[11px] text-muted-foreground" title={l.errorCode}>
-                    {errorCodeText(l.errorCode)}
-                  </span>
-                ) : null}
-              </div>
-            </TableCell>
-          </TableRow>
+            {l.errorCode ? (
+              <span className="text-xs text-destructive" title={l.errorCode}>
+                {errorCodeText(l.errorCode)}
+              </span>
+            ) : null}
+          </li>
         ))}
-      </TableBody>
-    </Table>
+      </ul>
+    </>
   );
 }

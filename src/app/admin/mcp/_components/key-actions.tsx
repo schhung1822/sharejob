@@ -3,8 +3,10 @@
 import * as React from "react";
 import type { McpKeyStatus } from "@prisma/client";
 import { Activity03Icon, CancelCircleIcon, LockIcon, SquareUnlock02Icon, ViewIcon } from "@hugeicons/core-free-icons";
-import { ConfirmDialog, MoreMenu } from "@/components/dialogs";
+import { ConfirmDialog, MoreMenu, ResponsiveDialog } from "@/components/dialogs";
+import { Button } from "@/components/ui/button";
 import { revokeKey, suspendKey, unsuspendKey } from "@/server/mcp/admin";
+import { Icon } from "@/components/icon";
 import { TextAreaField, useAction } from "../../_components/client";
 
 type KeyRef = { id: string; prefix: string; status: McpKeyStatus };
@@ -24,7 +26,7 @@ export function KeyActionsMenu({
   label?: string;
   links?: boolean;
 }) {
-  const { run } = useAction();
+  const { pending, run } = useAction();
   const [dialog, setDialog] = React.useState<null | "suspend" | "revoke">(null);
   const [reason, setReason] = React.useState("");
   const [error, setError] = React.useState<string | undefined>();
@@ -59,43 +61,69 @@ export function KeyActionsMenu({
   items.push(...actions);
   if (!items.length) return null;
 
-  const confirm = async () => {
-    const fn = dialog === "revoke" ? revokeKey : suspendKey;
-    const r = await run(() => fn({ id: keyRef.id, reason }));
-    if (!r.ok) setError(r.fieldErrors?.reason);
-    return r.ok;
-  };
+  const reasonField = (
+    <TextAreaField
+      id={`reason-${keyRef.id}`}
+      label="Lý do"
+      rows={3}
+      maxLength={300}
+      value={reason}
+      error={error}
+      hint="Ghi ngắn gọn, không ghi email, số điện thoại hay thông tin cá nhân. Lý do được lưu vào nhật ký kiểm toán."
+      placeholder="VD: Dùng từ quá nhiều IP, nghi chia sẻ khoá"
+      onChange={(e) => {
+        setReason(e.target.value);
+        setError(undefined);
+      }}
+    />
+  );
 
   return (
     <>
-      <MoreMenu label={label} items={items} />
-      <ConfirmDialog
-        open={dialog !== null}
-        onOpenChange={(o) => !o && setDialog(null)}
-        title={dialog === "revoke" ? `Thu hồi khoá ${keyRef.prefix}…?` : `Tạm khoá ${keyRef.prefix}…?`}
-        description={
-          dialog === "revoke"
-            ? "Khoá bị vô hiệu vĩnh viễn, không mở lại được. Ứng viên cần tạo khoá mới để kết nối lại."
-            : "Ứng dụng AI dùng khoá này sẽ bị từ chối cho tới khi bạn mở khoá. Ứng viên thấy trạng thái tạm khoá."
+      <MoreMenu label={label} ariaLabel={`Thao tác cho khoá ${keyRef.prefix}…`} items={items} />
+      {/* Tạm khoá: đảo ngược được nên dùng nút viền cảnh báo, không dùng nút chính */}
+      <ResponsiveDialog
+        open={dialog === "suspend"}
+        onOpenChange={(o) => !o && !pending && setDialog(null)}
+        title={`Tạm khoá ${keyRef.prefix}…?`}
+        description="Ứng dụng AI dùng khoá này sẽ bị từ chối cho tới khi bạn mở khoá. Ứng viên thấy trạng thái tạm khoá."
+        footer={
+          <>
+            <Button variant="outline" size="lg" onClick={() => setDialog(null)} disabled={pending}>
+              Huỷ
+            </Button>
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={pending || reason.trim().length < 3}
+              className="border-warning/50 bg-warning/10 text-warning-foreground hover:bg-warning/20"
+              onClick={async () => {
+                const r = await run(() => suspendKey({ id: keyRef.id, reason }));
+                if (r.ok) setDialog(null);
+                else setError(r.fieldErrors?.reason);
+              }}
+            >
+              <Icon icon={LockIcon} /> {pending ? "Đang xử lý..." : "Tạm khoá"}
+            </Button>
+          </>
         }
-        confirmLabel={dialog === "revoke" ? "Thu hồi khoá" : "Tạm khoá"}
-        destructive={dialog === "revoke"}
-        onConfirm={confirm}
       >
-        <TextAreaField
-          id={`reason-${keyRef.id}`}
-          label="Lý do"
-          rows={3}
-          maxLength={300}
-          value={reason}
-          error={error}
-          hint="Ghi ngắn gọn, không ghi email, số điện thoại hay thông tin cá nhân. Lý do được lưu vào nhật ký kiểm toán."
-          placeholder="VD: Dùng từ quá nhiều IP, nghi chia sẻ khoá"
-          onChange={(e) => {
-            setReason(e.target.value);
-            setError(undefined);
-          }}
-        />
+        <div className="pb-2">{reasonField}</div>
+      </ResponsiveDialog>
+      <ConfirmDialog
+        open={dialog === "revoke"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title={`Thu hồi khoá ${keyRef.prefix}…?`}
+        description="Khoá bị vô hiệu vĩnh viễn, không mở lại được. Ứng viên cần tạo khoá mới để kết nối lại."
+        confirmLabel="Thu hồi khoá"
+        reauth
+        onConfirm={async (code) => {
+          const r = await run(() => revokeKey({ id: keyRef.id, reason, code: code ?? "" }));
+          if (!r.ok) setError(r.fieldErrors?.reason);
+          return r.ok;
+        }}
+      >
+        {reasonField}
       </ConfirmDialog>
     </>
   );

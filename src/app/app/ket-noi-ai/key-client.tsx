@@ -20,40 +20,41 @@ import { Icon } from "@/components/icon";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useConnect } from "./connect-client";
+import { safeCall } from "./safe-call";
 import { KEY_STATE_LABELS, maskedConnectionUrl, usagePercent, type KeyState, type KeyView } from "./key-view";
 
 /* ---------------- hành động dùng chung ---------------- */
 
 function useKeyActions() {
   const router = useRouter();
-  const { setUrl } = useConnect();
-  const [pending, setPending] = React.useState<"create" | "regenerate" | "revoke" | null>(null);
+  const { setUrl, keyPending: pending, runKeyOp } = useConnect();
 
   const create = async () => {
-    setPending("create");
-    const r = await createMyKey();
-    setPending(null);
-    if (toastResult(r)) {
+    await runKeyOp("create", async () => {
+      const r = await safeCall(() => createMyKey());
+      if (!toastResult(r)) return;
       setUrl(r.data.keyId, r.data.url);
       router.refresh();
-    }
+    });
   };
   const regenerate = async (keyId: string) => {
-    setPending("regenerate");
-    const r = await regenerateMyKey({ keyId });
-    setPending(null);
-    if (!toastResult(r)) return false;
-    setUrl(r.data.keyId, r.data.url);
-    router.refresh();
-    return true;
+    const ok = await runKeyOp("regenerate", async () => {
+      const r = await safeCall(() => regenerateMyKey({ keyId }));
+      if (!toastResult(r)) return false;
+      setUrl(r.data.keyId, r.data.url);
+      router.refresh();
+      return true;
+    });
+    return ok ?? false;
   };
   const revoke = async (keyId: string) => {
-    setPending("revoke");
-    const r = await revokeMyKey({ keyId });
-    setPending(null);
-    if (!toastResult(r)) return false;
-    router.refresh();
-    return true;
+    const ok = await runKeyOp("revoke", async () => {
+      const r = await safeCall(() => revokeMyKey({ keyId }));
+      if (!toastResult(r)) return false;
+      router.refresh();
+      return true;
+    });
+    return ok ?? false;
   };
   return { pending, create, regenerate, revoke };
 }
@@ -95,14 +96,14 @@ export function HeaderAction({
   if (regenerateKeyId && eligible) {
     return (
       <Button variant="brand" size="lg" disabled={pending !== null} onClick={() => void regenerate(regenerateKeyId)}>
-        <Icon icon={ArrowReloadHorizontalIcon} /> {pending ? "Đang tạo..." : "Tạo lại khoá"}
+        <Icon icon={ArrowReloadHorizontalIcon} /> {pending === "regenerate" ? "Đang tạo..." : "Tạo lại khoá"}
       </Button>
     );
   }
   if (canCreate && eligible) {
     return (
       <Button variant="brand" size="lg" disabled={pending !== null} onClick={() => void create()}>
-        <Icon icon={Key01Icon} /> {pending ? "Đang tạo..." : "Tạo khoá MCP"}
+        <Icon icon={Key01Icon} /> {pending === "create" ? "Đang tạo..." : "Tạo khoá MCP"}
       </Button>
     );
   }
@@ -188,7 +189,7 @@ function KeyCard({ k, endpoint, eligible }: { k: KeyView; endpoint: string; elig
                 <Button
                   type="button"
                   variant="outline"
-                  size="icon-sm"
+                  size="icon-lg"
                   disabled={busy}
                   aria-label={shown ? "Ẩn URL kết nối" : "Hiện URL kết nối"}
                   title={shown ? "Ẩn" : "Hiện"}
@@ -199,7 +200,7 @@ function KeyCard({ k, endpoint, eligible }: { k: KeyView; endpoint: string; elig
                 <Button
                   type="button"
                   variant="outline"
-                  size="icon-sm"
+                  size="icon-lg"
                   disabled={busy}
                   aria-label="Sao chép URL kết nối"
                   title="Sao chép"

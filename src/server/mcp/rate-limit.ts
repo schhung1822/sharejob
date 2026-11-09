@@ -76,14 +76,16 @@ export function resetMemoryRateLimits() {
 /* ---------------- API ---------------- */
 
 /**
- * Ghi nhận `amount` lượt trong cửa sổ và kiểm tra hạn mức. Lượt bị từ chối vẫn được đếm
- * (client spam tiếp vẫn bị chặn tới hết cửa sổ).
+ * Ghi nhận `amount` lượt trong cửa sổ và kiểm tra hạn mức.
+ * - Mặc định lượt bị từ chối vẫn được đếm (hạn mức phút: client spam tiếp vẫn bị chặn tới hết cửa sổ).
+ * - `refundOnReject`: lượt bị từ chối được hoàn lại (hạn mức ngày: chỉ lượt thật sự chạy mới tốn quota,
+ *   khớp với số "đã dùng hôm nay" trên trang ứng viên/Admin).
  */
 export async function hitRateLimit(
   keyId: string,
   window: RateWindow,
   limit: number,
-  opts: { amount?: number; now?: Date } = {},
+  opts: { amount?: number; now?: Date; refundOnReject?: boolean } = {},
 ): Promise<RateResult> {
   const now = opts.now ?? new Date();
   const amount = Math.max(1, opts.amount ?? 1);
@@ -105,6 +107,11 @@ export async function hitRateLimit(
     count = memoryIncr(key, amount, info.expiresAt, now.getTime());
   }
   const ok = count <= limit;
+  if (!ok && opts.refundOnReject) {
+    if (redis) await redis.decrby(key, amount).catch(() => console.error("[mcp]", "rate_limit_redis_error"));
+    else memoryIncr(key, -amount, info.expiresAt, now.getTime());
+    count -= amount;
+  }
   return { ok, count, limit, retryAfterSec: ok ? 0 : info.retryAfterSec };
 }
 

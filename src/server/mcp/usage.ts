@@ -132,6 +132,7 @@ export async function checkAbuse(keyId: string, ipHash: string): Promise<boolean
       targetType: "mcp_key",
       targetId: keyId,
       meta: { distinctIps: count, threshold: cfg.maxIpsPerDay },
+      ip: null, // thao tác hệ thống: không lưu IP của client MCP
     });
   } catch {
     console.error("[mcp]", "audit_failed");

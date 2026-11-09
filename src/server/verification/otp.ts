@@ -73,12 +73,32 @@ export function otpTarget(channel: VerificationChannel, raw: string): { value: s
   return { value, hash: phoneHash(value) };
 }
 
+export type OtpRowState = "missing" | "consumed" | "expired" | "exhausted" | "ok";
+
+/**
+ * Trạng thái của mã MỚI NHẤT (user + kênh). Chỉ mã mới nhất được xét - không bao giờ lùi về mã cũ hơn,
+ * kể cả khi mã mới nhất đã dùng / hết hạn / hết lượt thử.
+ */
+export function otpRowState(
+  row: { consumedAt: Date | null; expiresAt: Date; attempts: number } | null | undefined,
+  maxAttempts: number,
+  now: Date = new Date(),
+): OtpRowState {
+  if (!row) return "missing";
+  if (row.consumedAt) return "consumed";
+  if (isOtpExpired(row.expiresAt, now)) return "expired";
+  if (attemptsLeft(row.attempts, maxAttempts) === 0) return "exhausted";
+  return "ok";
+}
+
 /* ---------------- DB ---------------- */
 
 export type IssuedOtp = { id: string; code: string; expiresAt: Date; ttlMinutes: number; cooldownSec: number };
 
 /**
  * Kiểm tra giới hạn, vô hiệu mã cũ, tạo mã mới. Trả mã gốc để gửi đi (KHÔNG log).
+ * Chạy trong transaction có advisory lock theo (user, kênh) và theo địa chỉ nhận, nên các yêu cầu
+ * gửi song song được xếp hàng và kiểm tra lại cooldown / số lần gửi - không thể có 2 mã sống cùng lúc.
  * Ném ActionError (tiếng Việt) khi vượt giới hạn.
  */
 export async function issueOtp(input: {
@@ -89,48 +109,55 @@ export async function issueOtp(input: {
 }): Promise<IssuedOtp> {
   const cfg = await getSetting("verification");
   const { value, hash } = otpTarget(input.channel, input.target);
-  const now = new Date();
-  const since = new Date(now.getTime() - DAY_MS);
-
-  const [last, sentByUser, sentToTarget] = await Promise.all([
-    db.verificationCode.findFirst({
-      where: { userId: input.userId, channel: input.channel },
-      orderBy: { createdAt: "desc" },
-      select: { createdAt: true },
-    }),
-    db.verificationCode.count({
-      where: { userId: input.userId, channel: input.channel, createdAt: { gte: since } },
-    }),
-    db.verificationCode.count({ where: { targetHash: hash, createdAt: { gte: since } } }),
-  ]);
-
-  const wait = cooldownRemainingSec(last?.createdAt, cfg.resendCooldownSec, now);
-  if (wait > 0) throw new ActionError(`Bạn chờ ${formatNumber(wait)} giây rồi gửi lại mã nhé.`);
-  if (sentByUser >= cfg.maxSendsPerDay || sentToTarget >= cfg.maxSendsPerDay)
-    throw new ActionError("Bạn đã yêu cầu quá nhiều mã trong 24 giờ. Bạn thử lại vào ngày mai nhé.");
-
   const id = randomUUID();
   const code = generateOtp(cfg.otpLength);
-  const expiresAt = new Date(now.getTime() + cfg.otpTtlMinutes * 60_000);
+  const targetEnc = encrypt(value);
+  const ipHash = input.ip ? hmac(`ip:${input.ip}`) : null;
 
-  await db.$transaction([
-    db.verificationCode.updateMany({
+  const expiresAt = await db.$transaction(async (tx) => {
+    // Thứ tự khoá cố định (user+kênh trước, địa chỉ sau) để tránh deadlock.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`otp:${input.userId}:${input.channel}`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`otp-target:${hash}`}))`;
+
+    const now = new Date();
+    const since = new Date(now.getTime() - DAY_MS);
+    const [last, sentByUser, sentToTarget] = await Promise.all([
+      tx.verificationCode.findFirst({
+        where: { userId: input.userId, channel: input.channel },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { createdAt: true },
+      }),
+      tx.verificationCode.count({
+        where: { userId: input.userId, channel: input.channel, createdAt: { gte: since } },
+      }),
+      tx.verificationCode.count({ where: { targetHash: hash, createdAt: { gte: since } } }),
+    ]);
+
+    const wait = cooldownRemainingSec(last?.createdAt, cfg.resendCooldownSec, now);
+    if (wait > 0) throw new ActionError(`Bạn chờ ${formatNumber(wait)} giây rồi gửi lại mã nhé.`);
+    if (sentByUser >= cfg.maxSendsPerDay || sentToTarget >= cfg.maxSendsPerDay)
+      throw new ActionError("Bạn đã yêu cầu quá nhiều mã trong 24 giờ. Bạn thử lại vào ngày mai nhé.");
+
+    const exp = new Date(now.getTime() + cfg.otpTtlMinutes * 60_000);
+    await tx.verificationCode.updateMany({
       where: { userId: input.userId, channel: input.channel, consumedAt: null },
       data: { consumedAt: now },
-    }),
-    db.verificationCode.create({
+    });
+    await tx.verificationCode.create({
       data: {
         id,
         userId: input.userId,
         channel: input.channel,
         targetHash: hash,
-        targetEnc: encrypt(value),
+        targetEnc,
         codeHash: otpHash(id, code),
-        expiresAt,
-        ipHash: input.ip ? hmac(`ip:${input.ip}`) : null,
+        expiresAt: exp,
+        createdAt: now,
+        ipHash,
       },
-    }),
-  ]);
+    });
+    return exp;
+  });
 
   return { id, code, expiresAt, ttlMinutes: cfg.otpTtlMinutes, cooldownSec: cfg.resendCooldownSec };
 }
@@ -142,8 +169,30 @@ export async function discardOtp(id: string) {
 
 const EXPIRED_MSG = "Mã đã hết hạn hoặc không còn hiệu lực. Bạn gửi lại mã mới nhé.";
 
+function newestOtp(userId: string, channel: VerificationChannel) {
+  return db.verificationCode.findFirst({
+    where: { userId, channel },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      codeHash: true,
+      attempts: true,
+      expiresAt: true,
+      consumedAt: true,
+      createdAt: true,
+      targetEnc: true,
+      targetHash: true,
+    },
+  });
+}
+
+/** Vô hiệu mọi mã chưa dùng của user + kênh. */
+async function consumeAll(userId: string, channel: VerificationChannel, now: Date) {
+  await db.verificationCode.updateMany({ where: { userId, channel, consumedAt: null }, data: { consumedAt: now } });
+}
+
 /**
- * Kiểm tra mã người dùng nhập cho mã mới nhất còn hiệu lực của user + kênh.
+ * Kiểm tra mã người dùng nhập với mã MỚI NHẤT của user + kênh (không lùi về mã cũ).
  * Đúng → đánh dấu đã dùng, trả địa chỉ đã xác minh (mã hoá + hash).
  * Sai → tăng số lần thử (nguyên tử, không vượt maxAttempts kể cả khi gửi song song).
  */
@@ -154,15 +203,11 @@ export async function checkOtp(input: {
 }): Promise<{ targetEnc: string; targetHash: string }> {
   const cfg = await getSetting("verification");
   const code = normalizeOtpInput(input.code);
-  const row = await db.verificationCode.findFirst({
-    where: { userId: input.userId, channel: input.channel, consumedAt: null },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, codeHash: true, attempts: true, expiresAt: true, targetEnc: true, targetHash: true },
-  });
-  if (!row) throw new ActionError(EXPIRED_MSG);
   const now = new Date();
-  if (isOtpExpired(row.expiresAt, now) || attemptsLeft(row.attempts, cfg.maxAttempts) === 0) {
-    await db.verificationCode.updateMany({ where: { id: row.id, consumedAt: null }, data: { consumedAt: now } });
+  const row = await newestOtp(input.userId, input.channel);
+  const state = otpRowState(row, cfg.maxAttempts, now);
+  if (!row || state !== "ok") {
+    if (state === "expired" || state === "exhausted") await consumeAll(input.userId, input.channel, now);
     throw new ActionError(EXPIRED_MSG);
   }
 
@@ -171,12 +216,15 @@ export async function checkOtp(input: {
     where: { id: row.id, consumedAt: null, attempts: { lt: cfg.maxAttempts } },
     data: { attempts: { increment: 1 } },
   });
-  if (slot.count === 0) throw new ActionError(EXPIRED_MSG);
+  if (slot.count === 0) {
+    await consumeAll(input.userId, input.channel, now);
+    throw new ActionError(EXPIRED_MSG);
+  }
 
   if (!code || !otpMatches(row.id, code, row.codeHash)) {
     const left = attemptsLeft(row.attempts + 1, cfg.maxAttempts);
     if (left === 0) {
-      await db.verificationCode.updateMany({ where: { id: row.id, consumedAt: null }, data: { consumedAt: now } });
+      await consumeAll(input.userId, input.channel, now);
       throw new ActionError("Bạn đã nhập sai quá số lần cho phép. Bạn gửi lại mã mới nhé.");
     }
     throw new ActionError(`Mã chưa đúng. Bạn còn ${formatNumber(left)} lần thử.`);
@@ -190,17 +238,13 @@ export async function checkOtp(input: {
   return { targetEnc: row.targetEnc, targetHash: row.targetHash };
 }
 
-/** Mã đang chờ nhập (để trang hiển thị lại ô nhập mã + đếm ngược sau khi tải lại). */
+/** Mã đang chờ nhập (để trang hiển thị lại ô nhập mã + đếm ngược sau khi tải lại). Chỉ xét mã mới nhất. */
 export async function pendingOtp(
   userId: string,
   channel: VerificationChannel,
 ): Promise<{ resendInSec: number; targetEnc: string } | null> {
   const cfg = await getSetting("verification");
-  const row = await db.verificationCode.findFirst({
-    where: { userId, channel, consumedAt: null, expiresAt: { gt: new Date() } },
-    orderBy: { createdAt: "desc" },
-    select: { createdAt: true, attempts: true, targetEnc: true },
-  });
-  if (!row || attemptsLeft(row.attempts, cfg.maxAttempts) === 0) return null;
+  const row = await newestOtp(userId, channel);
+  if (!row || otpRowState(row, cfg.maxAttempts) !== "ok") return null;
   return { resendInSec: cooldownRemainingSec(row.createdAt, cfg.resendCooldownSec), targetEnc: row.targetEnc };
 }

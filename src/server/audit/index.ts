@@ -11,13 +11,19 @@ export async function audit(input: {
   targetType?: string;
   targetId?: string;
   meta?: Record<string, unknown>;
+  /** Ghi đè IP (có thuộc tính này → không đọc headers()); `null` = không lưu IP (vd thao tác hệ thống). */
+  ip?: string | null;
 }) {
   let ip: string | null = null;
-  try {
-    const h = await headers();
-    ip = clientIp(h);
-  } catch {
-    ip = null;
+  if ("ip" in input) {
+    ip = input.ip ?? null;
+  } else {
+    try {
+      const h = await headers();
+      ip = clientIp(h);
+    } catch {
+      ip = null;
+    }
   }
   await db.auditLog.create({
     data: {

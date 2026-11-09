@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/dialogs";
 import { resetUserVerification } from "@/server/mcp/admin";
 import { useAction } from "../../_components/client";
 
-/** Nút "Đặt lại xác minh" (SĐT / email) cho khối Xác minh & MCP - quyền mcp.manage. */
+/** Nút "Đặt lại xác minh" (SĐT / email) cho khối Xác minh và MCP - quyền mcp.manage. */
 export function VerificationReset({ userId, channel }: { userId: string; channel: "EMAIL" | "PHONE" }) {
   const { run } = useAction();
   const [open, setOpen] = React.useState(false);
@@ -28,7 +28,6 @@ export function VerificationReset({ userId, channel }: { userId: string; channel
             : "Ứng viên cần xác minh lại email. Khoá MCP bị từ chối cho tới khi xác minh xong (nếu cài đặt bắt buộc)."
         }
         confirmLabel="Đặt lại xác minh"
-        destructive={false}
         onConfirm={async () => (await run(() => resetUserVerification({ userId, channel }))).ok}
       />
     </>

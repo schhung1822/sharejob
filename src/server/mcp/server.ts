@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { redactText } from "@/lib/redact";
 import { getSetting } from "@/server/settings";
 import { DEFAULT_MCP_PROMPTS, MCP_TOOL_NAMES, MCP_TOOLS, PROMPT_ARG_LABELS, promptArgs } from "./catalog";
 import { TOOL_DEFS, type ToolContext } from "./tools";
@@ -22,8 +23,25 @@ export function fillPrompt(content: string, args: Record<string, unknown>): stri
     .trim();
 }
 
+/** Giới hạn ký tự cho tham số prompt (ngoài `jd`, dùng ai.maxJdChars). */
+export const PROMPT_ARG_MAX = 300;
+
+/**
+ * Làm sạch giá trị tham số prompt do client gửi: che thông tin liên hệ (redactText) + cắt độ dài.
+ * `jd` tối đa `maxJdChars`, các tham số khác tối đa PROMPT_ARG_MAX.
+ */
+export function sanitizePromptArgs(values: Record<string, unknown>, maxJdChars: number): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, v] of Object.entries(values)) {
+    if (typeof v !== "string") continue;
+    const max = name === "jd" ? maxJdChars : PROMPT_ARG_MAX;
+    out[name] = redactText(v.trim().slice(0, max)).slice(0, max);
+  }
+  return out;
+}
+
 export async function buildMcpServer(ctx: McpRequestContext): Promise<McpServer> {
-  const [cfg, site] = await Promise.all([getSetting("mcp"), getSetting("site")]);
+  const [cfg, site, ai] = await Promise.all([getSetting("mcp"), getSetting("site"), getSetting("ai")]);
   const toolCtx: ToolContext = { baseUrl: ctx.baseUrl, linkBack: cfg.linkBackToSite, siteName: site.name };
 
   const toolNames = MCP_TOOL_NAMES.filter((n) => cfg.tools[n]?.enabled !== false);
@@ -66,7 +84,12 @@ export async function buildMcpServer(ctx: McpRequestContext): Promise<McpServer>
     );
     const render = (values: Record<string, unknown>) => ({
       description: p.description || undefined,
-      messages: [{ role: "user" as const, content: { type: "text" as const, text: fillPrompt(p.content, values) } }],
+      messages: [
+        {
+          role: "user" as const,
+          content: { type: "text" as const, text: fillPrompt(p.content, sanitizePromptArgs(values, ai.maxJdChars)) },
+        },
+      ],
     });
     if (args.length) {
       server.registerPrompt(p.name, { title: p.title, description: p.description, argsSchema }, (values) =>

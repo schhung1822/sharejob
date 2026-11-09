@@ -152,7 +152,7 @@ export function KeysView({
                     <th className="px-4 py-3">Khoá</th>
                     <th className="px-3 py-3">Người dùng</th>
                     <th className="px-3 py-3">Trạng thái</th>
-                    <th className="px-3 py-3">Tạo lúc</th>
+                    <th className="px-3 py-3">Ngày tạo</th>
                     <th className="px-3 py-3">Dùng gần nhất</th>
                     <th className="px-3 py-3 text-right">Hôm nay</th>
                     <th className="px-3 py-3 text-right">IP · 24 giờ</th>
@@ -213,7 +213,12 @@ export function KeysView({
                         </span>
                         <span className="text-muted-foreground">
                           /{formatNumber(r.dailyLimit)}
-                          {r.ownLimit ? "*" : ""}
+                          {r.ownLimit ? (
+                            <>
+                              <span aria-hidden>*</span>
+                              <span className="sr-only"> (hạn mức riêng)</span>
+                            </>
+                          ) : null}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-right">
@@ -237,12 +242,18 @@ export function KeysView({
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[13px] font-semibold">{r.prefix}…</span>
                       <KeyStatusBadge status={r.status} expired={r.expired} />
+                      {r.user.locked ? <ToneBadge tone="danger">TK đã khoá</ToneBadge> : null}
                       {r.suspicious ? (
                         <ToneBadge tone="warning">
                           <Icon icon={Alert02Icon} size={12} /> {r.ips24} IP
                         </ToneBadge>
                       ) : null}
                     </span>
+                    {r.statusReason && r.status !== "ACTIVE" ? (
+                      <span className="truncate text-xs text-muted-foreground" title={r.statusReason}>
+                        Lý do: {r.statusReason}
+                      </span>
+                    ) : null}
                     <span className="truncate text-sm">{r.user.name}</span>
                     <span className="truncate text-xs text-muted-foreground">{r.user.email}</span>
                     <span className="text-xs text-muted-foreground" suppressHydrationWarning>

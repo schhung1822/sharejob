@@ -1,9 +1,12 @@
-import { Activity03Icon } from "@hugeicons/core-free-icons";
+import Link from "next/link";
+import { Activity03Icon, Key01Icon, Settings02Icon } from "@hugeicons/core-free-icons";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/server/auth/session";
 import { can } from "@/server/auth/rbac";
 import { LOG_PAGE_SIZE, listLogs } from "@/server/mcp/admin-queries";
 import { EmptyState, PageHeader, Panel } from "@/components/page";
+import { MoreMenu } from "@/components/dialogs";
+import { Button } from "@/components/ui/button";
 import { TrendChart } from "../../_components/trend-chart";
 import { Pagination, parsePage } from "../../_components/ui";
 import { LogTable } from "../_components/shared";
@@ -48,6 +51,16 @@ export default async function McpLogsPage({ searchParams }: { searchParams: Prom
       <PageHeader
         title="Nhật ký MCP"
         description="Mọi lượt gọi MCP: công cụ, ứng dụng AI, kết quả và độ trễ. Không lưu nội dung người dùng gửi."
+        more={
+          <MoreMenu
+            items={[
+              { label: "Xem khoá MCP", icon: Key01Icon, href: "/admin/mcp" },
+              ...(can(viewer.admin.role, "mcp.manage")
+                ? [{ label: "Mở cài đặt MCP", icon: Settings02Icon, href: "/admin/mcp/cai-dat" }]
+                : []),
+            ]}
+          />
+        }
       />
       <LogFilters
         params={sp}
@@ -73,10 +86,19 @@ export default async function McpLogsPage({ searchParams }: { searchParams: Prom
                 ? "Bạn thử bỏ bớt điều kiện hoặc mở rộng khoảng ngày."
                 : "Lượt gọi xuất hiện khi ứng viên kết nối ứng dụng AI bằng khoá MCP."
             }
+            action={
+              filtered ? (
+                <Button asChild variant="outline" size="lg">
+                  <Link href="/admin/mcp/nhat-ky">Xoá bộ lọc</Link>
+                </Button>
+              ) : undefined
+            }
           />
         )}
       </Panel>
-      <Pagination page={page} pageSize={LOG_PAGE_SIZE} total={data.total} basePath="/admin/mcp/nhat-ky" params={sp} />
+      {data.total > 0 ? (
+        <Pagination page={page} pageSize={LOG_PAGE_SIZE} total={data.total} basePath="/admin/mcp/nhat-ky" params={sp} />
+      ) : null}
     </>
   );
 }

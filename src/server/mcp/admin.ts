@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { ActionError, runAction } from "@/lib/action";
 import { redact } from "@/lib/redact";
 import { containsIdNumber } from "@/lib/sensitive-id";
-import { assertAdmin } from "@/server/auth/session";
+import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { getSetting, setSetting, settingSchemas, type SettingKey } from "@/server/settings";
 import { invalidateKeyCache } from "@/server/mcp/keys";
@@ -100,10 +100,12 @@ export async function unsuspendKey(input: { id: string }) {
   }, "Đã mở khoá.");
 }
 
-export async function revokeKey(input: { id: string; reason: string }) {
+/** Thu hồi khoá - thao tác nhạy cảm, bắt nhập mã 2FA. */
+export async function revokeKey(input: { id: string; reason: string; code: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("mcp.manage");
     const data = parse(z.object({ id: idSchema, reason: reasonSchema }), input);
+    await assertReauth(admin.id, input.code);
     const key = await db.mcpKey.findUnique({
       where: { id: data.id },
       select: { id: true, userId: true, status: true },
@@ -125,17 +127,20 @@ export async function revokeKey(input: { id: string; reason: string }) {
   }, "Đã thu hồi khoá. Ứng viên cần tạo khoá mới để kết nối lại.");
 }
 
+/** Đổi hạn mức / hạn dùng của khoá - thao tác nhạy cảm, bắt nhập mã 2FA. */
 export async function setKeyLimits(input: {
   id: string;
   dailyLimit: number | string | null;
   perMinuteLimit: number | string | null;
   expiresAt: string | null;
+  code: string;
 }) {
   return runAction(async () => {
     const admin = await assertAdmin("mcp.manage");
     const r = normalizeKeyLimits(input);
     if (!r.ok)
       throw new ActionError("Thông tin chưa hợp lệ. Bạn kiểm tra lại các trường được đánh dấu.", r.fieldErrors);
+    await assertReauth(admin.id, input.code);
     const key = await db.mcpKey.findUnique({ where: { id: r.data.id }, select: { id: true, userId: true } });
     if (!key) throw new ActionError("Không tìm thấy khoá.");
     await db.mcpKey.update({

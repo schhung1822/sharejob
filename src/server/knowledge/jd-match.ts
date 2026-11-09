@@ -394,6 +394,41 @@ function looksLikeTool(t: string): boolean {
   return hasInnerUpper || hasSymbolOrDigit;
 }
 
+/** Ký tự thuộc cùng 1 "từ" thô (tên tài khoản như thao.nguyen92, HR_LinhTran, a@b). */
+const RAW_WORD_CHAR = /[^\s,;()[\]{}"'<>|]/;
+/** Nhãn đứng trước tên tài khoản / mã số liên hệ (so khớp không dấu, không phân biệt hoa thường). */
+const HANDLE_LABEL_RE = /(?:^|[^a-z0-9])(skype|telegram|zalo|facebook|fb|id|mst|stk|tk|ig|instagram)\s*[:.#=-]?\s*$/;
+/** Bản thân nhãn liên hệ (SKYPE, ZALO...) không phải công cụ. */
+const CONTACT_LABELS = new Set([
+  "skype",
+  "telegram",
+  "zalo",
+  "facebook",
+  "fb",
+  "id",
+  "mst",
+  "stk",
+  "tk",
+  "ig",
+  "instagram",
+]);
+
+/**
+ * Từ có dạng tên tài khoản / mã định danh (redact có thể bỏ sót) → không đưa vào danh sách công cụ.
+ * Dấu hiệu: có "_" hoặc "@", có "." ngay trước chữ số, kết thúc bằng ≥ 2 chữ số, hoặc đứng ngay sau
+ * nhãn skype/telegram/zalo/facebook/fb/id/mst/stk/tk/ig/instagram.
+ */
+function looksLikeHandle(text: string, index: number, length: number, term: string): boolean {
+  let start = index;
+  let end = index + length;
+  while (start > 0 && RAW_WORD_CHAR.test(text[start - 1])) start--;
+  while (end < text.length && RAW_WORD_CHAR.test(text[end])) end++;
+  const word = text.slice(start, end).replace(/[.:!?-]+$/, "");
+  if (/[_@]/.test(word) || /\.\d/.test(word) || /\d{2,}$/.test(word) || /\d{2,}$/.test(term)) return true;
+  const before = foldVi(text.slice(Math.max(0, start - 30), start));
+  return HANDLE_LABEL_RE.test(before);
+}
+
 /** Công cụ / kỹ năng tiếng Anh xuất hiện trong JD (từ điển + từ có dạng tên công nghệ như AWS, Node.js, C#). */
 export function extractTools(jd: string, normText = normalizedText(jd), max = 25): string[] {
   const found = new Map<string, string>(); // khoá chuẩn hoá → tên hiển thị
@@ -412,6 +447,8 @@ export function extractTools(jd: string, normText = normalizedText(jd), max = 25
   for (const m of jd.matchAll(ASCII_TERM_RE)) {
     const term = m[1].replace(/[.\-/]+$/, "");
     if (!looksLikeTool(term)) continue;
+    if (CONTACT_LABELS.has(term.toLowerCase())) continue;
+    if (looksLikeHandle(jd, m.index ?? 0, m[0].length, term)) continue;
     const key = normalizePhrase(term);
     if (!key || found.has(key)) continue;
     if (Array.from(found.keys()).some((k) => ` ${k} `.includes(` ${key} `))) continue;

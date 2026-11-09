@@ -9,6 +9,7 @@ import { PageHeader, Panel, StatusDot } from "@/components/page";
 import { cn } from "@/lib/utils";
 import { GeneralForm, SettingsGroupForm, ToolsForm } from "./settings-forms";
 import { PromptsEditor } from "./prompts-editor";
+import { SettingsTabs } from "./unsaved";
 
 export const metadata = { title: "Cài đặt MCP" };
 export const dynamic = "force-dynamic";
@@ -145,15 +146,15 @@ export default async function McpSettingsPage({
               label: "Coi email đăng nhập Google / link một lần là đã xác minh",
               type: "bool",
             },
-            { key: "otpLength", label: "Độ dài mã OTP", type: "number", hint: "Từ 4 đến 8 chữ số." },
+            { key: "otpLength", label: "Độ dài mã OTP", type: "number", hint: "Từ 6 đến 8 chữ số." },
             { key: "otpTtlMinutes", label: "Mã hết hạn sau (phút)", type: "number", hint: "Từ 1 đến 30." },
-            { key: "maxAttempts", label: "Số lần nhập sai tối đa", type: "number", hint: "Từ 1 đến 10." },
+            { key: "maxAttempts", label: "Số lần nhập sai tối đa", type: "number", hint: "Từ 1 đến 5." },
             { key: "resendCooldownSec", label: "Chờ gửi lại (giây)", type: "number", hint: "Từ 10 đến 600." },
             {
               key: "maxSendsPerDay",
               label: "Số lần gửi mã/ngày",
               type: "number",
-              hint: "Theo ứng viên và theo số điện thoại. Từ 1 đến 50.",
+              hint: "Theo ứng viên và theo số điện thoại. Từ 1 đến 10.",
             },
           ]}
         />
@@ -243,30 +244,7 @@ export default async function McpSettingsPage({
         title="Cài đặt MCP"
         description="Kết nối AI qua MCP, xác minh ứng viên, công cụ, prompt soạn sẵn và kho tri thức. Mọi thay đổi được ghi nhật ký."
       />
-      <nav
-        aria-label="Nhóm cài đặt MCP"
-        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-4xl bg-muted p-1"
-      >
-        {TABS.map((t) => (
-          <Link
-            prefetch={false}
-            key={t.id}
-            href={`/admin/mcp/cai-dat?tab=${t.id}`}
-            aria-current={tab === t.id ? "page" : undefined}
-            className={cn(
-              "rounded-4xl px-4 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground",
-              tab === t.id && "bg-background text-foreground shadow-sm",
-            )}
-          >
-            {t.label}
-            {t.id === "chung" ? (
-              <span className="ml-1.5 inline-flex align-middle">
-                <StatusDot tone={mcp.enabled ? "success" : "muted"} />
-              </span>
-            ) : null}
-          </Link>
-        ))}
-      </nav>
+      <SettingsTabs tabs={TABS} active={tab} enabled={mcp.enabled} />
       {body}
     </>
   );

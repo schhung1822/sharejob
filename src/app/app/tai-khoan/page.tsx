@@ -128,7 +128,9 @@ export default async function AccountPage() {
       select: { id: true, type: true, granted: true, documentVersion: true, createdAt: true },
     }),
     getSetting("mcp"),
-    db.mcpKey.count({ where: { userId: viewer.id, status: "ACTIVE" } }),
+    db.mcpKey.count({
+      where: { userId: viewer.id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    }),
   ]);
 
   const displayName = profile?.fullName || viewer.name || viewer.email;

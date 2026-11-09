@@ -175,7 +175,7 @@ async function handlePost(req: Request, started: number): Promise<Response> {
   }
   if (meta.toolCalls > 0) {
     const daily = key.dailyLimit ?? cfg.dailyLimit;
-    const day = await hitRateLimit(key.keyId, "day", daily, { amount: meta.toolCalls });
+    const day = await hitRateLimit(key.keyId, "day", daily, { amount: meta.toolCalls, refundOnReject: true });
     if (!day.ok) {
       log(key, { status: "rate_limited", errorCode: "daily_limit" });
       return rpcError(

@@ -107,11 +107,12 @@ export const settingSchemas = {
   verification: z.object({
     /** Đăng nhập bằng Google / link một lần = email đã được xác minh. */
     trustSignInEmail: z.boolean().default(true),
-    otpLength: z.number().int().min(4).max(8).default(6),
+    // Giới hạn chặt để không cấu hình nhầm thành dễ dò mã: ≥6 số, ≤5 lần thử, ≤10 lần gửi/ngày
+    otpLength: z.number().int().min(6).max(8).default(6),
     otpTtlMinutes: z.number().int().min(1).max(30).default(5),
-    maxAttempts: z.number().int().min(1).max(10).default(5),
+    maxAttempts: z.number().int().min(1).max(5).default(5),
     resendCooldownSec: z.number().int().min(10).max(600).default(60),
-    maxSendsPerDay: z.number().int().min(1).max(50).default(5),
+    maxSendsPerDay: z.number().int().min(1).max(10).default(5),
   }),
   /** Kho tri thức & nhập liệu bằng AI - Admin › Tri thức. */
   knowledge: z.object({

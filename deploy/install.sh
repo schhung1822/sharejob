@@ -191,6 +191,17 @@ setup_host_nginx() {
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection \"upgrade\";
         proxy_read_timeout 120s;
+    }
+    # Endpoint MCP: URL chứa khoá (?key=...) - không ghi access log
+    location = /mcp {
+        access_log off;
+        proxy_pass http://127.0.0.1:$WEB_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
     }"
   if [[ "$MODE" == "2" ]]; then
     mkdir -p "$ssl_dir"; read_origin_cert "$ssl_dir/$DOMAIN"

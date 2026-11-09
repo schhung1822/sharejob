@@ -4,8 +4,8 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Copy01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Icon } from "@/components/icon";
-import { cn } from "@/lib/utils";
 import { useConnect } from "./connect-client";
 import { fillUrl } from "./key-view";
 
@@ -136,6 +136,7 @@ function CodeBlock({ snippet, url }: { snippet: Snippet; url: string | null }) {
           variant="ghost"
           size="sm"
           disabled={busy}
+          aria-label={`Sao chép ${snippet.label}`}
           onClick={async () => {
             let real = url;
             if (!real && primaryKeyId) {
@@ -161,53 +162,44 @@ function CodeBlock({ snippet, url }: { snippet: Snippet; url: string | null }) {
 export function ConnectGuide({ siteName }: { siteName: string }) {
   const { primaryKeyId, urls } = useConnect();
   const guides = React.useMemo(() => buildGuides(siteName), [siteName]);
-  const [tab, setTab] = React.useState(guides[0].id);
-  const guide = guides.find((g) => g.id === tab) ?? guides[0];
   const url = primaryKeyId ? (urls[primaryKeyId] ?? null) : null;
 
   return (
     <div className="flex flex-col gap-4">
-      <div
-        role="tablist"
-        aria-label="Ứng dụng AI"
-        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-4xl bg-muted p-1"
-      >
-        {guides.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            role="tab"
-            id={`guide-tab-${g.id}`}
-            aria-selected={tab === g.id}
-            aria-controls="guide-panel"
-            onClick={() => setTab(g.id)}
-            className={cn(
-              "rounded-4xl px-4 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-              tab === g.id && "bg-background text-foreground shadow-sm",
-            )}
-          >
-            {g.label}
-          </button>
-        ))}
-      </div>
-
-      <div id="guide-panel" role="tabpanel" aria-labelledby={`guide-tab-${guide.id}`} className="flex flex-col gap-4">
-        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm marker:text-muted-foreground">
-          {guide.steps.map((s, i) => (
-            <li key={i}>{s}</li>
+      <Tabs defaultValue={guides[0].id} className="gap-4">
+        <TabsList aria-label="Ứng dụng AI" className="w-fit max-w-full justify-start overflow-x-auto">
+          {guides.map((g) => (
+            <TabsTrigger
+              key={g.id}
+              value={g.id}
+              // Radix đặt data-state="active" - ui/tabs.tsx chỉ style data-[active=true] nên bổ sung ở đây.
+              className="flex-none px-3 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm dark:data-[state=active]:border-input dark:data-[state=active]:bg-input/30"
+            >
+              {g.label}
+            </TabsTrigger>
           ))}
-        </ol>
-        {guide.snippets.map((s) => (
-          <CodeBlock key={s.label} snippet={s} url={url} />
+        </TabsList>
+
+        {guides.map((g) => (
+          <TabsContent key={g.id} value={g.id} className="flex flex-col gap-4">
+            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm marker:text-muted-foreground">
+              {g.steps.map((s, i) => (
+                <li key={i}>{s}</li>
+              ))}
+            </ol>
+            {g.snippets.map((s) => (
+              <CodeBlock key={s.label} snippet={s} url={url} />
+            ))}
+            {!url ? (
+              <p className="text-xs text-muted-foreground">
+                {primaryKeyId
+                  ? "Bấm Sao chép để điền sẵn URL kết nối thật của bạn."
+                  : "Tạo khoá MCP ở bước 3 để có URL kết nối."}
+              </p>
+            ) : null}
+          </TabsContent>
         ))}
-        {!url ? (
-          <p className="text-xs text-muted-foreground">
-            {primaryKeyId
-              ? "Bấm Sao chép để điền sẵn URL kết nối thật của bạn."
-              : "Tạo khoá MCP ở bước 3 để có URL kết nối."}
-          </p>
-        ) : null}
-      </div>
+      </Tabs>
 
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Icon icon={InformationCircleIcon} size={14} className="mt-px" />

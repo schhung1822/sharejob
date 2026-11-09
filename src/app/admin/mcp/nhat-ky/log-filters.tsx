@@ -94,7 +94,7 @@ export function LogFilters({
             variant="secondary"
             size="lg"
             onClick={() => setParam({ key: undefined, user: undefined })}
-            aria-label="Bỏ lọc theo khoá / người dùng"
+            aria-label={keyPrefix ? `Bỏ lọc khoá ${keyPrefix}…` : "Bỏ lọc một người dùng"}
           >
             {keyPrefix ? (
               <>
@@ -143,6 +143,7 @@ export function LogFilters({
           "Mọi loại",
         )}
         <TextField
+          key={`from-${params.from ?? ""}`}
           id="lf-from"
           label="Từ ngày"
           type="date"
@@ -150,6 +151,7 @@ export function LogFilters({
           onBlur={(e) => e.target.value !== (params.from ?? "") && setParam({ from: e.target.value || undefined })}
         />
         <TextField
+          key={`to-${params.to ?? ""}`}
           id="lf-to"
           label="Đến ngày"
           type="date"

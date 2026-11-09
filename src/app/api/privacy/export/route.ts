@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { decryptJson, decryptOptional } from "@/lib/crypto";
+import { decrypt, decryptJson, decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { getViewer } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
 import { audit } from "@/server/audit";
@@ -13,7 +13,7 @@ export async function GET() {
   const viewer = await getViewer();
   if (!viewer) return NextResponse.json({ error: "Bạn cần đăng nhập." }, { status: 401 });
 
-  const [user, profile, jobs, cvs, consents, requests, messages, mcpKeys] = await Promise.all([
+  const [user, profile, jobs, cvs, consents, requests, messages, mcpKeys, mcpUsage, otpCodes] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } } } }),
     getProfile(viewer.id),
     db.jobDescription.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" } }),
@@ -34,12 +34,35 @@ export async function GET() {
         name: true,
         status: true,
         statusReason: true,
+        statusChangedAt: true,
         createdAt: true,
         expiresAt: true,
         lastUsedAt: true,
         lastClient: true,
         totalCalls: true,
       },
+    }),
+    // Nhật ký gọi MCP: chỉ metadata (không có nội dung gửi qua MCP); bỏ ipHash (hash một chiều, không đọc được).
+    db.mcpUsageLog.findMany({
+      where: { userId: viewer.id },
+      orderBy: { createdAt: "desc" },
+      take: 5000,
+      select: {
+        createdAt: true,
+        method: true,
+        tool: true,
+        client: true,
+        status: true,
+        errorCode: true,
+        key: { select: { prefix: true } },
+      },
+    }),
+    // Mã xác minh: chỉ kênh + địa chỉ đã che + thời điểm (không bao giờ xuất codeHash).
+    db.verificationCode.findMany({
+      where: { userId: viewer.id },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      select: { channel: true, targetEnc: true, createdAt: true, expiresAt: true, consumedAt: true },
     }),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
@@ -71,7 +94,27 @@ export async function GET() {
       lastUsedAt: k.lastUsedAt,
       lastClient: k.lastClient,
       totalCalls: k.totalCalls,
+      statusChangedAt: k.statusChangedAt,
     })),
+    mcpUsage: mcpUsage.map((u) => ({
+      at: u.createdAt,
+      key: u.key.prefix,
+      method: u.method,
+      tool: u.tool,
+      client: u.client,
+      status: u.status,
+      errorCode: u.errorCode,
+    })),
+    verificationCodes: otpCodes.map((c) => {
+      const target = decrypt(c.targetEnc);
+      return {
+        channel: c.channel === "ZNS" ? "Zalo (SĐT)" : "Email",
+        target: c.channel === "ZNS" ? maskPhone(target) : maskEmail(target),
+        createdAt: c.createdAt,
+        expiresAt: c.expiresAt,
+        usedOrCancelledAt: c.consumedAt,
+      };
+    }),
     profile: profile ? { ...profile, avatar: profile.avatar ? "(ảnh đại diện đã lưu)" : null } : null,
     jobDescriptions: jobs.map((j) => ({
       id: j.id,

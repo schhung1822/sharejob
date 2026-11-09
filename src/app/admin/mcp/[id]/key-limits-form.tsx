@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { formatNumber } from "@/lib/format";
+import { ConfirmDialog } from "@/components/dialogs";
+import { formatDate, formatNumber, toDateInputValue } from "@/lib/format";
 import { setKeyLimits } from "@/server/mcp/admin";
 import { TextField, useAction } from "../../_components/client";
 
@@ -11,8 +12,11 @@ export function KeyLimitsForm({
   id,
   initial,
   defaults,
+  today,
 }: {
   id: string;
+  /** Ngày hôm nay (yyyy-MM-dd, giờ VN) do server tính - tránh lệch khi hydrate. */
+  today: string;
   initial: { dailyLimit: number | null; perMinuteLimit: number | null; expiresAt: string | null };
   defaults: { dailyLimit: number; perMinuteLimit: number };
 }) {
@@ -20,15 +24,15 @@ export function KeyLimitsForm({
     () => ({
       dailyLimit: initial.dailyLimit === null ? "" : String(initial.dailyLimit),
       perMinuteLimit: initial.perMinuteLimit === null ? "" : String(initial.perMinuteLimit),
-      expiresAt: initial.expiresAt
-        ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(initial.expiresAt))
-        : "",
+      expiresAt: initial.expiresAt ? toDateInputValue(initial.expiresAt) : "",
     }),
     [initial],
   );
   const [v, setV] = React.useState(start);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const { pending, run } = useAction();
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const expiresToday = Boolean(v.expiresAt) && v.expiresAt <= today;
   const dirty = JSON.stringify(v) !== JSON.stringify(start);
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setV((s) => ({ ...s, [k]: e.target.value }));
@@ -36,19 +40,16 @@ export function KeyLimitsForm({
   };
 
   return (
+    <>
     <form
       className="flex flex-col gap-4"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        const r = await run(() =>
-          setKeyLimits({
-            id,
-            dailyLimit: v.dailyLimit,
-            perMinuteLimit: v.perMinuteLimit,
-            expiresAt: v.expiresAt || null,
-          }),
-        );
-        setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
+        if (v.expiresAt && v.expiresAt < today) {
+          setErrors((s) => ({ ...s, expiresAt: "Ngày hết hạn phải từ hôm nay trở đi." }));
+          return;
+        }
+        setConfirmOpen(true);
       }}
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -78,6 +79,7 @@ export function KeyLimitsForm({
           id="lim-exp"
           label="Hết hạn vào ngày"
           type="date"
+          min={today}
           value={v.expiresAt}
           onChange={set("expiresAt")}
           error={errors.expiresAt || undefined}
@@ -97,5 +99,40 @@ export function KeyLimitsForm({
         ) : null}
       </div>
     </form>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={expiresToday ? "Khoá sẽ hết hạn ngay hôm nay?" : "Lưu hạn mức riêng?"}
+        description={
+          expiresToday
+            ? `Khoá ngừng hoạt động sau 23:59 hôm nay (${formatDate(new Date(`${v.expiresAt}T12:00:00+07:00`))}). Ứng viên sẽ phải tạo khoá mới.`
+            : "Thay đổi hạn mức hoặc hạn dùng của khoá cần xác thực 2 bước."
+        }
+        confirmLabel="Lưu hạn mức"
+        destructive={expiresToday}
+        reauth
+        onConfirm={async (code) => {
+          const r = await run(() =>
+            setKeyLimits({
+              id,
+              dailyLimit: v.dailyLimit,
+              perMinuteLimit: v.perMinuteLimit,
+              expiresAt: v.expiresAt || null,
+              code: code ?? "",
+            }),
+          );
+          if (r.ok) {
+            setErrors({});
+            return true;
+          }
+          // Lỗi trường: đóng hộp để thấy lỗi; sai mã 2FA: giữ hộp để nhập lại
+          if (r.fieldErrors && Object.keys(r.fieldErrors).length) {
+            setErrors(r.fieldErrors);
+            return true;
+          }
+          return false;
+        }}
+      />
+    </>
   );
 }

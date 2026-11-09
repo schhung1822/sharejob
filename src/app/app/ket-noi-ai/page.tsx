@@ -234,7 +234,7 @@ export default async function ConnectAiPage() {
             </ul>
           </Panel>
 
-          <Panel title="An toàn & quyền riêng tư">
+          <Panel title="An toàn và quyền riêng tư">
             <ul className="flex flex-col gap-3">
               <Bullet icon={SecurityCheckIcon}>
                 MCP <strong className="font-semibold">không đọc hồ sơ hay CV</strong> của bạn trên hệ thống. Hệ thống

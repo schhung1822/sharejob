@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Activity01Icon, Alert02Icon } from "@hugeicons/core-free-icons";
+import { Activity01Icon, Activity03Icon, Alert02Icon } from "@hugeicons/core-free-icons";
 import { requireAdmin } from "@/server/auth/session";
 import { can } from "@/server/auth/rbac";
 import { keyDetail } from "@/server/mcp/admin-queries";
-import { EmptyState, KpiCard, KpiGrid, PageHeader, Panel } from "@/components/page";
+import { EmptyState, KpiCard, KpiGrid, PageHeader, Panel, PrimaryLink } from "@/components/page";
 import { Icon } from "@/components/icon";
-import { formatDate, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
+import { formatDate, formatDateTime, formatNumber, formatRelative, toDateInputValue } from "@/lib/format";
 import { TrendChart } from "../../_components/trend-chart";
 import { InfoRow, ToneBadge } from "../../_components/ui";
 import { KeyActionsMenu } from "../_components/key-actions";
@@ -36,6 +36,11 @@ export default async function McpKeyDetailPage({ params }: { params: Promise<{ i
           </>
         }
         description={`${key.name} · của ${owner.name} · tạo ${formatDate(key.createdAt)}`}
+        action={
+          <PrimaryLink href={`/admin/mcp/nhat-ky?key=${key.id}`} icon={Activity03Icon}>
+            Xem nhật ký
+          </PrimaryLink>
+        }
         more={
           <KeyActionsMenu
             keyRef={{ id: key.id, prefix: key.prefix, status: key.status }}
@@ -53,7 +58,7 @@ export default async function McpKeyDetailPage({ params }: { params: Promise<{ i
             </ToneBadge>
           ) : null}
           {key.dailyLimit !== null || key.perMinuteLimit !== null ? (
-            <ToneBadge tone="info">Hạn mức riêng</ToneBadge>
+            <ToneBadge>Hạn mức riêng</ToneBadge>
           ) : null}
           {owner.locked ? <ToneBadge tone="danger">Tài khoản đã khoá</ToneBadge> : null}
         </div>
@@ -94,15 +99,6 @@ export default async function McpKeyDetailPage({ params }: { params: Promise<{ i
             title="Nhật ký gần nhất"
             description="Chỉ lưu thông tin kỹ thuật, không lưu nội dung người dùng gửi."
             bodyClassName="p-0 md:p-0 pb-2"
-            actions={
-              <Link
-                prefetch={false}
-                href={`/admin/mcp/nhat-ky?key=${key.id}`}
-                className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
-              >
-                Xem tất cả
-              </Link>
-            }
           >
             {d.recent.length ? (
               <div className="pt-3">
@@ -195,6 +191,7 @@ export default async function McpKeyDetailPage({ params }: { params: Promise<{ i
                 id={key.id}
                 initial={{ dailyLimit: key.dailyLimit, perMinuteLimit: key.perMinuteLimit, expiresAt: key.expiresAt }}
                 defaults={defaults}
+                today={toDateInputValue(new Date())}
               />
             ) : (
               <dl className="divide-y">

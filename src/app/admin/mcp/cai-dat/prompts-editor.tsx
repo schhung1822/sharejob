@@ -7,11 +7,13 @@ import { Switch } from "@/components/ui/switch";
 import { Icon } from "@/components/icon";
 import { EmptyState } from "@/components/page";
 import { ConfirmDialog, ResponsiveDialog } from "@/components/dialogs";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PROMPT_ARG_LABELS, promptArgs, type McpPromptDef } from "@/server/mcp/catalog";
 import { saveMcpSettings } from "@/server/mcp/admin";
 import { TextAreaField, TextField, useAction } from "../../_components/client";
 import { ToneBadge } from "../../_components/ui";
+import { SaveBar, useUnsavedGuard } from "./unsaved";
 
 const NAME_RE = /^[a-z0-9_-]{2,40}$/;
 const EMPTY: McpPromptDef = { name: "", title: "", description: "", content: "", enabled: true };
@@ -46,6 +48,7 @@ export function PromptsEditor({
   const [resetOpen, setResetOpen] = React.useState(false);
   const initialJson = JSON.stringify(initial);
   const dirty = JSON.stringify(items) !== initialJson;
+  useUnsavedGuard("prompts", dirty);
 
   // Sau khi lưu, server trả danh sách mới → đồng bộ lại
   React.useEffect(() => {
@@ -149,7 +152,7 @@ export function PromptsEditor({
                 <div className="flex flex-wrap items-center gap-1.5">
                   {args.length ? (
                     args.map((a) => (
-                      <ToneBadge key={a} tone="info">
+                      <ToneBadge key={a} tone="neutral">
                         <span className="font-mono">{a}</span>
                         {PROMPT_ARG_LABELS[a] ? ` · ${PROMPT_ARG_LABELS[a]}` : ""}
                       </ToneBadge>
@@ -180,7 +183,7 @@ export function PromptsEditor({
         />
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <SaveBar dirty={dirty}>
         <Button
           type="button"
           variant="brand"
@@ -208,7 +211,7 @@ export function PromptsEditor({
             <Icon icon={Undo02Icon} /> Khôi phục bộ mặc định
           </Button>
         ) : null}
-      </div>
+      </SaveBar>
 
       <ResponsiveDialog
         open={editing !== null}
@@ -222,7 +225,7 @@ export function PromptsEditor({
               Huỷ
             </Button>
             <Button variant="brand" size="lg" onClick={applyDraft}>
-              Xong
+              Áp dụng
             </Button>
           </>
         }
@@ -262,17 +265,17 @@ export function PromptsEditor({
               label="Nội dung"
               rows={12}
               maxLength={4000}
-              className="[&_textarea]:font-mono [&_textarea]:text-[13px]"
+              className="[&_textarea]:min-h-64 [&_textarea]:font-mono [&_textarea]:text-[13px]"
               value={editing.draft.content}
               error={draftErrors.content}
-              hint={`${editing.draft.content.length}/4000 ký tự. Nhắc AI không bịa dữ kiện về người dùng.`}
+              hint={`${formatNumber(editing.draft.content.length)}/${formatNumber(4000)} ký tự. Nhắc AI không bịa dữ kiện về người dùng.`}
               onChange={(e) => setDraft({ content: e.target.value })}
             />
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               Tham số nhận được:
               {draftArgs.length ? (
                 draftArgs.map((a) => (
-                  <ToneBadge key={a} tone="info">
+                  <ToneBadge key={a} tone="neutral">
                     <span className="font-mono">{a}</span>
                   </ToneBadge>
                 ))
