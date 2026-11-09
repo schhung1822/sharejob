@@ -28,6 +28,10 @@ const PERM_LABELS: Record<string, string> = {
   "admins.manage": "Quản lý quản trị viên",
   "settings.manage": "Cài đặt hệ thống",
   "audit.view": "Xem nhật ký kiểm toán",
+  "system.update": "Cập nhật hệ thống",
+  "knowledge.manage": "Quản lý kho tri thức",
+  "mcp.view": "Xem khoá & nhật ký MCP, tạm khoá key",
+  "mcp.manage": "Quản lý MCP (thu hồi key, hạn mức, cài đặt)",
 };
 
 export default async function AdminsPage() {

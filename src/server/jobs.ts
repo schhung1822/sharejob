@@ -32,6 +32,10 @@ export async function runJob<N extends JobName>(name: N, data: JobMap[N]): Promi
       const m = await import("@/server/maintenance");
       return m.dailyMaintenance();
     }
+    case "knowledge.extract": {
+      const m = await import("@/server/knowledge/ingest");
+      return m.extractKnowledgeJob((data as JobMap["knowledge.extract"]).sourceId);
+    }
     default:
       throw new Error(`Job không xác định: ${String(name)}`);
   }

@@ -2,6 +2,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { requireUser } from "@/server/auth/session";
 import { activeAnnouncements } from "@/server/content/announcements";
 import { db } from "@/lib/db";
+import { getSetting } from "@/server/settings";
 import { CookieBanner } from "@/components/cookie-banner";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
 
@@ -9,9 +10,10 @@ export const dynamic = "force-dynamic";
 
 export default async function CandidateLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireUser();
-  const [announcements, cvCount] = await Promise.all([
+  const [announcements, cvCount, mcp] = await Promise.all([
     activeAnnouncements("CANDIDATE"),
     db.cvDocument.count({ where: { userId: viewer.id } }),
+    getSetting("mcp"),
   ]);
   return (
     <AppShell
@@ -20,6 +22,7 @@ export default async function CandidateLayout({ children }: { children: React.Re
       permissions={[]}
       badges={{ cvCount }}
       announcements={announcements}
+      features={mcp.enabled ? ["mcp"] : []}
     >
       <MaintenanceBanner />
       {children}

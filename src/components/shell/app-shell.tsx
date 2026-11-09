@@ -122,6 +122,7 @@ export function AppShell({
   permissions,
   badges = {},
   announcements = [],
+  features = [],
   children,
 }: {
   area: "candidate" | "admin";
@@ -129,6 +130,8 @@ export function AppShell({
   permissions: string[];
   badges?: Record<string, number>;
   announcements?: ShellAnnouncement[];
+  /** Tính năng đang bật (vd "mcp") - mục menu có `feature` chỉ hiện khi tính năng đó bật. */
+  features?: string[];
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useResponsiveSidebar();
@@ -136,12 +139,19 @@ export function AppShell({
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const pathname = usePathname();
 
+  const featureKey = features.join(",");
   const groups = React.useMemo(() => {
     const source = area === "admin" ? ADMIN_NAV : CANDIDATE_NAV;
+    const on = new Set(featureKey ? featureKey.split(",") : []);
     return source
-      .map((g) => ({ ...g, items: g.items.filter((it) => !it.permission || permissions.includes(it.permission)) }))
+      .map((g) => ({
+        ...g,
+        items: g.items.filter(
+          (it) => (!it.permission || permissions.includes(it.permission)) && (!it.feature || on.has(it.feature)),
+        ),
+      }))
       .filter((g) => g.items.length > 0);
-  }, [area, permissions]);
+  }, [area, permissions, featureKey]);
   const current = bestMatch(pathname, groups);
 
   React.useEffect(() => {

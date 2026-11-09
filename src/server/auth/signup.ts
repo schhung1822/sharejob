@@ -36,9 +36,13 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
       throw new ActionError("Email này đã có tài khoản. Bạn đăng nhập lại nhé.");
     if (exists?.status === "DELETED") await db.user.delete({ where: { id: exists.id } });
 
+    // Đăng nhập Google / link một lần gửi qua email = email đã được xác minh (dùng cho tính năng MCP)
+    const verification = await getSetting("verification");
+    const emailProven = st.authSub?.startsWith("google:") || st.authSub?.startsWith("link:");
     const user = await db.$transaction(async (tx) => {
       const u = await tx.user.create({
         data: {
+          emailVerifiedAt: verification.trustSignInEmail && emailProven ? new Date() : null,
           googleSub: st.authSub?.startsWith("google:") ? st.authSub : null,
           emailHash: hash,
           emailEnc: encrypt(st.email.toLowerCase()),

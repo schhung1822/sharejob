@@ -1,0 +1,148 @@
+import { z } from "zod";
+import { SECTION_KEYS, SECTION_LABELS_VI, SENIORITIES, SENIORITY_LABELS } from "@/server/ai/schemas";
+
+/**
+ * Kiểu dữ liệu dùng chung cho kho tri thức tuyển dụng (Admin CRUD, nhập liệu AI, MCP).
+ * File thuần (không "server-only") để form phía client dùng lại được.
+ * Không chứa dữ liệu ứng viên.
+ */
+
+export { SECTION_KEYS, SECTION_LABELS_VI, SENIORITIES, SENIORITY_LABELS };
+export type Seniority = (typeof SENIORITIES)[number];
+
+export const KNOWLEDGE_STATUS_LABELS = {
+  DRAFT: "Bản nháp",
+  PUBLISHED: "Đã xuất bản",
+  ARCHIVED: "Lưu trữ",
+} as const;
+
+export const CRITERIA_SCOPE_LABELS = {
+  FIELD: "Ngành",
+  ROLE: "Vị trí",
+  COMPANY: "Công ty",
+} as const;
+
+export const CRITERION_KINDS = ["must", "nice", "redflag"] as const;
+export const CRITERION_KIND_LABELS: Record<(typeof CRITERION_KINDS)[number], string> = {
+  must: "Bắt buộc",
+  nice: "Điểm cộng",
+  redflag: "Điểm trừ / cần tránh",
+};
+
+const shortText = (max: number) => z.string().trim().max(max);
+const stringList = (maxItems: number, maxLen = 120) =>
+  z
+    .union([z.array(z.string()), z.string()])
+    .transform((v) => (Array.isArray(v) ? v : v.split(/[,\n]/)))
+    .transform((arr) => Array.from(new Set(arr.map((s) => s.trim()).filter(Boolean))).slice(0, maxItems))
+    .pipe(z.array(z.string().max(maxLen)));
+
+export const seniorityList = z
+  .array(z.string())
+  .transform((arr) => arr.filter((s): s is Seniority => (SENIORITIES as readonly string[]).includes(s)))
+  .default([]);
+
+/** 1 tiêu chí tuyển dụng. importance = số sao 1-5 (mức quan trọng với nhà tuyển dụng). */
+export const criterionItemSchema = z.object({
+  label: shortText(120).min(2, "Nhập tên tiêu chí"),
+  description: shortText(600).default(""),
+  importance: z.coerce.number().int().min(1).max(5).default(3),
+  kind: z.enum(CRITERION_KINDS).default("must"),
+  keywords: stringList(15, 60).default([]),
+  /** Cách thể hiện trên CV để nhà tuyển dụng thấy được tiêu chí này. */
+  evidence: shortText(400).default(""),
+});
+export type CriterionItem = z.infer<typeof criterionItemSchema>;
+export const criterionItemsSchema = z.array(criterionItemSchema).max(40);
+
+/** 1 mục trong bố cục CV chuẩn. */
+export const guidelineSectionSchema = z.object({
+  key: z.enum(SECTION_KEYS),
+  label: shortText(60).default(""),
+  required: z.boolean().default(false),
+  tips: shortText(500).default(""),
+  maxItems: z.coerce.number().int().min(0).max(20).default(0), // 0 = không giới hạn
+});
+export type GuidelineSection = z.infer<typeof guidelineSectionSchema>;
+export const guidelineSectionsSchema = z.array(guidelineSectionSchema).max(SECTION_KEYS.length);
+
+export const companySourceSchema = z.object({
+  label: shortText(120).min(1),
+  url: z.string().trim().url().max(500).optional().or(z.literal("")),
+});
+export const companySourcesSchema = z.array(companySourceSchema).max(10);
+
+/* ---------- Dữ liệu từng loại (dùng cho form Admin + output AI nhập liệu + bản nháp) ---------- */
+
+export const roleDataSchema = z.object({
+  fieldId: z.string().min(1, "Chọn ngành"),
+  name: shortText(120).min(2, "Nhập tên vị trí"),
+  slug: shortText(80).optional(),
+  aliases: stringList(20, 80).default([]),
+  summary: shortText(1000).optional().nullable(),
+  levels: seniorityList,
+  keywords: stringList(40, 60).default([]),
+});
+export type RoleData = z.infer<typeof roleDataSchema>;
+
+export const companyDataSchema = z.object({
+  name: shortText(160).min(2, "Nhập tên công ty"),
+  slug: shortText(80).optional(),
+  aliases: stringList(10, 120).default([]),
+  fieldId: z.string().optional().nullable(),
+  website: z.string().trim().url("Website chưa đúng định dạng").max(300).optional().or(z.literal("")).nullable(),
+  size: shortText(60).optional().nullable(),
+  overview: shortText(3000).optional().nullable(),
+  culture: shortText(3000).optional().nullable(),
+  hiringProcess: shortText(3000).optional().nullable(),
+  notes: shortText(3000).optional().nullable(),
+  sources: companySourcesSchema.default([]),
+});
+export type CompanyData = z.infer<typeof companyDataSchema>;
+
+export const criteriaDataSchema = z
+  .object({
+    scope: z.enum(["FIELD", "ROLE", "COMPANY"]),
+    fieldId: z.string().optional().nullable(),
+    roleId: z.string().optional().nullable(),
+    companyId: z.string().optional().nullable(),
+    seniority: z.enum(SENIORITIES).optional().nullable(),
+    title: shortText(160).min(2, "Nhập tiêu đề"),
+    summary: shortText(1500).optional().nullable(),
+    items: criterionItemsSchema.min(1, "Thêm ít nhất 1 tiêu chí"),
+    keywords: stringList(60, 60).default([]),
+  })
+  .superRefine((v, ctx) => {
+    const need = v.scope === "FIELD" ? "fieldId" : v.scope === "ROLE" ? "roleId" : "companyId";
+    if (!v[need]) ctx.addIssue({ code: "custom", path: [need], message: "Chọn đối tượng áp dụng" });
+  });
+export type CriteriaData = z.infer<typeof criteriaDataSchema>;
+
+export const guidelineDataSchema = z
+  .object({
+    fieldId: z.string().optional().nullable(),
+    roleId: z.string().optional().nullable(),
+    seniority: z.enum(SENIORITIES).optional().nullable(),
+    title: shortText(160).min(2, "Nhập tiêu đề"),
+    summary: shortText(1500).optional().nullable(),
+    pages: z.coerce.number().int().min(1).max(3).default(1),
+    sections: guidelineSectionsSchema.min(1, "Thêm ít nhất 1 mục"),
+    tips: stringList(20, 300).default([]),
+    pitfalls: stringList(20, 300).default([]),
+    /** Câu mẫu chỉ có chỗ trống {{bien}}, không chứa dữ kiện cụ thể. */
+    sampleLines: stringList(20, 300).default([]),
+    templateSlugs: stringList(10, 80).default([]),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.fieldId && !v.roleId) ctx.addIssue({ code: "custom", path: ["roleId"], message: "Chọn ngành hoặc vị trí" });
+  });
+export type GuidelineData = z.infer<typeof guidelineDataSchema>;
+
+export const KNOWLEDGE_ENTITY_TYPES = ["role", "company", "criteria", "guideline"] as const;
+export type KnowledgeEntityType = (typeof KNOWLEDGE_ENTITY_TYPES)[number];
+export const KNOWLEDGE_ENTITY_LABELS: Record<KnowledgeEntityType, string> = {
+  role: "Vị trí",
+  company: "Công ty",
+  criteria: "Tiêu chí tuyển dụng",
+  guideline: "Bố cục CV",
+};

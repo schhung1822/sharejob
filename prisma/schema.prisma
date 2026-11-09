@@ -33,6 +33,11 @@ model User {
   lastLoginAt      DateTime?
   deletedAt        DateTime?
   needsReconsentAt DateTime?
+  /// Xác minh cho tính năng MCP: email đăng nhập + SĐT (OTP qua ZNS)
+  emailVerifiedAt   DateTime?
+  phoneVerifiedAt   DateTime?
+  verifiedPhoneEnc  String?
+  verifiedPhoneHash String?   @unique
 
   profile     CandidateProfile?
   admin       AdminMember?
@@ -46,6 +51,8 @@ model User {
   feedbacks   ContentFeedback[]
   auditLogs   AuditLog[]
   acquisition Acquisition?
+  mcpKeys           McpKey[]
+  verificationCodes VerificationCode[]
 
   @@index([createdAt])
   @@index([status])
@@ -98,6 +105,10 @@ model FieldCategory {
 
   candidates CandidateField[]
   skills     SkillCatalog[]
+  roles      JobRole[]
+  companies  Company[]
+  criteria   HiringCriteria[]
+  guidelines CvGuideline[]
 }
 
 model School {
@@ -731,4 +742,260 @@ model AnalyticsEvent {
   @@index([sessionId])
   @@index([visitorId, ts])
   @@index([userId])
+}
+
+// ---------- Xác minh tài khoản (email + SĐT qua ZNS) ----------
+
+enum VerificationChannel {
+  EMAIL
+  ZNS
+}
+
+model VerificationCode {
+  id         String              @id @default(cuid())
+  userId     String
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel    VerificationChannel
+  targetHash String // emailHash / phoneHash của địa chỉ đang xác minh
+  targetEnc  String // địa chỉ đang xác minh (mã hoá) - ghi vào User khi xác minh thành công
+  codeHash   String // HMAC(id:code) - không lưu mã gốc
+  attempts   Int                 @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  ipHash     String?
+  createdAt  DateTime            @default(now())
+
+  @@index([userId, channel, createdAt])
+  @@index([targetHash, createdAt])
+  @@index([createdAt])
+}
+
+// ---------- MCP: khoá kết nối AI của ứng viên ----------
+
+enum McpKeyStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+model McpKey {
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String       @default("Khoá MCP")
+  prefix          String // phần đầu hiển thị được, vd "mcp_ab12cd34"
+  keyHash         String       @unique // HMAC(key) để tra cứu
+  keyEnc          String // key đầy đủ (mã hoá) - chỉ chủ tài khoản xem lại được
+  status          McpKeyStatus @default(ACTIVE)
+  dailyLimit      Int? // null = theo Cài đặt MCP
+  perMinuteLimit  Int? // null = theo Cài đặt MCP
+  expiresAt       DateTime?
+  lastUsedAt      DateTime?
+  lastClient      String?
+  totalCalls      Int          @default(0)
+  statusReason    String? // lý do tạm khoá / thu hồi
+  statusChangedBy String? // userId admin hoặc "self" / "system"
+  statusChangedAt DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  usage McpUsageLog[]
+
+  @@index([userId, status])
+  @@index([status, lastUsedAt])
+}
+
+/// Nhật ký gọi MCP - KHÔNG lưu nội dung (JD, câu hỏi) người dùng gửi.
+model McpUsageLog {
+  id        String   @id @default(cuid())
+  keyId     String
+  key       McpKey   @relation(fields: [keyId], references: [id], onDelete: Cascade)
+  userId    String
+  method    String // initialize | tools/list | tools/call | prompts/get ...
+  tool      String?
+  client    String? // tên ứng dụng AI (clientInfo.name / user agent rút gọn)
+  ipHash    String?
+  status    String // ok | error | denied | rate_limited
+  errorCode String?
+  latencyMs Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([keyId, createdAt])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@index([tool, createdAt])
+}
+
+// ---------- Kho tri thức tuyển dụng (cung cấp qua MCP) ----------
+// Ngành = FieldCategory (danh mục lĩnh vực sẵn có). MCP chỉ trả bản PUBLISHED.
+
+enum KnowledgeStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model JobRole {
+  id        String          @id @default(cuid())
+  fieldId   String
+  field     FieldCategory   @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  name      String
+  slug      String          @unique
+  aliases   String[] // tên gọi khác, tiếng Anh/Việt
+  summary   String?
+  levels    String[] // cấp bậc áp dụng (SENIORITIES)
+  keywords  String[]
+  status    KnowledgeStatus @default(DRAFT)
+  order     Int             @default(0)
+  sourceId  String?
+  updatedBy String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  criteria   HiringCriteria[]
+  guidelines CvGuideline[]
+
+  @@index([fieldId, status])
+  @@index([status])
+}
+
+model Company {
+  id            String          @id @default(cuid())
+  name          String
+  slug          String          @unique
+  aliases       String[]
+  fieldId       String? // ngành chính
+  field         FieldCategory?  @relation(fields: [fieldId], references: [id], onDelete: SetNull)
+  website       String?
+  size          String? // vd "100-499 nhân sự"
+  overview      String?
+  culture       String?
+  hiringProcess String?
+  notes         String? // đặc điểm cần lưu ý khi ứng tuyển
+  sources       Json? // [{ label, url }] nguồn tham khảo
+  status        KnowledgeStatus @default(DRAFT)
+  sourceId      String?
+  updatedBy     String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  criteria HiringCriteria[]
+
+  @@index([status])
+  @@index([fieldId])
+}
+
+enum CriteriaScope {
+  FIELD
+  ROLE
+  COMPANY
+}
+
+/// Tiêu chí tuyển dụng, cụ thể dần: ngành → vị trí → công ty.
+/// items: [{ label, description, importance 1-5, kind: must|nice|redflag, keywords[], evidence }]
+model HiringCriteria {
+  id        String          @id @default(cuid())
+  scope     CriteriaScope
+  fieldId   String?
+  field     FieldCategory?  @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  roleId    String?
+  role      JobRole?        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  companyId String?
+  company   Company?        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  seniority String? // null = mọi cấp
+  title     String
+  summary   String?
+  items     Json
+  keywords  String[]
+  version   Int             @default(1)
+  status    KnowledgeStatus @default(DRAFT)
+  sourceId  String?
+  updatedBy String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([scope, status])
+  @@index([fieldId, status])
+  @@index([roleId, status])
+  @@index([companyId, status])
+}
+
+/// Bố cục CV chuẩn theo ngành/vị trí × cấp bậc. sections: [{ key, label, required, tips, maxItems }]
+model CvGuideline {
+  id            String          @id @default(cuid())
+  fieldId       String?
+  field         FieldCategory?  @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  roleId        String?
+  role          JobRole?        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  seniority     String?
+  title         String
+  summary       String?
+  pages         Int             @default(1)
+  sections      Json
+  tips          String[]
+  pitfalls      String[]
+  sampleLines   String[] // câu mẫu có chỗ trống {{bien}} - không chứa dữ kiện bịa
+  templateSlugs String[]
+  version       Int             @default(1)
+  status        KnowledgeStatus @default(DRAFT)
+  sourceId      String?
+  updatedBy     String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([fieldId, status])
+  @@index([roleId, status])
+}
+
+enum KnowledgeSourceStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+/// Dữ liệu thô admin nhập. rawText đã che thông tin liên hệ trước khi lưu.
+model KnowledgeSource {
+  id          String                @id @default(cuid())
+  title       String
+  kind        String // text | file | image
+  fileName    String?
+  rawText     String
+  hint        Json? // { fieldId?, roleId?, companyId?, note? }
+  status      KnowledgeSourceStatus @default(PENDING)
+  error       String?
+  createdBy   String?
+  createdAt   DateTime              @default(now())
+  processedAt DateTime?
+
+  drafts KnowledgeDraft[]
+
+  @@index([status, createdAt])
+}
+
+enum KnowledgeDraftStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Bản nháp AI tạo từ nguồn thô, chờ admin duyệt. entityType: role | company | criteria | guideline
+model KnowledgeDraft {
+  id         String               @id @default(cuid())
+  sourceId   String
+  source     KnowledgeSource      @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  entityType String
+  action     String // create | update
+  targetId   String?
+  title      String
+  data       Json
+  status     KnowledgeDraftStatus @default(PENDING)
+  resultId   String?
+  reviewedBy String?
+  reviewedAt DateTime?
+  note       String?
+  createdAt  DateTime             @default(now())
+
+  @@index([status, createdAt])
+  @@index([sourceId])
 }

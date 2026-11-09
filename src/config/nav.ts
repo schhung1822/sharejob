@@ -33,6 +33,12 @@ import {
   ChartHistogramIcon,
   Globe02Icon,
   Link01Icon,
+  AiNetworkIcon,
+  BookOpen01Icon,
+  DatabaseImportIcon,
+  SquareLock02Icon,
+  Settings02Icon,
+  Activity03Icon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { Permission } from "@/server/auth/rbac";
@@ -46,6 +52,8 @@ export type NavItem = {
   helpKey?: string;
   exact?: boolean;
   badgeKey?: string;
+  /** Chỉ hiện khi tính năng này đang bật (AppShell `features`) */
+  feature?: "mcp";
 };
 
 export type NavGroup = { label?: string; items: NavItem[] };
@@ -57,6 +65,13 @@ export const CANDIDATE_NAV: NavGroup[] = [
       { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon, helpKey: "candidate.create" },
       { title: "CV của tôi", href: "/app/cv", icon: File01Icon, helpKey: "candidate.cvs", badgeKey: "cvCount" },
       { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon, helpKey: "candidate.profile" },
+      {
+        title: "Kết nối AI",
+        href: "/app/ket-noi-ai",
+        icon: AiNetworkIcon,
+        helpKey: "candidate.mcp",
+        feature: "mcp",
+      },
     ],
   },
   {
@@ -221,6 +236,49 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: Megaphone01Icon,
         permission: "content.manage",
         helpKey: "admin.content",
+      },
+    ],
+  },
+  {
+    label: "MCP & tri thức",
+    items: [
+      {
+        title: "Kho tri thức",
+        href: "/admin/tri-thuc",
+        icon: BookOpen01Icon,
+        permission: "knowledge.manage",
+        helpKey: "admin.knowledge",
+        exact: true,
+      },
+      {
+        title: "Nhập liệu bằng AI",
+        href: "/admin/tri-thuc/nhap-lieu",
+        icon: DatabaseImportIcon,
+        permission: "knowledge.manage",
+        helpKey: "admin.knowledgeIngest",
+        badgeKey: "knowledgeDrafts",
+      },
+      {
+        title: "Khoá MCP",
+        href: "/admin/mcp",
+        icon: SquareLock02Icon,
+        permission: "mcp.view",
+        helpKey: "admin.mcpKeys",
+        exact: true,
+      },
+      {
+        title: "Nhật ký MCP",
+        href: "/admin/mcp/nhat-ky",
+        icon: Activity03Icon,
+        permission: "mcp.view",
+        helpKey: "admin.mcpLogs",
+      },
+      {
+        title: "Cài đặt MCP",
+        href: "/admin/mcp/cai-dat",
+        icon: Settings02Icon,
+        permission: "mcp.manage",
+        helpKey: "admin.mcpSettings",
       },
     ],
   },

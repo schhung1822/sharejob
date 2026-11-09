@@ -65,6 +65,62 @@ export const settingSchemas = {
     allowSignup: z.boolean().default(true),
     maintenanceMessage: z.string().default(""),
   }),
+  /** Kết nối AI qua MCP - Admin › MCP › Cài đặt MCP. */
+  mcp: z.object({
+    enabled: z.boolean().default(false),
+    serverName: z.string().min(1).default("AI-CV - Tri thức tuyển dụng"),
+    instructions: z
+      .string()
+      .default(
+        "Bạn là trợ lý sửa CV cho người tìm việc tại Việt Nam. Dùng các công cụ của máy chủ này để lấy tiêu chí tuyển dụng, đặc điểm công ty và bố cục CV chuẩn theo ngành, vị trí, cấp bậc. Chỉ dùng dữ kiện do người dùng cung cấp về bản thân họ - không bịa thêm công ty, chức danh, số liệu hay kỹ năng. Khi tiêu chí có số sao, ưu tiên tiêu chí nhiều sao. Trả lời bằng tiếng Việt trừ khi người dùng dùng ngôn ngữ khác.",
+      ),
+    requireEmailVerified: z.boolean().default(true),
+    requirePhoneVerified: z.boolean().default(true),
+    maxKeysPerUser: z.number().int().min(1).max(10).default(1),
+    keyExpiryDays: z.number().int().min(0).default(0), // 0 = không hết hạn
+    dailyLimit: z.number().int().min(1).default(300),
+    perMinuteLimit: z.number().int().min(1).default(30),
+    allowHeaderAuth: z.boolean().default(true),
+    /** Cảnh báo / tự tạm khoá khi 1 key dùng từ quá nhiều IP trong 24 giờ (dấu hiệu chia sẻ key). */
+    maxIpsPerDay: z.number().int().min(1).default(15),
+    autoSuspendOnAbuse: z.boolean().default(false),
+    logRetentionDays: z.number().int().min(1).default(90),
+    linkBackToSite: z.boolean().default(true),
+    /** Bật/tắt và sửa mô tả từng công cụ MCP: { [toolName]: { enabled, description? } } */
+    tools: z
+      .record(z.string(), z.object({ enabled: z.boolean().default(true), description: z.string().optional() }))
+      .default({}),
+    /** Prompt soạn sẵn hiển thị trong ứng dụng AI (MCP prompts). Rỗng = dùng mặc định. */
+    prompts: z
+      .array(
+        z.object({
+          name: z.string().regex(/^[a-z0-9_-]{2,40}$/),
+          title: z.string().min(1).max(80),
+          description: z.string().max(300).default(""),
+          content: z.string().min(1).max(4000),
+          enabled: z.boolean().default(true),
+        }),
+      )
+      .default([]),
+  }),
+  /** Xác minh email + SĐT (OTP) - Admin › MCP › Cài đặt MCP. */
+  verification: z.object({
+    /** Đăng nhập bằng Google / link một lần = email đã được xác minh. */
+    trustSignInEmail: z.boolean().default(true),
+    otpLength: z.number().int().min(4).max(8).default(6),
+    otpTtlMinutes: z.number().int().min(1).max(30).default(5),
+    maxAttempts: z.number().int().min(1).max(10).default(5),
+    resendCooldownSec: z.number().int().min(10).max(600).default(60),
+    maxSendsPerDay: z.number().int().min(1).max(50).default(5),
+  }),
+  /** Kho tri thức & nhập liệu bằng AI - Admin › Tri thức. */
+  knowledge: z.object({
+    maxRawChars: z.number().int().min(1000).max(200000).default(40000),
+    /** true = bản nháp AI tạo được xuất bản ngay, không cần duyệt (không khuyến nghị). */
+    autoPublish: z.boolean().default(false),
+    /** Công ty: hiển thị nguồn tham khảo qua MCP. */
+    showSources: z.boolean().default(true),
+  }),
 } as const;
 
 export type SettingKey = keyof typeof settingSchemas;

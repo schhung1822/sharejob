@@ -109,7 +109,8 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
   {
     routeKey: "admin.sources",
     title: "Nguồn ứng viên",
-    content: "Nguồn đăng ký (lần chạm đầu) của từng ứng viên theo kênh, nguồn, chiến dịch UTM. Bấm vào một dòng để xem danh sách ứng viên tương ứng.\n\nGắn UTM cho link quảng cáo: \`?utm_source=facebook&utm_medium=cpc&utm_campaign=ten-chien-dich\`.",
+    content:
+      "Nguồn đăng ký (lần chạm đầu) của từng ứng viên theo kênh, nguồn, chiến dịch UTM. Bấm vào một dòng để xem danh sách ứng viên tương ứng.\n\nGắn UTM cho link quảng cáo: \`?utm_source=facebook&utm_medium=cpc&utm_campaign=ten-chien-dich\`.",
   },
   {
     routeKey: "admin.tracking",
@@ -141,6 +142,58 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
     title: "Chính sách pháp lý",
     content:
       "Tạo phiên bản mới, xem trước rồi công bố. Đánh dấu **thay đổi trọng yếu** để bắt người dùng đồng ý lại khi đăng nhập.",
+  },
+  {
+    routeKey: "candidate.mcp",
+    title: "Kết nối AI (MCP)",
+    content: `Dùng AI của riêng bạn (Claude, ChatGPT, Gemini, Cursor...) để sửa CV với tiêu chí tuyển dụng theo ngành, vị trí và công ty.
+1. **Xác minh email và số điện thoại** (mã OTP gửi qua Zalo).
+2. **Tạo khoá** rồi sao chép **URL kết nối**.
+3. Dán URL vào phần kết nối (connector / MCP) của ứng dụng AI theo hướng dẫn trên trang.
+
+- MCP **không đọc hồ sơ hay CV** của bạn trên hệ thống. AI chỉ thấy những gì bạn tự gửi trong cuộc trò chuyện.
+- Giữ URL như mật khẩu. Nếu lỡ chia sẻ, bấm **Tạo lại khoá** - khoá cũ hết hiệu lực ngay.`,
+  },
+  {
+    routeKey: "admin.knowledge",
+    title: "Kho tri thức",
+    content: `Tri thức tuyển dụng cung cấp cho ứng viên qua MCP. **Ngành** dùng chung danh mục Lĩnh vực.
+- **Vị trí**: thuộc một ngành, có tên gọi khác và cấp bậc áp dụng.
+- **Công ty**: tổng quan, văn hoá, quy trình tuyển, lưu ý. Chỉ ghi thông tin có nguồn kiểm chứng.
+- **Tiêu chí**: theo ngành / vị trí / công ty, mỗi tiêu chí có **1-5 sao** (mức quan trọng).
+- **Bố cục CV**: thứ tự mục, độ dài, mẹo và câu mẫu có chỗ trống \`{{bien}}\`.
+
+Chỉ bản **Đã xuất bản** mới đến tay ứng viên.`,
+  },
+  {
+    routeKey: "admin.knowledgeIngest",
+    title: "Nhập liệu bằng AI",
+    content: `Dán văn bản thô, tải PDF/DOCX hoặc ảnh chụp - AI tách thành vị trí, công ty, tiêu chí, bố cục CV dưới dạng **bản nháp**.
+- Thông tin liên hệ trong nguồn được che trước khi gửi AI.
+- Xem từng bản nháp, sửa nếu cần rồi **Duyệt & xuất bản**. AI có thể sai - luôn kiểm tra với nguồn.
+- Prompt dùng để tách dữ liệu sửa tại **Prompt AI** (khoá \`knowledge_extract\`).`,
+  },
+  {
+    routeKey: "admin.mcpKeys",
+    title: "Khoá MCP",
+    content: `Danh sách khoá kết nối AI của ứng viên.
+- **Tạm khoá** khi nghi ngờ chia sẻ khoá (dùng từ quá nhiều IP) - người dùng không tự tạo khoá mới được cho đến khi mở lại.
+- **Thu hồi** để vô hiệu hoá vĩnh viễn.
+- Đặt **hạn mức riêng** cho từng khoá nếu cần.`,
+  },
+  {
+    routeKey: "admin.mcpLogs",
+    title: "Nhật ký MCP",
+    content:
+      "Mỗi lần ứng dụng AI gọi MCP: công cụ, ứng dụng, trạng thái, thời gian xử lý. Nhật ký **không lưu nội dung** người dùng gửi (JD, câu hỏi).",
+  },
+  {
+    routeKey: "admin.mcpSettings",
+    title: "Cài đặt MCP",
+    content: `- **Bật MCP** để ứng viên thấy trang Kết nối AI và endpoint \`/mcp\` hoạt động.
+- **Xác minh**: OTP SĐT gửi qua mẫu ZNS hệ thống \`phone_otp\` - chọn template Zalo loại OTP và ghép tham số tại **Mẫu tin**.
+- **Hạn mức**: số lượt gọi công cụ mỗi ngày và mỗi phút cho từng khoá.
+- **Công cụ & prompt**: bật/tắt, sửa mô tả công cụ và prompt soạn sẵn hiển thị trong ứng dụng AI.`,
   },
 ];
 
