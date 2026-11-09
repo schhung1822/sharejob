@@ -1,0 +1,642 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { listActiveTemplates } from "@/server/cv/templates-repo";
+import { normalizePhrase } from "./jd-match";
+import {
+  companySourcesSchema,
+  criterionItemSchema,
+  guidelineSectionSchema,
+  SECTION_KEYS,
+  SECTION_LABELS_VI,
+  SENIORITIES,
+  type CriterionItem,
+  type GuidelineSection,
+  type Seniority,
+} from "./schema";
+
+/**
+ * Lớp đọc kho tri thức cho MCP. CHỈ đọc bản `PUBLISHED` (ngành: FieldCategory `ACTIVE`).
+ * Không đọc bất kỳ dữ liệu ứng viên nào.
+ * Danh sách được cache trong tiến trình 60 giây (admin xuất bản → tối đa 60 giây sau MCP mới thấy,
+ * hoặc gọi invalidateKnowledgeCache()).
+ */
+
+const CACHE_TTL_MS = 60_000;
+
+export type IndustryRow = { id: string; name: string; slug: string; description: string | null; keywords: string[] };
+export type RoleRow = {
+  id: string;
+  name: string;
+  slug: string;
+  aliases: string[];
+  summary: string | null;
+  levels: Seniority[];
+  keywords: string[];
+  fieldId: string;
+};
+export type CompanyRow = {
+  id: string;
+  name: string;
+  slug: string;
+  aliases: string[];
+  fieldId: string | null;
+  website: string | null;
+  size: string | null;
+  overview: string | null;
+};
+export type CriteriaScope = "FIELD" | "ROLE" | "COMPANY";
+export type CriteriaRow = {
+  id: string;
+  scope: CriteriaScope;
+  fieldId: string | null;
+  roleId: string | null;
+  companyId: string | null;
+  seniority: Seniority | null;
+  title: string;
+  summary: string | null;
+  items: CriterionItem[];
+  keywords: string[];
+};
+export type GuidelineRow = {
+  id: string;
+  fieldId: string | null;
+  roleId: string | null;
+  seniority: Seniority | null;
+  title: string;
+  summary: string | null;
+  pages: number;
+  sections: GuidelineSection[];
+  tips: string[];
+  pitfalls: string[];
+  sampleLines: string[];
+  templateSlugs: string[];
+};
+
+type Snapshot = {
+  fields: IndustryRow[];
+  roles: RoleRow[];
+  companies: CompanyRow[];
+  criteria: CriteriaRow[];
+  guidelines: GuidelineRow[];
+};
+
+/* ---------------- cache ---------------- */
+
+type CacheEntry<T> = { at: number; value: Promise<T> };
+const g = globalThis as unknown as { __knowledgeCache?: Map<string, CacheEntry<unknown>> };
+const cacheStore = (g.__knowledgeCache ??= new Map());
+
+function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const hit = cacheStore.get(key) as CacheEntry<T> | undefined;
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value;
+  const value = load();
+  cacheStore.set(key, { at: Date.now(), value });
+  value.catch(() => cacheStore.delete(key));
+  return value;
+}
+
+/** Xoá cache tri thức (gọi sau khi admin xuất bản / sửa / lưu trữ). */
+export function invalidateKnowledgeCache() {
+  cacheStore.clear();
+}
+
+/* ---------------- tải dữ liệu ---------------- */
+
+function asSeniority(s: string | null | undefined): Seniority | null {
+  return s && (SENIORITIES as readonly string[]).includes(s) ? (s as Seniority) : null;
+}
+
+function parseItems(raw: unknown): CriterionItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CriterionItem[] = [];
+  for (const it of raw) {
+    const p = criterionItemSchema.safeParse(it);
+    if (p.success) out.push(p.data);
+  }
+  return out;
+}
+
+function parseSections(raw: unknown): GuidelineSection[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GuidelineSection[] = [];
+  for (const it of raw) {
+    const p = guidelineSectionSchema.safeParse(it);
+    if (p.success) out.push(p.data);
+  }
+  return out;
+}
+
+async function loadSnapshot(): Promise<Snapshot> {
+  const [fields, roles, companies, criteria, guidelines] = await Promise.all([
+    db.fieldCategory.findMany({
+      where: { status: "ACTIVE" },
+      select: { id: true, name: true, slug: true, description: true, keywords: true },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
+    }),
+    db.jobRole.findMany({
+      where: { status: "PUBLISHED", field: { status: "ACTIVE" } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        aliases: true,
+        summary: true,
+        levels: true,
+        keywords: true,
+        fieldId: true,
+      },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
+    }),
+    db.company.findMany({
+      where: { status: "PUBLISHED" },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        aliases: true,
+        fieldId: true,
+        website: true,
+        size: true,
+        overview: true,
+      },
+      orderBy: { name: "asc" },
+    }),
+    db.hiringCriteria.findMany({
+      where: { status: "PUBLISHED" },
+      select: {
+        id: true,
+        scope: true,
+        fieldId: true,
+        roleId: true,
+        companyId: true,
+        seniority: true,
+        title: true,
+        summary: true,
+        items: true,
+        keywords: true,
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+    db.cvGuideline.findMany({
+      where: { status: "PUBLISHED" },
+      select: {
+        id: true,
+        fieldId: true,
+        roleId: true,
+        seniority: true,
+        title: true,
+        summary: true,
+        pages: true,
+        sections: true,
+        tips: true,
+        pitfalls: true,
+        sampleLines: true,
+        templateSlugs: true,
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+  ]);
+
+  const fieldIds = new Set(fields.map((f) => f.id));
+  const roleIds = new Set(roles.map((r) => r.id));
+  const companyIds = new Set(companies.map((c) => c.id));
+
+  return {
+    fields,
+    roles: roles.map((r) => ({
+      ...r,
+      levels: r.levels.map(asSeniority).filter((s): s is Seniority => s !== null),
+    })),
+    companies: companies.map((c) => ({ ...c, fieldId: c.fieldId && fieldIds.has(c.fieldId) ? c.fieldId : null })),
+    criteria: criteria
+      .filter((c) =>
+        c.scope === "FIELD"
+          ? Boolean(c.fieldId && fieldIds.has(c.fieldId))
+          : c.scope === "ROLE"
+            ? Boolean(c.roleId && roleIds.has(c.roleId))
+            : Boolean(c.companyId && companyIds.has(c.companyId)),
+      )
+      .map((c) => ({ ...c, seniority: asSeniority(c.seniority), items: parseItems(c.items) }))
+      .filter((c) => c.items.length > 0),
+    guidelines: guidelines
+      .filter((gl) => (gl.roleId ? roleIds.has(gl.roleId) : Boolean(gl.fieldId && fieldIds.has(gl.fieldId))))
+      .map((gl) => ({ ...gl, seniority: asSeniority(gl.seniority), sections: parseSections(gl.sections) }))
+      .filter((gl) => gl.sections.length > 0),
+  };
+}
+
+function snapshot(): Promise<Snapshot> {
+  return cached("snapshot", loadSnapshot);
+}
+
+/* ---------------- tìm theo tên / slug / alias ---------------- */
+
+type Named = { name: string; slug: string; aliases?: string[] };
+
+function tokenSet(s: string): Set<string> {
+  return new Set(normalizePhrase(s).split(" ").filter(Boolean));
+}
+
+function overlap(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let n = 0;
+  for (const t of a) if (b.has(t)) n++;
+  return n / Math.max(a.size, b.size);
+}
+
+/** Điểm khớp 0-100 giữa chuỗi tìm và 1 thực thể (slug/tên/alias, không dấu, gần đúng đơn giản). */
+export function nameMatchScore(item: Named, ref: string): number {
+  const r = normalizePhrase(ref);
+  if (!r) return 0;
+  const slugRef = ref.trim().toLowerCase();
+  if (item.slug === slugRef || normalizePhrase(item.slug.replace(/-/g, " ")) === r) return 100;
+  const names = [item.name, ...(item.aliases ?? [])].map(normalizePhrase).filter(Boolean);
+  if (names[0] === r) return 95;
+  if (names.slice(1).includes(r)) return 90;
+  let best = 0;
+  const refTokens = new Set(r.split(" "));
+  for (const n of names) {
+    if (` ${n} `.includes(` ${r} `) || ` ${r} `.includes(` ${n} `)) {
+      const ratio = Math.min(n.length, r.length) / Math.max(n.length, r.length);
+      best = Math.max(best, 60 + Math.round(ratio * 25));
+    }
+    // Gần đúng: gần như mọi từ trùng nhau (vd thiếu/đảo 1 từ trong tên dài)
+    const o = overlap(refTokens, new Set(n.split(" ")));
+    if (o >= 0.8) best = Math.max(best, Math.round(o * 70));
+  }
+  return best;
+}
+
+export function resolveByName<T extends Named>(items: T[], ref: string): { item: T | null; suggestions: T[] } {
+  const scored = items
+    .map((item) => ({ item, score: nameMatchScore(item, ref) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score);
+  const top = scored[0];
+  if (top && top.score >= 50) return { item: top.item, suggestions: [] };
+  // gợi ý: có chung ít nhất 1 từ
+  const refTokens = tokenSet(ref);
+  const suggestions = items
+    .map((item) => ({
+      item,
+      score: Math.max(...[item.name, ...(item.aliases ?? [])].map((n) => overlap(refTokens, tokenSet(n)))),
+    }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((x) => x.item);
+  return { item: null, suggestions };
+}
+
+export async function findIndustry(ref: string) {
+  return resolveByName((await snapshot()).fields, ref);
+}
+
+export async function findRole(ref: string) {
+  return resolveByName((await snapshot()).roles, ref);
+}
+
+export async function findCompany(ref: string) {
+  return resolveByName((await snapshot()).companies, ref);
+}
+
+export async function getIndustry(id: string | null | undefined): Promise<IndustryRow | null> {
+  if (!id) return null;
+  return (await snapshot()).fields.find((f) => f.id === id) ?? null;
+}
+
+/* ---------------- danh sách ---------------- */
+
+export type IndustrySummary = IndustryRow & { roles: number; companies: number; criteria: number; guidelines: number };
+
+/** Ngành có ≥ 1 mục tri thức đã xuất bản. Nếu chưa ngành nào có dữ liệu → trả mọi ngành ACTIVE (đếm 0). */
+export async function listIndustries(): Promise<{ items: IndustrySummary[]; hasKnowledge: boolean }> {
+  const s = await snapshot();
+  const count = (ids: Array<string | null>) => {
+    const m = new Map<string, number>();
+    for (const id of ids) if (id) m.set(id, (m.get(id) ?? 0) + 1);
+    return m;
+  };
+  const roleField = new Map(s.roles.map((r) => [r.id, r.fieldId]));
+  const companyField = new Map(s.companies.map((c) => [c.id, c.fieldId]));
+  const roles = count(s.roles.map((r) => r.fieldId));
+  const companies = count(s.companies.map((c) => c.fieldId));
+  const criteria = count(
+    s.criteria.map(
+      (c) =>
+        c.fieldId ??
+        (c.roleId ? (roleField.get(c.roleId) ?? null) : c.companyId ? (companyField.get(c.companyId) ?? null) : null),
+    ),
+  );
+  const guidelines = count(
+    s.guidelines.map((gl) => gl.fieldId ?? (gl.roleId ? (roleField.get(gl.roleId) ?? null) : null)),
+  );
+  const all = s.fields.map((f) => ({
+    ...f,
+    roles: roles.get(f.id) ?? 0,
+    companies: companies.get(f.id) ?? 0,
+    criteria: criteria.get(f.id) ?? 0,
+    guidelines: guidelines.get(f.id) ?? 0,
+  }));
+  const withData = all.filter((f) => f.roles + f.companies + f.criteria + f.guidelines > 0);
+  return withData.length ? { items: withData, hasKnowledge: true } : { items: all, hasKnowledge: false };
+}
+
+function matchesQuery(texts: string[], query: string): boolean {
+  const q = normalizePhrase(query);
+  if (!q) return true;
+  const hay = ` ${texts.map(normalizePhrase).join(" | ")} `;
+  if (hay.includes(q)) return true;
+  // mọi từ của truy vấn đều có mặt
+  return q.split(" ").every((t) => hay.includes(` ${t} `) || (t.length >= 4 && hay.includes(t)));
+}
+
+export async function listRoles(opts: { fieldId?: string | null; query?: string | null; limit: number }) {
+  const s = await snapshot();
+  const q = opts.query?.trim();
+  let items = s.roles.filter((r) => !opts.fieldId || r.fieldId === opts.fieldId);
+  if (q) {
+    items = items
+      .filter((r) => matchesQuery([r.name, r.slug, ...r.aliases, ...r.keywords], q))
+      .sort((a, b) => nameMatchScore(b, q) - nameMatchScore(a, q));
+  }
+  const fieldName = new Map(s.fields.map((f) => [f.id, f.name]));
+  return {
+    total: items.length,
+    items: items.slice(0, opts.limit).map((r) => ({ ...r, fieldName: fieldName.get(r.fieldId) ?? "" })),
+  };
+}
+
+export async function searchCompanies(opts: { fieldId?: string | null; query?: string | null; limit: number }) {
+  const s = await snapshot();
+  const q = opts.query?.trim();
+  let items = s.companies.filter((c) => !opts.fieldId || c.fieldId === opts.fieldId);
+  if (q) {
+    items = items
+      .filter((c) => matchesQuery([c.name, c.slug, ...c.aliases], q))
+      .sort((a, b) => nameMatchScore(b, q) - nameMatchScore(a, q));
+  }
+  const fieldName = new Map(s.fields.map((f) => [f.id, f.name]));
+  return {
+    total: items.length,
+    totalInKb: s.companies.length,
+    items: items
+      .slice(0, opts.limit)
+      .map((c) => ({ ...c, fieldName: c.fieldId ? (fieldName.get(c.fieldId) ?? null) : null })),
+  };
+}
+
+export async function getCompanyProfile(id: string) {
+  const row = await db.company.findFirst({
+    where: { id, status: "PUBLISHED" },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      aliases: true,
+      fieldId: true,
+      website: true,
+      size: true,
+      overview: true,
+      culture: true,
+      hiringProcess: true,
+      notes: true,
+      sources: true,
+    },
+  });
+  if (!row) return null;
+  const sources = companySourcesSchema.safeParse(row.sources ?? []);
+  const field = await getIndustry(row.fieldId);
+  return { ...row, fieldName: field?.name ?? null, sources: sources.success ? sources.data : [] };
+}
+
+/* ---------------- tiêu chí ---------------- */
+
+export const SCOPE_RANK: Record<CriteriaScope, number> = { FIELD: 0, ROLE: 1, COMPANY: 2 };
+const KIND_RANK: Record<CriterionItem["kind"], number> = { must: 0, nice: 1, redflag: 2 };
+
+export type CriteriaGroup = {
+  scope: CriteriaScope;
+  /** Tên ngành / vị trí / công ty. */
+  name: string;
+  seniority: Seniority | null;
+  items: CriterionItem[];
+};
+
+export type MergedCriterion = CriterionItem & {
+  source: { scope: CriteriaScope; name: string; seniority: Seniority | null };
+};
+
+function specificity(scope: CriteriaScope, seniority: Seniority | null): number {
+  return SCOPE_RANK[scope] * 2 + (seniority ? 1 : 0);
+}
+
+/**
+ * Gộp tiêu chí ngành → vị trí → công ty (thuần, để test).
+ * - Khử trùng theo tên tiêu chí chuẩn hoá (không dấu): bản cụ thể hơn thắng (công ty > vị trí > ngành; có cấp bậc > mọi cấp);
+ *   từ khoá được gộp.
+ * - Sắp: số sao giảm dần → bắt buộc trước điểm cộng trước cần tránh → cụ thể hơn trước.
+ */
+export function mergeCriteria(groups: CriteriaGroup[]): MergedCriterion[] {
+  const byLabel = new Map<string, { item: MergedCriterion; spec: number }>();
+  for (const gr of groups) {
+    const spec = specificity(gr.scope, gr.seniority);
+    for (const it of gr.items) {
+      const key = normalizePhrase(it.label);
+      if (!key) continue;
+      const cur = byLabel.get(key);
+      const candidate: MergedCriterion = {
+        ...it,
+        source: { scope: gr.scope, name: gr.name, seniority: gr.seniority },
+      };
+      if (!cur) {
+        byLabel.set(key, { item: candidate, spec });
+        continue;
+      }
+      const [winner, loser] = spec > cur.spec ? [candidate, cur.item] : [cur.item, candidate];
+      const keywords = Array.from(new Set([...winner.keywords, ...loser.keywords])).slice(0, 15);
+      byLabel.set(key, { item: { ...winner, keywords }, spec: Math.max(spec, cur.spec) });
+    }
+  }
+  return Array.from(byLabel.values())
+    .sort(
+      (a, b) =>
+        b.item.importance - a.item.importance || KIND_RANK[a.item.kind] - KIND_RANK[b.item.kind] || b.spec - a.spec,
+    )
+    .map((x) => x.item);
+}
+
+/** Chọn bộ tiêu chí theo cấp bậc: có cấp → bản mọi cấp + bản đúng cấp; không cấp → bản mọi cấp (không có thì lấy hết). */
+export function pickBySeniority<T extends { seniority: Seniority | null }>(
+  rows: T[],
+  seniority?: Seniority | null,
+): T[] {
+  if (seniority) return rows.filter((r) => !r.seniority || r.seniority === seniority);
+  const generic = rows.filter((r) => !r.seniority);
+  return generic.length ? generic : rows;
+}
+
+export type MergedCriteriaResult = {
+  items: MergedCriterion[];
+  sets: Array<{
+    scope: CriteriaScope;
+    name: string;
+    seniority: Seniority | null;
+    title: string;
+    summary: string | null;
+  }>;
+  keywords: string[];
+};
+
+/** Tiêu chí gộp cho ngành / vị trí / công ty (id đã phân giải). Ngành mặc định = ngành của vị trí. */
+export async function getMergedCriteria(opts: {
+  fieldId?: string | null;
+  roleId?: string | null;
+  companyId?: string | null;
+  seniority?: Seniority | null;
+}): Promise<MergedCriteriaResult> {
+  const s = await snapshot();
+  const role = opts.roleId ? s.roles.find((r) => r.id === opts.roleId) : undefined;
+  const company = opts.companyId ? s.companies.find((c) => c.id === opts.companyId) : undefined;
+  const fieldId = opts.fieldId ?? role?.fieldId ?? (role ? null : (company?.fieldId ?? null));
+  const field = fieldId ? s.fields.find((f) => f.id === fieldId) : undefined;
+
+  const rows: Array<{ row: CriteriaRow; name: string }> = [];
+  if (field)
+    for (const row of pickBySeniority(
+      s.criteria.filter((c) => c.scope === "FIELD" && c.fieldId === field.id),
+      opts.seniority,
+    ))
+      rows.push({ row, name: field.name });
+  if (role)
+    for (const row of pickBySeniority(
+      s.criteria.filter((c) => c.scope === "ROLE" && c.roleId === role.id),
+      opts.seniority,
+    ))
+      rows.push({ row, name: role.name });
+  if (company)
+    for (const row of pickBySeniority(
+      s.criteria.filter((c) => c.scope === "COMPANY" && c.companyId === company.id),
+      opts.seniority,
+    ))
+      rows.push({ row, name: company.name });
+
+  const items = mergeCriteria(
+    rows.map(({ row, name }) => ({ scope: row.scope, name, seniority: row.seniority, items: row.items })),
+  );
+  const keywords = Array.from(new Set(rows.flatMap(({ row }) => row.keywords))).slice(0, 40);
+  return {
+    items,
+    sets: rows.map(({ row, name }) => ({
+      scope: row.scope,
+      name,
+      seniority: row.seniority,
+      title: row.title,
+      summary: row.summary,
+    })),
+    keywords,
+  };
+}
+
+/* ---------------- bố cục CV ---------------- */
+
+export type GuidelineMatch =
+  "role_seniority" | "role" | "field_seniority" | "field" | "role_other" | "field_other" | "default";
+
+const DEFAULT_SECTION_TIPS: Record<(typeof SECTION_KEYS)[number], string> = {
+  summary: "2-3 câu: bạn là ai, thế mạnh chính liên quan JD, mục tiêu ngắn hạn. Không viết chung chung.",
+  experience: "Mới nhất lên đầu. Mỗi vị trí 3-5 gạch đầu dòng bắt đầu bằng động từ mạnh, có kết quả đo được.",
+  projects: "Dự án liên quan JD: vai trò, công nghệ/công cụ, kết quả cụ thể.",
+  education: "Trường, chuyên ngành, thời gian. Ghi GPA nếu tốt và còn mới ra trường.",
+  skills: "Nhóm kỹ năng theo loại; ưu tiên kỹ năng JD yêu cầu, dùng đúng tên công cụ.",
+  certificates: "Chứng chỉ còn hiệu lực, liên quan vị trí; ghi đơn vị cấp và năm.",
+  languages: "Ngoại ngữ kèm mức độ hoặc điểm chứng chỉ (IELTS, TOEIC...).",
+  activities: "Hoạt động thể hiện kỹ năng mềm hoặc liên quan ngành; bỏ nếu CV đã đủ dài.",
+};
+
+/** Bố cục mặc định khi kho chưa có bố cục riêng. */
+export function defaultGuideline(seniority?: Seniority | null): GuidelineRow {
+  const early = seniority === "intern" || seniority === "fresher";
+  const order: Array<(typeof SECTION_KEYS)[number]> = early
+    ? ["summary", "education", "projects", "skills", "experience", "activities", "certificates", "languages"]
+    : ["summary", "experience", "projects", "skills", "education", "certificates", "languages", "activities"];
+  const required = new Set(
+    early ? ["summary", "education", "skills"] : ["summary", "experience", "skills", "education"],
+  );
+  const senior = seniority === "senior" || seniority === "lead" || seniority === "manager";
+  return {
+    id: "default",
+    fieldId: null,
+    roleId: null,
+    seniority: seniority ?? null,
+    title: "Bố cục CV mặc định",
+    summary: "Bố cục chung áp dụng khi kho tri thức chưa có bố cục riêng cho vị trí/ngành này.",
+    pages: senior ? 2 : 1,
+    sections: order
+      .filter((k) => (SECTION_KEYS as readonly string[]).includes(k))
+      .map((key) => ({
+        key,
+        label: SECTION_LABELS_VI[key],
+        required: required.has(key),
+        tips: DEFAULT_SECTION_TIPS[key],
+        maxItems: 0,
+      })),
+    tips: [
+      "Đặt từ khoá quan trọng của JD vào Tóm tắt, Kinh nghiệm và Kỹ năng.",
+      "Mỗi gạch đầu dòng: động từ mạnh + việc đã làm + kết quả (số liệu thật nếu có).",
+      "Dùng bố cục 1 cột, font dễ đọc để hệ thống lọc CV (ATS) đọc được.",
+    ],
+    pitfalls: [
+      "Liệt kê nhiệm vụ chung chung, không có kết quả.",
+      "Đưa thông tin nhạy cảm không cần thiết (CCCD, tình trạng hôn nhân, tôn giáo).",
+      "Sai chính tả, định dạng ngày tháng không thống nhất.",
+    ],
+    sampleLines: [],
+    templateSlugs: [],
+  };
+}
+
+/** Ưu tiên: vị trí + cấp → vị trí → ngành + cấp → ngành → (vị trí/ngành cấp khác) → mặc định. */
+export async function getGuideline(opts: {
+  roleId?: string | null;
+  fieldId?: string | null;
+  seniority?: Seniority | null;
+}): Promise<{ guideline: GuidelineRow; matchedBy: GuidelineMatch; isDefault: boolean }> {
+  const s = await snapshot();
+  const role = opts.roleId ? s.roles.find((r) => r.id === opts.roleId) : undefined;
+  const fieldId = opts.fieldId ?? role?.fieldId ?? null;
+  const sen = opts.seniority ?? null;
+  const byRole = role ? s.guidelines.filter((gl) => gl.roleId === role.id) : [];
+  const byField = fieldId ? s.guidelines.filter((gl) => !gl.roleId && gl.fieldId === fieldId) : [];
+  const steps: Array<[GuidelineMatch, GuidelineRow | undefined]> = [
+    ["role_seniority", sen ? byRole.find((gl) => gl.seniority === sen) : undefined],
+    ["role", byRole.find((gl) => !gl.seniority)],
+    ["field_seniority", sen ? byField.find((gl) => gl.seniority === sen) : undefined],
+    ["field", byField.find((gl) => !gl.seniority)],
+    ["role_other", byRole[0]],
+    ["field_other", byField[0]],
+  ];
+  for (const [matchedBy, gl] of steps) if (gl) return { guideline: gl, matchedBy, isDefault: false };
+  return { guideline: defaultGuideline(sen), matchedBy: "default", isDefault: true };
+}
+
+/* ---------------- mẫu CV ---------------- */
+
+export type TemplateSummary = { id: string; slug: string; name: string; description: string | null };
+
+export function listTemplates(): Promise<TemplateSummary[]> {
+  return cached("templates", async () =>
+    (await listActiveTemplates()).map((t) => ({ id: t.id, slug: t.slug, name: t.name, description: t.description })),
+  );
+}
+
+/* ---------------- dữ liệu cho phân tích JD ---------------- */
+
+/** Dữ liệu tri thức (chỉ tên / từ khoá) để so khớp JD local. */
+export async function knowledgeForJd() {
+  const s = await snapshot();
+  const criteriaKeywords = Array.from(
+    new Set(s.criteria.flatMap((c) => [...c.keywords, ...c.items.flatMap((it) => it.keywords)])),
+  );
+  return { roles: s.roles, fields: s.fields, companies: s.companies, criteriaKeywords };
+}

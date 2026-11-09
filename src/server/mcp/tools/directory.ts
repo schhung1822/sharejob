@@ -1,0 +1,160 @@
+import "server-only";
+import { z } from "zod";
+import {
+  getMergedCriteria,
+  getCompanyProfile,
+  listIndustries,
+  listRoles,
+  searchCompanies,
+} from "@/server/knowledge/query";
+import { getSetting } from "@/server/settings";
+import { clip, clipBlock, errorResult, joinList, moreNote, stars, textResult } from "../format";
+import { defineTool, limitParam, refParam, resolveRef, seniorityLabel } from "./shared";
+import { CRITERION_KIND_LABELS, SENIORITY_LABELS } from "@/server/knowledge/schema";
+
+/** Tool tra cứu danh mục: ngành, vị trí, công ty. */
+
+export const listIndustriesTool = defineTool({
+  inputSchema: {},
+  run: async () => {
+    const { items, hasKnowledge } = await listIndustries();
+    if (!items.length) {
+      return textResult(
+        "Hệ thống chưa có ngành nào. Bạn vẫn có thể dùng get_cv_layout (bố cục mặc định) và get_cv_checklist.",
+      );
+    }
+    const lines = items.slice(0, 80).map((f) => {
+      const counts = hasKnowledge
+        ? ` · ${f.roles} vị trí · ${f.companies} công ty · ${f.criteria} bộ tiêu chí · ${f.guidelines} bố cục CV`
+        : "";
+      return `- **${f.name}** (\`${f.slug}\`)${counts}`;
+    });
+    const head = hasKnowledge
+      ? `## Ngành có tri thức tuyển dụng (${items.length})`
+      : "## Ngành trong hệ thống\n_Kho tri thức chưa có dữ liệu đã xuất bản. Bạn vẫn có thể dùng get_cv_layout (bố cục mặc định) và get_cv_checklist._";
+    return textResult(
+      `${head}\n${lines.join("\n")}${moreNote(items.length - 80, "")}\n\nTiếp theo: gọi list_roles với industry=<slug> để xem vị trí.`,
+    );
+  },
+});
+
+export const listRolesTool = defineTool({
+  inputSchema: {
+    industry: refParam("Ngành (slug hoặc tên, lấy từ list_industries)").optional(),
+    query: z.string().trim().max(120).optional().describe("Từ khoá tên vị trí, vd: kế toán, backend, marketing"),
+    limit: limitParam(30, 100),
+  },
+  run: async ({ industry, query, limit }) => {
+    let fieldId: string | undefined;
+    let fieldName = "";
+    if (industry) {
+      const r = await resolveRef("industry", industry);
+      if (!r.ok) return r.result;
+      fieldId = r.item.id;
+      fieldName = r.item.name;
+    }
+    const { items, total } = await listRoles({ fieldId, query, limit });
+    const scope = joinList([fieldName && `ngành ${fieldName}`, query && `từ khoá "${clip(query, 60)}"`], " · ");
+    if (!items.length) {
+      return textResult(
+        `Chưa có vị trí nào đã xuất bản${scope ? ` cho ${scope}` : ""}.\nThử từ khoá khác, bỏ bớt điều kiện, hoặc gọi list_industries để xem ngành có dữ liệu. Có thể dùng get_cv_layout với industry để lấy bố cục CV.`,
+      );
+    }
+    const lines = items.map((r) => {
+      const levels = r.levels.length ? ` · cấp: ${r.levels.map((l) => SENIORITY_LABELS[l]).join(", ")}` : "";
+      const aliases = r.aliases.length ? ` · tên khác: ${clip(r.aliases.join(", "), 120)}` : "";
+      const summary = r.summary ? `\n  ${clip(r.summary, 180)}` : "";
+      return `- **${r.name}** (\`${r.slug}\`) · ngành ${r.fieldName}${levels}${aliases}${summary}`;
+    });
+    return textResult(
+      `## Vị trí${scope ? ` · ${scope}` : ""} (${total})\n${lines.join("\n")}${moreNote(total - items.length, "Thu hẹp bằng industry hoặc query, hoặc tăng limit.")}\n\nTiếp theo: get_hiring_criteria và get_cv_layout với role=<slug>.`,
+    );
+  },
+});
+
+export const searchCompaniesTool = defineTool({
+  inputSchema: {
+    query: z.string().trim().max(160).optional().describe("Tên công ty hoặc một phần tên"),
+    industry: refParam("Ngành (slug hoặc tên)").optional(),
+    limit: limitParam(20, 50),
+  },
+  run: async ({ query, industry, limit }) => {
+    let fieldId: string | undefined;
+    if (industry) {
+      const r = await resolveRef("industry", industry);
+      if (!r.ok) return r.result;
+      fieldId = r.item.id;
+    }
+    const { items, total, totalInKb } = await searchCompanies({ fieldId, query, limit });
+    if (!items.length) {
+      return textResult(
+        totalInKb
+          ? `Không tìm thấy công ty khớp điều kiện. Kho hiện có ${totalInKb} công ty - thử tên ngắn hơn hoặc bỏ điều kiện ngành.`
+          : "Kho tri thức chưa có hồ sơ công ty nào. Dùng get_hiring_criteria theo vị trí/ngành thay thế.",
+      );
+    }
+    const lines = items.map((c) => {
+      const meta = joinList([c.fieldName && `ngành ${c.fieldName}`, c.size && `quy mô ${c.size}`, c.website], " · ");
+      const overview = c.overview ? `\n  ${clip(c.overview, 180)}` : "";
+      return `- **${c.name}** (\`${c.slug}\`)${meta ? ` · ${meta}` : ""}${overview}`;
+    });
+    return textResult(
+      `## Công ty (${total})\n${lines.join("\n")}${moreNote(total - items.length, "Thu hẹp bằng query hoặc industry.")}\n\nTiếp theo: get_company_profile với company=<slug>.`,
+    );
+  },
+});
+
+export const getCompanyProfileTool = defineTool({
+  inputSchema: {
+    company: refParam("Tên, tên gọi khác hoặc slug công ty (lấy từ search_companies)"),
+  },
+  run: async ({ company }) => {
+    const r = await resolveRef("company", company);
+    if (!r.ok) return r.result;
+    const [profile, knowledge, criteria] = await Promise.all([
+      getCompanyProfile(r.item.id),
+      getSetting("knowledge"),
+      getMergedCriteria({ companyId: r.item.id }),
+    ]);
+    if (!profile)
+      return errorResult("Hồ sơ công ty này chưa được xuất bản.", "Gọi search_companies để tìm công ty khác.");
+    const companyOnly = criteria.items.filter((c) => c.source.scope === "COMPANY");
+    const parts: string[] = [`## ${profile.name}`];
+    const meta = joinList(
+      [
+        profile.fieldName && `Ngành: ${profile.fieldName}`,
+        profile.size && `Quy mô: ${profile.size}`,
+        profile.website && `Website: ${profile.website}`,
+        profile.aliases.length ? `Tên khác: ${profile.aliases.join(", ")}` : null,
+      ],
+      " · ",
+    );
+    if (meta) parts.push(meta);
+    const section = (title: string, body: string | null) => {
+      if (body?.trim()) parts.push(`### ${title}\n${clipBlock(body, 1200)}`);
+    };
+    section("Tổng quan", profile.overview);
+    section("Văn hoá", profile.culture);
+    section("Quy trình tuyển dụng", profile.hiringProcess);
+    section("Lưu ý khi ứng tuyển", profile.notes);
+    if (companyOnly.length) {
+      const lines = companyOnly.slice(0, 12).map((c) => {
+        const level = c.source.seniority ? ` · ${seniorityLabel(c.source.seniority)}` : "";
+        return `- **${c.label}** · ${stars(c.importance)} · ${CRITERION_KIND_LABELS[c.kind]}${level}${c.description ? `\n  ${clip(c.description, 200)}` : ""}`;
+      });
+      parts.push(
+        `### Tiêu chí riêng của công ty\n${lines.join("\n")}${moreNote(companyOnly.length - 12, "Gọi get_hiring_criteria với company (và role) để xem đầy đủ.")}`,
+      );
+    }
+    if (knowledge.showSources && profile.sources.length) {
+      parts.push(
+        `### Nguồn tham khảo\n${profile.sources.map((s) => `- ${s.label}${s.url ? `: ${s.url}` : ""}`).join("\n")}`,
+      );
+    }
+    if (parts.length <= 2) parts.push("_Hồ sơ công ty chưa có nội dung chi tiết._");
+    parts.push(
+      `Tiếp theo: get_hiring_criteria với company="${profile.slug}" và role=<vị trí> để có tiêu chí gộp ngành → vị trí → công ty.`,
+    );
+    return textResult(parts.join("\n\n"));
+  },
+});

@@ -5,6 +5,7 @@ import { decryptOptional, emailHash, phoneHash, subjectRef } from "@/lib/crypto"
 import { audit } from "@/server/audit";
 import { enqueue } from "@/server/queue";
 import { sendTransactional } from "@/server/messaging/transactional";
+import { invalidateKeyCache } from "@/server/mcp/keys";
 
 /**
  * Xoá tài khoản ứng viên.
@@ -34,6 +35,8 @@ export async function scheduleErase(
     if (workEmail) values.push({ channel: "EMAIL", valueHash: emailHash(workEmail) });
     const phone = decryptOptional(user.profile?.phoneEnc);
     if (phone) values.push({ channel: "ZNS", valueHash: phoneHash(phone) });
+    if (user.verifiedPhoneHash && user.verifiedPhoneHash !== values.find((v) => v.channel === "ZNS")?.valueHash)
+      values.push({ channel: "ZNS", valueHash: user.verifiedPhoneHash });
     for (const v of values) {
       await db.suppression.upsert({
         where: { channel_valueHash: { channel: v.channel, valueHash: v.valueHash } },
@@ -42,7 +45,25 @@ export async function scheduleErase(
       });
     }
   }
-  await db.user.update({ where: { id: userId }, data: { status: "DELETED", deletedAt: new Date() } });
+  const now = new Date();
+  // Khoá MCP ngừng hoạt động ngay (không chờ job xoá cứng); bỏ SĐT đã xác minh để số được dùng lại.
+  await db.$transaction([
+    db.mcpKey.updateMany({
+      where: { userId, status: { not: "REVOKED" } },
+      data: { status: "REVOKED", statusChangedBy: "system", statusReason: "Tài khoản bị xoá", statusChangedAt: now },
+    }),
+    db.user.update({
+      where: { id: userId },
+      data: {
+        status: "DELETED",
+        deletedAt: now,
+        phoneVerifiedAt: null,
+        verifiedPhoneEnc: null,
+        verifiedPhoneHash: null,
+      },
+    }),
+  ]);
+  await invalidateKeyCache({ userId });
   await audit({
     actorId: opts.actorId ?? null,
     actorLabel: opts.actorId ? undefined : "self",

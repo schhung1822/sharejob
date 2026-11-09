@@ -13,7 +13,7 @@ export async function GET() {
   const viewer = await getViewer();
   if (!viewer) return NextResponse.json({ error: "Bạn cần đăng nhập." }, { status: 401 });
 
-  const [user, profile, jobs, cvs, consents, requests, messages] = await Promise.all([
+  const [user, profile, jobs, cvs, consents, requests, messages, mcpKeys] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } } } }),
     getProfile(viewer.id),
     db.jobDescription.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" } }),
@@ -25,6 +25,22 @@ export async function GET() {
     db.consentRecord.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "asc" } }),
     db.dataSubjectRequest.findMany({ where: { userId: viewer.id }, orderBy: { receivedAt: "desc" } }),
     db.messageLog.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" }, take: 500 }),
+    // Không xuất key (keyEnc/keyHash) - chỉ thông tin mô tả.
+    db.mcpKey.findMany({
+      where: { userId: viewer.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        prefix: true,
+        name: true,
+        status: true,
+        statusReason: true,
+        createdAt: true,
+        expiresAt: true,
+        lastUsedAt: true,
+        lastClient: true,
+        totalCalls: true,
+      },
+    }),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
 
@@ -40,6 +56,22 @@ export async function GET() {
       marketingEmail: user.marketingEmail,
       marketingZns: user.marketingZns,
     },
+    verification: {
+      emailVerifiedAt: user.emailVerifiedAt,
+      phoneVerifiedAt: user.phoneVerifiedAt,
+      verifiedPhone: decryptOptional(user.verifiedPhoneEnc),
+    },
+    mcpKeys: mcpKeys.map((k) => ({
+      prefix: k.prefix,
+      name: k.name,
+      status: k.status,
+      statusReason: k.statusReason,
+      createdAt: k.createdAt,
+      expiresAt: k.expiresAt,
+      lastUsedAt: k.lastUsedAt,
+      lastClient: k.lastClient,
+      totalCalls: k.totalCalls,
+    })),
     profile: profile ? { ...profile, avatar: profile.avatar ? "(ảnh đại diện đã lưu)" : null } : null,
     jobDescriptions: jobs.map((j) => ({
       id: j.id,

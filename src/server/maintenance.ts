@@ -24,6 +24,7 @@ function monthsAgo(n: number) {
  * 3. Xoá bằng chứng đồng ý của tài khoản đã xoá sau thời hạn lưu (consentYears).
  * 4. Tài khoản không hoạt động quá retention.inactiveMonths: báo admin trước 30 ngày, quá hạn thì xoá.
  * 5. Nhắc yêu cầu dữ liệu sắp đến hạn / quá hạn trên ticker admin.
+ * 6. MCP: xoá nhật ký gọi MCP quá `mcp.logRetentionDays`, xoá mã OTP cũ hơn 7 ngày.
  */
 export async function dailyMaintenance(): Promise<void> {
   const r = await getSetting("retention");
@@ -81,6 +82,7 @@ export async function dailyMaintenance(): Promise<void> {
   }
   const soon = toWarn.length;
   const analyticsPurged = await purgeOldAnalytics(now);
+  const mcp = await purgeMcpData(now);
 
   // Ticker cảnh báo cho admin - thay thế cảnh báo tự động cũ
   await db.announcement.deleteMany({
@@ -131,8 +133,33 @@ export async function dailyMaintenance(): Promise<void> {
       inactiveErased: toDelete.length,
       inactiveSoon: soon,
       analyticsPurged,
+      mcpLogsDeleted: mcp.logsDeleted,
+      verificationCodesDeleted: mcp.codesDeleted,
       dsrOverdue: overdue,
       dsrDueSoon: dueSoon,
     },
   });
+}
+
+/**
+ * Dọn dữ liệu MCP. Mỗi bước bọc try/catch riêng để lỗi một bước không chặn phần bảo trì còn lại.
+ * Khoá ACTIVE đã quá `expiresAt` được giữ nguyên (resolveKey đã chặn, Admin hiển thị "Hết hạn").
+ */
+async function purgeMcpData(now: Date): Promise<{ logsDeleted: number; codesDeleted: number }> {
+  let logsDeleted = 0;
+  let codesDeleted = 0;
+  try {
+    const cfg = await getSetting("mcp");
+    const r = await db.mcpUsageLog.deleteMany({ where: { createdAt: { lt: addDays(now, -cfg.logRetentionDays) } } });
+    logsDeleted = r.count;
+  } catch (e) {
+    console.error("[maintenance] mcp logs", e instanceof Error ? e.message : "unknown");
+  }
+  try {
+    const r = await db.verificationCode.deleteMany({ where: { createdAt: { lt: addDays(now, -7) } } });
+    codesDeleted = r.count;
+  } catch (e) {
+    console.error("[maintenance] verification codes", e instanceof Error ? e.message : "unknown");
+  }
+  return { logsDeleted, codesDeleted };
 }

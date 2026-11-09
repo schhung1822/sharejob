@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 
 /**
  * Mẫu email giao dịch của hệ thống (isSystem). Khung email (logo, chân thư) do src/server/messaging/render.ts thêm.
- * Biến: {{name}}, {{firstName}}, {{link}}, {{cvTitle}}, {{requestType}}, {{dueDate}}, {{docTitle}}, {{role}}, {{siteName}}, {{siteUrl}}.
+ * Biến: {{name}}, {{firstName}}, {{link}}, {{cvTitle}}, {{requestType}}, {{dueDate}}, {{docTitle}}, {{role}}, {{siteName}}, {{siteUrl}}, {{otp}}, {{otpMinutes}}.
  */
 const button = (label: string) =>
   `<p style="margin:24px 0;"><a href="{{link}}" style="display:inline-block;background:#D6303C;background-image:linear-gradient(135deg,#D6303C,#CC4A0E);color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px;">${label}</a></p>`;
@@ -73,6 +73,16 @@ ${button("Xem văn bản mới")}`,
 <p>Đăng nhập bằng tài khoản Google dùng email này để nhận quyền. Sau khi đăng nhập, bạn nhớ bật xác thực 2 bước tại mục Tài khoản của tôi.</p>
 ${button("Đăng nhập")}`,
   },
+  {
+    key: "email_otp",
+    name: "Mã xác minh email (OTP)",
+    subject: "Mã xác minh {{siteName}}: {{otp}}",
+    bodyHtml: `<p>Chào bạn,</p>
+<p>Mã xác minh email của bạn là:</p>
+<p style="margin:20px 0;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:8px;font-family:'Geist Mono',Consolas,monospace;">{{otp}}</p>
+<p>Mã hết hạn sau <strong>{{otpMinutes}} phút</strong>. Không chia sẻ mã này với ai, kể cả nhân viên {{siteName}}.</p>
+<p style="color:#6f6461;font-size:13px;">Nếu bạn không yêu cầu mã này, bạn cứ bỏ qua email - tài khoản của bạn vẫn an toàn.</p>`,
+  },
 ];
 
 export async function seedMessageTemplates(db: PrismaClient) {
@@ -83,6 +93,21 @@ export async function seedMessageTemplates(db: PrismaClient) {
       update: {},
     });
   }
+  // Mẫu ZNS OTP: admin chọn template Zalo loại OTP và map tham số {{otp}}, {{otpMinutes}} trong Admin › Mẫu tin.
+  // update: {} - không ghi đè cấu hình admin đã chọn.
+  await db.messageTemplate.upsert({
+    where: { key: "phone_otp" },
+    create: {
+      key: "phone_otp",
+      name: "Mã xác minh số điện thoại (OTP qua Zalo)",
+      channel: "ZNS",
+      purpose: "TRANSACTIONAL",
+      isSystem: true,
+      enabled: true,
+      znsTemplateRefId: null,
+    },
+    update: {},
+  });
   const marketing = await db.messageTemplate.findFirst({ where: { purpose: "MARKETING", channel: "EMAIL" } });
   if (!marketing) {
     await db.messageTemplate.create({

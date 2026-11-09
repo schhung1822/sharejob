@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  AiNetworkIcon,
   ArrowRight01Icon,
   Briefcase01Icon,
   Calendar03Icon,
@@ -25,6 +26,7 @@ import { Icon } from "@/components/icon";
 import { SignOutButton } from "./sign-out-button";
 import { requireUser } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
+import { getSetting } from "@/server/settings";
 import { db } from "@/lib/db";
 import { formatDate, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -96,7 +98,7 @@ function InfoRow({
 export default async function AccountPage() {
   const viewer = await requireUser();
   const weekAgo = new Date(Date.now() - 7 * 86400_000);
-  const [profile, user, cvs, cvTotal, cvWeek, avgMatch, consents] = await Promise.all([
+  const [profile, user, cvs, cvTotal, cvWeek, avgMatch, consents, mcp, mcpKeys] = await Promise.all([
     getProfile(viewer.id),
     db.user.findUniqueOrThrow({
       where: { id: viewer.id },
@@ -125,6 +127,8 @@ export default async function AccountPage() {
       take: 6,
       select: { id: true, type: true, granted: true, documentVersion: true, createdAt: true },
     }),
+    getSetting("mcp"),
+    db.mcpKey.count({ where: { userId: viewer.id, status: "ACTIVE" } }),
   ]);
 
   const displayName = profile?.fullName || viewer.name || viewer.email;
@@ -378,6 +382,26 @@ export default async function AccountPage() {
               <SignOutButton />
             </div>
           </Panel>
+
+          {mcp.enabled ? (
+            <Panel
+              title="Kết nối AI"
+              actions={
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/app/ket-noi-ai">
+                    {mcpKeys ? "Quản lý" : "Thiết lập"} <Icon icon={ArrowRight01Icon} />
+                  </Link>
+                </Button>
+              }
+            >
+              <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                <Icon icon={AiNetworkIcon} className="mt-0.5 text-primary" />
+                {mcpKeys
+                  ? "Bạn đã có khoá MCP. Dùng Claude, ChatGPT, Gemini... để sửa CV với tri thức tuyển dụng."
+                  : "Dùng Claude, ChatGPT, Gemini... của riêng bạn để sửa CV với tri thức tuyển dụng của chúng tôi."}
+              </p>
+            </Panel>
+          ) : null}
 
           <Panel
             title="Thông báo"

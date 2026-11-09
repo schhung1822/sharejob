@@ -19,6 +19,8 @@ export const TEMPLATE_VARIABLES: Array<{ key: string; label: string; sample: str
   { key: "docTitle", label: "Tên văn bản chính sách", sample: "Điều khoản dịch vụ" },
   { key: "role", label: "Vai trò quản trị", sample: "Quản trị" },
   { key: "unsubscribeUrl", label: "Link huỷ đăng ký (tin marketing)", sample: "https://ai-cv.noti.vn/huy-dang-ky" },
+  { key: "otp", label: "Mã xác minh (OTP)", sample: "482913" },
+  { key: "otpMinutes", label: "Số phút hiệu lực của mã", sample: "5" },
 ];
 
 export const SAMPLE_VARS: Record<string, string> = Object.fromEntries(TEMPLATE_VARIABLES.map((v) => [v.key, v.sample]));

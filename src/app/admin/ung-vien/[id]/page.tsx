@@ -12,6 +12,8 @@ import { CONSENT_LABELS, CV_STATUS_LABELS } from "@/server/admin/constants";
 import { DSR_LABELS, DSR_STATUS_LABELS } from "@/server/privacy/dsr";
 import { InfoRow, TagChip, ToneBadge } from "../../_components/ui";
 import { CandidateActions } from "./candidate-actions";
+import { userMcpSummary } from "@/server/mcp/admin-queries";
+import { McpPanel } from "./mcp-panel";
 
 export const metadata = { title: "Chi tiết ứng viên" };
 export const dynamic = "force-dynamic";
@@ -32,7 +34,8 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
   const role = viewer.admin.role;
   const showPii = can(role, "candidates.viewPii");
 
-  const [profile, cvs, consents, messages, requests, logs, allTags] = await Promise.all([
+  const canMcp = can(role, "mcp.view");
+  const [profile, cvs, consents, messages, requests, logs, allTags, mcp] = await Promise.all([
     showPii ? getProfile(id) : Promise.resolve(null),
     db.cvDocument.findMany({
       where: { userId: id },
@@ -45,6 +48,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
     db.dataSubjectRequest.findMany({ where: { userId: id }, orderBy: { receivedAt: "desc" } }),
     db.auditLog.findMany({ where: { targetId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
     db.tag.findMany({ orderBy: { name: "asc" } }),
+    canMcp ? userMcpSummary(id, { showPii }) : Promise.resolve(null),
   ]);
 
   const accountEmail = decryptOptional(user.emailEnc) ?? "";
@@ -283,6 +287,10 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
+          {mcp ? (
+            <McpPanel userId={user.id} data={mcp} perms={{ view: canMcp, manage: can(role, "mcp.manage") }} />
+          ) : null}
+
           <Panel title="Lịch sử đồng ý" description="Bằng chứng đồng ý theo NĐ 356/2025." bodyClassName="p-0 md:p-0">
             {consents.length ? (
               <ul className="divide-y">

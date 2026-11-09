@@ -44,6 +44,14 @@ Phiên bản {{doc.version}} · Hiệu lực từ {{doc.effectiveAt}}
 
 4.3. Bạn có thể báo nội dung AI không phù hợp qua nút "Báo lỗi nội dung" hoặc {{company.email}}.
 
+## 4a. Kết nối AI (MCP)
+
+- Tính năng Kết nối AI cho phép bạn dùng ứng dụng AI của riêng mình (do bên thứ ba cung cấp) với tri thức tuyển dụng của {{site.name}}. Để nhận khoá, bạn cần xác minh email và số điện thoại.
+- Mỗi tài khoản được cấp số khoá và lượt dùng theo hạn mức công bố trong ứng dụng. Khoá chỉ dành cho cá nhân bạn: **không chia sẻ, bán, công khai khoá**, không dùng khoá để sao chép hàng loạt hoặc trích xuất toàn bộ kho tri thức, không vượt hạn mức bằng cách tạo nhiều tài khoản.
+- Chúng tôi có thể tạm khoá hoặc thu hồi khoá khi phát hiện dấu hiệu chia sẻ hoặc lạm dụng (ví dụ dùng từ quá nhiều địa chỉ IP), và thông báo lý do khi bạn hỏi.
+- Tri thức tuyển dụng (tiêu chí, đặc điểm công ty, bố cục CV) mang tính tham khảo, được biên soạn từ nguồn công khai và kinh nghiệm thực tế, **không phải cam kết hay quan điểm chính thức của doanh nghiệp được nhắc tới**, và có thể chưa cập nhật. Kết quả do ứng dụng AI của bạn tạo ra là nội dung được hỗ trợ bởi AI - bạn tự kiểm tra và chịu trách nhiệm về CV trước khi nộp.
+- Ứng dụng AI bạn kết nối do bên thứ ba cung cấp theo điều khoản riêng của họ. Chúng tôi không chịu trách nhiệm về cách họ xử lý nội dung bạn nhập vào ứng dụng đó.
+
 ## 5. Hành vi bị cấm
 
 Bạn không được: cung cấp thông tin giả mạo hoặc của người khác; dùng Dịch vụ để lừa đảo, vi phạm pháp luật; tải lên mã độc, nội dung vi phạm thuần phong mỹ tục, quyền sở hữu trí tuệ, bí mật của bên khác; can thiệp, dò quét, khai thác lỗ hổng, thu thập dữ liệu tự động (scraping), vượt giới hạn sử dụng; sao chép, bán lại template hoặc Dịch vụ khi chưa được phép.

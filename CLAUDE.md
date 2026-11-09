@@ -165,6 +165,14 @@ Dashboard KPI · Ứng viên (bảng lọc/tìm/thẻ/phân loại, chi tiết, 
 
 Mọi thao tác admin ghi `AuditLog`. Viewer không thấy PII đầy đủ (che một phần SĐT/email).
 
+### Kết nối AI (MCP) & kho tri thức - chi tiết `docs/mcp.md`
+
+- Ứng viên xác minh email + SĐT (OTP qua ZNS) → tạo khoá MCP → dán `https://<domain deploy>/mcp?key=<key>` vào Claude/ChatGPT/Gemini. Domain lấy từ `src/server/mcp/url.ts`, **không hard-code**.
+- MCP **chỉ đọc kho tri thức đã xuất bản** (ngành = `FieldCategory`, `JobRole`, `Company`, `HiringCriteria` 1-5 sao, `CvGuideline`). **Không bao giờ** thêm tool đọc hồ sơ/CV ứng viên - nếu được yêu cầu, dừng lại và hỏi.
+- Không log key, URL `/mcp?key=...` hay nội dung người dùng gửi qua MCP. `McpUsageLog` chỉ lưu metadata.
+- Admin nhập dữ liệu thô → job `knowledge.extract` (AI, prompt `knowledge_extract`) → `KnowledgeDraft` → admin duyệt → xuất bản.
+- Cấu hình: Admin › MCP & tri thức (`mcp`, `verification`, `knowledge` trong `src/server/settings.ts`). MCP mặc định tắt.
+
 ---
 
 ## 10. Quy ước code
