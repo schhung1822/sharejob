@@ -52,6 +52,9 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["@hugeicons/core-free-icons", "@hugeicons/react"],
   },
   poweredByHeader: false,
+  // Lint chạy khi phát triển / trước commit (pnpm lint). Bỏ khỏi `next build` để build trên VPS nhẹ RAM hơn;
+  // kiểm tra kiểu TypeScript vẫn chạy khi build.
+  eslint: { ignoreDuringBuilds: true },
   // URL /mcp?key=... chứa khoá MCP - không in ra log request của Next
   logging: { incomingRequests: { ignore: [/^\/mcp(?:[/?]|$)/] } },
   // Chromium (playwright-core) và handlebars chạy phía server, không bundle
