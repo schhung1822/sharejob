@@ -7,13 +7,14 @@ import { assertAdmin } from "@/server/auth/session";
 import { can, type Permission } from "@/server/auth/rbac";
 import { audit } from "@/server/audit";
 import { setSetting } from "@/server/settings";
+import { isTileTemplate } from "@/server/jobboard/tiles";
 
 /**
  * Nhóm sửa được ở Admin › Cài đặt (settings.manage). Nhóm mcp / verification / knowledge có màn hình
  * và quyền riêng (mcp.manage - src/server/mcp/admin.ts), KHÔNG cho sửa qua action này.
  * Nhóm gắn với quyền chuyên biệt thì cần thêm quyền đó.
  */
-const EDITABLE_GROUPS = ["site", "company", "messaging", "retention", "ai", "data", "features"] as const;
+const EDITABLE_GROUPS = ["site", "company", "messaging", "retention", "ai", "data", "features", "map"] as const;
 const EXTRA_PERMISSION: Partial<Record<(typeof EDITABLE_GROUPS)[number], Permission>> = {
   messaging: "messaging.config",
   ai: "ai.config",
@@ -35,6 +36,26 @@ export async function saveSettings(input: { group: string; values: Record<string
     if (group === "site") {
       const url = httpUrl.safeParse(values.url);
       if (!url.success) throw new ActionError("Địa chỉ website chưa hợp lệ.", { url: url.error.issues[0].message });
+    }
+    // Ảnh nền bản đồ: chỉ nhận mẫu https có đủ {z} {x} {y} (máy chủ sẽ gọi địa chỉ này khi bật tải qua máy chủ)
+    if (group === "map") {
+      for (const key of ["tileUrl", "tileUrlDark"] as const) {
+        if (key === "tileUrlDark" && (values[key] === "" || values[key] === undefined)) continue; // trống = dùng ảnh nền sáng
+        if (!isTileTemplate(values[key]))
+          throw new ActionError("Địa chỉ ảnh nền bản đồ chưa hợp lệ.", {
+            [key]: "Bắt đầu bằng https:// và có đủ {z}, {x}, {y}.",
+          });
+      }
+      if (typeof values.attribution !== "string" || !values.attribution.trim())
+        throw new ActionError("Dòng ghi nguồn không được để trống.", {
+          attribution: "Giấy phép dữ liệu bản đồ yêu cầu ghi nguồn.",
+        });
+      if (
+        typeof values.defaultProvince === "string" &&
+        values.defaultProvince &&
+        !/^[a-z0-9-]{1,60}$/.test(values.defaultProvince)
+      )
+        throw new ActionError("Tỉnh/thành mở sẵn chưa hợp lệ.", { defaultProvince: "Nhập slug, vd ha-noi." });
     }
     await setSetting(group, values, admin.id);
     await audit({

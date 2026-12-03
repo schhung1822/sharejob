@@ -15,91 +15,135 @@
 @custom-variant data-inset (&:where([data-inset]:not([data-inset="false"])));
 @custom-variant data-placeholder (&:where([data-placeholder]));
 
-/* noti.vn - token OKLCH. Xám pha ấm hue 30. Xem docs/design-system.md */
+/* sharejob.vn - token OKLCH. Xanh lá (chính) + xanh dương (nhấn), nền ghi, xám lạnh hue 250. Xem docs/design-system.md */
 :root {
   --radius: 1rem;
-  --background: oklch(0.986 0.003 48.7);
-  --foreground: oklch(0.2 0.01 30);
+  --background: oklch(0.972 0.003 250);
+  --foreground: oklch(0.21 0.015 255);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.01 30);
+  --card-foreground: oklch(0.21 0.015 255);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.01 30);
-  --primary: oklch(0.576 0.201 22.9);
+  --popover-foreground: oklch(0.21 0.015 255);
+  --primary: oklch(0.51 0.14 155);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0.005 30);
-  --secondary-foreground: oklch(0.25 0.01 30);
-  --muted: oklch(0.96 0.005 30);
-  --muted-foreground: oklch(0.5 0.012 30);
-  --accent: oklch(0.955 0.008 30);
-  --accent-foreground: oklch(0.22 0.01 30);
+  --secondary: oklch(0.945 0.005 250);
+  --secondary-foreground: oklch(0.26 0.015 255);
+  --muted: oklch(0.95 0.004 250);
+  --muted-foreground: oklch(0.48 0.015 255);
+  --accent: oklch(0.945 0.012 240);
+  --accent-foreground: oklch(0.23 0.02 255);
   --destructive: oklch(0.586 0.222 17.6);
   --success: oklch(0.596 0.145 163);
   --success-foreground: oklch(0.45 0.11 163);
   --warning: oklch(0.769 0.165 70);
   --warning-foreground: oklch(0.48 0.12 55);
-  --border: oklch(0.915 0.006 30);
-  --input: oklch(0.905 0.007 30);
-  --ring: oklch(0.627 0.212 22.8);
-  --brand-red: oklch(0.627 0.212 22.8);
-  --brand-orange: oklch(0.682 0.186 44.8);
-  --brand-from: oklch(0.576 0.201 22.9);
-  --brand-to: oklch(0.581 0.176 40);
-  --chart-1: oklch(0.576 0.201 22.9);
-  --chart-2: oklch(0.682 0.186 44.8);
-  --chart-3: oklch(0.55 0.12 250);
-  --chart-4: oklch(0.6 0.12 163);
-  --chart-5: oklch(0.7 0.13 85);
-  --sidebar: oklch(0.995 0.002 48 / 0.62);
-  --sidebar-foreground: oklch(0.35 0.012 30);
-  --sidebar-primary: oklch(0.576 0.201 22.9);
+  --border: oklch(0.915 0.005 250);
+  --input: oklch(0.885 0.007 250);
+  --ring: oklch(0.6 0.17 256);
+  --brand-green: oklch(0.62 0.16 155);
+  --brand-blue: oklch(0.55 0.17 256);
+  /* Chữ nhỏ trên nền --brand-blue nhạt (huy hiệu "Nổi bật") - đạt 4.5:1 */
+  --brand-blue-foreground: oklch(0.47 0.16 256);
+  --brand-from: oklch(0.51 0.14 155);
+  --brand-to: oklch(0.5 0.165 256);
+  --brand-shadow: oklch(0.5 0.14 205 / 0.28);
+  /* Chữ gradient (tiêu đề lớn) - bản tối dùng sắc sáng hơn để đủ tương phản */
+  --brand-text-from: oklch(0.51 0.14 155);
+  --brand-text-to: oklch(0.5 0.165 256);
+  --chart-1: oklch(0.6 0.15 155);
+  --chart-2: oklch(0.55 0.17 256);
+  --chart-3: oklch(0.75 0.15 75);
+  --chart-4: oklch(0.55 0.17 300);
+  --chart-5: oklch(0.62 0.19 10);
+  --sidebar: oklch(1 0 0 / 0.66);
+  --sidebar-foreground: oklch(0.36 0.015 255);
+  --sidebar-primary: oklch(0.51 0.14 155);
   --sidebar-primary-foreground: oklch(0.99 0 0);
   --sidebar-accent: oklch(1 0 0);
-  --sidebar-accent-foreground: oklch(0.2 0.01 30);
-  --sidebar-border: oklch(1 0 0 / 0.7);
-  --sidebar-ring: oklch(0.627 0.212 22.8);
-  --glass-bg: oklch(0.995 0.002 48 / 0.62);
-  --glass-border: oklch(1 0 0 / 0.75);
-  --glass-shadow: 0 1px 2px oklch(0.2 0.03 30 / 0.04), 0 8px 24px oklch(0.2 0.03 30 / 0.06);
-  --app-glow-1: oklch(0.682 0.186 44.8 / 0.11);
-  --app-glow-2: oklch(0.627 0.212 22.8 / 0.08);
+  --sidebar-accent-foreground: oklch(0.21 0.015 255);
+  --sidebar-border: oklch(1 0 0 / 0.75);
+  --sidebar-ring: oklch(0.6 0.17 256);
+  --glass-bg: oklch(1 0 0 / 0.66);
+  --glass-border: oklch(1 0 0 / 0.8);
+  --glass-shadow: 0 1px 2px oklch(0.25 0.03 255 / 0.05), 0 8px 24px oklch(0.25 0.03 255 / 0.07);
+  --app-glow-1: oklch(0.62 0.16 155 / 0.09);
+  --app-glow-2: oklch(0.55 0.17 256 / 0.08);
+  /* Nền đặt logo thương hiệu bên ngoài: cố định ở cả sáng và tối vì logo vẽ sẵn cho nền sáng (hoặc nền tối) */
+  --logo-surface: oklch(1 0 0);
+  --logo-surface-dark: oklch(0.21 0.015 255);
+  /* Bản đồ việc làm: 1 sắc xanh lá, càng nhiều việc càng đậm */
+  --map-sea: oklch(0.965 0.014 235);
+  --map-stroke: oklch(1 0 0);
+  --map-hatch: oklch(0.76 0.01 250);
+  --map-land-shadow: 0 1px 1.5px oklch(0.3 0.05 250 / 0.25);
+  --card-hover-shadow: 0 6px 20px oklch(0.3 0.03 255 / 0.08);
+  --map-0: oklch(0.9 0.006 250);
+  --map-1: oklch(0.9 0.06 155);
+  --map-2: oklch(0.82 0.1 155);
+  --map-3: oklch(0.72 0.135 155);
+  --map-4: oklch(0.6 0.145 155);
+  --map-5: oklch(0.45 0.115 155);
 }
 
 .dark {
-  --background: oklch(0.178 0.007 17.8);
-  --foreground: oklch(0.955 0.005 30);
-  --card: oklch(0.21 0.008 30);
-  --card-foreground: oklch(0.955 0.005 30);
-  --popover: oklch(0.23 0.009 30);
-  --popover-foreground: oklch(0.955 0.005 30);
-  --primary: oklch(0.64 0.2 25);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.26 0.009 30);
-  --secondary-foreground: oklch(0.95 0.005 30);
-  --muted: oklch(0.26 0.009 30);
-  --muted-foreground: oklch(0.72 0.01 30);
-  --accent: oklch(0.28 0.01 30);
-  --accent-foreground: oklch(0.96 0.005 30);
+  --background: oklch(0.19 0.008 255);
+  --foreground: oklch(0.95 0.005 250);
+  --card: oklch(0.225 0.009 255);
+  --card-foreground: oklch(0.95 0.005 250);
+  --popover: oklch(0.245 0.01 255);
+  --popover-foreground: oklch(0.95 0.005 250);
+  --primary: oklch(0.72 0.17 155);
+  --primary-foreground: oklch(0.17 0.03 155);
+  --secondary: oklch(0.27 0.01 255);
+  --secondary-foreground: oklch(0.95 0.005 250);
+  --muted: oklch(0.27 0.01 255);
+  --muted-foreground: oklch(0.72 0.012 250);
+  --accent: oklch(0.29 0.014 250);
+  --accent-foreground: oklch(0.96 0.005 250);
   --destructive: oklch(0.7 0.19 15);
   --success: oklch(0.7 0.14 163);
   --success-foreground: oklch(0.82 0.11 163);
   --warning: oklch(0.8 0.15 75);
   --warning-foreground: oklch(0.86 0.12 85);
-  --border: oklch(1 0 0 / 0.09);
-  --input: oklch(1 0 0 / 0.12);
-  --ring: oklch(0.68 0.19 30);
-  --sidebar: oklch(0.22 0.01 30 / 0.58);
-  --sidebar-foreground: oklch(0.82 0.008 30);
-  --sidebar-primary: oklch(0.682 0.186 44.8);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.13);
+  --ring: oklch(0.7 0.14 250);
+  --brand-green: oklch(0.72 0.17 155);
+  --brand-blue: oklch(0.7 0.14 250);
+  --brand-blue-foreground: oklch(0.78 0.12 250);
+  --brand-shadow: oklch(0.5 0.14 205 / 0.4);
+  --brand-text-from: oklch(0.76 0.17 155);
+  --brand-text-to: oklch(0.74 0.13 250);
+  --chart-1: oklch(0.66 0.16 155);
+  --chart-2: oklch(0.64 0.15 252);
+  --chart-3: oklch(0.69 0.14 75);
+  --chart-4: oklch(0.62 0.17 300);
+  --chart-5: oklch(0.66 0.18 10);
+  --sidebar: oklch(0.235 0.01 255 / 0.6);
+  --sidebar-foreground: oklch(0.82 0.01 250);
+  --sidebar-primary: oklch(0.72 0.17 155);
+  --sidebar-primary-foreground: oklch(0.17 0.03 155);
   --sidebar-accent: oklch(1 0 0 / 0.08);
   --sidebar-accent-foreground: oklch(0.98 0 0);
   --sidebar-border: oklch(1 0 0 / 0.08);
-  --sidebar-ring: oklch(0.68 0.19 30);
-  --glass-bg: oklch(0.22 0.01 30 / 0.58);
+  --sidebar-ring: oklch(0.7 0.14 250);
+  --glass-bg: oklch(0.235 0.01 255 / 0.6);
   --glass-border: oklch(1 0 0 / 0.08);
   --glass-shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px oklch(0 0 0 / 0.35);
-  --app-glow-1: oklch(0.682 0.186 44.8 / 0.14);
-  --app-glow-2: oklch(0.627 0.212 22.8 / 0.12);
+  --app-glow-1: oklch(0.62 0.16 155 / 0.1);
+  --app-glow-2: oklch(0.55 0.17 256 / 0.1);
+  /* Nền tối: càng nhiều việc càng sáng */
+  --map-sea: oklch(0.21 0.02 245);
+  --map-stroke: oklch(0.225 0.009 255);
+  --map-hatch: oklch(0.42 0.012 255);
+  --map-land-shadow: 0 1px 2px oklch(0 0 0 / 0.5);
+  --card-hover-shadow: 0 6px 20px oklch(0 0 0 / 0.4);
+  --map-0: oklch(0.3 0.008 255);
+  --map-1: oklch(0.36 0.05 155);
+  --map-2: oklch(0.47 0.09 155);
+  --map-3: oklch(0.59 0.125 155);
+  --map-4: oklch(0.71 0.155 155);
+  --map-5: oklch(0.84 0.16 155);
 }
 
 @theme inline {
@@ -127,8 +171,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-brand-red: var(--brand-red);
-  --color-brand-orange: var(--brand-orange);
+  --color-brand-green: var(--brand-green);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-blue-foreground: var(--brand-blue-foreground);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -142,6 +187,17 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-logo-surface: var(--logo-surface);
+  --color-logo-surface-dark: var(--logo-surface-dark);
+  --color-map-sea: var(--map-sea);
+  --color-map-stroke: var(--map-stroke);
+  --color-map-0: var(--map-0);
+  --color-map-1: var(--map-1);
+  --color-map-2: var(--map-2);
+  --color-map-3: var(--map-3);
+  --color-map-4: var(--map-4);
+  --color-map-5: var(--map-5);
+  --container-page: 85rem;
   --radius-sm: calc(var(--radius) - 8px);
   --radius-md: calc(var(--radius) - 6px);
   --radius-lg: calc(var(--radius) - 4px);
@@ -156,9 +212,17 @@
 }
 
 @utility text-brand-gradient {
-  background-image: linear-gradient(135deg, var(--brand-from), var(--brand-to));
+  background-image: linear-gradient(135deg, var(--brand-text-from), var(--brand-text-to));
   background-clip: text;
   color: transparent;
+}
+
+@utility shadow-brand {
+  box-shadow: 0 4px 14px var(--brand-shadow);
+}
+
+@utility shadow-card-hover {
+  box-shadow: var(--card-hover-shadow);
 }
 
 @utility glass {
@@ -167,6 +231,22 @@
   -webkit-backdrop-filter: blur(18px) saturate(1.8);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
+}
+
+/* Thanh kính trải hết chiều rộng (đầu trang công khai): chỉ có viền dưới */
+@utility glass-bar {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(1.8);
+  -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Quầng sáng trang trí trên dải màu thương hiệu ở đầu trang chủ */
+@utility hero-glow {
+  background:
+    radial-gradient(60rem 22rem at 12% -10%, oklch(1 0 0 / 0.18), transparent 62%),
+    radial-gradient(44rem 20rem at 96% 115%, oklch(1 0 0 / 0.14), transparent 62%);
 }
 
 @utility app-bg {
@@ -187,17 +267,280 @@
     min-height: 100dvh;
   }
   [data-reduce-transparency="true"] .glass,
+  [data-reduce-transparency="true"] .glass-bar,
   [data-reduce-transparency="true"] [data-sidebar="sidebar"] {
     background: var(--card) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
   @supports not (backdrop-filter: blur(1px)) {
-    .glass {
+    .glass,
+    .glass-bar {
       background: var(--card);
     }
   }
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Chấm việc làm trên bản đồ đường phố (phần tử do Leaflet tạo nên không gắn được class Tailwind theo trạng thái) */
+@layer components {
+  .job-dot {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: var(--dot, var(--muted-foreground));
+    border: 2px solid var(--card);
+    box-shadow:
+      0 0 0 1px oklch(0.2 0.02 255 / 0.22),
+      0 1px 3px oklch(0.2 0.02 255 / 0.35);
+    color: var(--card);
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+  .job-dot[data-hot="true"] {
+    width: 28px;
+    height: 28px;
+  }
+  .job-dot[data-hot="true"]::before {
+    content: "";
+    position: absolute;
+    inset: -9px;
+    border-radius: 9999px;
+    background: var(--dot, var(--muted-foreground));
+    opacity: 0.22;
+    animation: job-dot-pulse 2.2s ease-out infinite;
+    pointer-events: none;
+  }
+  .job-dot:hover,
+  .job-dot[data-active="true"] {
+    transform: scale(1.3);
+    z-index: 1;
+  }
+  .job-dot[data-active="true"] {
+    box-shadow:
+      0 0 0 3px var(--brand-blue),
+      0 2px 6px oklch(0.2 0.02 255 / 0.4);
+  }
+  .job-dot[data-dim="true"] {
+    opacity: 0.25;
+  }
+  @keyframes job-dot-pulse {
+    0% {
+      transform: scale(0.6);
+      opacity: 0.35;
+    }
+    100% {
+      transform: scale(1.25);
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .job-dot[data-hot="true"]::before {
+      animation: none;
+    }
+    .job-dot {
+      transition: none;
+    }
+  }
+}
+
+/*
+ * Ghi đè giao diện Leaflet. Để NGOÀI @layer: CSS của Leaflet không nằm trong layer nào nên luôn thắng
+ * mọi quy tắc đặt trong layer; ở đây thắng nhờ bộ chọn cụ thể hơn.
+ */
+.job-map-canvas.leaflet-container {
+  background: var(--map-sea);
+  font: inherit;
+}
+/* Khung bản đồ nằm trong hộp cắt mép nên viền focus phải vẽ vào trong */
+.job-map-canvas.leaflet-container:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+/* Giao diện tối mà chưa cấu hình ảnh nền tối riêng: đảo màu ảnh nền sáng */
+[data-map-dim="true"] .job-map-canvas .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) saturate(0.5) brightness(0.9) contrast(0.9);
+}
+.leaflet-tooltip.job-tip {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  padding: 0.5rem 0.75rem;
+  box-shadow: 0 8px 24px oklch(0.2 0.02 255 / 0.18);
+  white-space: normal;
+  width: max-content;
+  max-width: 15rem;
+}
+.leaflet-tooltip.job-tip::before {
+  display: none;
+}
+
+/*
+ * Khối "Thị trường việc làm hôm nay": nền tối cố định ở cả giao diện sáng và tối, chữ trắng.
+ * --market-mark là màu vạch biểu đồ (#24b873) - đã kiểm bằng validate_palette trên cả hai đầu nền
+ * (độ sáng trong dải của nền tối, tương phản với nền từ 3:1). Một chuỗi số liệu = một màu.
+ */
+:root {
+  --market-from: oklch(0.32 0.055 165);
+  --market-to: oklch(0.29 0.075 256);
+  --market-mark: #24b873;
+  --market-ring: oklch(0.34 0.055 195);
+  --market-accent: oklch(0.86 0.15 155);
+}
+@utility bg-market {
+  background:
+    radial-gradient(48rem 26rem at 88% -20%, oklch(0.62 0.16 155 / 0.32), transparent 62%),
+    radial-gradient(40rem 24rem at -5% 115%, oklch(0.55 0.17 256 / 0.34), transparent 60%),
+    linear-gradient(135deg, var(--market-from), var(--market-to));
+}
+
+/* Chữ số lớn trên nền bg-market: chuyển từ xanh lá sáng sang xanh dương sáng (đều đạt tương phản với nền tối) */
+@utility text-market-gradient {
+  background-image: linear-gradient(135deg, oklch(0.9 0.14 155), oklch(0.86 0.09 235));
+  background-clip: text;
+  color: transparent;
+}
+
+/*
+ * Ô số liệu vát góc (nằm trên nền bg-market): góc ngoài vát nhỏ (--c1), góc hướng vào tâm vát lớn (--c2) để bốn ô
+ * chừa ra một hình thoi ở giữa cho logo. Viền là nền gradient của ô ngoài lộ ra quanh ô trong (clip-path cắt mất
+ * border thường) nên ô trong phải có nền đặc.
+ */
+.num-tile {
+  --c1: 1.25rem;
+  --c2: 2.25rem;
+  padding: 1.5px;
+  background: linear-gradient(135deg, oklch(0.78 0.15 155 / 0.9), oklch(0.72 0.13 250 / 0.9));
+  clip-path: var(--shape);
+}
+.num-tile > * {
+  clip-path: var(--shape);
+  background: linear-gradient(160deg, oklch(0.38 0.07 165), oklch(0.33 0.06 205) 55%, oklch(0.35 0.085 256));
+}
+.num-tile[data-pos="tl"] {
+  --shape: polygon(var(--c1) 0, 100% 0, 100% calc(100% - var(--c2)), calc(100% - var(--c2)) 100%, 0 100%, 0 var(--c1));
+}
+.num-tile[data-pos="tr"] {
+  --shape: polygon(0 0, calc(100% - var(--c1)) 0, 100% var(--c1), 100% 100%, var(--c2) 100%, 0 calc(100% - var(--c2)));
+}
+.num-tile[data-pos="bl"] {
+  --shape: polygon(0 0, calc(100% - var(--c2)) 0, 100% var(--c2), 100% 100%, var(--c1) 100%, 0 calc(100% - var(--c1)));
+}
+.num-tile[data-pos="br"] {
+  --shape: polygon(var(--c2) 0, 100% 0, 100% calc(100% - var(--c1)), calc(100% - var(--c1)) 100%, 0 100%, 0 var(--c2));
+}
+@media (min-width: 48rem) {
+  .num-tile {
+    --c1: 2.75rem;
+    --c2: 4.5rem;
+  }
+}
+
+/*
+ * Chuyển động của trang công khai. Mọi hiệu ứng nằm trong prefers-reduced-motion: no-preference -
+ * người dùng chọn giảm chuyển động thì trang đứng yên, nội dung vẫn đủ.
+ */
+@keyframes reveal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.985);
+  }
+}
+@keyframes hero-drift {
+  from {
+    transform: translate3d(-3%, -2%, 0) scale(1.06);
+  }
+  to {
+    transform: translate3d(3%, 3%, 0) scale(1.14);
+  }
+}
+@keyframes job-dot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+@keyframes marquee {
+  to {
+    transform: translateX(calc(-50% - 0.375rem));
+  }
+}
+@keyframes float-slow {
+  from {
+    transform: translateY(-8px);
+  }
+  to {
+    transform: translateY(10px);
+  }
+}
+
+.marquee {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.marquee::-webkit-scrollbar {
+  display: none;
+}
+
+/* Giảm chuyển động: dải logo đứng yên nên bỏ bản lặp, chỉ còn một lượt cuộn ngang được */
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track > [aria-hidden="true"] {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Hiện dần khi cuộn tới: gắn theo vị trí cuộn, không cần JavaScript. Trình duyệt chưa hỗ trợ thì hiện bình thường. */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal-rise linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 40%;
+    }
+    .reveal-grid > * {
+      animation: reveal-rise linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+  .hero-glow {
+    animation: hero-drift 16s ease-in-out infinite alternate;
+  }
+  .float-slow {
+    animation: float-slow 7s ease-in-out infinite alternate;
+  }
+  /* Chấm việc làm bật lên lần lượt khi bản đồ hiện (--pop do job-street-map đặt cho từng chấm) */
+  .job-dot {
+    animation: job-dot-in 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+    animation-delay: var(--pop, 0ms);
+  }
+  .marquee {
+    overflow: hidden;
+    mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
+  }
+  .marquee-track {
+    animation: marquee 48s linear infinite;
+  }
+  .marquee:hover .marquee-track,
+  .marquee:focus-within .marquee-track,
+  .marquee[data-paused] .marquee-track {
+    animation-play-state: paused;
+  }
+  /* Thẻ nhấc nhẹ khi rê chuột */
+  .lift {
+    transition:
+      transform 0.25s ease,
+      box-shadow 0.25s ease,
+      border-color 0.25s ease;
+  }
+  .lift:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--card-hover-shadow);
   }
 }

@@ -211,7 +211,7 @@ function AppSidebar({
           <span className="flex flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
             <Logo height={24} />
             <span className="text-xs font-medium text-muted-foreground">
-              {area === "admin" ? "AI-CV · Quản trị" : "AI-CV · Tạo CV theo JD"}
+              {area === "admin" ? "Quản trị hệ thống" : "Tạo CV theo JD"}
             </span>
           </span>
         </Link>
@@ -364,7 +364,7 @@ function Topbar({
       </Link>
       <nav aria-label="Đường dẫn" className="min-w-0">
         <ol className="flex items-center gap-1.5 truncate text-sm">
-          <li className="hidden text-muted-foreground sm:block">{area === "admin" ? "Quản trị" : "AI-CV"}</li>
+          <li className="hidden text-muted-foreground sm:block">{area === "admin" ? "Quản trị" : "Tạo CV"}</li>
           {current ? (
             <>
               <li aria-hidden className="hidden text-muted-foreground sm:block">
@@ -433,7 +433,7 @@ function Ticker({ items }: { items: ShellAnnouncement[] }) {
     >
       <Icon
         icon={hasWarning ? Alert02Icon : Notification01Icon}
-        className={hasWarning ? "text-warning" : "text-brand-orange"}
+        className={hasWarning ? "text-warning" : "text-brand-blue"}
       />
       <div className="relative min-w-0 flex-1 overflow-hidden">
         <p className="truncate text-[13px] text-muted-foreground">{items.map((i) => i.message).join(" · ")}</p>

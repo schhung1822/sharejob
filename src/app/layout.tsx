@@ -11,18 +11,16 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSetting("site").catch(() => null);
   return {
-    title: { default: site?.seoTitle ?? "AI-CV by noti.vn", template: `%s · ${site?.name ?? "AI-CV"}` },
+    title: { default: site?.seoTitle ?? "sharejob.vn", template: `%s · ${site?.name ?? "sharejob.vn"}` },
     description: site?.seoDescription,
     metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
-    openGraph: { images: ["/brand/logo.png"], locale: "vi_VN", type: "website" },
+    openGraph: { images: ["/brand/sharejob-og.png"], locale: "vi_VN", type: "website" },
   };
 }
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fcfaf9" },
-    { media: "(prefers-color-scheme: dark)", color: "#141010" },
-  ],
+  // Giao diện mặc định là sáng kể cả khi máy ở chế độ tối (người dùng tự đổi bằng phím d hoặc menu)
+  themeColor: "#f5f6f8",
   width: "device-width",
   initialScale: 1,
 };

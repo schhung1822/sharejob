@@ -38,6 +38,7 @@
     "date-fns": "^4.4.0",
     "handlebars": "^4.7.10",
     "ioredis": "^6.0.0",
+    "leaflet": "1.9.4",
     "mammoth": "^1.13.0",
     "next": "15.5.29",
     "next-auth": "5.0.0-beta.32",
@@ -67,6 +68,7 @@
     "@eslint/eslintrc": "^3",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",
@@ -74,6 +76,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
+    "eslint-plugin-react-hooks": "5.2.0",
     "prettier": "^3.9.10",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
@@ -87,6 +90,14 @@
     "overrides": {
       "postcss@<8.5.23": "^8.5.23",
       "deepmerge-ts@<8.0.0": "^8.0.0"
-    }
+    },
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "msgpackr-extract",
+      "prisma",
+      "tesseract.js"
+    ]
   }
 }

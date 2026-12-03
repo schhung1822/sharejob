@@ -1,6 +1,8 @@
-# CLAUDE.md - AI-CV v2 (noti.vn)
+# CLAUDE.md - sharejob.vn (AI-CV v2)
 
-Hệ thống giúp ứng viên tạo CV phù hợp với JD (mô tả công việc) bằng AI, **không bao giờ gửi dữ liệu cá nhân của ứng viên lên AI**. Có trang quản trị đầy đủ, gửi email (SMTP / Google OAuth) và Zalo ZNS.
+Trang tuyển dụng **sharejob.vn**: tìm việc theo tỉnh/thành, ngành, mức lương (có bản đồ phân bổ việc làm) và tạo CV phù hợp với JD (mô tả công việc) bằng AI, **không bao giờ gửi dữ liệu cá nhân của ứng viên lên AI**. Có trang quản trị đầy đủ, gửi email (SMTP / Google OAuth) và Zalo ZNS.
+
+> Dự án khởi đầu là "AI-CV by noti.vn" (chỉ tạo CV). Từ 02/12/2026 chủ dịch vụ đổi thương hiệu toàn bộ web sang sharejob.vn và mở rộng thành trang tuyển dụng - xem mục 12. Tên repo, tên gói (`ai-cv`), cookie (`aicv_*`) giữ nguyên.
 
 > Đọc file này trước mọi việc. Chi tiết nằm trong `docs/`. Khi quy tắc ở đây mâu thuẫn với yêu cầu tức thời của người dùng, hỏi lại trước khi làm.
 
@@ -30,6 +32,7 @@ Hook `.claude/hooks/guard.mjs` chặn một phần vi phạm (1) ở cấp file;
 | Validate        | Zod ở mọi biên (form, API, output AI, cấu hình admin)                                                                                                                                   |
 | Email           | Nodemailer (SMTP) + Gmail API (OAuth 2.0, scope `gmail.send`)                                                                                                                           |
 | ZNS             | Zalo OA Open API (ZNS), refresh token lưu mã hoá                                                                                                                                        |
+| Bản đồ          | Leaflet (bản đồ đường phố ở trang chủ; ảnh nền raster của bên thứ ba, cấu hình trong Admin › Cài đặt › Bản đồ). Bản đồ cả nước là SVG tự vẽ, không dùng thư viện                        |
 | Test            | Vitest (unit), Playwright (e2e)                                                                                                                                                         |
 | Package manager | pnpm                                                                                                                                                                                    |
 
@@ -58,13 +61,16 @@ pnpm worker              # chạy BullMQ worker
 ```
 src/
   app/
-    (public)/            # landing, /dieu-khoan, /bao-mat, /cookie, /chinh-sach-ai ...
+    (public)/            # trang chủ tuyển dụng (bản đồ việc làm), /viec-lam, /viec-lam/[slug], /ban-do-viec-lam (bản đồ lớn + bộ lọc), /cv-ai (giới thiệu tạo CV),
+                         # /cam-nang, /cam-nang/[slug] (cẩm nang xin việc), /gioi-thieu,
+                         # /dieu-khoan, /bao-mat, /cookie, /chinh-sach-ai ...
     (auth)/dang-nhap
     (candidate)/         # dashboard ứng viên: tạo CV, hồ sơ, CV đã tạo, quyền dữ liệu
     admin/               # toàn bộ quản trị
     api/                 # route handlers (webhook ZNS, OAuth callback, file PDF)
   components/ui/         # shadcn (không sửa tay quá mức - wrap lại)
   components/            # component dùng chung: PageHeader, GlassPanel, EmptyState...
+  components/jobs/       # trang việc làm: bản đồ (job-map, vn-map-data tự sinh), thẻ việc, khung tìm kiếm, các *-view
   server/
     ai/                  # VÙNG CẤM PII - xem mục 4
       providers/         # adapter từng nhà cung cấp
@@ -76,10 +82,12 @@ src/
       renderer.ts        # ghép biến vào blueprint → HTML → PDF
       validator.ts       # chống bịa: kiểm tra placeholder whitelist
     profile/             # đọc/ghi hồ sơ, mã hoá/giải mã
+    handbook/            # cẩm nang xin việc: index = lớp đọc, articles = bộ bài khởi đầu (chưa có Admin soạn bài)
+    jobboard/            # đọc dữ liệu trang việc làm (index = DB + nguồn tin, query = lọc/thống kê thuần, sample = tin minh hoạ)
     messaging/           # email (smtp, gmail-oauth), zns, campaign
     legal/               # phiên bản chính sách, consent log
     audit/               # nhật ký thao tác admin
-  lib/                   # format vi-VN, crypto, redact, utils
+  lib/                   # format vi-VN, crypto, redact, utils, jobboard (kiểu + bộ lọc URL của trang việc làm)
 prisma/
 docs/
 ```
@@ -147,8 +155,10 @@ Nội dung chính sách hiển thị trên web **lấy từ DB** (seed từ `doc
 ## 8. Design system (bắt buộc) - chi tiết `docs/design-system.md`
 
 - shadcn `radix-maia`, Tailwind v4, chỉ Hugeicons nét 2px, Inter + Geist Mono (mã, số kỹ thuật).
-- Màu thương hiệu noti.vn khai báo OKLCH trong `globals.css`: đỏ `#ED3C47`, cam `#F26A1B`, nút chính gradient `#D6303C → #CC4A0E`. Xám pha ấm (hue 30). **Không chữ trắng trên nền `#ED3C47` thuần.**
-- Sáng/tối theo hệ thống, phím `d` đổi; `theme-color` `#fcfaf9` / `#141010`.
+- Màu thương hiệu sharejob.vn khai báo OKLCH trong `globals.css`: **xanh lá** (chính, `--primary` `#007C40`) + **xanh dương** (nhấn, `--brand-blue` `#1C6FD2`), nút chính gradient xanh lá → xanh dương (`--brand-from` → `--brand-to`). **Nền màu ghi sáng** `#F5F6F8`, thẻ trắng, xám lạnh (hue 250). Chữ trắng chỉ đặt trên `--primary` hoặc gradient (đã đạt 4.5:1) - **không chữ trắng trên `--brand-green` thuần** (sắc sáng, chỉ dùng cho chấm/điểm nhấn).
+- Logo: file gốc của chủ dịch vụ nằm ở `public/logo/` (không sửa); giao diện dùng bản đã cắt viền trong `public/brand/` + favicon `src/app/icon.png`, sinh bằng `node scripts/build-brand-assets.mjs` - đổi logo thì chạy lại script.
+- **Giao diện mặc định là sáng (nền ghi sáng) kể cả khi máy người dùng ở chế độ tối** (chủ dịch vụ chốt 02/12/2026); người dùng tự đổi sang tối bằng phím `d` hoặc menu. `theme-color` `#f5f6f8`. Bản tối: `--primary` sáng hơn và chữ trên nền `--primary` là chữ tối (`text-primary-foreground`, đừng viết cứng `text-white`).
+- Trang công khai: thanh đầu trang **trải hết chiều rộng màn hình** (`glass-bar`, dính trên cùng), nội dung tối đa **1360px** (`max-w-page`), khối lớn bo `rounded-3xl`. Trang chủ mở bằng dải gradient thương hiệu chứa ô tìm việc, khối bản đồ đè lên mép dưới của dải.
 - Glass (blur 18px, saturate 1.8, viền sáng, bóng nhẹ) cho: sidebar, topbar, popover, dialog, thẻ KPI. Card đặc cho bảng, form, JSON, timeline. **Không kính chồng kính.** Có tuỳ chọn "giảm trong suốt".
 - Bo góc: nút/select/badge/tabs `rounded-4xl`; input/textarea `rounded-xl` cao 40px; card `rounded-2xl`; dialog desktop `rounded-4xl`; sheet mobile `rounded-t-3xl`.
 - Layout: sidebar nổi 16.5rem, thu về icon; topbar: toggle sidebar · breadcrumb · ticker thông báo · "Hướng dẫn" · ⌘K · đổi theme. Breakpoint: ≥1280 sidebar mở; 768-1279 chỉ icon; <768 bottom tab 4 mục + "Menu"; <640 dialog → bottom sheet.
@@ -196,3 +206,29 @@ Mọi thao tác admin ghi `AuditLog`. Viewer không thấy PII đầy đủ (che
 - [ ] Trang mới đạt checklist UI (agent `ui-reviewer`), responsive 4 breakpoint, sáng/tối
 - [ ] Thay đổi liên quan dữ liệu cá nhân / gửi tin → chạy `legal-reviewer`
 - [ ] Cấu hình mới có màn hình Admin tương ứng
+
+## 12. Trang tuyển dụng (sharejob.vn) - đang ở giai đoạn dựng giao diện
+
+- Giao diện chỉ đọc dữ liệu qua `src/server/jobboard` (`index.ts`). **Tin tuyển dụng hiện là dữ liệu minh hoạ** tự sinh (`sample.ts`, cờ `JOBS_ARE_SAMPLE`): trang phải hiện ghi chú "dữ liệu minh hoạ", đặt `noindex`, không gắn dữ liệu có cấu trúc JobPosting. Tỉnh/thành (`Province`) và ngành (`FieldCategory`) lấy từ danh mục thật.
+- Việc còn lại trước khi nhận tin thật: bảng tin tuyển dụng + công ty tuyển dụng (Prisma), màn hình Admin/nhà tuyển dụng đăng và duyệt tin, rồi thay `loadJobs()` và đặt `JOBS_ARE_SAMPLE = false`.
+- **Chưa có luồng ứng tuyển.** Nộp hồ sơ nghĩa là chia sẻ dữ liệu cá nhân của ứng viên cho nhà tuyển dụng - trái với cam kết hiện tại ("không gửi hồ sơ cho nhà tuyển dụng" ở `/cv-ai` và Chính sách bảo mật). Trước khi xây: dừng lại hỏi chủ dịch vụ, cập nhật chính sách + consent riêng, chạy `legal-reviewer`.
+- Bộ lọc nằm hết trên URL (`/viec-lam?tinh=&nganh=&luong=&kinh-nghiem=&cap-bac=&loai=&sap-xep=&trang=`), parse bằng `parseJobFilters` (Zod), tạo link bằng `jobsHref`. Không đưa PII vào các tham số này.
+- **Bản đồ việc làm có 2 chế độ** (`job-map-panel.tsx`): mặc định "Theo khu vực" = bản đồ đường phố của một tỉnh/thành với chấm việc làm (`job-street-map.tsx`, Leaflet); "Cả nước" = hình 34 tỉnh/thành tô theo số việc. Tỉnh mở sẵn: `map.defaultProvince`, để trống thì lấy tỉnh nhiều việc nhất. Chấm của tỉnh khác tải qua `GET /api/viec-lam/ban-do?tinh=`.
+- Chấm trên bản đồ đường phố: màu theo 5 nhóm ngành (`JOB_GROUPS` ↔ `--chart-1..5`, ngành lạ vào "Khác" màu xám), tin tuyển gấp là chấm lớn có ngọn lửa. Chấm chỉ là lớp nhìn nhanh: danh sách việc bên cạnh mang cùng dữ liệu cho bàn phím và trình đọc màn hình. Toạ độ việc hiện là minh hoạ quanh các khu văn phòng (`src/lib/vn-geo.ts`); khi có tin thật cần toạ độ theo địa chỉ nơi làm việc, và trên 300 chấm mỗi tỉnh thì phải gom cụm.
+- **Ảnh nền bản đồ là của bên thứ ba**, cấu hình trong Admin › Cài đặt › Bản đồ (`settings.map`: mẫu địa chỉ sáng/tối, dòng ghi nguồn, tải thẳng hay qua máy chủ). Đã thử 12/2026 trên mạng VNPT: máy chủ ảnh nền chính của OpenStreetMap không phân giải được DNS, CARTO bắt buộc có khoá API. Mặc định hiện là Stadia Maps: chạy được trên localhost, **tên miền thật phải đăng ký với nhà cung cấp** (hoặc đổi sang nhà cung cấp khác, ưu tiên nhà cung cấp bản đồ trong nước) trước khi mở cho người dùng. Ảnh nền lỗi thì bản đồ vẫn hiện chấm kèm dòng báo.
+- Tải thẳng (mặc định) nghĩa là trình duyệt người xem gửi địa chỉ IP tới nhà cung cấp ảnh nền ở nước ngoài. Tải qua máy chủ (`proxyTiles`, route `/api/map/tile/...`) chỉ bật khi điều khoản nhà cung cấp cho phép (Stadia cấm); route chỉ phục vụ ô từ mức 11 và chạm đất liền Việt Nam.
+- **Chưa đủ điều kiện công bố bản đồ đường phố** (agent `legal-reviewer` rà 02/12/2026, chờ chủ dịch vụ quyết): (1) gói miễn phí của Stadia không cho dùng thương mại - phải mua gói hoặc đổi nhà cung cấp, ưu tiên nhà cung cấp trong nước hoặc tự lưu trữ; (2) nếu vẫn tải thẳng từ nước ngoài thì bật `map.askBeforeLoad` (bản đồ đường phố chỉ tải sau khi người xem bấm nút, trang mở bản đồ Cả nước) - hiện đang tắt vì chủ dịch vụ muốn bản đồ đường phố mở sẵn; (3) bổ sung nhà cung cấp bản đồ vào Chính sách bảo mật (mục dữ liệu thu thập, mục đích, bên nhận, chuyển ra nước ngoài) và Chính sách cookie, luật sư rà; (4) xem lại bằng mắt ảnh nền ở các tỉnh biên giới, ven biển. Không tự sửa `docs/legal/*` cho việc này khi chủ dịch vụ chưa chốt nhà cung cấp.
+- Dòng ghi nguồn (`map.attribution`) bắt buộc, viết dạng `[nhãn](https://...) · [nhãn](https://...)` để mỗi nguồn có liên kết riêng; không che bằng nút hay lớp phủ.
+- **Không nới giới hạn khung nhìn của bản đồ đường phố** (thu phóng tối thiểu mức 11, không kéo quá ±0,7 độ quanh tâm tỉnh): ở mức thu nhỏ, ảnh nền bên thứ ba thể hiện Biển Đông và các quần đảo theo cách của họ. Xem toàn quốc chỉ bằng bản đồ "Cả nước" tự vẽ.
+- CSS ghi đè Leaflet đặt **ngoài `@layer`** trong `globals.css` (CSS của Leaflet không nằm trong layer nên thắng mọi quy tắc trong layer). Nội dung tooltip dựng bằng `textContent`, không ghép chuỗi HTML từ dữ liệu tin tuyển dụng.
+- Hằng số dùng chung giữa component client và server (vd `PUBLIC_NAV`) đặt trong module thường, **không export từ file `"use client"`** - đọc ở server chỉ ra tham chiếu, gọi `.map()` sẽ làm sập cả layout.
+- Logo nhà tuyển dụng: `JobCompany.logo` (ô vuông nền trắng, `CompanyAvatar`); chưa có logo thì hiện ô chữ cái nhiều kiểu. Dữ liệu minh hoạ có 6 thương hiệu thật do chủ dịch vụ cung cấp logo (`public/logo/` → `public/brand/employers/` qua `scripts/build-brand-assets.mjs`; lưu ý hai file gốc `dxacodemy.webp` và `iconnex.webp` bị đặt tên chéo nhau). **Tin tuyển dụng dưới các thương hiệu này vẫn là tin tự sinh** - không thêm mô tả, quy mô hay dữ kiện tự đặt về họ, không lấy logo thương hiệu khác từ internet, và phải thay bằng tin thật hoặc gỡ trước khi công bố.
+- Công ty minh hoạ (không có thật) dùng **logo tự thiết kế**: `JobCompany.mark` = hình vẽ Hugeicons trắng trên ô màu riêng (`COMPANY_MARKS` trong `sample.ts`, bộ hình trong `components/jobs/company-mark.ts`). `CompanyAvatar` ưu tiên `logo` → `mark` → ô chữ cái. Thêm công ty minh hoạ thì thêm một dòng `COMPANY_MARKS` (unit test bắt buộc đủ logo, không trùng, màu đạt 3:1 với trắng).
+- **Chuyển động trang công khai** (chi tiết `docs/design-system.md` mục "Chuyển động"): chỉ dùng CSS + `tw-animate-css`, mọi hiệu ứng phải tắt khi người dùng chọn giảm chuyển động; hiện dần khi cuộn dùng `.reveal`/`.reveal-grid` (`animation-timeline: view()` trong `@supports`, không ẩn nội dung bằng JavaScript); chuyển động tự chạy quá 5 giây (dải logo `LogoMarquee`) phải có nút tạm dừng.
+- **Khối số liệu ở trang chủ** ("Thị trường việc làm hôm nay" = `MarketPanel` + `marketToday()` trong `query.ts`; "Con số ấn tượng" = `HomeNumbers`): mọi con số phải **đếm từ tin đang hiển thị** qua `src/server/jobboard` - không viết cứng, không thêm số liệu kiểu "số doanh nghiệp tin dùng", "tỉ lệ hài lòng" khi chủ dịch vụ chưa cung cấp nguồn. Ngày trong biểu đồ tính theo giờ Việt Nam. Biểu đồ là SVG tự vẽ (không thêm thư viện), một chuỗi số liệu = một màu `--market-mark`, số liệu phải có trong bảng ẩn cho trình đọc màn hình.
+- **Trang bản đồ việc làm** (`/ban-do-viec-lam`, `job-map-explorer.tsx`, dữ liệu `getJobMap()` → `jobMapIn()`): bản đồ lớn + bộ lọc đầy đủ (từ khoá, tỉnh/thành, ngành, lương, kinh nghiệm, cấp bậc, hình thức). Bộ lọc nằm trên URL, **cùng tên tham số với trang danh sách** (`jobMapHref`, `toJobMapFilters`); đổi bộ lọc = `router.replace` để máy chủ trả số liệu mới (không gọi API riêng). `tinh` chỉ chọn khu vực đang xem, số việc theo tỉnh tính trên các bộ lọc còn lại. Mục "Bản đồ việc làm" trên menu trỏ về trang này; khối bản đồ ở trang chủ vẫn giữ. Mọi quy tắc về ảnh nền bên thứ ba, giới hạn khung nhìn và `map.askBeforeLoad` ở trên áp dụng y nguyên cho trang này. Chưa có định vị "việc gần tôi": vị trí người xem là dữ liệu cá nhân, muốn làm phải hỏi chủ dịch vụ và chạy `legal-reviewer`.
+- **Chân trang công khai** (`src/components/public-footer.tsx`): link khu vực/ngành lấy theo số việc đang tuyển; thông tin pháp nhân và liên hệ lấy từ Admin › Cài đặt và chỉ hiện mục đã điền thật (`isFilled`). **Chưa có ô đăng ký nhận bản tin**: thu email của người chưa có tài khoản để gửi tin là xử lý dữ liệu cá nhân cho mục đích quảng cáo - trước khi làm phải hỏi chủ dịch vụ, có consent riêng + cách huỷ, cập nhật chính sách và chạy `legal-reviewer`. Không thêm hotline, giấy phép, huy hiệu, link mạng xã hội hay ứng dụng di động khi chủ dịch vụ chưa cung cấp.
+- **Cẩm nang xin việc** (`/cam-nang`, `/cam-nang/[slug]`): giao diện đọc qua `src/server/handbook`. Bộ bài khởi đầu nằm trong code (`articles.ts`, markdown, mỗi mục lớn mở bằng `## ` để tạo mục lục) - **việc còn lại: bảng bài viết + màn hình Admin soạn/duyệt/xuất bản** (nguyên tắc 3). Quy ước nội dung: lời khuyên thực hành, không số liệu thống kê hay trích dẫn không có nguồn, không tên tác giả tự đặt; bài soạn có AI hỗ trợ đặt `aiAssisted: true` để trang ghi nhãn "Nội dung được hỗ trợ bởi AI". Ảnh bìa hiện vẽ bằng CSS (`ArticleCover`).
+- **Trang giới thiệu** (`/gioi-thieu`): chỉ mô tả tính năng đang có và các cam kết đã nêu trong chính sách - không thêm số liệu, lịch sử hay đội ngũ khi chủ dịch vụ chưa cung cấp. Mục "Đối tác của dự án" lấy từ `PARTNERS` (`src/lib/handbook.ts`), logo sinh từ `public/logo/` bằng `scripts/build-brand-assets.mjs`; thêm đối tác = thêm file logo + một dòng trong `PARTNERS` và `EMPLOYERS` của script. Logo bên ngoài đặt trên `bg-logo-surface` (trắng cố định) hoặc `bg-logo-surface-dark` cho logo chữ trắng.
+- Bản đồ cả nước: hình 34 tỉnh/thành trong `src/components/jobs/vn-map-data.ts` là file **tự sinh** từ Natural Earth bằng `scripts/build-vn-map.mjs` - không sửa tay. Bản đồ Việt Nam hiển thị cho người dùng **phải có quần đảo Hoàng Sa (Đà Nẵng) và Trường Sa (Khánh Hòa)**; có unit test giữ điều này. Màu bản đồ: 1 sắc xanh lá, càng nhiều việc càng đậm (`--map-0..5`), mọi con số trên bản đồ phải có trong danh sách bên cạnh.
+- Link tới trang việc làm trong danh sách dài dùng `prefetch={false}` hoặc `NavLink` (tải trước khi rê chuột) để không dội máy chủ.

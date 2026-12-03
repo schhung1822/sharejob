@@ -57,6 +57,16 @@ export function formatCurrency(n: number | null | undefined): string {
   return currencyFmt.format(n);
 }
 
+/** Mức lương theo triệu đồng/tháng: "15 - 25 triệu", "Từ 20 triệu", "Đến 12 triệu"; không có số → "Thoả thuận". */
+export function formatSalaryRange(min: number | null | undefined, max: number | null | undefined): string {
+  const lo = typeof min === "number" && !Number.isNaN(min) ? formatNumber(min, 1) : null;
+  const hi = typeof max === "number" && !Number.isNaN(max) ? formatNumber(max, 1) : null;
+  if (lo && hi) return lo === hi ? `${lo} triệu` : `${lo} - ${hi} triệu`;
+  if (lo) return `Từ ${lo} triệu`;
+  if (hi) return `Đến ${hi} triệu`;
+  return "Thoả thuận";
+}
+
 export function formatPercent(ratio: number | null | undefined): string {
   if (ratio === null || ratio === undefined || Number.isNaN(ratio)) return "-";
   return percentFmt.format(ratio);

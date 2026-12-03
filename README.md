@@ -148,3 +148,4 @@ Tạo ứng dụng tại developers.zalo.me, liên kết Official Account, lấy
 ## Pháp lý
 
 Bản nháp chính sách trong `docs/legal/` được soạn theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, Nghị định 356/2025/NĐ-CP, Luật Trí tuệ nhân tạo 134/2025/QH15, Nghị định 91/2020/NĐ-CP và các luật liên quan. **Cần luật sư rà soát trước khi công bố.**
+

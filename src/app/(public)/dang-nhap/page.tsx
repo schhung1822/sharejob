@@ -8,6 +8,7 @@ import { devLoginEnabled } from "@/auth";
 import { devSignIn, googleSignIn } from "@/server/auth/signup";
 import { getAuthState } from "@/server/auth/session";
 import { loadGoogleConfig } from "@/server/auth/google-config";
+import { getSetting } from "@/server/settings";
 
 export const metadata = { title: "Đăng nhập" };
 export const dynamic = "force-dynamic";
@@ -45,14 +46,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (st.state === "user") redirect("/bat-dau");
   if (st.state === "pending") redirect("/dang-ky/hoan-tat");
   const { error } = await searchParams;
-  const googleReady = Boolean(await loadGoogleConfig());
+  const [google, site] = await Promise.all([loadGoogleConfig(), getSetting("site")]);
+  const googleReady = Boolean(google);
   return (
     <div className="flex justify-center px-4 pt-12 md:pt-20">
       <section className="glass flex w-full max-w-md flex-col gap-6 rounded-[2rem] p-8" aria-labelledby="login-title">
         <div className="flex flex-col items-center gap-3 text-center">
           <LogoMark size={48} />
           <h1 id="login-title" className="text-2xl font-semibold tracking-tight">
-            Đăng nhập AI-CV
+            Đăng nhập {site.name}
           </h1>
           <p className="text-sm text-muted-foreground">Dùng tài khoản Google để tạo và lưu CV của bạn.</p>
         </div>

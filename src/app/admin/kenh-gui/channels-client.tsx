@@ -137,7 +137,7 @@ function EmailDialog({
     setDriver(initial?.driver ?? "SMTP");
     setF({
       name: initial?.name ?? "",
-      fromName: initial?.fromName ?? "AI-CV",
+      fromName: initial?.fromName ?? "sharejob.vn",
       fromEmail: initial?.fromEmail ?? "",
       host: initial?.smtp?.host ?? "",
       port: String(initial?.smtp?.port ?? 587),
@@ -421,7 +421,7 @@ function ZaloDialog({
             id="z-name"
             value={f.name}
             onChange={(e) => up("name", e.target.value)}
-            placeholder="AI-CV by noti.vn"
+            placeholder="sharejob.vn"
           />
         </Field>
         <Field label="App ID" htmlFor="z-app" error={errors.appId}>

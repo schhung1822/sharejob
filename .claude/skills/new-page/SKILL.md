@@ -1,6 +1,6 @@
 ---
 name: new-page
-description: Tạo trang mới (ứng viên hoặc admin) đúng design system noti.vn - PageHeader, đủ trạng thái, responsive, văn phong tiếng Việt. Dùng khi người dùng yêu cầu thêm màn hình/trang.
+description: Tạo trang mới (ứng viên hoặc admin) đúng design system sharejob.vn - PageHeader, đủ trạng thái, responsive, văn phong tiếng Việt. Dùng khi người dùng yêu cầu thêm màn hình/trang.
 ---
 
 # Tạo trang mới

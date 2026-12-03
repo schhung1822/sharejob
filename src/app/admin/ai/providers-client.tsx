@@ -63,7 +63,7 @@ type Preset = { label: string; type: "OPENAI_COMPATIBLE" | "ANTHROPIC"; baseUrl:
 
 const LOGO_TONES = [
   "bg-chart-3/15 text-chart-3",
-  "bg-brand-orange/15 text-brand-orange",
+  "bg-brand-blue/15 text-brand-blue",
   "bg-success/15 text-success-foreground",
   "bg-chart-5/20 text-warning-foreground",
   "bg-primary/10 text-primary",

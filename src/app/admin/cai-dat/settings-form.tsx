@@ -102,6 +102,46 @@ const GROUPS: GroupDef[] = [
     ],
   },
   {
+    id: "map",
+    title: "Bản đồ",
+    description:
+      "Ảnh nền của bản đồ việc làm ở trang chủ. Dùng nhà cung cấp cho phép sử dụng thương mại và ghi nguồn đúng yêu cầu của họ.",
+    fields: [
+      {
+        key: "tileUrl",
+        label: "Ảnh nền (giao diện sáng)",
+        hint: "Mẫu https có {z}/{x}/{y}; tuỳ chọn {s} và {r}. Địa chỉ này hiện ra ở trình duyệt người xem: chỉ dán khoá công khai đã giới hạn theo tên miền, không dán khoá bí mật.",
+      },
+      {
+        key: "tileUrlDark",
+        label: "Ảnh nền (giao diện tối)",
+        hint: "Để trống = dùng ảnh nền sáng và tự làm tối bằng bộ lọc màu.",
+      },
+      {
+        key: "attribution",
+        label: "Dòng ghi nguồn",
+        hint: "Bắt buộc. Các phần cách nhau bằng dấu · ; muốn có liên kết thì viết [© Tên](https://...).",
+      },
+      {
+        key: "askBeforeLoad",
+        label: "Hỏi trước khi tải bản đồ đường phố",
+        hint: "Khi bật, trang chủ mở bản đồ Cả nước; bản đồ đường phố chỉ tải sau khi người xem bấm nút. Nên bật nếu ảnh nền tải thẳng từ nhà cung cấp ở nước ngoài.",
+        type: "bool",
+      },
+      {
+        key: "proxyTiles",
+        label: "Tải ảnh nền qua máy chủ của bạn",
+        hint: "Chỉ bật khi nhà cung cấp cho phép. Khi tắt, trình duyệt người xem kết nối thẳng tới nhà cung cấp - cần nêu tên họ trong Chính sách bảo mật.",
+        type: "bool",
+      },
+      {
+        key: "defaultProvince",
+        label: "Tỉnh/thành mở sẵn",
+        hint: "Slug trong Danh mục › Tỉnh/thành, VD ha-noi. Để trống = tỉnh đang có nhiều việc nhất.",
+      },
+    ],
+  },
+  {
     id: "features",
     title: "Tính năng",
     description: "Bật tắt nhanh khi bảo trì.",
@@ -194,8 +234,20 @@ function GroupForm({ group, initial }: { group: GroupDef; initial: Record<string
           if (f.type === "bool") {
             return (
               <div key={f.key} className="flex items-center justify-between gap-4 rounded-xl border p-3 md:col-span-2">
-                <Label htmlFor={id}>{f.label}</Label>
-                <Switch id={id} checked={Boolean(values[f.key])} onCheckedChange={(v) => set(f.key, Boolean(v))} />
+                <div className="flex min-w-0 flex-col gap-1">
+                  <Label htmlFor={id}>{f.label}</Label>
+                  {f.hint ? (
+                    <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+                      {f.hint}
+                    </p>
+                  ) : null}
+                </div>
+                <Switch
+                  id={id}
+                  aria-describedby={f.hint ? `${id}-hint` : undefined}
+                  checked={Boolean(values[f.key])}
+                  onCheckedChange={(v) => set(f.key, Boolean(v))}
+                />
               </div>
             );
           }

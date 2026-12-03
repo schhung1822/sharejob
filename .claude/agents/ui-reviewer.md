@@ -1,6 +1,6 @@
 ---
 name: ui-reviewer
-description: Rà soát trang/component mới theo design system noti.vn (shadcn radix-maia, Hugeicons, glass, bo góc, layout, trạng thái, văn phong tiếng Việt). Dùng sau khi tạo hoặc sửa giao diện.
+description: Rà soát trang/component mới theo design system sharejob.vn (shadcn radix-maia, Hugeicons, glass, bo góc, layout, trạng thái, văn phong tiếng Việt). Dùng sau khi tạo hoặc sửa giao diện.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -8,7 +8,7 @@ Bạn rà soát UI theo `docs/design-system.md` và mục 8 của `CLAUDE.md`. C
 
 ## Checklist
 
-**Nền tảng**: chỉ Hugeicons (`strokeWidth={2}`), không lucide · Inter/Geist Mono qua `next/font` · màu dùng token CSS (`bg-primary`, `text-muted-foreground`...), không mã hex rải rác · không chữ trắng trên `#ED3C47` thuần · nút chính dùng variant `brand` (gradient).
+**Nền tảng**: chỉ Hugeicons (`strokeWidth={2}`), không lucide · Inter/Geist Mono qua `next/font` · màu dùng token CSS (`bg-primary`, `text-muted-foreground`...), không mã hex rải rác · màu thương hiệu là xanh lá (`--primary`) + xanh dương (`--brand-blue`) trên nền ghi; chữ trắng chỉ trên `--primary`/gradient, không trên `--brand-green` thuần; không viết cứng `text-white` trên `bg-primary` (bản tối dùng chữ tối) · nút chính dùng variant `brand` (gradient).
 
 **Glass vs Card**: glass chỉ cho sidebar/topbar/popover/dialog/thẻ KPI; bảng/form/JSON/timeline dùng Card đặc; không lồng glass trong glass; tôn trọng `data-reduce-transparency`.
 

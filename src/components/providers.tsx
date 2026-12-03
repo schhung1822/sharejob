@@ -59,13 +59,13 @@ export function setReduceTransparency(on: boolean) {
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
       <TooltipProvider delayDuration={300}>
         <NextTopLoader
-          color="linear-gradient(90deg, #D6303C, #F26A1B)"
+          color="linear-gradient(90deg, var(--brand-green), var(--brand-blue))"
           height={3}
           showSpinner={false}
-          shadow="0 0 10px #ED3C47,0 0 5px #F26A1B"
+          shadow="0 0 10px var(--brand-green),0 0 5px var(--brand-blue)"
           zIndex={1600}
         />
         <ThemeHotkey />

@@ -9,14 +9,14 @@ import { db } from "@/lib/db";
  */
 export const settingSchemas = {
   site: z.object({
-    name: z.string().min(1).default("AI-CV"),
+    name: z.string().min(1).default("sharejob.vn"),
     tagline: z.string().default("CV đúng ý nhà tuyển dụng, đúng sự thật về bạn."),
     url: z.string().default("http://localhost:3000"),
-    seoTitle: z.string().default("AI-CV by noti.vn - Tạo CV phù hợp JD"),
+    seoTitle: z.string().default("sharejob.vn - Việc làm khắp Việt Nam, CV khớp từng vị trí"),
     seoDescription: z
       .string()
       .default(
-        "Dán JD, chọn mẫu và tạo CV phù hợp vị trí ứng tuyển. AI chỉ đọc JD, không nhận dữ liệu cá nhân của bạn.",
+        "Xem việc làm theo tỉnh/thành trên bản đồ, lọc theo ngành và mức lương, rồi tạo CV khớp vị trí bằng AI. AI chỉ đọc JD, không nhận dữ liệu cá nhân của bạn.",
       ),
     supportEmail: z.string().default("support@noti.vn"),
   }),
@@ -64,6 +64,43 @@ export const settingSchemas = {
   features: z.object({
     allowSignup: z.boolean().default(true),
     maintenanceMessage: z.string().default(""),
+  }),
+  /** Bản đồ việc làm (bản đồ đường phố ở trang chủ) - Admin › Cài đặt › Bản đồ. */
+  map: z.object({
+    /**
+     * Mẫu địa chỉ ảnh nền bản đồ: {z}/{x}/{y}, tuỳ chọn {s} (máy chủ con a-c) và {r} (@2x cho màn hình nét cao).
+     * Mặc định là Stadia Maps (nền xám nhạt): chạy được trên localhost không cần tài khoản, còn tên miền thật
+     * PHẢI đăng ký với nhà cung cấp trước khi mở cho người dùng. Đã thử 12/2026 trên mạng VNPT: máy chủ ảnh nền
+     * chính của OpenStreetMap không phân giải được DNS, CARTO bắt buộc có khoá API - đừng dùng hai địa chỉ đó làm
+     * mặc định. Địa chỉ có thể kèm khoá của nhà cung cấp, vd ...?api_key=...
+     */
+    tileUrl: z.string().default("https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png"),
+    /** Ảnh nền riêng cho giao diện tối; để trống = dùng ảnh nền sáng và tự làm tối bằng bộ lọc màu. */
+    tileUrlDark: z.string().default("https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png"),
+    /**
+     * Dòng ghi nguồn bắt buộc theo giấy phép dữ liệu bản đồ - không để trống. Các phần cách nhau bằng " · ",
+     * mỗi phần là chữ thường hoặc [nhãn](https://...) để có liên kết riêng (nhiều nhà cung cấp yêu cầu).
+     */
+    attribution: z
+      .string()
+      .default(
+        "[© Stadia Maps](https://stadiamaps.com/) · [© OpenMapTiles](https://openmaptiles.org/) · [© OpenStreetMap](https://www.openstreetmap.org/copyright)",
+      ),
+    /**
+     * true = chỉ tải bản đồ đường phố sau khi người xem bấm "Hiện bản đồ đường phố" (trước đó hiện bản đồ Cả nước).
+     * Nên bật khi ảnh nền tải thẳng từ nhà cung cấp ở nước ngoài: trình duyệt chỉ gửi địa chỉ IP đi sau một hành
+     * động rõ ràng của người xem. Mặc định tắt theo yêu cầu của chủ dịch vụ (bản đồ đường phố mở sẵn).
+     */
+    askBeforeLoad: z.boolean().default(false),
+    /**
+     * false (mặc định) = trình duyệt tải ảnh nền thẳng từ nhà cung cấp, đúng cách dùng họ cho phép; nhà cung cấp
+     * nhận địa chỉ IP của người xem nên PHẢI nêu tên họ trong Chính sách bảo mật.
+     * true = máy chủ của mình tải rồi trả cho trình duyệt (nhà cung cấp không thấy IP người dùng). Chỉ bật khi
+     * điều khoản của nhà cung cấp cho phép tải từ máy chủ.
+     */
+    proxyTiles: z.boolean().default(false),
+    /** Slug tỉnh/thành mở sẵn trên bản đồ; rỗng = tỉnh đang có nhiều việc nhất. */
+    defaultProvince: z.string().default(""),
   }),
   /** Kết nối AI qua MCP - Admin › MCP › Cài đặt MCP. */
   mcp: z.object({

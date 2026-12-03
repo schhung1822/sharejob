@@ -10,7 +10,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         brand:
-          "bg-brand-gradient text-white shadow-[0_4px_14px_oklch(0.576_0.201_22.9/0.28)] hover:brightness-[1.06] focus-visible:ring-primary/40",
+          "bg-brand-gradient text-white shadow-brand hover:brightness-[1.06] focus-visible:ring-ring/50",
         outline:
           "border-border bg-input/30 hover:bg-input/50 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
         secondary:
