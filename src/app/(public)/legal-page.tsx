@@ -6,6 +6,7 @@ import { getPublishedDoc, LEGAL_META } from "@/server/legal";
 import { interpolateLegal } from "@/server/settings";
 import { formatDate } from "@/lib/format";
 import { db } from "@/lib/db";
+import { hasDatabase } from "@/lib/runtime";
 
 export async function legalMetadata(type: LegalType) {
   return { title: LEGAL_META[type].title };
@@ -20,6 +21,20 @@ export async function LegalPage({
   version?: string;
   children?: React.ReactNode;
 }) {
+  // Chế độ xem giao diện (chưa có cơ sở dữ liệu): văn bản chính sách nằm trong DB nên chỉ hiện lời báo
+  if (!hasDatabase()) {
+    return (
+      <div className="mx-auto flex max-w-3xl flex-col gap-6 px-5 pt-10">
+        <article className="flex flex-col gap-3 rounded-2xl border bg-card p-6 md:p-10">
+          <h1 className="text-2xl font-semibold tracking-tight">{LEGAL_META[type].title}</h1>
+          <p className="text-[15px] text-muted-foreground">
+            Bạn đang xem bản giao diện thử nghiệm. Nội dung văn bản này sẽ hiển thị khi hệ thống kết nối cơ sở dữ liệu.
+          </p>
+        </article>
+        {children}
+      </div>
+    );
+  }
   const doc = version
     ? await db.legalDocument.findFirst({ where: { type, version, status: { in: ["PUBLISHED", "ARCHIVED"] } } })
     : await getPublishedDoc(type);

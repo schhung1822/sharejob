@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Chạm vào bất kỳ bảng nào là lỗi: chế độ xem giao diện không được gọi cơ sở dữ liệu
+vi.mock("@/lib/db", () => ({
+  db: new Proxy(
+    {},
+    {
+      get(_target, table) {
+        throw new Error(`không được chạm cơ sở dữ liệu (db.${String(table)})`);
+      },
+    },
+  ),
+}));
+
+import { hasDatabase } from "@/lib/runtime";
+import { getJobCatalog, getJobMap, getProvinceStats, searchJobs } from "@/server/jobboard";
+import { getPublishedDoc } from "@/server/legal";
+import { getSetting, settingSchemas } from "@/server/settings";
+import { FIELDS } from "../../prisma/seed/catalog";
+import { PROVINCES } from "../../prisma/seed/provinces";
+
+describe("chế độ xem giao diện khi chưa cấu hình cơ sở dữ liệu", () => {
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = saved;
+  });
+
+  it("nhận biết theo biến DATABASE_URL: thiếu hoặc chỉ có khoảng trắng là chưa cấu hình", () => {
+    expect(hasDatabase()).toBe(false);
+    process.env.DATABASE_URL = "   ";
+    expect(hasDatabase()).toBe(false);
+    process.env.DATABASE_URL = "postgresql://u:p@host:5432/db";
+    expect(hasDatabase()).toBe(true);
+  });
+
+  it("cài đặt trả giá trị mặc định của schema mà không gọi cơ sở dữ liệu", async () => {
+    await expect(getSetting("site")).resolves.toEqual(settingSchemas.site.parse({}));
+    await expect(getSetting("map")).resolves.toEqual(settingSchemas.map.parse({}));
+    const company = await getSetting("company");
+    // Thông tin pháp nhân mặc định là chỗ trống dạng "[...]" - chân trang không hiện các giá trị này
+    expect(company.name).toMatch(/^\[.*\]$/);
+  });
+
+  it("danh mục tỉnh/thành và ngành lấy từ bộ seed, đúng thứ tự seed", async () => {
+    const catalog = await getJobCatalog();
+    expect(catalog.provinces.map((p) => p.slug)).toEqual(PROVINCES.map((p) => p.slug));
+    expect(catalog.fields.map((f) => f.slug)).toEqual(FIELDS.map((f) => f.slug));
+    expect(catalog.provinces.filter((p) => p.isRemote)).toHaveLength(1);
+    expect(catalog.provinces.every((p) => typeof p.isRemote === "boolean")).toBe(true);
+  });
+
+  it("trang việc làm và bản đồ có dữ liệu để hiển thị", async () => {
+    const result = await searchJobs({});
+    expect(result.total).toBeGreaterThan(0);
+    const stats = await getProvinceStats();
+    expect(stats.some((s) => s.count > 0)).toBe(true);
+    const map = await getJobMap({ field: "it" });
+    expect(map.total).toBeGreaterThan(0);
+    expect(map.areaJobs.jobs.length).toBeGreaterThan(0);
+  });
+
+  it("văn bản chính sách chưa có (nằm trong cơ sở dữ liệu) thay vì báo lỗi", async () => {
+    await expect(getPublishedDoc("TERMS")).resolves.toBeNull();
+  });
+});

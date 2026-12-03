@@ -9,6 +9,7 @@ import { devSignIn, googleSignIn } from "@/server/auth/signup";
 import { getAuthState } from "@/server/auth/session";
 import { loadGoogleConfig } from "@/server/auth/google-config";
 import { getSetting } from "@/server/settings";
+import { hasDatabase } from "@/lib/runtime";
 
 export const metadata = { title: "Đăng nhập" };
 export const dynamic = "force-dynamic";
@@ -45,6 +46,28 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const st = await getAuthState();
   if (st.state === "user") redirect("/bat-dau");
   if (st.state === "pending") redirect("/dang-ky/hoan-tat");
+  // Chế độ xem giao diện (chưa có cơ sở dữ liệu): chưa đăng nhập được
+  if (!hasDatabase()) {
+    return (
+      <div className="flex justify-center px-4 pt-12 md:pt-20">
+        <section className="glass flex w-full max-w-md flex-col gap-6 rounded-[2rem] p-8" aria-labelledby="login-title">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <LogoMark size={48} />
+            <h1 id="login-title" className="text-2xl font-semibold tracking-tight">
+              Chưa mở đăng nhập
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Bạn đang xem bản giao diện thử nghiệm. Đăng nhập, tạo CV và trang quản trị sẽ hoạt động khi hệ thống kết
+              nối cơ sở dữ liệu.
+            </p>
+          </div>
+          <Button asChild size="lg" className="h-12 w-full text-base">
+            <Link href="/viec-lam">Xem việc làm</Link>
+          </Button>
+        </section>
+      </div>
+    );
+  }
   const { error } = await searchParams;
   const [google, site] = await Promise.all([loadGoogleConfig(), getSetting("site")]);
   const googleReady = Boolean(google);

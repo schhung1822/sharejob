@@ -8,12 +8,19 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin", "vietnamese"], display: "swap" });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], display: "swap" });
 
+/** Địa chỉ gốc của trang: APP_URL; trên Vercel chưa đặt APP_URL thì lấy tên miền chính của dự án. */
+function siteBaseUrl(): string {
+  if (process.env.APP_URL) return process.env.APP_URL;
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
+  return vercel ? `https://${vercel}` : "http://localhost:3000";
+}
+
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSetting("site").catch(() => null);
   return {
     title: { default: site?.seoTitle ?? "sharejob.vn", template: `%s · ${site?.name ?? "sharejob.vn"}` },
     description: site?.seoDescription,
-    metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
+    metadataBase: new URL(siteBaseUrl()),
     openGraph: { images: ["/brand/sharejob-og.png"], locale: "vi_VN", type: "website" },
   };
 }

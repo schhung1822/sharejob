@@ -5,12 +5,15 @@ import { getAuthState } from "@/server/auth/session";
 import { loadGoogleConfig } from "@/server/auth/google-config";
 import { googleSignIn } from "@/server/auth/signup";
 import { Button } from "@/components/ui/button";
+import { hasDatabase } from "@/lib/runtime";
 import { AdminPasswordForm } from "./password-form";
 
 export const metadata = { title: "Đăng nhập quản trị", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 export default async function AdminPasswordLoginPage() {
+  // Chế độ xem giao diện (chưa có cơ sở dữ liệu): trang đăng nhập chung có lời giải thích
+  if (!hasDatabase()) redirect("/dang-nhap");
   const st = await getAuthState();
   if (st.state === "user") redirect("/admin");
   if (st.state === "pending") redirect("/dang-ky/hoan-tat");

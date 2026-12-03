@@ -3,6 +3,7 @@ import { cache } from "react";
 import { createHash } from "node:crypto";
 import type { ConsentType, LegalType } from "@prisma/client";
 import { db } from "@/lib/db";
+import { hasDatabase } from "@/lib/runtime";
 import { subjectRef } from "@/lib/crypto";
 import { requestMeta } from "@/server/audit";
 
@@ -19,6 +20,7 @@ export function hashContent(content: string): string {
 }
 
 export const getPublishedDoc = cache(async (type: LegalType) => {
+  if (!hasDatabase()) return null;
   return db.legalDocument.findFirst({
     where: { type, status: "PUBLISHED" },
     orderBy: { publishedAt: "desc" },

@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
+import { hasDatabase } from "@/lib/runtime";
 import { toDateInputValue } from "@/lib/format";
 import type {
   FieldOption,
@@ -32,6 +33,8 @@ import { buildSampleJobs } from "./sample";
 import { clientTiles } from "./tiles";
 import { getSetting } from "@/server/settings";
 import { hasProvinceGeo } from "@/lib/vn-geo";
+import { FIELDS as SEED_FIELDS } from "../../../prisma/seed/catalog";
+import { PROVINCES as SEED_PROVINCES } from "../../../prisma/seed/provinces";
 
 /**
  * Lớp đọc dữ liệu của trang việc làm. Giao diện chỉ gọi các hàm ở đây.
@@ -41,6 +44,18 @@ import { hasProvinceGeo } from "@/lib/vn-geo";
 export const JOBS_ARE_SAMPLE = true;
 
 export const getJobCatalog = cache(async (): Promise<{ provinces: ProvinceOption[]; fields: FieldOption[] }> => {
+  // Chưa cấu hình cơ sở dữ liệu (chế độ xem giao diện): dùng đúng danh mục mà lệnh seed sẽ nạp
+  if (!hasDatabase()) {
+    return {
+      provinces: SEED_PROVINCES.map((p) => ({
+        slug: p.slug,
+        name: p.name,
+        region: p.region,
+        isRemote: p.isRemote ?? false,
+      })),
+      fields: SEED_FIELDS.map((f) => ({ slug: f.slug, name: f.name })),
+    };
+  }
   const [provinces, fields] = await Promise.all([
     db.province.findMany({
       where: { isActive: true },

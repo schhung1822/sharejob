@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { hasDatabase } from "@/lib/runtime";
 
 /**
  * Cài đặt chung - lưu bảng Setting, admin sửa trong Admin › Cài đặt.
@@ -202,6 +203,8 @@ export function parseSettingValue<K extends SettingKey>(key: K, raw: unknown): S
 
 /** Cache theo từng request (React `cache`); ngoài request (worker) mỗi lần gọi đọc DB. */
 export const getSetting = cache(async <K extends SettingKey>(key: K): Promise<Settings<K>> => {
+  // Chưa cấu hình cơ sở dữ liệu (chế độ xem giao diện): dùng giá trị mặc định của schema
+  if (!hasDatabase()) return parseSettingValue(key, undefined);
   const row = await db.setting.findUnique({ where: { key } });
   return parseSettingValue(key, row?.value);
 });

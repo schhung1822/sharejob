@@ -25,6 +25,18 @@ Không có Google OAuth khi phát triển? Đặt `AUTH_DEV_LOGIN=true` để đ
 
 Email trong `ADMIN_BOOTSTRAP_EMAILS` trở thành **Chủ sở hữu** khi đăng nhập lần đầu.
 
+## Xem thử giao diện khi chưa có cơ sở dữ liệu (vd trên Vercel)
+
+Không đặt biến `DATABASE_URL` thì ứng dụng chạy ở **chế độ xem giao diện**: các trang công khai (trang chủ, việc làm, bản đồ việc làm, cẩm nang, giới thiệu, tạo CV bằng AI) hiển thị bình thường với cài đặt mặc định và danh mục tỉnh/thành, ngành lấy từ bộ seed. Không cần biến môi trường nào khác.
+
+Ở chế độ này **không hoạt động**: đăng nhập, tạo CV, trang ứng viên (`/app`), trang quản trị (`/admin`), nội dung các trang chính sách, đo lường. Các trang đó chuyển về trang đăng nhập có lời giải thích. `/api/health` trả 503.
+
+Lưu ý khi đưa lên Vercel:
+
+- Ảnh nền bản đồ đường phố mặc định là Stadia Maps: tên miền `*.vercel.app` chưa đăng ký với họ thì nền không tải, chấm việc làm vẫn hiện. Đổi nhà cung cấp trong Admin › Cài đặt › Bản đồ cần có cơ sở dữ liệu.
+- Muốn chạy đủ tính năng trên Vercel: thêm PostgreSQL, đặt các biến trong `.env.example`, chạy `pnpm db:migrate` và `pnpm db:seed`. Tạo CV, xuất PDF, gửi email/ZNS cần tiến trình worker + Redis nên vẫn phải chạy trên VPS.
+- Đã có `DATABASE_URL` mà cơ sở dữ liệu trục trặc thì trang báo lỗi như bình thường, không tự chuyển sang chế độ này.
+
 ## Triển khai lên VPS (Docker)
 
 Yêu cầu: VPS Ubuntu 22.04+ hoặc Debian 12+, tối thiểu 2 vCPU · 4GB RAM (script tự tạo swap nếu RAM thấp), 20GB đĩa; một domain; GitHub username + **token classic** có quyền `repo`.

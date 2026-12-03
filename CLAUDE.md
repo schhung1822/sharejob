@@ -199,6 +199,12 @@ Mọi thao tác admin ghi `AuditLog`. Viewer không thấy PII đầy đủ (che
 - Mỗi tính năng: unit test cho logic (đặc biệt `redact`, `validator`, `matcher`, `router` failover) + 1 e2e cho luồng chính.
 - Commit nhỏ, message tiếng Anh dạng conventional (`feat:`, `fix:`, `docs:`...).
 
+### Chế độ xem giao diện (chưa có cơ sở dữ liệu)
+
+- Không có biến `DATABASE_URL` (`hasDatabase()` trong `src/lib/runtime.ts`) thì các trang công khai vẫn chạy: `getSetting` trả mặc định của schema, `getJobCatalog` lấy `prisma/seed/provinces` + `prisma/seed/catalog`, `getAuthState` trả khách chưa đăng nhập (vẫn gọi `connection()` để trang không bị build thành tĩnh), trang chính sách và trang đăng nhập hiện lời báo, không gắn đo lường. Dùng cho bản xem thử trên Vercel.
+- **Chỉ xét việc có biến môi trường hay không, không bắt lỗi kết nối** - đã cấu hình mà DB hỏng thì phải báo lỗi, không lặng lẽ trả dữ liệu mặc định. Không mở rộng chế độ này sang `/app`, `/admin`, server action hay bất cứ thứ gì đọc/ghi dữ liệu người dùng.
+- Trang công khai mới cần dữ liệu từ DB phải có nhánh cho `!hasDatabase()` (dữ liệu seed, mặc định, hoặc lời báo) và được thêm vào `tests/unit/no-database.test.ts`. Unit test khác chạy với `DATABASE_URL` giả đặt trong `tests/setup.ts`.
+
 ## 11. Definition of Done
 
 - [ ] lint, typecheck, test xanh

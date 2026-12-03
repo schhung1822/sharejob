@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { hasDatabase } from "@/lib/runtime";
 import { decrypt, encrypt } from "@/lib/crypto";
 
 /**
@@ -21,6 +22,7 @@ export function invalidateGoogleConfigCache() {
 }
 
 async function readStored(): Promise<Stored | null> {
+  if (!hasDatabase()) return null;
   const row = await db.setting.findUnique({ where: { key: KEY } });
   return (row?.value as Stored | null) ?? null;
 }

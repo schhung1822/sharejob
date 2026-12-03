@@ -1,9 +1,11 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import type { AdminRole } from "@prisma/client";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { hasDatabase } from "@/lib/runtime";
 import { decrypt, decryptOptional } from "@/lib/crypto";
 import { can, type Permission } from "./rbac";
 import { ActionError } from "@/lib/action";
@@ -28,6 +30,12 @@ const loadSessionUser = cache((id: string) =>
 );
 
 export const getAuthState = cache(async () => {
+  if (!hasDatabase()) {
+    // Chế độ xem giao diện (chưa có cơ sở dữ liệu): ai cũng là khách. Vẫn đánh dấu trang là động như khi gọi auth(),
+    // để bản build trong Docker (lúc build chưa có DATABASE_URL) không đóng băng trang thành tĩnh với trạng thái khách.
+    await connection();
+    return { state: "anonymous" as const };
+  }
   const session = await auth();
   if (!session?.user?.email) return { state: "anonymous" as const };
   const s = session as unknown as { pending: boolean; locked: boolean; authSub: string; sv?: number };
