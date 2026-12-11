@@ -79,6 +79,14 @@ export const REGION_LABELS: Record<Region, string> = { NORTH: "Miền Bắc", CE
 export type ProvinceOption = { slug: string; name: string; region: Region | null; isRemote: boolean };
 export type FieldOption = { slug: string; name: string };
 
+/** Nơi làm việc ngoài Việt Nam: không nằm trong danh mục tỉnh/thành, không lên bản đồ, không tính vào số tỉnh/thành. */
+export const ABROAD: ProvinceOption = { slug: "nuoc-ngoai", name: "Nước ngoài", region: null, isRemote: false };
+
+/** Slug nơi làm việc của tin → mục trong danh mục; mục đã bị admin tắt thì bỏ qua. */
+export function resolveProvinces(slugs: string[], catalog: ProvinceOption[]): ProvinceOption[] {
+  return slugs.flatMap((s) => (s === ABROAD.slug ? ABROAD : (catalog.find((p) => p.slug === s) ?? [])));
+}
+
 export type JobCompany = {
   slug: string;
   name: string;
@@ -90,6 +98,8 @@ export type JobCompany = {
   size: string;
   fieldName: string;
   about: string;
+  /** Website hoặc fanpage công ty (tin do doanh nghiệp đăng) */
+  website?: string;
 };
 
 export type Job = {
@@ -118,10 +128,17 @@ export type Job = {
   requirements: string[];
   benefits: string[];
   workingTime: string;
+  /** Địa chỉ nơi làm việc nếu nhà tuyển dụng có ghi */
+  address?: string;
+  /** Cách nộp hồ sơ do nhà tuyển dụng công bố; không có ở tin minh hoạ */
+  apply?: { email: string | null; url: string | null };
 };
 
 /** Bản rút gọn cho thẻ việc làm - không mang nội dung mô tả. */
-export type JobSummary = Omit<Job, "description" | "requirements" | "benefits" | "workingTime" | "headcount">;
+export type JobSummary = Omit<
+  Job,
+  "description" | "requirements" | "benefits" | "workingTime" | "headcount" | "address" | "apply"
+>;
 
 /** Một dòng trong bảng "nhu cầu tuyển dụng": ngành hoặc tỉnh/thành kèm số việc đang tuyển. */
 export type MarketCount = { slug: string; name: string; count: number };

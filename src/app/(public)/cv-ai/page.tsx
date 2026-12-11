@@ -67,11 +67,11 @@ export default async function CvAiPage() {
       </section>
 
       <section id="cach-hoat-dong" className="mx-auto flex w-full max-w-6xl scroll-mt-28 flex-col gap-8">
-        <div className="flex flex-col gap-2 text-center">
+        <div className="reveal flex flex-col gap-2 text-center">
           <h2 className="text-3xl font-semibold tracking-tight">4 bước, vài phút</h2>
           <p className="text-muted-foreground">Lần đầu bạn nhập hồ sơ một lần. Từ lần sau hệ thống tự lấy để tạo CV.</p>
         </div>
-        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="reveal-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((s, i) => (
             <li key={s.title} className="flex flex-col gap-3 rounded-2xl border bg-card p-6">
               <span className="flex size-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
@@ -85,8 +85,11 @@ export default async function CvAiPage() {
         </ol>
       </section>
 
-      <section id="quyen-rieng-tu" className="mx-auto grid w-full max-w-6xl scroll-mt-28 gap-6 md:grid-cols-2">
-        <div className="flex flex-col gap-4 rounded-3xl border bg-card p-8">
+      <section
+        id="quyen-rieng-tu"
+        className="reveal-grid mx-auto grid w-full max-w-6xl scroll-mt-28 gap-6 md:grid-cols-2"
+      >
+        <div data-from="left" className="flex flex-col gap-4 rounded-3xl border bg-card p-8">
           <h2 className="text-2xl font-semibold tracking-tight">Dữ liệu của bạn ở lại với bạn</h2>
           <ul className="flex flex-col gap-3 text-[15px]">
             {[
@@ -102,7 +105,7 @@ export default async function CvAiPage() {
             ))}
           </ul>
         </div>
-        <div className="flex flex-col gap-4 rounded-3xl border bg-card p-8">
+        <div data-from="right" className="flex flex-col gap-4 rounded-3xl border bg-card p-8">
           <h2 className="text-2xl font-semibold tracking-tight">Không bịa kinh nghiệm</h2>
           <p className="text-[15px] text-muted-foreground">
             AI chỉ viết câu khung với chỗ trống. Mọi dữ kiện - chức danh, số năm, công ty, kỹ năng - đều lấy từ hồ sơ
@@ -118,7 +121,7 @@ export default async function CvAiPage() {
         </div>
       </section>
 
-      <section className="mx-auto flex w-full max-w-4xl flex-col items-center gap-5 rounded-3xl border bg-card px-6 py-12 text-center">
+      <section className="reveal mx-auto flex w-full max-w-4xl flex-col items-center gap-5 rounded-3xl border bg-card px-6 py-12 text-center">
         <h2 className="text-3xl font-semibold tracking-tight">Sẵn sàng cho vị trí tiếp theo?</h2>
         <p className="text-muted-foreground">Đăng nhập bằng Google, đồng ý điều khoản và bắt đầu.</p>
         <Button asChild variant="brand" size="lg" className="h-12 px-6 text-base">

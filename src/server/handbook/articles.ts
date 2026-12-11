@@ -26,7 +26,7 @@ export const HANDBOOK_ARTICLES: HandbookArticle[] = [
     category: C.cv,
     publishedAt: PUBLISHED,
     tags: ["CV", "JD", "Ứng tuyển"],
-    cover: { icon: "cv", tone: 0 },
+    cover: { icon: "cv", tone: 0, image: "/handbook/ban-viet.webp" },
     aiAssisted: true,
     body: `Nhà tuyển dụng đọc CV để trả lời một câu hỏi: người này có làm được việc mình đang cần không. Mô tả công việc (JD) chính là danh sách những điều họ cần. CV của bạn càng trả lời thẳng vào danh sách đó thì càng dễ được gọi phỏng vấn.
 
@@ -71,7 +71,7 @@ Nếu bạn dùng công cụ tạo CV theo JD của sharejob.vn, hệ thống l�
     category: C.cv,
     publishedAt: PUBLISHED,
     tags: ["CV", "ATS"],
-    cover: { icon: "ats", tone: 1 },
+    cover: { icon: "ats", tone: 1, image: "/handbook/giay-to.webp" },
     aiAssisted: true,
     body: `ATS (Applicant Tracking System) là phần mềm quản lý hồ sơ ứng tuyển. Nó tách nội dung CV thành các trường như kinh nghiệm, học vấn, kỹ năng để người tuyển dụng tìm kiếm và sắp xếp. CV đẹp nhưng máy đọc sai thì thông tin của bạn có thể không hiện ra khi họ tìm.
 
@@ -104,7 +104,7 @@ Một cách thử nhanh: mở file PDF, chọn toàn bộ, sao chép rồi dán 
     category: C.interview,
     publishedAt: PUBLISHED,
     tags: ["Phỏng vấn", "Chuẩn bị"],
-    cover: { icon: "interview", tone: 2 },
+    cover: { icon: "interview", tone: 2, image: "/handbook/ban-lam-viec.webp" },
     aiAssisted: true,
     body: `Phỏng vấn là cuộc trao đổi để hai bên xem có hợp nhau không. Chuẩn bị tốt không phải để diễn, mà để bạn nói rõ được điều mình đã làm và hỏi được điều mình cần biết.
 
@@ -145,7 +145,7 @@ Kiểm tra trước đường đi hoặc đường truyền, thiết bị nếu 
     category: C.interview,
     publishedAt: PUBLISHED,
     tags: ["Phỏng vấn", "Câu hỏi khó"],
-    cover: { icon: "question", tone: 3 },
+    cover: { icon: "question", tone: 3, image: "/handbook/ban-viet.webp" },
     aiAssisted: true,
     body: `Người phỏng vấn hỏi về điểm yếu không phải để bắt lỗi. Họ muốn biết bạn có tự nhìn nhận được mình không và phản ứng thế nào khi gặp giới hạn.
 
@@ -181,7 +181,7 @@ Nếu CV có nhiều lần chuyển việc ngắn, hãy chuẩn bị lý do cho 
     category: C.salary,
     publishedAt: PUBLISHED,
     tags: ["Lương", "Đàm phán"],
-    cover: { icon: "salary", tone: 4 },
+    cover: { icon: "salary", tone: 4, image: "/handbook/giay-to.webp" },
     aiAssisted: true,
     body: `Nhiều người ngại nói về lương nên nhận con số đầu tiên được đề nghị. Chuẩn bị trước giúp cuộc trao đổi này nhẹ nhàng hơn cho cả hai bên.
 
@@ -217,7 +217,7 @@ Khi được hỏi mức lương mong muốn, hãy nêu một khoảng dựa tr�
     category: C.search,
     publishedAt: PUBLISHED,
     tags: ["Tìm việc", "Khu vực", "Làm từ xa"],
-    cover: { icon: "map", tone: 5 },
+    cover: { icon: "map", tone: 5, image: "/handbook/ban-lam-viec.webp" },
     aiAssisted: true,
     body: `Nhiều người bắt đầu tìm việc bằng chức danh rồi mới xem địa điểm. Cách ngược lại đôi khi hiệu quả hơn: xác định những nơi bạn có thể sống và làm việc, rồi xem ở đó đang tuyển gì.
 
@@ -250,7 +250,7 @@ Làm từ xa mở rộng lựa chọn nhưng không hợp với mọi người v
     category: C.cv,
     publishedAt: PUBLISHED,
     tags: ["CV", "Sinh viên", "Thực tập"],
-    cover: { icon: "graduate", tone: 6 },
+    cover: { icon: "graduate", tone: 6, image: "/handbook/ban-viet.webp" },
     aiAssisted: true,
     body: `Nhà tuyển dụng không kỳ vọng sinh viên mới ra trường có nhiều năm kinh nghiệm. Họ tìm dấu hiệu cho thấy bạn học nhanh, làm việc có trách nhiệm và đã từng hoàn thành một việc gì đó đến nơi đến chốn.
 

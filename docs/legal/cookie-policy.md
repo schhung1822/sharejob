@@ -16,6 +16,7 @@ Cookie là tệp nhỏ lưu trên trình duyệt của bạn. Chúng tôi chia c
 |---|---|---|
 | authjs.session-token, authjs.csrf-token, authjs.callback-url | Đăng nhập, chống giả mạo yêu cầu (CSRF) | Phiên đăng nhập, tối đa 14 ngày |
 | cookie_consent | Ghi nhớ lựa chọn cookie của bạn | 6 tháng |
+| aicv_next | Nhớ trang bạn đang muốn mở (ví dụ tạo CV theo một tin tuyển dụng) để đưa bạn tới đó sau khi đăng nhập | Tối đa 15 phút |
 | aicv_src | Ghi nhận nguồn bạn đến website (tham số UTM, trang giới thiệu, trang đầu tiên) để biết kênh đăng ký. Không chứa thông tin định danh | Đến khi đóng trình duyệt; 30 ngày nếu bạn đồng ý Phân tích |
 | Lưu trữ trình duyệt (localStorage) | Sáng/tối, thu gọn thanh bên, giảm trong suốt, lựa chọn cookie. Không gửi về máy chủ | Đến khi bạn xoá |
 

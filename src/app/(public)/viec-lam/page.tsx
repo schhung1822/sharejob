@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { JobsListView } from "@/components/jobs/jobs-list-view";
 import { describeJobFilters, parseJobFilters, type JobFilters } from "@/lib/jobboard";
-import { JOBS_ARE_SAMPLE, getCompanyBySlug, getJobCatalog, searchJobs } from "@/server/jobboard";
+import { getCompanyBySlug, getJobCatalog, jobsAreSample, searchJobs } from "@/server/jobboard";
 
 export const dynamic = "force-dynamic";
 
@@ -23,15 +23,17 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
     title,
     description: `${title} - xem mức lương, yêu cầu kinh nghiệm và nơi làm việc.`,
     // Tin minh hoạ không được đưa vào công cụ tìm kiếm
-    robots: JOBS_ARE_SAMPLE ? { index: false, follow: false } : undefined,
+    robots: (await jobsAreSample()) ? { index: false, follow: false } : undefined,
   };
 }
 
 /** Danh sách việc làm: tìm theo từ khoá, tỉnh/thành, ngành; lọc lương, kinh nghiệm, cấp bậc, hình thức. */
 export default async function JobsPage({ searchParams }: { searchParams: SearchParams }) {
   const filters = parseJobFilters(await searchParams);
-  const [{ catalog, company }, result] = await Promise.all([load(filters), searchJobs(filters)]);
-  return (
-    <JobsListView filters={filters} catalog={catalog} company={company} result={result} sample={JOBS_ARE_SAMPLE} />
-  );
+  const [{ catalog, company }, result, sample] = await Promise.all([
+    load(filters),
+    searchJobs(filters),
+    jobsAreSample(),
+  ]);
+  return <JobsListView filters={filters} catalog={catalog} company={company} result={result} sample={sample} />;
 }

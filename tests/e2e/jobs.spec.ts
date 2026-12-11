@@ -1,24 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Trang việc làm", () => {
-  test("trang chủ có bản đồ việc làm; chọn tỉnh, tìm việc và mở được một tin", async ({ page }) => {
+  test("trang chủ: chọn tỉnh, tìm việc và mở được một tin", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Tìm việc làm");
-    // Mặc định: bản đồ đường phố của một khu vực, có chấm việc làm và nút mở bản đồ lớn
-    await expect(page.getByRole("application", { name: /Bản đồ đường phố/ })).toBeVisible();
-    await expect(page.locator(".job-dot").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Mở bản đồ lớn" })).toBeVisible();
-
-    // Chế độ cả nước: bản đồ 34 tỉnh/thành + bảng xếp hạng; chọn tỉnh → ô tỉnh/thành của khung tìm kiếm đổi theo
-    await page.getByRole("radio", { name: "Cả nước" }).first().click();
-    await expect(page.getByRole("img", { name: /Bản đồ Việt Nam/ })).toBeVisible();
-    const top = page.getByRole("list", { name: "Tỉnh/thành theo số việc làm" }).getByRole("button").first();
-    await top.click();
-    await expect(top).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("combobox", { name: "Tỉnh/thành" })).not.toHaveValue("");
-
+    await page.getByRole("combobox", { name: "Tỉnh/thành" }).selectOption("ha-noi");
     await page.getByRole("button", { name: "Tìm việc" }).click();
-    await expect(page).toHaveURL(/\/viec-lam\?tinh=/);
+    await expect(page).toHaveURL(/\/viec-lam\?tinh=ha-noi/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Việc làm");
 
     const card = page.getByRole("article").first();
@@ -26,6 +14,36 @@ test.describe("Trang việc làm", () => {
     await card.getByRole("link").first().click();
     await expect(page).toHaveURL(/\/viec-lam\/[a-z0-9-]+-\d+$/);
     await expect(page.getByRole("button", { name: "Ứng tuyển ngay" })).toBeVisible();
+  });
+
+  test("ba khu: chuyển khu thì đổi trang, menu và nút chính", async ({ page }) => {
+    await page.goto("/");
+    const header = page.getByRole("banner");
+    // Màn hình hẹp có nút chuyển khu ở hàng riêng: bản nào đang hiện thì dùng bản đó
+    const switcher = page.getByRole("navigation", { name: "Bạn là" });
+    await expect(switcher.getByRole("link", { name: "Ứng viên" })).toHaveAttribute("aria-current", "true");
+    await expect(header.getByRole("link", { name: "Tạo CV miễn phí" })).toHaveAttribute("href", /\/tiep-tuc\?den=/);
+
+    await switcher.getByRole("link", { name: "Doanh nghiệp" }).click();
+    await expect(page).toHaveURL(/\/nha-tuyen-dung$/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Đăng tin tuyển dụng miễn phí");
+    await expect(switcher.getByRole("link", { name: "Doanh nghiệp" })).toHaveAttribute("aria-current", "true");
+    await expect(header.getByRole("link", { name: "Đăng tin miễn phí" })).toHaveAttribute("href", /\/tiep-tuc\?den=/);
+
+    await switcher.getByRole("link", { name: "Cộng tác viên" }).click();
+    await expect(page).toHaveURL(/\/cong-tac-vien$/);
+    await expect(header.getByRole("link", { name: "Xem việc đang tuyển" })).toBeVisible();
+  });
+
+  test("cộng tác viên: ước tính hoa hồng đổi theo hạng và mức phí", async ({ page }) => {
+    await page.goto("/cong-tac-vien");
+    const result = page.locator("output");
+    await expect(result).toContainText("10,5 triệu");
+    await page.getByRole("group", { name: "Hạng của bạn" }).getByText("Kim cương").click();
+    await expect(result).toContainText("18 triệu");
+    // Thanh kéo của React Bits: phím End đưa về mức cao nhất (100 triệu)
+    await page.getByRole("slider", { name: /Phí doanh nghiệp trả/ }).press("End");
+    await expect(result).toContainText("60 triệu");
   });
 
   test("lọc theo mức lương bằng link và bỏ lọc được", async ({ page }) => {
@@ -43,15 +61,8 @@ test.describe("Trang việc làm", () => {
     await expect(page).toHaveURL(/\/viec-lam$/);
   });
 
-  test("dải logo nhà tuyển dụng tạm dừng được và công ty nào cũng có logo", async ({ page }) => {
-    await page.goto("/");
-    const strip = page.getByRole("region", { name: "Nhà tuyển dụng đang tuyển" });
-    await expect(strip.getByRole("link").first()).toBeVisible();
-    await strip.getByRole("button", { name: "Tạm dừng dải logo" }).click();
-    await expect(strip.getByRole("button", { name: "Chạy tiếp dải logo" })).toBeVisible();
-    await expect(strip.locator(".marquee")).toHaveAttribute("data-paused", "true");
-
-    // Thẻ việc làm: mỗi công ty có ảnh logo hoặc logo tự vẽ, không còn ô chữ cái
+  test("công ty nào trên thẻ việc làm cũng có logo", async ({ page }) => {
+    // Mỗi công ty có ảnh logo hoặc logo tự vẽ, không còn ô chữ cái
     await page.goto("/viec-lam");
     const cards = page.locator("article");
     await expect(cards.first()).toBeVisible();
@@ -65,42 +76,25 @@ test.describe("Trang việc làm", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    // Chờ bản đồ tải xong (khung chờ có nhịp mờ dần của riêng nó), rồi mới đếm hiệu ứng trang trí
-    await expect(page.locator(".job-dot").first()).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length))
       .toBe(0);
-    await expect(page.getByRole("button", { name: "Tạm dừng dải logo" })).toBeHidden();
-    const heading = page.getByRole("heading", { level: 2, name: "Công ty đang tuyển nhiều" });
+    const heading = page.getByRole("heading", { level: 2, name: "Câu hỏi thường gặp" });
     await heading.scrollIntoViewIfNeeded();
     await expect(heading).toBeVisible();
   });
 
-  test("trang chủ có khối thị trường hôm nay, cẩm nang và các con số đếm từ dữ liệu", async ({ page }) => {
+  test("trang chủ có việc đang tuyển, ngành, ba bên, cẩm nang và hỏi đáp", async ({ page }) => {
     await page.goto("/");
-    const market = page.getByRole("region", { name: /Thị trường việc làm hôm nay/ });
-    await market.scrollIntoViewIfNeeded();
-    // Biểu đồ 7 ngày: mọi con số có trong bảng dành cho trình đọc màn hình
-    await expect(market.getByRole("row")).toHaveCount(8);
-    // Đổi cách xem nhu cầu tuyển dụng: ngành → tỉnh/thành, mỗi dòng là link tới danh sách đã lọc
-    const demand = market.getByRole("list").last();
-    await expect(demand.getByRole("link").first()).toHaveAttribute("href", /\/viec-lam\?nganh=/);
-    await market.getByRole("button", { name: "Tỉnh/thành" }).click();
-    await expect(market.getByRole("button", { name: "Tỉnh/thành" })).toHaveAttribute("aria-pressed", "true");
-    await expect(demand.getByRole("link")).toHaveCount(5);
-    await expect(demand.getByRole("link").first()).toHaveAttribute("href", /\/viec-lam\?tinh=/);
+    await expect(page.getByRole("region", { name: "Việc làm đang tuyển" }).getByRole("article")).toHaveCount(6);
+    const fields = page.getByRole("region", { name: "Bạn muốn làm việc gì, ở đâu?" });
+    await expect(fields.getByRole("link").first()).toHaveAttribute("href", /\/viec-lam\?nganh=/);
+    const sides = page.getByRole("region", { name: "Người tìm việc, doanh nghiệp và cộng tác viên" });
+    await expect(sides.getByRole("link", { name: "Vào khu doanh nghiệp" })).toHaveAttribute("href", "/nha-tuyen-dung");
 
-    // Con số ở khối "Con số ấn tượng" khớp với số việc ghi ở đầu trang
-    const heroCount = (
-      await page
-        .getByText(/việc làm đang tuyển ·/)
-        .first()
-        .innerText()
-    ).match(/[\d.]+/)?.[0];
-    const numbers = page.getByRole("region", { name: "Con số ấn tượng" });
-    await numbers.scrollIntoViewIfNeeded();
-    await expect(numbers.getByText(heroCount ?? "", { exact: true }).first()).toBeAttached();
-    await expect(numbers.getByRole("heading", { level: 3, name: "Vì sao chọn sharejob.vn?" })).toBeVisible();
+    const faq = page.getByRole("region", { name: "Câu hỏi thường gặp" });
+    await faq.getByText("Người tìm việc có phải trả phí không?").click();
+    await expect(faq.getByText(/đều miễn phí/)).toBeVisible();
 
     // Cẩm nang: 3 bài, bấm bài lớn thì mở trang bài viết
     const handbook = page.getByRole("region", { name: "Cẩm nang việc làm" });

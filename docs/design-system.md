@@ -36,16 +36,21 @@ Quy tắc:
 
 ### Trang công khai
 
-- Thanh đầu trang trải hết chiều rộng màn hình: `glass-bar` (kính, chỉ viền dưới), cao 64px, dính trên cùng; logo sát trái, nút đăng nhập sát phải. Dưới 400px chỉ hiện biểu tượng logo.
+Chia ba khu theo người xem, khai báo ở `src/lib/audience.ts`: **Ứng viên** `/` · **Doanh nghiệp** `/nha-tuyen-dung` · **Cộng tác viên** `/cong-tac-vien`. Trang nội dung khác (việc làm, bản đồ, cẩm nang...) thuộc khu ứng viên.
+
+- Thanh đầu trang (`PublicHeader`): thanh nổi `glass` bo `rounded-3xl`, cao 56px (64px từ 768px), cách mép 8-16px, dính trên cùng. Thứ tự: logo (dưới 400px chỉ biểu tượng) · nút chuyển khu · menu của khu (từ 1280px, hẹp hơn thì vào menu ☰) · Đăng nhập · một nút `brand` riêng của khu.
+- Nút chuyển khu: `nav` tên "Bạn là", khu đang xem nền `--primary` và có `aria-current`. Dưới 1024px nó xuống hàng riêng ngay dưới thanh; dưới 375px chữ và đệm thu nhỏ để ba mục không tràn.
 - Nội dung tối đa 1360px: class `max-w-page` (`--container-page: 85rem`), lề `px-3 md:px-4`.
-- Trang chủ: dải `bg-brand-gradient` + `hero-glow` chứa tiêu đề và ô tìm việc (chữ trắng); bên dưới là cột ngành nghề (từ 1280px) và khối bản đồ, đè lên mép dưới của dải 80-96px.
-- Một nút `brand` cho mỗi trang nội dung (ở trang chủ là "Tìm việc"); nút đăng nhập trên thanh đầu trang dùng `default`.
+- Khối dựng trang giới thiệu nằm ở `components/landing/`: `Section`, `SectionHeading` (nhãn `Eyebrow` + h2), `Steps`, `Faq` (`<details>`), `CtaBand`.
+- Nền đầu trang: cả ba khu dùng `HeroTiles` (`landing/glass-tiles.tsx`, WebGL tự viết): gạch lớn trắng xám (bản tối: xám đen), vài ô có bóng xanh xám đổ từ một cạnh, ô gần con trỏ nhô lên; gạch to ở trên, tan vào nền trang ở dưới. Không pha màu thương hiệu vào nền, không bọc khối đầu trong khung. Lấy ý tưởng từ Spectral Tiles của React Bits Pro nhưng không dùng mã của họ (bản đó cần license trả phí). Khối kêu gọi cuối trang (`CtaBand`) dùng cùng nền gạch nhưng lật lại (gạch to sát chân trang, đứng yên), tràn hết bề ngang, nối thẳng xuống chân trang; chỉ đặt làm khối cuối trang. Logo ở chân trang là bản tô trắng (`Logo white`), không bọc khung.
+- Tiêu đề lớn gồm hai vế, vế sau tô màu nhấn. Chữ tô gradient phải là phần tử inline (xuống dòng bằng `<br />`): đặt `display: block` thì nền chỉ phủ hết chiều cao dòng và cắt mất dấu nặng.
+- Nút `brand`: trang giới thiệu dài được lặp nút của hành động chính ở thanh đầu trang, đầu trang và khối kêu gọi cuối trang; mọi nút khác dùng `outline`, `secondary` hoặc `ghost`. Trang trong ứng dụng và Admin vẫn đúng một nút `brand`.
 
 ### Bản đồ đường phố (chế độ mặc định)
 
 - Chấm việc làm `.job-dot`: 14px, viền 2px màu thẻ để tách khỏi nền và khỏi chấm chồng lên nhau; màu theo nhóm ngành `--chart-1..5` (tối đa 5 nhóm, luôn kèm chú giải dạng chip có số đếm - chip đồng thời là bộ lọc). Tin tuyển gấp: chấm 28px có ngọn lửa và quầng nhấp nháy (tắt khi người dùng chọn giảm chuyển động).
 - Rê chuột vào chấm: tooltip tên việc, công ty, mức lương. Bấm chấm: viền `--brand-blue`, dòng tương ứng trong danh sách bên cạnh được làm nổi và cuộn vào tầm nhìn; rê/focus một dòng thì chấm tương ứng nổi lên.
-- Nút + - tự vẽ theo design system (không dùng nút mặc định của Leaflet); nút "Mở bản đồ lớn" mở hộp thoại gần toàn màn hình với thao tác đầy đủ. Bản đồ trong trang không phóng to bằng con lăn và không kéo trên màn cảm ứng, để cuộn trang bình thường.
+- Nút + - tự vẽ theo design system (không dùng nút mặc định của Leaflet).
 - Dòng ghi nguồn ảnh nền luôn hiện ở góc dưới phải. Giao diện tối dùng ảnh nền tối riêng; chưa cấu hình thì đảo màu ảnh nền sáng.
 
 ### Trang bản đồ việc làm (`/ban-do-viec-lam`, `JobMapExplorer`)
@@ -63,24 +68,32 @@ Bố cục kiểu ứng dụng, không có `PageHeader`: từ 1024px là 2 cột
 
 Chuyển động chỉ để dẫn mắt, không mang thông tin: tắt hết thì trang vẫn đủ nội dung. Mọi hiệu ứng nằm trong `@media (prefers-reduced-motion: no-preference)` (khối cuối `globals.css`) hoặc kèm `motion-reduce:animate-none`; không thêm thư viện animation.
 
-- **Mở trang**: phần đầu trang chủ hiện dần từ dưới lên, nối tiếp nhau bằng `delay-*` (hằng `ENTER` trong `home-top.tsx`: `animate-in fade-in slide-in-from-bottom-4`, 700ms, `fill-mode-backwards` để chạy xong không để lại transform trên phần tử). Tối đa 4 nấc, tổng thời gian chờ không quá 300ms.
-- **Cuộn tới**: `.reveal` cho cả khối, `.reveal-grid` cho từng phần tử con của lưới. Gắn theo vị trí cuộn bằng `animation-timeline: view()` trong `@supports` - trình duyệt chưa hỗ trợ hoặc tắt JavaScript thì nội dung hiện bình thường, không bao giờ kẹt ở trạng thái ẩn. Không dùng JavaScript/IntersectionObserver để ẩn nội dung.
+- **Cuộn tới** (`components/animated-content.tsx`, gắn ở layout công khai): khối trượt lên 5rem, hiện dần, phóng từ 0,94 trong 0,9s (power3.out); thẻ vào cùng lúc cách nhau 120ms. Đánh dấu `.reveal` (cả khối), `.reveal-grid` (từng phần tử con), `data-from="left|right"` (trượt ngang, dùng cho cặp thẻ đối nhau), `data-no-reveal` (bỏ qua). Phần đã nằm trong màn hình lúc mở trang thì không chạy; không có JavaScript hoặc giảm chuyển động thì nội dung hiện bình thường. Không dùng cho trang Admin, trang ứng viên và văn bản chính sách.
 - **Rê chuột**: `.lift` nhấc thẻ 3px kèm bóng `--card-hover-shadow`; biểu tượng trong thẻ phóng nhẹ bằng `motion-safe:group-hover:scale-110`.
-- **Nền dải gradient**: `.hero-glow` trôi chậm (16s, đổi chiều); khối chứa phải có `overflow-hidden`.
 - **Chấm bản đồ**: bật lên lần lượt khi bản đồ hiện (`--pop` đặt cho từng chấm, tối đa 60 nấc x 12ms); dùng `animation-fill-mode: backwards` để không chặn `transform` lúc rê chuột/đang chọn.
 - **Đổi trang/bộ lọc trong danh sách**: đổi `key` của lưới để lưới hiện lại bằng `animate-in fade-in` 500ms.
-- **Dải logo chạy ngang** (`LogoMarquee`): chuyển động tự chạy quá 5 giây nên bắt buộc có nút tạm dừng; dừng khi rê chuột hoặc focus; bản lặp đặt `aria-hidden` + `tabIndex={-1}`; khi giảm chuyển động thì đứng yên, cuộn ngang được và ẩn bản lặp.
+- **Vào trang** (ba khu): `.rise` cho các dòng ở khối đầu, `.pop` cho từng dòng trong hình minh hoạ; thứ tự đặt bằng `order(i)` (`landing/effects.tsx`). Chỉ dùng cho phần nhìn thấy ngay, phía dưới dùng `.reveal`.
+- **Nền khối đầu**: thuần trang trí, `aria-hidden`, nằm trong `HeroMotion` - khối này có một nút tạm dừng cho mọi chuyển động tự chạy bên trong. Nền mới phải đọc `useHeroPaused()`, tự đứng yên khi giảm chuyển động và khi ra khỏi màn hình.
+- **Component React Bits** (`src/components/reactbits/`): mã chép về, không cài thư viện; giữ dòng bản quyền và `LICENSE.md`. Hạn chế sửa trong file chép, tuỳ biến ở component bọc ngoài.
+- **Riêng ba khối đầu**: `.bob` (thẻ ứng viên bay). Tiêu đề không gạch chân trang trí (chủ dịch vụ bỏ 11/12/2026).
+- **Thẻ và nút nổi bật**: `.glow-card` viền gradient khi rê chuột hoặc focus; `.shine` vệt sáng lướt qua nút khi rê chuột; `FloatingChip` là nhãn trang trí lơ lửng cạnh hình minh hoạ (`aria-hidden`, không đặt thông tin chỉ có ở đó).
+- **Theo vị trí cuộn**: `.draw-x` vẽ đường nối giữa các bước, `.grow-up` dựng cột bậc hạng, `ScrollProgress` là vạch tiến độ đọc ở mép trên.
+- **Đường nối dữ liệu**: `.flow-line` (nét đứt chạy) trong sơ đồ "AI được thấy / không bao giờ thấy".
+- `.shine`, `.glow-card`, `.float-slow`, `.flow-line` viết ngoài `@layer` nên thắng utility của Tailwind: không gắn `.shine`/`.glow-card` lên phần tử `absolute`.
+- Chuyển động tự chạy quá 5 giây mà mang nội dung (dải chạy ngang, băng chuyền) bắt buộc có nút tạm dừng.
 - Không cho chữ, số liệu hay nút chính nhấp nháy, trượt lặp lại. Không dùng chuyển động trong trang Admin và trang ứng viên ngoài các hiệu ứng có sẵn của shadcn.
 
-### Ba khối số liệu và nội dung ở trang chủ
+### Nội dung ba khu
 
-- **Thị trường việc làm hôm nay** (`MarketPanel`, nằm dưới "Việc làm mới đăng"): khối nền tối cố định ở cả giao diện sáng và tối (`bg-market`, chữ trắng, ô con nền `bg-white/[0.07]` - không dùng blur nên không phải kính chồng kính). Biểu đồ vẽ bằng SVG tự viết, không thêm thư viện: việc làm mới 7 ngày gần nhất là đường 2px + vùng tô nhạt + chấm r=4 có viền nền; nhu cầu theo ngành hoặc tỉnh/thành là thanh ngang 12px bo 4px ở đầu số liệu. Mỗi biểu đồ chỉ có một chuỗi số liệu nên chỉ một màu `--market-mark` (đã kiểm độ sáng và tương phản trên nền tối), không tô mỗi thanh một màu. Chỉ ghi số ở điểm cao nhất và ngày gần nhất; các ngày khác xem ở trục, khi rê chuột/dùng mũi tên trái phải, hoặc trong bảng ẩn cho trình đọc màn hình. Chữ trong biểu đồ luôn màu trắng, không lấy màu của vạch.
-- **Cẩm nang việc làm** (`HomeHandbook`): một bài lớn bên trái, hai bài nằm ngang bên phải, nút "Xem tất cả bài viết". Dùng lại `ArticleCover` và `ArticleMeta`.
-- **Con số ấn tượng** (`HomeNumbers`): dải nền tối `bg-market` (cùng nền với chân trang, chữ trắng, số dùng `text-market-gradient`) trải hết chiều rộng màn hình (đặt ngoài khung `max-w-page`, nội dung bên trong vẫn giữ `max-w-page`); bốn ô vát góc (`.num-tile`, vát bằng `clip-path`, viền là nền gradient lộ ra 1,5px) quây quanh ô logo hình thoi; số đếm dần một lần khi cuộn tới (`CountUp`, máy chủ luôn in sẵn giá trị thật). **Mọi con số phải đếm từ dữ liệu đang hiển thị** - không viết cứng, không dùng số ước lượng hay tỉ lệ hài lòng tự đặt. Mục "Vì sao chọn sharejob.vn?" chỉ nêu tính năng đang có và cam kết đã ghi trong chính sách.
+- **Trang chủ** (`HomeView`): tiêu đề + ô tìm việc, bên phải (điện thoại: bên dưới) là thư mục hồ sơ mở ra các thẻ ứng viên (`CvFolderShowcase`: avatar tròn, tên, vị trí, kỹ năng, ba chỉ số, nút xem và nút lưu) → Việc làm đang tuyển (6 thẻ) → công ty đang tuyển (`CompanyShowcase`, đếm từ tin đang hiển thị) → ngành và khu vực → bốn bước tìm việc (`CandidateJourney`) → công cụ chuẩn bị hồ sơ (khối nền tối `CvCriteria` bấm xem từng tiêu chí chấm CV, bốn thẻ trắng) → AI được thấy gì (`PrivacyFlow`) → ba thẻ dẫn sang ba khu (`AudienceCards`, thẻ giữa nền tối) → cẩm nang (`HomeHandbook`) → hỏi đáp → khối kêu gọi. Không đặt bản đồ hay biểu đồ ở đây.
+- **Doanh nghiệp**: tiêu đề ở giữa trên nền gạch, bốn thẻ ứng viên ngang nhỏ bay hai bên (`ApplicantBoard`, nền React Bits SpotlightCard: avatar tròn, vị trí, nơi làm · số năm, nhãn trạng thái tô màu, vạch đáy là số tiêu chí khớp); dưới 1280px thẻ xếp lưới dưới tiêu đề; không có nút lọc hay hiệu ứng làm sáng từng thẻ, kèm một dòng chú thích hình minh hoạ → dải 4 thông tin chính → tin hiện ở đâu (`WhereItShows`) → cách hoạt động → nên và không nên viết gì (`PostingGuide`) → hai cách tuyển (đang mở / sắp ra mắt) → ước tính phí (`FeeEstimator`, ghi "Mức dự kiến") và bảng phí → hỏi đáp → khối kêu gọi.
+- **Cộng tác viên**: đầu trang ghi rõ "Sắp ra mắt", bên phải là `CommissionCalculator` (React Bits SpotlightCard, Counter, ElasticSlider: số tiền lăn trên khung ghi xanh có nhân vật 3D, chọn hạng dạng nút liền, thanh kéo co giãn, hai thẻ bay quanh như hai khu kia; ghi "Mức dự kiến" và "Hình minh hoạ") → ai hợp làm (`Personas`) → các bước → một ví dụ từ đầu đến cuối (`PlacementStory`) → bậc hạng (`RankLadder`) → ai lo việc gì (`Duties`) → quy tắc bảo vệ ứng viên → hỏi đáp → khối kêu gọi. Không có ô nào thu dữ liệu.
+- Hình minh hoạ giao diện vẽ bằng HTML/SVG (`cv-folder.tsx`, `applicant-board.tsx`), luôn có chú thích "Hình minh hoạ", dùng tên chung chung, không mượn thương hiệu thật, không ảnh người thật.
+- **Mọi con số phải đếm từ dữ liệu đang hiển thị** hoặc lấy từ Admin › Cài đặt. Không đặt số liệu quảng bá, lời nhận xét hay logo khách hàng tự nghĩ ra.
 
 ### Chân trang công khai (`PublicFooter`)
 
-Nền tối `bg-market` (cùng nền với khối thị trường), chữ trắng, link `text-white/75` đổi sang trắng + gạch chân khi rê chuột. Thứ tự: (1) lưới nhóm link 2 cột trên di động, 4 cột từ 1024px - giới thiệu và chính sách, dành cho ứng viên và dữ liệu của bạn, việc theo khu vực và hình thức, việc theo ngành và cấp bậc; khu vực và ngành lấy theo số việc đang tuyển; (2) thẻ thương hiệu: logo đặt trên ô `bg-logo-surface`, khẩu hiệu, liên hệ, hai nút hành động; (3) dải logo đối tác (`PARTNERS`); (4) thông tin pháp nhân và dòng bản quyền, kèm ghi chú nội dung có AI hỗ trợ. Thông tin pháp nhân và liên hệ lấy từ Admin › Cài đặt, **chỉ hiện mục đã điền thật** (`isFilled` bỏ các giá trị mặc định dạng `[Tên pháp nhân]`). Không đặt số điện thoại, giấy phép, huy hiệu, mạng xã hội hay ô đăng ký nhận tin khi chưa có dữ liệu và luồng xử lý thật.
+Nền tối `bg-market`, chữ trắng, link `text-white/75` đổi sang trắng + gạch chân khi rê chuột. Thứ tự: (1) thương hiệu (logo trên ô `bg-logo-surface`, khẩu hiệu, liên hệ) cạnh bốn cột link: dành cho ứng viên, cho doanh nghiệp, cho cộng tác viên, về sharejob.vn - 2 cột trên di động, một hàng từ 1024px; (2) hàng link việc làm theo khu vực và theo ngành, lấy theo số việc đang tuyển; (3) dải logo đối tác (`PARTNERS`); (4) link chính sách, thông tin pháp nhân, bản quyền và ghi chú nội dung có AI hỗ trợ. Thông tin pháp nhân và liên hệ lấy từ Admin › Cài đặt, **chỉ hiện mục đã điền thật** (`isFilled` bỏ các giá trị mặc định dạng `[Tên pháp nhân]`). Không đặt số điện thoại, giấy phép, huy hiệu, mạng xã hội hay ô đăng ký nhận tin khi chưa có dữ liệu và luồng xử lý thật.
 
 ### Logo công ty (`CompanyAvatar`)
 

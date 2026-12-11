@@ -5,7 +5,7 @@ export default function JobMapLoading() {
   return (
     <div
       role="status"
-      className="grid border-b bg-card lg:h-[calc(100svh-4rem)] lg:min-h-[44rem] lg:grid-cols-[26.5rem_minmax(0,1fr)]"
+      className="grid border-b bg-card lg:h-[calc(100svh-4.75rem)] lg:min-h-[44rem] lg:grid-cols-[26.5rem_minmax(0,1fr)]"
     >
       <span className="sr-only">Đang tải bản đồ việc làm</span>
       <div className="flex flex-col gap-3 p-4 lg:border-r">

@@ -103,6 +103,65 @@ export const settingSchemas = {
     /** Slug tỉnh/thành mở sẵn trên bản đồ; rỗng = tỉnh đang có nhiều việc nhất. */
     defaultProvince: z.string().default(""),
   }),
+  /** Tin tuyển dụng do doanh nghiệp đăng - Admin › Cài đặt › Tin tuyển dụng. */
+  jobs: z.object({
+    postingEnabled: z.boolean().default(true),
+    /** Số tin chờ duyệt tối đa của một tài khoản - chặn đăng dồn dập. */
+    maxPendingPerUser: z.number().int().min(1).max(50).default(5),
+    /** Số ngày một tin được hiển thị kể từ lúc duyệt. */
+    postingDays: z.number().int().min(7).max(180).default(30),
+    /**
+     * Khi chưa có tin thật nào: false (mặc định) = hiện trạng thái trống, true = hiện tin minh hoạ (kèm ghi chú,
+     * không cho công cụ tìm kiếm lập chỉ mục). Có tin thật đầu tiên thì tin minh hoạ tự ẩn.
+     */
+    sampleWhenEmpty: z.boolean().default(false),
+  }),
+  /**
+   * Số liệu trên trang "Dành cho doanh nghiệp" và "Dành cho CTV" - Admin › Cài đặt › Phí và hoa hồng.
+   * Là mức ĐỀ XUẤT, dịch vụ chưa mở: chỉ dùng để hiển thị, chưa tính tiền thật.
+   */
+  partner: z.object({
+    showFees: z.boolean().default(true),
+    proFeeMonthsMin: z.number().min(0).max(12).default(1.5),
+    proFeeMonthsMax: z.number().min(0).max(12).default(2),
+    proFeeMinMillion: z.number().min(0).default(15),
+    proPaymentNote: z.string().default("3 đợt: 40% khi ứng viên đi làm, 30% sau 30 ngày, 30% sau 60 ngày"),
+    proGuaranteeDays: z.number().int().min(0).max(60).default(60),
+    activationFeeMinMillion: z.number().min(0).default(2),
+    activationFeeMaxMillion: z.number().min(0).default(3),
+    earlyFeeMinMillion: z.number().min(0).default(3),
+    earlyFeeMaxMillion: z.number().min(0).default(8),
+    earlyGuaranteeDays: z.number().int().min(0).max(60).default(30),
+    workerFeeMinMillion: z.number().min(0).default(2),
+    workerFeeMaxMillion: z.number().min(0).default(3),
+    workerMinHeads: z.number().int().min(1).default(50),
+    workerPaymentNote: z.string().default("Một nửa khi người lao động đủ 30 ngày công, một nửa khi đủ 60 ngày công"),
+    technicianFeeMonthsMin: z.number().min(0).max(12).default(0.5),
+    technicianFeeMonthsMax: z.number().min(0).max(12).default(1),
+    technicianMinHeads: z.number().int().min(1).default(5),
+    technicianPaymentNote: z.string().default("Một nửa khi đi làm, một nửa vào ngày thứ 60"),
+    commissionBronze: z.number().min(0).max(100).default(35),
+    commissionSilver: z.number().min(0).max(100).default(40),
+    commissionGold: z.number().min(0).max(100).default(45),
+    commissionPlatinum: z.number().min(0).max(100).default(52),
+    commissionDiamond: z.number().min(0).max(100).default(60),
+  }),
+  /** Chấm CV bằng quy tắc chạy trên máy chủ (không gọi AI) - Admin › Cài đặt › Chấm CV. */
+  cvReview: z.object({
+    enabled: z.boolean().default(true),
+    /** Từ cho thấy một dòng kinh nghiệm có nêu kết quả. Cách nhau bằng dấu phẩy. */
+    resultWords: z
+      .string()
+      .default(
+        "tăng, giảm, đạt, vượt, tiết kiệm, cải thiện, rút ngắn, mang về, hoàn thành, ra mắt, nâng cao, tối ưu, increased, reduced, achieved, improved, saved, launched, delivered, grew",
+      ),
+    /** Cụm mở đầu chung chung, không cho thấy bạn đã làm gì. Cách nhau bằng dấu phẩy. */
+    weakStarters: z
+      .string()
+      .default(
+        "chịu trách nhiệm, phụ trách, tham gia, hỗ trợ, làm việc, thực hiện các công việc, được giao, responsible for, participated in, helped, worked on",
+      ),
+  }),
   /** Kết nối AI qua MCP - Admin › MCP › Cài đặt MCP. */
   mcp: z.object({
     enabled: z.boolean().default(false),

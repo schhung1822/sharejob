@@ -62,6 +62,7 @@ model User {
   mcpKeys           McpKey[]
   jobInterests      JobInterest[]
   verificationCodes VerificationCode[]
+  employers         Employer[]
 
   @@index([createdAt])
   @@index([status])
@@ -552,6 +553,7 @@ enum ConsentType {
   MARKETING_ZNS
   PHONE_VERIFICATION // đồng ý xử lý SĐT để xác minh tài khoản (Kết nối AI / MCP)
   MARKETING_PERSONALIZED // đồng ý chọn tin giới thiệu theo nhu cầu tìm việc (Kết nối AI)
+  JOB_POSTING_PUBLIC // đồng ý hiển thị công khai tin tuyển dụng, gồm cách nhận hồ sơ
 }
 
 model ConsentRecord {
@@ -1072,4 +1074,79 @@ model JobInterest {
   @@unique([userId, kind, refId])
   @@index([kind, refId])
   @@index([userId, lastSeenAt])
+}
+
+// ---------- Tin tuyển dụng ----------
+
+enum JobPostingStatus {
+  PENDING // chờ quản trị viên duyệt
+  PUBLISHED // đang hiển thị
+  REJECTED // bị từ chối, nhà tuyển dụng sửa rồi gửi lại được
+  CLOSED // đã đóng
+}
+
+/// Doanh nghiệp đăng tin tuyển dụng, gắn với tài khoản đăng tin.
+/// Khác `Company` (công ty trong kho tri thức do admin soạn).
+model Employer {
+  id        String   @id @default(cuid())
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  slug      String   @unique
+  name      String
+  createdAt DateTime @default(now())
+
+  postings JobPosting[]
+
+  @@unique([ownerId, name])
+}
+
+/// Tin tuyển dụng do doanh nghiệp đăng - chỉ hiển thị sau khi quản trị viên duyệt.
+/// (`JobDescription` là JD ứng viên dán vào để tạo CV, không liên quan.)
+model JobPosting {
+  id         String           @id @default(cuid())
+  employerId String
+  employer   Employer         @relation(fields: [employerId], references: [id], onDelete: Cascade)
+  slug       String           @unique
+  status     JobPostingStatus @default(PENDING)
+
+  title           String
+  /// Website hoặc fanpage công ty. Lưu theo từng tin để mọi thay đổi đều qua bước duyệt.
+  companyWebsite  String
+  headcount       Int      @default(1)
+  /// Triệu đồng/tháng; cả hai null = thoả thuận
+  salaryMin       Float?
+  salaryMax       Float?
+  fieldSlug       String
+  provinceSlugs   String[]
+  address         String   @default("")
+  level           String
+  type            String
+  experienceYears Int      @default(0)
+  requirements    String   @default("")
+  description     String   @default("")
+  benefits        String   @default("")
+  workingTime     String   @default("")
+  skills          String[]
+  /// Link tin tuyển dụng cũ (nếu nhà tuyển dụng dán thay cho mô tả)
+  sourceUrl       String   @default("")
+  /// Cách nhận hồ sơ - hiển thị công khai trên tin; ít nhất một trong hai
+  applyEmailEnc   String?
+  applyUrl        String?
+  /// Toạ độ nơi làm việc do quản trị viên nhập khi duyệt; null = không chấm lên bản đồ đường phố
+  lat             Float?
+  lng             Float?
+
+  /// Thời điểm người đăng xác nhận quyền đăng tin và đồng ý hiển thị công khai cách nhận hồ sơ
+  confirmedAt  DateTime
+  reviewedById String?
+  reviewedAt   DateTime?
+  rejectReason String?
+  publishedAt  DateTime?
+  /// Hạn hiển thị, đặt khi duyệt
+  deadline     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([status, deadline])
+  @@index([employerId])
 }

@@ -1,6 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
-/** E2E: dùng dev server sẵn có ở :3000 (AUTH_DEV_LOGIN=true) hoặc tự khởi động. */
+/**
+ * E2E: dùng dev server sẵn có ở :3000 (AUTH_DEV_LOGIN=true) hoặc tự khởi động.
+ * Test trang việc làm viết theo dữ liệu minh hoạ: server phải chạy với JOBS_SAMPLE=1 (tự khởi động thì đã có sẵn;
+ * dùng server đang chạy thì bạn đặt biến này khi chạy `pnpm dev`).
+ */
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 120_000,
@@ -21,6 +25,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "pnpm dev",
+    env: { JOBS_SAMPLE: "1" },
     url: "http://localhost:3000",
     reuseExistingServer: true,
     timeout: 180_000,

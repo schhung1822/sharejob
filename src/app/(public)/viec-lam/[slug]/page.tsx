@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { JobDetailView } from "@/components/jobs/job-detail-view";
 import { formatSalaryRange } from "@/lib/format";
 import { jobLocationLabel } from "@/lib/jobboard";
-import { JOBS_ARE_SAMPLE, getJobBySlug, getRelatedJobs } from "@/server/jobboard";
+import { jobPostingJsonLd, jsonForScript } from "@/lib/job-export";
+import { getJobBySlug, getRelatedJobs, jobsAreSample } from "@/server/jobboard";
+import { getSetting } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -16,13 +18,20 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     title: `${job.title} - ${job.company.name}`,
     description: `${job.title} tại ${job.company.name} · ${jobLocationLabel(job.provinces)} · ${formatSalaryRange(job.salaryMin, job.salaryMax)}.`,
     // Tin minh hoạ không được đưa vào công cụ tìm kiếm
-    robots: JOBS_ARE_SAMPLE ? { index: false, follow: false } : undefined,
+    robots: (await jobsAreSample()) ? { index: false, follow: false } : undefined,
   };
 }
 
 export default async function JobDetailPage({ params }: { params: Params }) {
   const job = await getJobBySlug((await params).slug);
   if (!job) notFound();
-  const related = await getRelatedJobs(job, 4);
-  return <JobDetailView job={job} related={related} sample={JOBS_ARE_SAMPLE} />;
+  const [related, sample, site] = await Promise.all([getRelatedJobs(job, 4), jobsAreSample(), getSetting("site")]);
+  return (
+    <>
+      {sample ? null : (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonForScript(jobPostingJsonLd(job)) }} />
+      )}
+      <JobDetailView job={job} related={related} sample={sample} reportEmail={site.supportEmail.trim() || null} />
+    </>
+  );
 }

@@ -378,7 +378,7 @@ function Topbar({
                   <li aria-hidden className="text-muted-foreground">
                     /
                   </li>
-                  <li className="truncate font-semibold">Chi tiết</li>
+                  <li className="truncate font-semibold">{pathname.endsWith("/moi") ? "Tạo mới" : "Chi tiết"}</li>
                 </>
               ) : null}
             </>

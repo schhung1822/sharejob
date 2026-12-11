@@ -8,10 +8,19 @@ const LOGO_RATIO = 714 / 132;
  * Logo sharejob.vn. Ảnh trong public/brand/ được sinh từ file gốc ở public/logo/ bằng
  * `node scripts/build-brand-assets.mjs` (cắt viền trống, đủ nét cho màn hình 3x) - đổi logo thì chạy lại script đó.
  */
-export function Logo({ className, height = 28 }: { className?: string; height?: number }) {
+export function Logo({
+  className,
+  height = 28,
+  white = false,
+}: {
+  className?: string;
+  height?: number;
+  /** Bản tô trắng, dùng trên nền tối */
+  white?: boolean;
+}) {
   return (
     <Image
-      src="/brand/sharejob-logo.png"
+      src={white ? "/brand/sharejob-logo-white.png" : "/brand/sharejob-logo.png"}
       alt="sharejob.vn"
       width={Math.round(height * LOGO_RATIO)}
       height={height}

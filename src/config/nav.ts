@@ -1,6 +1,8 @@
 import {
   Activity01Icon,
   AiBrain01Icon,
+  Briefcase01Icon,
+  TaskDone01Icon,
   DashboardSquare01Icon,
   File01Icon,
   Files01Icon,
@@ -52,17 +54,19 @@ export type NavItem = {
   exact?: boolean;
   badgeKey?: string;
   /** Chỉ hiện khi tính năng này đang bật (AppShell `features`) */
-  feature?: "mcp";
+  feature?: "mcp" | "cvReview";
 };
 
 export type NavGroup = { label?: string; items: NavItem[] };
 
 export const CANDIDATE_NAV: NavGroup[] = [
   {
+    label: "Ứng viên",
     items: [
       { title: "Trang chủ", href: "/app", icon: Home01Icon, exact: true, helpKey: "candidate.home" },
       { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon, helpKey: "candidate.create" },
       { title: "CV của tôi", href: "/app/cv", icon: File01Icon, helpKey: "candidate.cvs", badgeKey: "cvCount" },
+      { title: "Chấm CV", href: "/app/cham-cv", icon: TaskDone01Icon, feature: "cvReview" },
       { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon, helpKey: "candidate.profile" },
       {
         title: "Kết nối AI",
@@ -72,6 +76,10 @@ export const CANDIDATE_NAV: NavGroup[] = [
         feature: "mcp",
       },
     ],
+  },
+  {
+    label: "Doanh nghiệp",
+    items: [{ title: "Tin tuyển dụng", href: "/app/tin-tuyen-dung", icon: Briefcase01Icon }],
   },
   {
     label: "Tài khoản",
@@ -148,6 +156,18 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: Comment01Icon,
         permission: "feedback.manage",
         helpKey: "admin.feedback",
+      },
+    ],
+  },
+  {
+    label: "Tuyển dụng",
+    items: [
+      {
+        title: "Tin tuyển dụng",
+        href: "/admin/tin-tuyen-dung",
+        icon: Briefcase01Icon,
+        permission: "jobs.view",
+        badgeKey: "pendingJobs",
       },
     ],
   },

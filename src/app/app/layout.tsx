@@ -10,10 +10,11 @@ export const dynamic = "force-dynamic";
 
 export default async function CandidateLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireUser();
-  const [announcements, cvCount, mcp] = await Promise.all([
+  const [announcements, cvCount, mcp, cvReview] = await Promise.all([
     activeAnnouncements("CANDIDATE"),
     db.cvDocument.count({ where: { userId: viewer.id } }),
     getSetting("mcp"),
+    getSetting("cvReview"),
   ]);
   return (
     <AppShell
@@ -22,7 +23,7 @@ export default async function CandidateLayout({ children }: { children: React.Re
       permissions={[]}
       badges={{ cvCount }}
       announcements={announcements}
-      features={mcp.enabled ? ["mcp"] : []}
+      features={[...(mcp.enabled ? ["mcp"] : []), ...(cvReview.enabled ? ["cvReview"] : [])]}
     >
       <MaintenanceBanner />
       {children}

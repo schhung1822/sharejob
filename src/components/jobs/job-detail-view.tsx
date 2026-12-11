@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { resumeHref } from "@/lib/resume-path";
 import {
   ArrowRight01Icon,
   Briefcase01Icon,
@@ -6,8 +7,13 @@ import {
   CheckmarkCircle02Icon,
   Clock01Icon,
   FireIcon,
+  Globe02Icon,
+  InformationCircleIcon,
+  LinkSquare02Icon,
   Location01Icon,
+  Mail01Icon,
   Money03Icon,
+  SentIcon,
   SparklesIcon,
   StarIcon,
   UserMultipleIcon,
@@ -59,14 +65,86 @@ function BulletList({ items }: { items: string[] }) {
   );
 }
 
+/** Cách nộp hồ sơ do nhà tuyển dụng công bố. sharejob.vn không nhận hồ sơ thay họ. */
+function HowToApply({ job, reportEmail }: { job: Job; reportEmail: string | null }) {
+  const apply = job.apply!;
+  const company = job.company.name;
+  const reportHref = reportEmail
+    ? `mailto:${reportEmail}?subject=${encodeURIComponent(`Báo cáo tin tuyển dụng: ${job.slug}`)}`
+    : null;
+  return (
+    <section id="ung-tuyen" className="scroll-mt-24">
+      <Panel title="Cách ứng tuyển" description={`Bạn gửi hồ sơ trực tiếp cho ${company}.`}>
+        <div className="flex flex-col gap-3 text-[15px]">
+          {apply.email ? (
+            <p className="flex gap-2.5">
+              <Icon icon={Mail01Icon} size={18} className="mt-1 shrink-0 text-muted-foreground" />
+              <span className="min-w-0">
+                Gửi CV tới{" "}
+                <a href={`mailto:${apply.email}`} className="font-medium break-all text-primary hover:underline">
+                  {apply.email}
+                </a>
+              </span>
+            </p>
+          ) : null}
+          {apply.url ? (
+            <p className="flex gap-2.5">
+              <Icon icon={LinkSquare02Icon} size={18} className="mt-1 shrink-0 text-muted-foreground" />
+              <span className="min-w-0">
+                Nộp tại{" "}
+                <a
+                  href={apply.url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow ugc"
+                  className="font-medium break-all text-primary hover:underline"
+                >
+                  {apply.url}
+                </a>
+              </span>
+            </p>
+          ) : null}
+          <p role="note" className="flex gap-2.5 rounded-2xl bg-muted/60 p-3 text-sm text-muted-foreground">
+            <Icon icon={InformationCircleIcon} size={18} className="mt-0.5 shrink-0" />
+            <span>
+              Bạn không phải trả bất kỳ khoản phí nào để ứng tuyển. Nếu bị yêu cầu đặt cọc hay đóng tiền, đừng chuyển.
+              Tin đã được duyệt nội dung, nhưng bạn vẫn nên tự kiểm tra công ty trước khi gửi hồ sơ.
+              {reportHref ? (
+                <>
+                  {" "}
+                  <a href={reportHref} className="font-medium text-primary hover:underline">
+                    Báo cáo tin này
+                  </a>
+                </>
+              ) : null}
+            </span>
+          </p>
+        </div>
+      </Panel>
+    </section>
+  );
+}
+
 /** Trang chi tiết việc làm - chỉ hiển thị. */
-export function JobDetailView({ job, related, sample }: { job: Job; related: JobSummary[]; sample: boolean }) {
+export function JobDetailView({
+  job,
+  related,
+  sample,
+  reportEmail = null,
+}: {
+  job: Job;
+  related: JobSummary[];
+  sample: boolean;
+  /** Hộp thư nhận báo cáo tin vi phạm. */
+  reportEmail?: string | null;
+}) {
   const expired = new Date(job.deadline).getTime() < Date.now();
 
   const info: Array<[string, React.ReactNode]> = [
     ["Cấp bậc", JOB_LEVEL_LABELS[job.level]],
     ["Hình thức", JOB_TYPE_LABELS[job.type]],
-    ["Số lượng tuyển", `${formatNumber(job.headcount)} người`],
+    ...(job.headcount > 0
+      ? [["Số lượng tuyển", `${formatNumber(job.headcount)} người`] as [string, React.ReactNode]]
+      : []),
     ["Ngành", job.field.name],
     ["Ngày đăng", formatDate(job.postedAt)],
     ["Hạn nộp hồ sơ", formatDate(job.deadline)],
@@ -145,56 +223,75 @@ export function JobDetailView({ job, related, sample }: { job: Job; related: Job
           />
         </dl>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <ApplyButton sample={sample} className="h-11 px-6 text-base" />
+          {job.apply ? (
+            <Button asChild variant="brand" size="lg" className="h-11 px-6 text-base">
+              <a href="#ung-tuyen">
+                <Icon icon={SentIcon} /> Xem cách ứng tuyển
+              </a>
+            </Button>
+          ) : (
+            <ApplyButton sample={sample} className="h-11 px-6 text-base" />
+          )}
           <Button asChild variant="outline" size="lg" className="h-11 px-5 text-base">
-            <Link href="/cv-ai">
-              <Icon icon={SparklesIcon} /> Tạo CV cho vị trí này
-            </Link>
+            <a href={resumeHref(`/app/tao-cv?viec=${job.slug}`)}>
+              <Icon icon={SparklesIcon} /> Tạo CV theo việc này
+            </a>
           </Button>
         </div>
       </header>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Panel title="Mô tả công việc">
-            <BulletList items={job.description} />
-          </Panel>
-          <Panel title="Yêu cầu ứng viên">
-            <div className="flex flex-col gap-4">
-              <BulletList items={job.requirements} />
-              <div className="flex flex-wrap gap-1.5">
-                {job.skills.map((s) => (
-                  <Badge key={s} variant="secondary" className="h-6 px-2.5">
-                    {s}
-                  </Badge>
-                ))}
+        <div className="reveal-grid flex min-w-0 flex-col gap-5">
+          {job.description.length ? (
+            <Panel title="Mô tả công việc">
+              <BulletList items={job.description} />
+            </Panel>
+          ) : null}
+          {job.requirements.length || job.skills.length ? (
+            <Panel title="Yêu cầu ứng viên">
+              <div className="flex flex-col gap-4">
+                {job.requirements.length ? <BulletList items={job.requirements} /> : null}
+                {job.skills.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {job.skills.map((s) => (
+                      <Badge key={s} variant="secondary" className="h-6 px-2.5">
+                        {s}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-            </div>
-          </Panel>
-          <Panel title="Quyền lợi">
-            <BulletList items={job.benefits} />
-          </Panel>
+            </Panel>
+          ) : null}
+          {job.benefits.length ? (
+            <Panel title="Quyền lợi">
+              <BulletList items={job.benefits} />
+            </Panel>
+          ) : null}
+          {job.apply ? <HowToApply job={job} reportEmail={reportEmail} /> : null}
           <Panel title="Nơi làm việc và thời gian">
             <ul className="flex flex-col gap-3 text-[15px]">
               <li className="flex gap-2.5">
                 <Icon icon={Location01Icon} size={18} className="mt-1 text-muted-foreground" />
                 <span>
                   <span className="sr-only">Nơi làm việc: </span>
-                  {job.provinces.map((p) => p.name).join(", ")}
+                  {[job.address, job.provinces.map((p) => p.name).join(", ")].filter(Boolean).join(" · ")}
                 </span>
               </li>
-              <li className="flex gap-2.5">
-                <Icon icon={Clock01Icon} size={18} className="mt-1 text-muted-foreground" />
-                <span>
-                  <span className="sr-only">Thời gian làm việc: </span>
-                  {job.workingTime}
-                </span>
-              </li>
+              {job.workingTime ? (
+                <li className="flex gap-2.5">
+                  <Icon icon={Clock01Icon} size={18} className="mt-1 text-muted-foreground" />
+                  <span>
+                    <span className="sr-only">Thời gian làm việc: </span>
+                    {job.workingTime}
+                  </span>
+                </li>
+              ) : null}
             </ul>
           </Panel>
         </div>
 
-        <aside className="flex flex-col gap-5 lg:sticky lg:top-24">
+        <aside className="reveal-grid flex flex-col gap-5 lg:sticky lg:top-24">
           <Panel title="Thông tin chung">
             <dl className="flex flex-col gap-3 text-sm">
               {info.map(([label, value]) => (
@@ -220,6 +317,17 @@ export function JobDetailView({ job, related, sample }: { job: Job; related: Job
                   <Icon icon={UserMultipleIcon} size={15} /> {job.company.size}
                 </p>
               ) : null}
+              {job.company.website ? (
+                <a
+                  href={job.company.website}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow ugc"
+                  className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground hover:text-primary"
+                >
+                  <Icon icon={Globe02Icon} size={15} className="shrink-0" />
+                  <span className="truncate">{job.company.website.replace(/^https?:\/\/(www\.)?/i, "")}</span>
+                </a>
+              ) : null}
               <Link
                 href={jobsHref({ company: job.company.slug })}
                 prefetch={false}
@@ -234,10 +342,10 @@ export function JobDetailView({ job, related, sample }: { job: Job; related: Job
 
       {related.length ? (
         <section aria-labelledby="viec-tuong-tu" className="flex flex-col gap-4 pt-4">
-          <h2 id="viec-tuong-tu" className="px-1 text-xl font-semibold tracking-tight">
+          <h2 id="viec-tuong-tu" className="reveal px-1 text-xl font-semibold tracking-tight">
             Việc làm tương tự
           </h2>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="reveal-grid grid gap-3 md:grid-cols-2">
             {related.map((j) => (
               <JobCard key={j.id} job={j} />
             ))}

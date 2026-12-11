@@ -27,7 +27,7 @@ Email trong `ADMIN_BOOTSTRAP_EMAILS` trở thành **Chủ sở hữu** khi đăn
 
 ## Xem thử giao diện khi chưa có cơ sở dữ liệu (vd trên Vercel)
 
-Không đặt biến `DATABASE_URL` thì ứng dụng chạy ở **chế độ xem giao diện**: các trang công khai (trang chủ, việc làm, bản đồ việc làm, cẩm nang, giới thiệu, tạo CV bằng AI) hiển thị bình thường với cài đặt mặc định và danh mục tỉnh/thành, ngành lấy từ bộ seed. Không cần biến môi trường nào khác.
+Không đặt biến `DATABASE_URL` thì ứng dụng chạy ở **chế độ xem giao diện**: các trang công khai (trang chủ, việc làm, bản đồ việc làm, cẩm nang, giới thiệu, tạo CV bằng AI) hiển thị bình thường với cài đặt mặc định, danh mục tỉnh/thành, ngành lấy từ bộ seed và các tin tuyển dụng trong `prisma/seed/iconnex-jobs.ts` (tin quá hạn tự ẩn). Không cần biến môi trường nào khác.
 
 Ở chế độ này **không hoạt động**: đăng nhập, tạo CV, trang ứng viên (`/app`), trang quản trị (`/admin`), nội dung các trang chính sách, đo lường. Các trang đó chuyển về trang đăng nhập có lời giải thích. `/api/health` trả 503.
 
@@ -156,8 +156,8 @@ Tạo ứng dụng tại developers.zalo.me, liên kết Official Account, lấy
 | `pnpm lint && pnpm typecheck && pnpm test` | Kiểm tra bắt buộc trước khi commit      |
 | `pnpm test:e2e`                            | Kiểm thử đầu-cuối (Playwright)          |
 | `pnpm db:seed`                             | Seed dữ liệu ban đầu (chạy lại an toàn) |
+| `pnpm jobs:import [email]`                 | Nhập bộ tin tuyển dụng (không tạo trùng) |
 
 ## Pháp lý
 
 Bản nháp chính sách trong `docs/legal/` được soạn theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, Nghị định 356/2025/NĐ-CP, Luật Trí tuệ nhân tạo 134/2025/QH15, Nghị định 91/2020/NĐ-CP và các luật liên quan. **Cần luật sư rà soát trước khi công bố.**
-

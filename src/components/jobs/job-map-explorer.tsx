@@ -49,7 +49,7 @@ import {
 import { PROVINCE_GEO, hasProvinceGeo } from "@/lib/vn-geo";
 import { SampleDataNotice } from "./job-card";
 import { JobMap } from "./job-map";
-import { AreaList } from "./job-map-panel";
+import { AreaList } from "./area-list";
 import { JobStreetMap, type MapTiles } from "./job-street-map";
 import { computeMapBreaks } from "./map-scale";
 import { NativeSelect } from "./native-select";
@@ -228,7 +228,7 @@ export function JobMapExplorer({
   ];
 
   return (
-    <div className="grid border-b bg-card lg:h-[calc(100svh-4rem)] lg:min-h-[44rem] lg:grid-cols-[26.5rem_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
+    <div className="grid border-b bg-card lg:h-[calc(100svh-4.75rem)] lg:min-h-[44rem] lg:grid-cols-[26.5rem_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
       {/* 1. Tiêu đề + bộ lọc */}
       <div className="flex flex-col gap-3 border-b p-4 lg:col-start-1 lg:row-start-1 lg:border-r">
         <div className="flex flex-col gap-0.5">

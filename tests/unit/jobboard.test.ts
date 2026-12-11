@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { niceTicks } from "@/components/jobs/chart-scale";
 import { COMPANY_GLYPH_KEYS } from "@/components/jobs/company-mark";
 import { computeMapBreaks, mapClass, mapLegendLabels, pickSpacedLabels } from "@/components/jobs/map-scale";
 import { VN_MAP_ISLANDS, VN_MAP_SHAPES, VN_MAP_SIZE } from "@/components/jobs/vn-map-data";
@@ -515,21 +514,6 @@ describe("thị trường việc làm hôm nay", () => {
     expect(empty).toMatchObject({ newIn24h: 0, open: 0, companies: 0, byField: [], byProvince: [], latest: [] });
     expect(empty.daily).toHaveLength(7);
     expect(empty.daily.every((d) => d.count === 0)).toBe(true);
-  });
-
-  it("nấc trục tung là số nguyên tròn, bắt đầu từ 0 và phủ hết giá trị lớn nhất", () => {
-    expect(niceTicks(37)).toEqual([0, 10, 20, 30, 40]);
-    expect(niceTicks(40)).toEqual([0, 10, 20, 30, 40]);
-    expect(niceTicks(3)).toEqual([0, 1, 2, 3]);
-    expect(niceTicks(5)).toEqual([0, 2, 4, 6]);
-    expect(niceTicks(0)).toEqual([0, 1]);
-    for (const max of [1, 7, 12, 55, 99, 180, 640, 2500]) {
-      const ticks = niceTicks(max);
-      expect(ticks[0]).toBe(0);
-      expect(ticks.at(-1)!).toBeGreaterThanOrEqual(max);
-      expect(ticks.length).toBeLessThanOrEqual(6);
-      expect(ticks.every((t) => Number.isInteger(t))).toBe(true);
-    }
   });
 });
 

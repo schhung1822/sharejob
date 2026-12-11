@@ -14,7 +14,19 @@ import { isTileTemplate } from "@/server/jobboard/tiles";
  * và quyền riêng (mcp.manage - src/server/mcp/admin.ts), KHÔNG cho sửa qua action này.
  * Nhóm gắn với quyền chuyên biệt thì cần thêm quyền đó.
  */
-const EDITABLE_GROUPS = ["site", "company", "messaging", "retention", "ai", "data", "features", "map"] as const;
+const EDITABLE_GROUPS = [
+  "site",
+  "company",
+  "messaging",
+  "retention",
+  "ai",
+  "data",
+  "features",
+  "map",
+  "jobs",
+  "partner",
+  "cvReview",
+] as const;
 const EXTRA_PERMISSION: Partial<Record<(typeof EDITABLE_GROUPS)[number], Permission>> = {
   messaging: "messaging.config",
   ai: "ai.config",
@@ -56,6 +68,21 @@ export async function saveSettings(input: { group: string; values: Record<string
         !/^[a-z0-9-]{1,60}$/.test(values.defaultProvince)
       )
         throw new ActionError("Tỉnh/thành mở sẵn chưa hợp lệ.", { defaultProvince: "Nhập slug, vd ha-noi." });
+    }
+    // Phí hiển thị công khai: mức thấp nhất không được lớn hơn mức cao nhất
+    if (group === "partner") {
+      for (const [min, max] of [
+        ["proFeeMonthsMin", "proFeeMonthsMax"],
+        ["activationFeeMinMillion", "activationFeeMaxMillion"],
+        ["earlyFeeMinMillion", "earlyFeeMaxMillion"],
+        ["workerFeeMinMillion", "workerFeeMaxMillion"],
+        ["technicianFeeMonthsMin", "technicianFeeMonthsMax"],
+      ] as const) {
+        if (Number(values[min]) > Number(values[max]))
+          throw new ActionError("Mức thấp nhất đang lớn hơn mức cao nhất.", {
+            [max]: "Phải từ mức thấp nhất trở lên.",
+          });
+      }
     }
     await setSetting(group, values, admin.id);
     await audit({

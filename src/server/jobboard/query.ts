@@ -6,6 +6,7 @@ import { formatSalaryRange, startOfVnDay, toDateInputValue } from "@/lib/format"
 import { foldVi } from "@/lib/utils";
 import { hasProvinceGeo } from "@/lib/vn-geo";
 import {
+  ABROAD,
   EXPERIENCE_BUCKETS,
   JOBS_PER_PAGE,
   MAP_JOBS_LIMIT,
@@ -24,7 +25,16 @@ import {
 } from "@/lib/jobboard";
 
 export function toSummary(job: Job): JobSummary {
-  const { description: _d, requirements: _r, benefits: _b, workingTime: _w, headcount: _h, ...summary } = job;
+  const {
+    description: _d,
+    requirements: _r,
+    benefits: _b,
+    workingTime: _w,
+    headcount: _h,
+    address: _a,
+    apply: _p,
+    ...summary
+  } = job;
   return summary;
 }
 
@@ -268,6 +278,6 @@ export function marketToday(
 
 export function jobTotals(jobs: Job[]): { jobs: number; companies: number; provinces: number } {
   const provinces = new Set<string>();
-  for (const job of jobs) for (const p of job.provinces) if (!p.isRemote) provinces.add(p.slug);
+  for (const job of jobs) for (const p of job.provinces) if (!p.isRemote && p.slug !== ABROAD.slug) provinces.add(p.slug);
   return { jobs: jobs.length, companies: new Set(jobs.map((j) => j.company.slug)).size, provinces: provinces.size };
 }

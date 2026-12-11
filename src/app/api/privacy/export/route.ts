@@ -28,6 +28,7 @@ export async function GET() {
     acquisition,
     analytics,
     jobInterests,
+    employers,
   ] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } } } }),
     getProfile(viewer.id),
@@ -111,6 +112,11 @@ export async function GET() {
       where: { userId: viewer.id },
       orderBy: [{ kind: "asc" }, { count: "desc" }],
       select: { kind: true, label: true, count: true, firstSeenAt: true, lastSeenAt: true },
+    }),
+    // Tin tuyển dụng do bạn đăng
+    db.employer.findMany({
+      where: { ownerId: viewer.id },
+      include: { postings: { orderBy: { createdAt: "desc" } } },
     }),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
@@ -232,6 +238,13 @@ export async function GET() {
         }
       : null,
     analyticsEvents: analytics,
+    jobPostings: employers.flatMap((e) =>
+      e.postings.map(({ applyEmailEnc, employerId: _e, reviewedById: _r, ...p }) => ({
+        company: e.name,
+        ...p,
+        applyEmail: decryptOptional(applyEmailEnc),
+      })),
+    ),
     messages: messages.map((m) => ({
       channel: m.channel,
       purpose: m.purpose,

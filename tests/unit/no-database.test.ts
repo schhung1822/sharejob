@@ -13,7 +13,14 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { hasDatabase } from "@/lib/runtime";
-import { getJobCatalog, getJobMap, getProvinceStats, searchJobs } from "@/server/jobboard";
+import {
+  getJobCatalog,
+  getJobMap,
+  getProvinceStats,
+  getSitemapJobs,
+  jobsAreSample,
+  searchJobs,
+} from "@/server/jobboard";
 import { getPublishedDoc } from "@/server/legal";
 import { getSetting, settingSchemas } from "@/server/settings";
 import { FIELDS } from "../../prisma/seed/catalog";
@@ -24,8 +31,12 @@ describe("chế độ xem giao diện khi chưa cấu hình cơ sở dữ liệu
   beforeEach(() => {
     saved = process.env.DATABASE_URL;
     delete process.env.DATABASE_URL;
+    // Bộ tin nhập sẵn có hạn nộp: cố định ngày để test không đổi kết quả theo thời gian
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-11T12:00:00+07:00"));
   });
   afterEach(() => {
+    vi.useRealTimers();
     if (saved === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = saved;
   });
@@ -62,6 +73,16 @@ describe("chế độ xem giao diện khi chưa cấu hình cơ sở dữ liệu
     const map = await getJobMap({ field: "it" });
     expect(map.total).toBeGreaterThan(0);
     expect(map.areaJobs.jobs.length).toBeGreaterThan(0);
+  });
+
+  it("tin việc làm là bộ tin thật nhập sẵn, không phải dữ liệu minh hoạ", async () => {
+    await expect(jobsAreSample()).resolves.toBe(false);
+    await expect(getSitemapJobs()).resolves.toHaveLength(14);
+  });
+
+  it("trang cho doanh nghiệp và cộng tác viên có đủ số liệu mặc định", async () => {
+    await expect(getSetting("jobs")).resolves.toEqual(settingSchemas.jobs.parse({}));
+    await expect(getSetting("partner")).resolves.toEqual(settingSchemas.partner.parse({}));
   });
 
   it("văn bản chính sách chưa có (nằm trong cơ sở dữ liệu) thay vì báo lỗi", async () => {

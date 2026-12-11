@@ -28,6 +28,11 @@ export const FIELDS: Array<{ name: string; slug: string; keywords: string[] }> =
   { name: "Vận hành - Hành chính", slug: "operations", keywords: ["vận hành", "operations", "hành chính", "admin"] },
   { name: "Thương mại điện tử", slug: "ecommerce", keywords: ["ecommerce", "shopee", "tiktok shop", "lazada", "sàn"] },
   { name: "Giáo dục - Đào tạo", slug: "education", keywords: ["giáo dục", "đào tạo", "training", "giảng dạy"] },
+  {
+    name: "Kỹ thuật - Sản xuất",
+    slug: "engineering",
+    keywords: ["cơ khí", "điện tử", "cơ điện tử", "bán dẫn", "sản xuất", "fpga"],
+  },
 ];
 
 export const SCHOOLS: Array<{ name: string; shortName?: string; city: string }> = [

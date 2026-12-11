@@ -3,10 +3,11 @@
  * Chạy lại khi đổi logo: node scripts/build-brand-assets.mjs
  *
  * - public/brand/sharejob-logo.png  logo ngang đã cắt viền, cao 132px (đủ nét cho màn hình 3x ở cỡ hiển thị 28-44px)
+ * - public/brand/sharejob-logo-white.png  logo ngang tô trắng toàn bộ, cho nền tối (chân trang)
  * - public/brand/sharejob-mark.png  biểu tượng vuông 256px nền trong suốt
  * - public/brand/sharejob-og.png    ảnh chia sẻ mạng xã hội 1200x630
  * - src/app/icon.png, src/app/apple-icon.png  favicon và icon màn hình chính (apple cần nền đặc)
- * - public/brand/employers/<slug>.png  logo nhà tuyển dụng cho ô vuông trên thẻ việc làm (xem EMPLOYERS bên dưới)
+ * - public/brand/employers/<slug>.png  logo nhà tuyển dụng cho ô vuông trên thẻ việc làm (xem EMPLOYERS, JOB_LOGOS bên dưới)
  * - public/brand/partners/<slug>.png   logo đầy đủ của đối tác cho trang Giới thiệu
  */
 import { mkdirSync } from "node:fs";
@@ -28,6 +29,14 @@ const logo = await cleaned(SRC_LOGO);
 const mark = await cleaned(SRC_MARK);
 
 await sharp(logo).resize({ height: 132 }).png({ compressionLevel: 9 }).toFile("public/brand/sharejob-logo.png");
+
+// Tô trắng mọi điểm có màu, giữ nguyên độ trong suốt; điểm vốn trắng (lòng biểu tượng) thành trong suốt
+const white = await sharp(logo).resize({ height: 132 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+for (let i = 0; i < white.data.length; i += 4) {
+  if (Math.min(white.data[i], white.data[i + 1], white.data[i + 2]) > 235) white.data[i + 3] = 0;
+  white.data[i] = white.data[i + 1] = white.data[i + 2] = 255;
+}
+await sharp(white.data, { raw: white.info }).png({ compressionLevel: 9 }).toFile("public/brand/sharejob-logo-white.png");
 
 const square = (size, pad, background) =>
   sharp(mark)
@@ -84,6 +93,65 @@ for (const e of EMPLOYERS) {
     .resize({ height: 160, width: 520, fit: "inside" })
     .png({ compressionLevel: 9 })
     .toFile(`public/brand/partners/${e.slug}.png`);
+}
+
+/**
+ * Logo công ty của các tin nhập từ iconnex.vn (chủ dịch vụ gửi) - khớp IMPORTED_LOGOS trong
+ * src/server/jobboard/imported.ts. Họ không phải đối tác của dự án nên không vào mục Đối tác.
+ * - `crop`: phần giữ lại [trái, trên, rộng, cao] theo tỉ lệ ảnh gốc, bỏ lề và chữ phụ không đọc được ở cỡ nhỏ
+ * - `whiten`: đổi nền gần trắng thành trắng hẳn
+ * - `colored`: logo vẽ trên nền màu → bo góc cho nằm gọn trong ô trắng; không có thì cắt sát viền trắng
+ */
+const JOB_LOGOS = [
+  { slug: "techcombank", file: "techcombank.png" },
+  { slug: "astronergy", file: "astronergy.jpg" },
+  { slug: "fpt-is", file: "fpt-is.jpg", crop: [0.16, 0.22, 0.68, 0.32], whiten: true },
+  { slug: "pasal", file: "pasal.webp", crop: [0.11, 0.26, 0.78, 0.305], colored: true },
+  { slug: "iconnex-vn", file: "iconex.jpg", crop: [0.14, 0.14, 0.72, 0.72], colored: true },
+  { slug: "lam-research", file: "lam_research.jpg", colored: true },
+];
+const TILE = 192;
+const ROUNDED = Buffer.from(
+  `<svg width="${TILE}" height="${TILE}"><rect width="${TILE}" height="${TILE}" rx="34"/></svg>`,
+);
+
+for (const l of JOB_LOGOS) {
+  let buf = await sharp(`public/logo/${l.file}`).flatten({ background: "#fff" }).png().toBuffer();
+  if (l.crop) {
+    const { width, height } = await sharp(buf).metadata();
+    const [x, y, w, h] = l.crop;
+    buf = await sharp(buf)
+      .extract({
+        left: Math.round(x * width),
+        top: Math.round(y * height),
+        width: Math.round(w * width),
+        height: Math.round(h * height),
+      })
+      .toBuffer();
+  }
+  if (l.whiten) {
+    const { data, info } = await sharp(buf).raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += info.channels) {
+      if (Math.min(data[i], data[i + 1], data[i + 2]) >= 220) data.fill(255, i, i + 3);
+    }
+    buf = await sharp(data, { raw: info }).png().toBuffer();
+  }
+  let tile;
+  if (l.colored) {
+    // Ảnh không vuông thì bù bằng màu nền (lấy ở góc trên trái)
+    const [r, g, b] = await sharp(buf).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer();
+    const square = await sharp(buf)
+      .resize({ width: TILE, height: TILE, fit: "contain", background: { r, g, b } })
+      .png()
+      .toBuffer();
+    tile = sharp(square)
+      .ensureAlpha()
+      .composite([{ input: ROUNDED, blend: "dest-in" }]);
+  } else {
+    const trimmed = await sharp(buf).trim({ threshold: 20 }).toBuffer();
+    tile = sharp(trimmed).resize({ width: TILE, height: TILE, fit: "contain", background: "#fff" });
+  }
+  await tile.png({ compressionLevel: 9 }).toFile(`public/brand/employers/${l.slug}.png`);
 }
 
 const meta = await sharp("public/brand/sharejob-logo.png").metadata();

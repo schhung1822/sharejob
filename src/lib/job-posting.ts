@@ -1,0 +1,268 @@
+/** Tin tuyển dụng do doanh nghiệp đăng: kiểm tra dữ liệu và cảnh báo nội dung - dùng chung cho server và client. */
+import { z } from "zod";
+import { JOB_LEVELS, JOB_TYPES, type JobLevel } from "@/lib/jobboard";
+
+export const POSTING_STATUSES = ["PENDING", "PUBLISHED", "REJECTED", "CLOSED"] as const;
+export type PostingStatus = (typeof POSTING_STATUSES)[number];
+export const POSTING_STATUS_LABELS: Record<PostingStatus, string> = {
+  PENDING: "Chờ duyệt",
+  PUBLISHED: "Đang hiển thị",
+  REJECTED: "Bị từ chối",
+  CLOSED: "Đã đóng",
+};
+
+const httpUrl = (message: string) =>
+  z
+    .string()
+    .trim()
+    .max(300, "Đường dẫn quá dài.")
+    .refine((v) => /^https?:\/\/[^\s/?#.]+\.[^\s]+$/i.test(v), message);
+
+const optionalUrl = (message: string) => z.union([z.literal(""), httpUrl(message)]).default("");
+
+/** Triệu đồng/tháng; ô để trống = null. */
+const salary = z.preprocess(
+  (v) => (v === "" || v === null || v === undefined ? null : Number(String(v).replace(",", "."))),
+  z
+    .number("Nhập số, đơn vị triệu đồng/tháng.")
+    .positive("Mức lương phải lớn hơn 0.")
+    .max(1000, "Nhập theo triệu đồng/tháng, ví dụ 15.")
+    .nullable(),
+);
+
+const slug = z.string().regex(/^[a-z0-9-]{1,60}$/, "Giá trị chưa hợp lệ.");
+const longText = (max: number) => z.string().trim().max(max, `Tối đa ${max} ký tự.`).default("");
+
+export const jobPostingInputSchema = z
+  .object({
+    companyName: z.string().trim().min(2, "Nhập tên công ty.").max(120, "Tối đa 120 ký tự."),
+    companyWebsite: httpUrl("Dán đường dẫn website hoặc fanpage, bắt đầu bằng https://."),
+    title: z.string().trim().min(5, "Tên vị trí cần ít nhất 5 ký tự.").max(120, "Tối đa 120 ký tự."),
+    headcount: z.coerce.number().int().min(1, "Tuyển ít nhất 1 người.").max(1000, "Tối đa 1.000 người."),
+    negotiable: z.boolean().default(false),
+    salaryMin: salary,
+    salaryMax: salary,
+    fieldSlug: z.string().min(1, "Chọn ngành.").pipe(slug),
+    provinceSlugs: z.array(slug).min(1, "Chọn ít nhất 1 nơi làm việc.").max(5, "Tối đa 5 nơi làm việc."),
+    address: longText(200),
+    level: z.enum(JOB_LEVELS, "Chọn cấp bậc."),
+    type: z.enum(JOB_TYPES, "Chọn hình thức làm việc."),
+    experienceYears: z.coerce.number().int().min(0).max(30, "Tối đa 30 năm."),
+    requirements: longText(3000),
+    description: longText(5000),
+    benefits: longText(3000),
+    workingTime: longText(160),
+    skills: longText(300),
+    sourceUrl: optionalUrl("Đường dẫn tin cũ phải bắt đầu bằng https://."),
+    applyEmail: z.union([z.literal(""), z.string().trim().pipe(z.email("Email chưa đúng."))]).default(""),
+    applyUrl: optionalUrl("Đường dẫn nhận hồ sơ phải bắt đầu bằng https://."),
+    confirmed: z.literal(true, "Bạn cần xác nhận trước khi gửi tin."),
+    publicConsent: z.literal(true, "Bạn cần đồng ý hiển thị công khai thì tin mới đăng được."),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.applyEmail && !v.applyUrl)
+      ctx.addIssue({
+        code: "custom",
+        path: ["applyEmail"],
+        message: "Cho ứng viên biết cách nộp hồ sơ: nhập email hoặc đường dẫn nhận hồ sơ.",
+      });
+    if (v.negotiable) return;
+    if (v.salaryMin === null && v.salaryMax === null)
+      ctx.addIssue({ code: "custom", path: ["salaryMin"], message: "Nhập mức lương hoặc chọn Thoả thuận." });
+    if (v.salaryMin !== null && v.salaryMax !== null && v.salaryMin > v.salaryMax)
+      ctx.addIssue({ code: "custom", path: ["salaryMax"], message: "Mức cao nhất phải từ mức thấp nhất trở lên." });
+  });
+
+export type JobPostingInput = z.infer<typeof jobPostingInputSchema>;
+/** Trạng thái các ô trên form (mọi ô số là chuỗi để người dùng gõ tự do). */
+export type JobPostingForm = Omit<
+  JobPostingInput,
+  "headcount" | "experienceYears" | "salaryMin" | "salaryMax" | "confirmed" | "publicConsent"
+> & {
+  headcount: string;
+  experienceYears: string;
+  salaryMin: string;
+  salaryMax: string;
+  confirmed: boolean;
+  publicConsent: boolean;
+};
+
+export const EMPTY_POSTING_FORM: JobPostingForm = {
+  companyName: "",
+  companyWebsite: "",
+  title: "",
+  headcount: "1",
+  negotiable: false,
+  salaryMin: "",
+  salaryMax: "",
+  fieldSlug: "",
+  provinceSlugs: [],
+  address: "",
+  level: "junior",
+  type: "full-time",
+  experienceYears: "0",
+  requirements: "",
+  description: "",
+  benefits: "",
+  workingTime: "",
+  skills: "",
+  sourceUrl: "",
+  applyEmail: "",
+  applyUrl: "",
+  confirmed: false,
+  publicConsent: false,
+};
+
+/** Tách văn bản nhiều dòng thành danh sách gạch đầu dòng: bỏ ký hiệu đầu dòng, dòng trống và dòng trùng. */
+export function splitLines(text: string, max = 40): string[] {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(?:[-•*+–]|\d{1,2}[.)])\s+/, "").trim())
+    .filter(Boolean);
+  return [...new Set(lines)].slice(0, max);
+}
+
+/** "n8n, Zapier; Make" → ["n8n", "Zapier", "Make"] */
+export function splitSkills(text: string, max = 10): string[] {
+  const items = text
+    .split(/[,;\n]/)
+    .map((s) => s.trim().slice(0, 40))
+    .filter(Boolean);
+  return [...new Set(items)].slice(0, max);
+}
+
+export type PostingWarning = { key: string; label: string; message: string };
+
+const B = "(?<![\\p{L}\\p{N}])"; // ranh giới từ cho chữ tiếng Việt (\b chỉ hiểu chữ không dấu)
+const E = "(?![\\p{L}\\p{N}])";
+const re = (source: string) => new RegExp(source, "u");
+/** "nam" / "nữ" đứng một mình; không tính "nam/nữ", "nam và nữ" (tuyển cả hai) hay tên địa danh. */
+const ONE_GENDER = `(?:nam|nữ)${E}(?!\\s*(?:/|,|-|và|hoặc|hay|lẫn)\\s*(?:nam|nữ))(?!\\s+(?:định|từ liêm|bộ))`;
+
+const RULES: Array<PostingWarning & { patterns: RegExp[] }> = [
+  {
+    key: "gender",
+    label: "Giới tính",
+    message: "Tin đang yêu cầu giới tính. Pháp luật lao động không cho phân biệt giới tính khi tuyển dụng.",
+    patterns: [
+      re(`${B}(?:tuyển|chỉ nhận|yêu cầu|ưu tiên|cần)\\s+(?:\\d+\\s+)?(?:(?:bạn|ứng viên|nhân viên)\\s+)?${ONE_GENDER}`),
+      re(`${B}giới tính\\s*:?\\s*${ONE_GENDER}`),
+    ],
+  },
+  {
+    key: "age",
+    label: "Độ tuổi",
+    message: "Tin đang giới hạn độ tuổi. Hãy mô tả kỹ năng, kinh nghiệm cần có thay cho tuổi.",
+    patterns: [
+      re(`${B}tuổi\\s*:?\\s*(?:từ\\s+)?(?!18)\\d{2}${E}`),
+      re(`\\d{2}\\s*(?:-|–|đến)\\s*\\d{2}\\s*tuổi`),
+      re(`${B}(?:dưới|không quá|tối đa|trên|từ)\\s+(?!18)\\d{2}\\s*tuổi`),
+    ],
+  },
+  {
+    key: "hometown",
+    label: "Quê quán",
+    message: "Tin đang xét quê quán hoặc hộ khẩu của ứng viên.",
+    patterns: [
+      re(`${B}(?:quê quán|hộ khẩu)${E}`),
+      re(`${B}không (?:nhận|tuyển) (?:người|ứng viên) (?:quê|miền|tỉnh)${E}`),
+    ],
+  },
+  {
+    key: "appearance",
+    label: "Ngoại hình",
+    message: "Tin đang yêu cầu ngoại hình, chiều cao hoặc cân nặng.",
+    patterns: [re(`${B}(?:ngoại hình|ưa nhìn|chiều cao|cân nặng)${E}`), re(`${B}cao\\s+(?:từ|trên)\\s+1\\s*m`)],
+  },
+  {
+    key: "family",
+    label: "Hôn nhân, thai sản",
+    message: "Tin đang xét tình trạng hôn nhân hoặc kế hoạch sinh con.",
+    patterns: [
+      re(`${B}(?:độc thân|chưa lập gia đình|chưa kết hôn|chưa có con)${E}`),
+      re(`${B}không (?:mang thai|có thai|sinh con)${E}`),
+    ],
+  },
+  {
+    key: "belief",
+    label: "Dân tộc, tôn giáo",
+    message: "Tin đang xét dân tộc hoặc tôn giáo.",
+    patterns: [re(`${B}dân tộc kinh${E}`), re(`${B}không theo (?:đạo|tôn giáo)${E}`)],
+  },
+  {
+    key: "contact",
+    label: "Thông tin liên hệ",
+    message:
+      "Nội dung tin có email, số điện thoại hoặc người liên hệ. Cách nộp hồ sơ nên ghi ở mục riêng, không viết trong mô tả.",
+    patterns: [
+      re(`[a-z0-9._%+-]+\\s*(?:@|\\(at\\)|\\[at\\])\\s*[a-z0-9.-]+\\.[a-z]{2,}`),
+      re(`(?<!\\d)(?:\\+?84|0)(?:[\\s.-]?\\d){8,10}(?!\\d)`),
+      re(`(?:zalo\\.me|fb\\.com|facebook\\.com|t\\.me)/`),
+      re(`${B}liên hệ\\s*:?\\s*(?:anh|chị|mr\\.?|ms\\.?|mrs\\.?)\\s+\\p{L}`),
+    ],
+  },
+  {
+    key: "fee",
+    label: "Thu tiền ứng viên",
+    message:
+      "Tin nhắc tới việc ứng viên phải đóng tiền hoặc đặt cọc. sharejob.vn không cho phép thu phí người tìm việc.",
+    patterns: [
+      re(
+        `${B}(?:đặt cọc|tiền cọc|nộp phí|đóng phí|phí hồ sơ|phí đào tạo|phí giữ chỗ|phí đồng phục|tiền đồng phục)${E}`,
+      ),
+      re(`${B}(?:đóng|nộp) tiền (?:đồng phục|đào tạo|hồ sơ|cọc|giữ chỗ)${E}`),
+    ],
+  },
+  {
+    key: "disability",
+    label: "Khuyết tật",
+    message: "Tin đang loại người khuyết tật. Hãy mô tả yêu cầu của công việc thay vì tình trạng cơ thể.",
+    patterns: [re(`${B}không (?:(?:nhận|tuyển) )?(?:người )?(?:khuyết tật|dị tật)${E}`)],
+  },
+];
+
+const SENIOR_LEVELS: JobLevel[] = ["senior", "lead", "manager"];
+
+/** Cảnh báo cho người đăng và người duyệt. Chỉ cảnh báo, không tự chặn hay tự từ chối. */
+export function findPostingWarnings(posting: {
+  title: string;
+  requirements: string;
+  description: string;
+  benefits: string;
+  level?: string;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+}): PostingWarning[] {
+  const text = [posting.title, posting.requirements, posting.description, posting.benefits]
+    .join("\n")
+    .normalize("NFC")
+    .toLowerCase();
+  const found: PostingWarning[] = RULES.filter((r) => r.patterns.some((p) => p.test(text))).map(
+    ({ key, label, message }) => ({ key, label, message }),
+  );
+  const top = posting.salaryMax ?? posting.salaryMin ?? null;
+  if (top !== null && posting.level && SENIOR_LEVELS.includes(posting.level as JobLevel) && top < 8)
+    found.push({
+      key: "salary-low",
+      label: "Lương so với cấp bậc",
+      message: "Mức lương thấp so với cấp bậc đã chọn - bạn kiểm tra lại đơn vị (triệu đồng/tháng).",
+    });
+  if (posting.level === "intern" && (posting.salaryMin ?? 0) > 20)
+    found.push({
+      key: "salary-high",
+      label: "Lương so với cấp bậc",
+      message: "Mức lương cao bất thường cho thực tập sinh - bạn kiểm tra lại.",
+    });
+  return found;
+}
+
+/** "21.0285, 105.8542" → toạ độ trong phạm vi đất liền Việt Nam; chuỗi rỗng → null; sai → undefined. */
+export function parseCoordinates(text: string): { lat: number; lng: number } | null | undefined {
+  const raw = text.trim();
+  if (!raw) return null;
+  const m = raw.match(/^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return undefined;
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  return lat >= 8 && lat <= 24 && lng >= 102 && lng <= 110 ? { lat, lng } : undefined;
+}

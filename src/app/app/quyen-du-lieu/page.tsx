@@ -20,6 +20,7 @@ const CONSENT_LABELS: Record<string, string> = {
   MARKETING_EMAIL: "Nhận email giới thiệu",
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh số điện thoại (Kết nối AI)",
+  JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
   MARKETING_PERSONALIZED: "Gợi ý tin theo nhu cầu tìm việc",
 };
 

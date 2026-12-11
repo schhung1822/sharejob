@@ -1,280 +1,416 @@
 import Link from "next/link";
 import {
   ArrowRight01Icon,
-  CheckmarkCircle02Icon,
+  BookOpen01Icon,
   Location01Icon,
+  MapsLocation01Icon,
+  SecurityCheckIcon,
   SparklesIcon,
-  UserMultipleIcon,
 } from "@hugeicons/core-free-icons";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/icon";
-import { EmptyState } from "@/components/page";
-import { fieldIcon } from "@/components/jobs/field-icon";
-import { FeaturedJobs } from "@/components/jobs/featured-jobs";
 import { HomeHandbook } from "@/components/handbook/home-handbook";
-import { HomeNumbers } from "@/components/jobs/home-numbers";
-import { HomeTop } from "@/components/jobs/home-top";
-import { LogoMarquee } from "@/components/jobs/logo-marquee";
-import { MarketPanel } from "@/components/jobs/market-panel";
-import type { MapTiles } from "@/components/jobs/job-street-map";
-import { CompanyAvatar, JobCard, SampleDataNotice } from "@/components/jobs/job-card";
+import { Icon, type IconType } from "@/components/icon";
+import { JobCard, SampleDataNotice } from "@/components/jobs/job-card";
+import { JobSearchForm } from "@/components/jobs/job-search-form";
+import { fieldIcon } from "@/components/jobs/field-icon";
+import { AudienceCards } from "@/components/landing/audience-cards";
+import { CandidateJourney, CompanyShowcase, CRITERIA_DEMOS, PrivacyFlow } from "@/components/landing/candidate";
+import { CvCriteria } from "@/components/landing/cv-criteria";
+import { CvFolderShowcase } from "@/components/landing/cv-folder";
+import { order, ScrollProgress } from "@/components/landing/effects";
+import { HeroTiles } from "@/components/landing/hero-backgrounds";
+import { HeroMotion } from "@/components/landing/hero-motion";
+import { CtaBand, Eyebrow, Faq, Section, SectionHeading, type FaqItem } from "@/components/landing/parts";
+import { EmptyState } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
 import type { HandbookSummary } from "@/lib/handbook";
-import {
-  jobsHref,
-  type FieldOption,
-  type JobCompany,
-  type JobSummary,
-  type MapJobsResult,
-  type MarketToday,
-  type ProvinceStat,
-} from "@/lib/jobboard";
+import { jobsHref, type FieldOption, type JobSummary, type ProvinceStat } from "@/lib/jobboard";
+import { resumeHref } from "@/lib/resume-path";
+import { cn } from "@/lib/utils";
+import type { CompanyStat } from "@/server/jobboard/query";
 
-function SectionHeading({
-  id,
-  title,
-  description,
-  href,
-  linkLabel,
-}: {
-  id: string;
-  title: string;
-  description: string;
-  href?: string;
-  linkLabel?: string;
-}) {
+const TEXT_LINK =
+  "rounded-sm font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+const faqItems = (cvReview: boolean): FaqItem[] => [
+  {
+    q: "Người tìm việc có phải trả phí không?",
+    a: `Không. ${cvReview ? "Tìm việc, tạo CV và chấm CV" : "Tìm việc và tạo CV"} đều miễn phí. Nếu một tin đòi bạn đặt cọc hay đóng tiền để được nhận, đừng chuyển.`,
+  },
+  {
+    q: "Tôi ứng tuyển bằng cách nào?",
+    a: "Mở tin bạn quan tâm, xem phần cách ứng tuyển rồi gửi CV tới email hoặc đường dẫn nhà tuyển dụng công bố. Chúng tôi không tự gửi hồ sơ của bạn cho ai.",
+  },
+  {
+    q: "AI có đọc thông tin cá nhân của tôi không?",
+    a: "Không. AI chỉ đọc mô tả công việc. Họ tên, số điện thoại và kinh nghiệm của bạn được ghép vào CV trên máy chủ, sau khi AI trả kết quả.",
+  },
+  {
+    q: "CV do AI tạo có thêm thông tin không đúng không?",
+    a: "Mọi dữ kiện trong CV lấy từ hồ sơ bạn nhập, AI không được tự thêm công ty, số năm hay thành tích. Bạn vẫn nên đọc lại trước khi gửi.",
+  },
+  {
+    q: "Tôi muốn xoá dữ liệu của mình thì làm thế nào?",
+    a: (
+      <>
+        Đăng nhập rồi mở{" "}
+        <Link href="/app/quyen-du-lieu" prefetch={false} className={cn(TEXT_LINK, "underline")}>
+          Quyền dữ liệu của tôi
+        </Link>{" "}
+        để tải về, sửa hoặc yêu cầu xoá tài khoản.
+      </>
+    ),
+  },
+];
+
+function ToolCard({ icon, title, text, href }: { icon: IconType; title: string; text: string; href: string }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 px-1">
-      <div className="flex flex-col gap-1">
-        <h2 id={id} className="text-2xl font-semibold tracking-tight">
-          {title}
-        </h2>
-        <p className="text-[15px] text-muted-foreground">{description}</p>
-      </div>
-      {href && linkLabel ? (
-        <Link
-          href={href}
-          prefetch={false}
-          className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
-        >
-          {linkLabel} <Icon icon={ArrowRight01Icon} />
-        </Link>
-      ) : null}
-    </div>
+    <li>
+      <Link
+        href={href}
+        prefetch={false}
+        className="glow-card lift group flex h-full flex-col gap-3 rounded-3xl border bg-card p-6 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <span className="flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary motion-safe:transition-transform motion-safe:group-hover:scale-110">
+          <Icon icon={icon} size={20} />
+        </span>
+        <h3 className="text-lg font-semibold group-hover:text-primary">{title}</h3>
+        <p className="text-[15px] text-muted-foreground">{text}</p>
+      </Link>
+    </li>
   );
 }
 
-/** Nội dung trang chủ tuyển dụng - chỉ hiển thị, dữ liệu do trang truyền vào. */
+/**
+ * Trang chủ = khu ứng viên: tìm việc, việc mới, công ty đang tuyển, ngành và khu vực, các bước xin việc,
+ * chấm CV, cách giữ dữ liệu, ba bên của nền tảng, cẩm nang, hỏi đáp. Chỉ hiển thị, dữ liệu do trang truyền vào; mọi con số đếm từ tin đang hiển thị.
+ */
 export function HomeView({
   stats,
   fields,
   totals,
   jobs,
-  fieldStats,
   companies,
-  market,
+  fieldStats,
   articles,
-  initialMap,
-  tiles,
-  askBeforeLoad,
   sample,
+  cvReview,
+  postingEnabled,
 }: {
   stats: ProvinceStat[];
   /** Ngành cho ô tìm kiếm */
   fields: FieldOption[];
   totals: { jobs: number; companies: number; provinces: number };
-  jobs: { featured: JobSummary[]; latest: JobSummary[] };
+  /** Tin đưa lên trang chủ: nổi bật trước, rồi tới tin mới */
+  jobs: JobSummary[];
+  /** Công ty đang có tin, nhiều việc nhất trước */
+  companies: CompanyStat[];
   fieldStats: Array<FieldOption & { count: number }>;
-  companies: Array<JobCompany & { jobCount: number; provinceNames: string[] }>;
-  market: MarketToday;
-  /** Bài cẩm nang cho khối ở trang chủ (bài đầu hiện lớn) */
   articles: HandbookSummary[];
-  /** Chấm việc làm của tỉnh mở sẵn trên bản đồ đường phố */
-  initialMap: MapJobsResult;
-  tiles: MapTiles;
-  /** Cài đặt map.askBeforeLoad */
-  askBeforeLoad: boolean;
   /** true = đang dùng dữ liệu minh hoạ → hiện ghi chú */
   sample: boolean;
+  /** Cài đặt cvReview.enabled */
+  cvReview: boolean;
+  /** Cài đặt jobs.postingEnabled */
+  postingEnabled: boolean;
 }) {
-  const activeFields = fieldStats.filter((f) => f.count > 0).slice(0, 10);
+  const activeFields = fieldStats.filter((f) => f.count > 0).slice(0, 11);
+  const topProvinces = stats
+    .filter((p) => !p.isRemote && p.count > 0)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "vi"))
+    .slice(0, 8);
 
   return (
-    <>
-      <HomeTop
-        stats={stats}
-        fields={fields}
-        fieldStats={fieldStats}
-        totals={totals}
-        initialMap={initialMap}
-        tiles={tiles}
-        askBeforeLoad={askBeforeLoad}
-      />
-      <div className="mx-auto flex w-full max-w-page flex-col gap-12 px-3 pt-4 md:gap-16 md:px-4">
-        <div className="flex flex-col gap-4">
-          {sample ? <SampleDataNotice /> : null}
-          <LogoMarquee companies={companies} />
-        </div>
+    <div className="flex flex-col gap-16 md:gap-24">
+      <ScrollProgress />
+      <section aria-labelledby="hero-title" className="relative isolate">
+        <HeroMotion>
+          <HeroTiles />
+          <div className="mx-auto grid w-full max-w-page items-center gap-10 px-4 pt-8 pb-14 md:px-6 md:pt-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col items-start gap-5">
+              <div className="rise">
+                <Eyebrow dot>
+                  {totals.jobs > 0 ? (
+                    <span>
+                      <span className="tabular">{formatNumber(totals.jobs)}</span> việc{" "}
+                      {sample ? "minh hoạ" : "đang tuyển"} ·{" "}
+                      <span className="tabular whitespace-nowrap">{formatNumber(totals.provinces)} tỉnh/thành</span>
+                    </span>
+                  ) : (
+                    "Dành cho người tìm việc"
+                  )}
+                </Eyebrow>
+              </div>
+              <h1
+                id="hero-title"
+                className="rise text-4xl font-bold tracking-tight text-balance md:text-5xl xl:text-6xl"
+                style={order(1)}
+              >
+                Tìm việc làm hợp ý, <br />
+                tạo CV <span className="text-brand-gradient">đúng vị trí đó.</span>
+              </h1>
+              <p className="rise max-w-xl text-base text-pretty text-muted-foreground md:text-lg" style={order(2)}>
+                Lọc việc theo tỉnh/thành, ngành nghề và mức lương. Chọn được việc, bạn tạo ngay một CV khớp tin đó. Miễn
+                phí cho người tìm việc.
+              </p>
+              <div className="rise w-full" style={order(3)}>
+                <JobSearchForm provinces={stats} fields={fields} className="bg-card shadow-card-hover" />
+              </div>
+              {activeFields.length ? (
+                <div className="rise flex flex-wrap items-center gap-2 text-sm" style={order(4)}>
+                  <span className="text-muted-foreground">Đang tuyển nhiều:</span>
+                  {activeFields.slice(0, 4).map((f) => (
+                    <Link
+                      key={f.slug}
+                      href={jobsHref({ field: f.slug })}
+                      prefetch={false}
+                      className="rounded-4xl border bg-card px-3 py-1.5 font-medium outline-none transition-colors hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    >
+                      {f.name}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+              <p className="rise text-sm text-muted-foreground" style={order(5)}>
+                Bạn đang cần tuyển người?{" "}
+                <Link href="/nha-tuyen-dung" prefetch={false} className={TEXT_LINK}>
+                  {postingEnabled ? "Đăng tin miễn phí" : "Xem khu doanh nghiệp"}
+                </Link>
+              </p>
+            </div>
+            <div className="rise min-w-0" style={order(3)}>
+              <CvFolderShowcase />
+            </div>
+          </div>
+        </HeroMotion>
+      </section>
 
-        {totals.jobs === 0 ? (
-          <section className="rounded-2xl border bg-card">
+      <Section labelledBy="viec-dang-tuyen">
+        <SectionHeading
+          id="viec-dang-tuyen"
+          eyebrow="Nổi bật và mới nhất"
+          title="Việc làm đang tuyển"
+          description="Xem chi tiết từng tin không cần tài khoản."
+          action={
+            <Button asChild variant="outline" size="lg" className="w-fit">
+              <Link href={jobsHref({})} prefetch={false}>
+                Xem tất cả việc làm <Icon icon={ArrowRight01Icon} />
+              </Link>
+            </Button>
+          }
+        />
+        {sample ? <SampleDataNotice /> : null}
+        {jobs.length ? (
+          <div className="reveal-grid grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {jobs.map((job) => (
+              <JobCard key={job.id} job={job} />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-3xl border bg-card">
             <EmptyState
               title="Chưa có tin tuyển dụng"
-              description="Tin mới sẽ xuất hiện ở đây ngay khi nhà tuyển dụng đăng. Trong lúc chờ, bạn chuẩn bị CV trước nhé."
+              description="Tin mới xuất hiện ở đây sau khi được duyệt. Trong lúc chờ, bạn chuẩn bị CV trước nhé."
               action={
                 <Button asChild size="lg">
                   <Link href="/cv-ai">Tạo CV bằng AI</Link>
                 </Button>
               }
             />
-          </section>
-        ) : null}
+          </div>
+        )}
+      </Section>
 
-        {jobs.featured.length ? <FeaturedJobs jobs={jobs.featured} /> : null}
-
-        {activeFields.length ? (
-          <section aria-labelledby="nganh-nghe" className="reveal flex flex-col gap-5">
-            <SectionHeading
-              id="nganh-nghe"
-              title="Ngành đang tuyển nhiều"
-              description="Chọn ngành để xem ngay các vị trí đang mở."
-            />
-            <ul className="reveal-grid grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-              {activeFields.map((f) => (
-                <li key={f.slug}>
-                  <Link
-                    href={jobsHref({ field: f.slug })}
-                    prefetch={false}
-                    className="group lift flex h-full flex-col gap-3 rounded-2xl border bg-card p-4 outline-none transition-colors hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                  >
-                    <span className="flex size-10 items-center justify-center rounded-2xl bg-primary/10 text-primary transition-transform duration-300 motion-safe:group-hover:scale-110">
-                      <Icon icon={fieldIcon(f.slug)} size={20} />
-                    </span>
-                    <span className="text-sm leading-snug font-semibold group-hover:text-primary">{f.name}</span>
-                    <span className="mt-auto text-sm text-muted-foreground">
-                      <span className="tabular font-medium text-foreground">{formatNumber(f.count)}</span> việc làm
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        {jobs.latest.length ? (
-          <section aria-labelledby="viec-moi" className="reveal flex flex-col gap-5">
-            <SectionHeading
-              id="viec-moi"
-              title="Việc làm mới đăng"
-              description="Cập nhật theo thời gian đăng tin, mới nhất ở trên."
-              href={jobsHref({})}
-              linkLabel="Xem thêm việc mới"
-            />
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {jobs.latest.map((job) => (
-                <JobCard key={job.id} job={job} />
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        {totals.jobs > 0 ? <MarketPanel market={market} /> : null}
-
-        {companies.length ? (
-          <section aria-labelledby="cong-ty" className="reveal flex flex-col gap-5">
-            <SectionHeading
-              id="cong-ty"
-              title="Công ty đang tuyển nhiều"
-              description="Xem các vị trí đang mở của từng công ty."
-            />
-            <ul className="reveal-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {companies.slice(0, 8).map((c) => (
-                <li key={c.slug}>
-                  <Link
-                    href={jobsHref({ company: c.slug })}
-                    prefetch={false}
-                    className="group lift flex h-full flex-col gap-3 rounded-2xl border bg-card p-4 outline-none transition-colors hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                  >
-                    <span className="flex items-center gap-3">
-                      <CompanyAvatar name={c.name} logo={c.logo} mark={c.mark} size={52} />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-semibold group-hover:text-primary">
-                          {c.name}
-                        </span>
-                        <span className="block truncate text-sm text-muted-foreground">{c.fieldName}</span>
-                      </span>
-                    </span>
-                    <span className="flex flex-col gap-1 text-sm text-muted-foreground">
-                      {c.size ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Icon icon={UserMultipleIcon} size={15} /> {c.size}
-                        </span>
-                      ) : null}
-                      <span className="inline-flex items-center gap-1.5">
-                        <Icon icon={Location01Icon} size={15} />
-                        <span className="truncate">{c.provinceNames.join(", ")}</span>
-                      </span>
-                    </span>
-                    <span className="mt-auto text-sm font-semibold text-primary">
-                      <span className="tabular">{formatNumber(c.jobCount)}</span> việc đang tuyển
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        <HomeHandbook articles={articles} />
-      </div>
-
-      {/* Khối con số trải hết chiều rộng màn hình nên nằm ngoài khung max-w-page */}
-      {totals.jobs > 0 ? (
-        <HomeNumbers totals={totals} fieldCount={fieldStats.filter((f) => f.count > 0).length} sample={sample} />
+      {companies.length ? (
+        <Section labelledBy="cong-ty">
+          <SectionHeading
+            center
+            id="cong-ty"
+            eyebrow="Công ty đang tuyển"
+            title="Chọn công ty bạn muốn về"
+            description="Bấm vào một công ty để xem các vị trí đang mở."
+          />
+          <CompanyShowcase companies={companies} />
+        </Section>
       ) : null}
 
-      <div className="mx-auto mt-12 w-full max-w-page px-3 md:mt-16 md:px-4">
-        <section
-          aria-labelledby="cv-ai"
-          className="reveal bg-brand-gradient grid items-center gap-6 rounded-3xl p-6 text-white md:grid-cols-[1.3fr_1fr] md:p-10"
-        >
-          <div className="flex flex-col gap-4">
-            <p className="inline-flex w-fit items-center gap-2 rounded-4xl bg-black/15 px-3 py-1 text-sm font-medium">
-              <Icon icon={SparklesIcon} /> Tạo CV bằng AI
-            </p>
-            <h2 id="cv-ai" className="text-2xl font-semibold tracking-tight text-balance md:text-3xl">
-              Thấy việc ưng ý? Tạo CV khớp đúng vị trí đó trong vài phút
-            </h2>
-            <p className="max-w-xl text-[15px] text-white/90">
-              Dán mô tả công việc, chọn mẫu - hệ thống sắp xếp kinh nghiệm thật của bạn cho khớp tiêu chí tuyển dụng.
-              Không bịa thêm bất cứ điều gì.
-            </p>
-            <div className="flex flex-wrap gap-3">
+      {activeFields.length ? (
+        <Section labelledBy="nganh-nghe">
+          <SectionHeading
+            id="nganh-nghe"
+            eyebrow="Theo ngành và khu vực"
+            title="Bạn muốn làm việc gì, ở đâu?"
+            description="Chọn ngành hoặc tỉnh/thành để xem ngay các vị trí đang mở."
+          />
+          <ul className="reveal-grid grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {activeFields.map((f) => (
+              <li key={f.slug}>
+                <Link
+                  href={jobsHref({ field: f.slug })}
+                  prefetch={false}
+                  className="glow-card lift group flex h-full items-center gap-3 rounded-2xl border bg-card p-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:p-4"
+                >
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary motion-safe:transition-transform motion-safe:group-hover:scale-110">
+                    <Icon icon={fieldIcon(f.slug)} size={20} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm leading-snug font-semibold group-hover:text-primary">{f.name}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      <span className="tabular">{formatNumber(f.count)}</span> việc làm
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+            <li>
+              <Link
+                href="/ban-do-viec-lam"
+                prefetch={false}
+                className="bg-market lift flex h-full items-center gap-3 rounded-2xl p-3 text-white outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:p-4"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white/15">
+                  <Icon icon={MapsLocation01Icon} size={20} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm leading-snug font-semibold">Xem trên bản đồ</span>
+                  <span className="block text-sm text-white/80">Nơi nào đang tuyển</span>
+                </span>
+              </Link>
+            </li>
+          </ul>
+          {topProvinces.length ? (
+            <ul aria-label="Việc làm theo tỉnh/thành" className="flex flex-wrap gap-2 px-1 text-sm">
+              {topProvinces.map((p) => (
+                <li key={p.slug}>
+                  <Link
+                    href={jobsHref({ province: p.slug })}
+                    prefetch={false}
+                    className="inline-flex items-center gap-1.5 rounded-4xl border bg-card px-3 py-1.5 font-medium outline-none transition-colors hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
+                    <Icon icon={Location01Icon} size={15} className="text-primary" />
+                    {p.name}
+                    <span className="tabular text-muted-foreground">{formatNumber(p.count)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Section>
+      ) : null}
+
+      <Section labelledBy="cac-buoc">
+        <SectionHeading
+          center
+          id="cac-buoc"
+          eyebrow="Từ tìm việc đến gửi hồ sơ"
+          title="Xin việc gọn trong vài bước"
+          description="Mỗi bước có sẵn công cụ, bạn dùng bước nào cũng được."
+        />
+        <CandidateJourney cvReview={cvReview} />
+      </Section>
+
+      <Section labelledBy="cong-cu">
+        <SectionHeading
+          id="cong-cu"
+          eyebrow="Hơn cả tin tuyển dụng"
+          title="Chuẩn bị hồ sơ thật kỹ trước khi gửi"
+          description="Công cụ miễn phí, làm việc trên thông tin thật của bạn."
+        />
+        {cvReview ? (
+          <div className="bg-market flex flex-col gap-6 rounded-3xl p-5 text-white md:p-8">
+            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+              <div className="flex flex-col items-start gap-2">
+                <p className="rounded-4xl bg-white/15 px-3 py-1 text-xs font-semibold">Miễn phí · không dùng AI</p>
+                <h3 className="text-2xl font-bold tracking-tight text-balance md:text-3xl">Chấm CV theo 6 tiêu chí</h3>
+                <p className="max-w-xl text-[15px] text-white/85">
+                  Bấm từng tiêu chí để xem hệ thống soi điều gì và nên sửa ra sao.
+                </p>
+              </div>
               <Button
                 asChild
                 size="lg"
-                className="h-11 bg-white px-5 text-base text-(--brand-from) hover:bg-white/90 focus-visible:ring-white/70"
+                className="shine h-12 w-fit bg-white px-6 text-base text-(--market-from) hover:bg-white/90 focus-visible:ring-white/60"
               >
-                <Link href="/cv-ai">
-                  Xem cách tạo CV <Icon icon={ArrowRight01Icon} />
-                </Link>
+                <a href={resumeHref("/app/cham-cv")}>
+                  Chấm CV của tôi <Icon icon={ArrowRight01Icon} />
+                </a>
               </Button>
             </div>
+            <CvCriteria items={CRITERIA_DEMOS} />
           </div>
-          <ul className="flex flex-col gap-3 text-[15px]">
-            {[
-              "AI chỉ đọc mô tả công việc - không nhận dữ liệu cá nhân của bạn.",
-              "Mọi dữ kiện trong CV lấy từ hồ sơ bạn nhập.",
-              "Tải PDF chuẩn ATS, sửa lại bất cứ lúc nào.",
-            ].map((t) => (
-              <li key={t} className="flex gap-3">
-                <Icon icon={CheckmarkCircle02Icon} size={20} className="mt-0.5" />
-                {t}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-    </>
+        ) : null}
+        <ul className="reveal-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <ToolCard
+            icon={SparklesIcon}
+            title="Tạo CV bằng AI"
+            text="Dán mô tả công việc, hệ thống sắp xếp kinh nghiệm của bạn cho khớp vị trí đó."
+            href="/cv-ai"
+          />
+          <ToolCard
+            icon={MapsLocation01Icon}
+            title="Bản đồ việc làm"
+            text="Xem việc đang tuyển theo từng khu vực, lọc theo ngành và mức lương."
+            href="/ban-do-viec-lam"
+          />
+          <ToolCard
+            icon={BookOpen01Icon}
+            title="Cẩm nang xin việc"
+            text="Hướng dẫn viết CV, trả lời phỏng vấn và thương lượng lương."
+            href="/cam-nang"
+          />
+          <ToolCard
+            icon={SecurityCheckIcon}
+            title="Dữ liệu là của bạn"
+            text="Xem, tải về hoặc yêu cầu xoá dữ liệu bất cứ lúc nào."
+            href="/bao-mat"
+          />
+        </ul>
+      </Section>
+
+      <Section labelledBy="du-lieu">
+        <SectionHeading
+          center
+          id="du-lieu"
+          eyebrow="Quyền riêng tư"
+          title="AI giúp viết CV, nhưng không biết bạn là ai"
+          description="AI chỉ đọc yêu cầu của công việc. Thông tin của bạn được ghép vào sau, ngay trên máy chủ."
+        />
+        <PrivacyFlow />
+      </Section>
+
+      <Section labelledBy="ba-ben">
+        <SectionHeading
+          center
+          id="ba-ben"
+          eyebrow="Một nền tảng, ba bên"
+          title="Người tìm việc, doanh nghiệp và cộng tác viên"
+          description="Mỗi bên có một khu riêng. Chọn khu của bạn."
+        />
+        <AudienceCards />
+      </Section>
+
+      {articles.length ? (
+        <div className="mx-auto w-full max-w-page px-3 md:px-4">
+          <HomeHandbook articles={articles} />
+        </div>
+      ) : null}
+
+      <Faq items={faqItems(cvReview)} />
+
+      <CtaBand
+        id="bat-dau-ngay"
+        title="Sẵn sàng cho công việc tiếp theo?"
+        description="Tìm vị trí hợp với bạn, rồi tạo CV khớp đúng vị trí đó."
+      >
+        <Button asChild variant="brand" size="lg" className="shine h-12 px-6 text-base">
+          <Link href="/viec-lam" prefetch={false}>
+            Tìm việc làm
+          </Link>
+        </Button>
+        <Button asChild variant="outline" size="lg" className="h-12 bg-card px-6 text-base">
+          <a href={resumeHref("/app/tao-cv")}>Tạo CV miễn phí</a>
+        </Button>
+      </CtaBand>
+    </div>
   );
 }

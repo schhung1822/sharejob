@@ -29,8 +29,10 @@ import {
   type JobMapData,
   type JobSearchResult,
 } from "./query";
+import { importedJobs } from "./imported";
 import { buildSampleJobs } from "./sample";
 import { clientTiles } from "./tiles";
+import { loadPublishedJobs } from "@/server/jobposting/repo";
 import { getSetting } from "@/server/settings";
 import { hasProvinceGeo } from "@/lib/vn-geo";
 import { FIELDS as SEED_FIELDS } from "../../../prisma/seed/catalog";
@@ -38,10 +40,11 @@ import { PROVINCES as SEED_PROVINCES } from "../../../prisma/seed/provinces";
 
 /**
  * Lớp đọc dữ liệu của trang việc làm. Giao diện chỉ gọi các hàm ở đây.
- * HIỆN TẠI: tin tuyển dụng là dữ liệu minh hoạ (xem ./sample.ts); tỉnh/thành và ngành lấy từ danh mục thật.
- * Khi có bảng tin tuyển dụng thật: thay `loadJobs()` bằng truy vấn Prisma, đặt JOBS_ARE_SAMPLE = false.
+ * Nguồn tin: tin doanh nghiệp đăng đã được duyệt (src/server/jobposting). Khi chưa cấu hình cơ sở dữ liệu thì
+ * dùng bộ tin nhập sẵn (./imported.ts). Dữ liệu minh hoạ (./sample.ts) chỉ hiện khi quản trị viên bật
+ * `jobs.sampleWhenEmpty` mà chưa có tin thật, hoặc khi kiểm thử (biến JOBS_SAMPLE=1); không bao giờ trộn với tin thật.
+ * Tỉnh/thành và ngành lấy từ danh mục thật.
  */
-export const JOBS_ARE_SAMPLE = true;
 
 export const getJobCatalog = cache(async (): Promise<{ provinces: ProvinceOption[]; fields: FieldOption[] }> => {
   // Chưa cấu hình cơ sở dữ liệu (chế độ xem giao diện): dùng đúng danh mục mà lệnh seed sẽ nạp
@@ -73,9 +76,8 @@ export const getJobCatalog = cache(async (): Promise<{ provinces: ProvinceOption
 
 let memo: { key: string; jobs: Job[] } | null = null;
 
-/** Tin đang tuyển, mới nhất trước. Dữ liệu minh hoạ được sinh lại mỗi ngày hoặc khi danh mục đổi. */
-const loadJobs = cache(async (): Promise<Job[]> => {
-  const catalog = await getJobCatalog();
+/** Dữ liệu minh hoạ được sinh lại mỗi ngày hoặc khi danh mục đổi. */
+function sampleJobs(catalog: { provinces: ProvinceOption[]; fields: FieldOption[] }): Job[] {
   const now = new Date();
   const key = [
     toDateInputValue(now),
@@ -84,7 +86,25 @@ const loadJobs = cache(async (): Promise<Job[]> => {
   ].join("|");
   if (memo?.key !== key) memo = { key, jobs: buildSampleJobs(catalog, now) };
   return memo.jobs;
+}
+
+/** Tin đang tuyển (mới nhất trước) và cho biết đó có phải dữ liệu minh hoạ không - đọc 1 lần mỗi yêu cầu. */
+const loadSource = cache(async (): Promise<{ jobs: Job[]; sample: boolean }> => {
+  const catalog = await getJobCatalog();
+  // Kiểm thử giao diện cần bộ tin ổn định, đủ ngành và tỉnh/thành, không hết hạn theo ngày
+  if (process.env.JOBS_SAMPLE === "1") return { jobs: sampleJobs(catalog), sample: true };
+  if (!hasDatabase()) return { jobs: importedJobs(catalog, new Date()), sample: false };
+  const jobs = await loadPublishedJobs(catalog);
+  if (jobs.length || !(await getSetting("jobs")).sampleWhenEmpty) return { jobs, sample: false };
+  return { jobs: sampleJobs(catalog), sample: true };
 });
+
+const loadJobs = async (): Promise<Job[]> => (await loadSource()).jobs;
+
+/** true = đang hiển thị dữ liệu minh hoạ: trang phải ghi chú, đặt noindex, không gắn dữ liệu có cấu trúc. */
+export async function jobsAreSample(): Promise<boolean> {
+  return (await loadSource()).sample;
+}
 
 export async function searchJobs(filters: JobFilters): Promise<JobSearchResult> {
   return searchIn(await loadJobs(), filters);
@@ -151,4 +171,10 @@ export async function getCompanyBySlug(slug: string): Promise<JobCompany | null>
 
 export async function getJobTotals(): Promise<{ jobs: number; companies: number; provinces: number }> {
   return jobTotals(await loadJobs());
+}
+
+/** Tin đưa vào sitemap: chỉ tin thật. */
+export async function getSitemapJobs(): Promise<Array<Pick<Job, "slug" | "postedAt">>> {
+  const { jobs, sample } = await loadSource();
+  return sample ? [] : jobs.map(({ slug, postedAt }) => ({ slug, postedAt }));
 }

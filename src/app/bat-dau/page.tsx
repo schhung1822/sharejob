@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { RESUME_COOKIE, safeResumePath } from "@/lib/resume-path";
 import { getAuthState, getViewer } from "@/server/auth/session";
 import { touchLogin } from "@/server/auth/login";
 
@@ -13,6 +15,9 @@ export default async function AfterLoginPage() {
   const viewer = await getViewer();
   if (!viewer) redirect("/dang-nhap");
   await touchLogin(viewer.id, viewer.email);
+  // Đang dở một việc (tạo CV theo tin, đăng tin) trước khi đăng nhập thì quay lại đó
+  const resume = safeResumePath((await cookies()).get(RESUME_COOKIE)?.value);
+  if (resume) redirect(resume);
   redirect(viewer.admin || (await isNowAdmin(viewer.id)) ? "/admin" : "/app");
 }
 

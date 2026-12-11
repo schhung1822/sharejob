@@ -30,9 +30,18 @@ const isImage = (f: File) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|g
  * Ô gửi JD - dán văn bản, tải file (.txt/.pdf/.docx ≤ 5MB) hoặc ẢNH (chọn, dán Ctrl+V, kéo-thả).
  * Ảnh được đọc chữ (OCR) trên máy chủ rồi điền vào ô để ứng viên kiểm tra/sửa trước khi phân tích.
  */
-export function JdForm({ compact = false, maxChars = 15000 }: { compact?: boolean; maxChars?: number }) {
+export function JdForm({
+  compact = false,
+  maxChars = 15000,
+  initialText = "",
+}: {
+  compact?: boolean;
+  maxChars?: number;
+  /** JD điền sẵn, vd khi bấm "Tạo CV theo việc này" ở trang việc làm; người dùng sửa được trước khi gửi */
+  initialText?: string;
+}) {
   const router = useRouter();
-  const [text, setText] = React.useState("");
+  const [text, setText] = React.useState(initialText);
   const [file, setFile] = React.useState<File | null>(null);
   const [pending, setPending] = React.useState(false);
   const [ocring, setOcring] = React.useState(0);

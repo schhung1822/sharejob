@@ -1,24 +1,46 @@
 import Link from "next/link";
 import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { PageHeader, Panel } from "@/components/page";
+import { ClearResume } from "@/components/clear-resume";
 import { Icon } from "@/components/icon";
 import { requireUser } from "@/server/auth/session";
 import { getSetting } from "@/server/settings";
+import { getJobBySlug } from "@/server/jobboard";
+import { jobToJdText } from "@/lib/job-export";
 import { Stepper } from "../_components/stepper";
 import { JdForm } from "../_components/jd-form";
 
 export const metadata = { title: "Tạo CV" };
 
-export default async function CreateCvPage() {
+export default async function CreateCvPage({ searchParams }: { searchParams: Promise<{ viec?: string | string[] }> }) {
   const viewer = await requireUser();
-  const ai = await getSetting("ai");
+  const [ai, { viec }] = await Promise.all([getSetting("ai"), searchParams]);
+  // ?viec=<slug tin tuyển dụng>: điền sẵn mô tả của tin đó
+  const job = typeof viec === "string" && /^[a-z0-9-]{1,140}$/.test(viec) ? await getJobBySlug(viec) : null;
   return (
     <>
-      <PageHeader title="Tạo CV mới" description="Gửi JD để hệ thống phân tích tiêu chí tuyển dụng." />
+      <ClearResume />
+      <PageHeader
+        title="Tạo CV mới"
+        description={
+          job
+            ? `Đã điền sẵn mô tả của tin "${job.title}" tại ${job.company.name}. Bạn kiểm tra rồi bấm phân tích.`
+            : "Gửi JD để hệ thống phân tích tiêu chí tuyển dụng."
+        }
+      />
       <Stepper current={1} />
+      {typeof viec === "string" && !job ? (
+        <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+          Tin tuyển dụng này không còn hiển thị. Bạn dán mô tả công việc vào ô bên dưới nhé.
+        </p>
+      ) : null}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <Panel title="Mô tả công việc" description="Dán nội dung, tải file hoặc ảnh chụp tin tuyển dụng.">
-          <JdForm maxChars={ai.maxJdChars} />
+          <JdForm
+            key={job?.slug ?? "moi"}
+            maxChars={ai.maxJdChars}
+            initialText={job ? jobToJdText(job).slice(0, ai.maxJdChars) : ""}
+          />
         </Panel>
         <div className="flex flex-col gap-5">
           {!viewer.hasProfile ? (

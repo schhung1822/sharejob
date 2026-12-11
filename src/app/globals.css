@@ -233,20 +233,11 @@
   box-shadow: var(--glass-shadow);
 }
 
-/* Thanh kính trải hết chiều rộng (đầu trang công khai): chỉ có viền dưới */
-@utility glass-bar {
-  background: var(--glass-bg);
-  backdrop-filter: blur(18px) saturate(1.8);
-  -webkit-backdrop-filter: blur(18px) saturate(1.8);
-  border-bottom: 1px solid var(--border);
-  box-shadow: var(--glass-shadow);
-}
-
-/* Quầng sáng trang trí trên dải màu thương hiệu ở đầu trang chủ */
-@utility hero-glow {
+/* Nền đầu các trang giới thiệu: hai quầng màu thương hiệu, đi cùng lưới mảnh .hero-grid */
+@utility bg-hero {
   background:
-    radial-gradient(60rem 22rem at 12% -10%, oklch(1 0 0 / 0.18), transparent 62%),
-    radial-gradient(44rem 20rem at 96% 115%, oklch(1 0 0 / 0.14), transparent 62%);
+    radial-gradient(46rem 28rem at 92% 10%, oklch(0.55 0.17 256 / 0.17), transparent 62%),
+    radial-gradient(42rem 26rem at 4% 55%, oklch(0.62 0.16 155 / 0.17), transparent 60%);
 }
 
 @utility app-bg {
@@ -267,15 +258,13 @@
     min-height: 100dvh;
   }
   [data-reduce-transparency="true"] .glass,
-  [data-reduce-transparency="true"] .glass-bar,
   [data-reduce-transparency="true"] [data-sidebar="sidebar"] {
     background: var(--card) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
   @supports not (backdrop-filter: blur(1px)) {
-    .glass,
-    .glass-bar {
+    .glass {
       background: var(--card);
     }
   }
@@ -382,15 +371,12 @@
 }
 
 /*
- * Khối "Thị trường việc làm hôm nay": nền tối cố định ở cả giao diện sáng và tối, chữ trắng.
- * --market-mark là màu vạch biểu đồ (#24b873) - đã kiểm bằng validate_palette trên cả hai đầu nền
- * (độ sáng trong dải của nền tối, tương phản với nền từ 3:1). Một chuỗi số liệu = một màu.
+ * Nền tối cố định ở cả giao diện sáng và tối, chữ trắng (chân trang, đầu trang doanh nghiệp, thẻ nhấn).
+ * --market-accent là màu nhấn chữ và biểu tượng trên nền này.
  */
 :root {
   --market-from: oklch(0.32 0.055 165);
   --market-to: oklch(0.29 0.075 256);
-  --market-mark: #24b873;
-  --market-ring: oklch(0.34 0.055 195);
   --market-accent: oklch(0.86 0.15 155);
 }
 @utility bg-market {
@@ -400,64 +386,179 @@
     linear-gradient(135deg, var(--market-from), var(--market-to));
 }
 
-/* Chữ số lớn trên nền bg-market: chuyển từ xanh lá sáng sang xanh dương sáng (đều đạt tương phản với nền tối) */
-@utility text-market-gradient {
-  background-image: linear-gradient(135deg, oklch(0.9 0.14 155), oklch(0.86 0.09 235));
-  background-clip: text;
-  color: transparent;
+/* Lưới mảnh mờ dần ra rìa, đặt trên bg-hero */
+.hero-grid {
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 2.75rem 2.75rem;
+  mask-image: radial-gradient(75% 80% at 50% 25%, black, transparent);
+  pointer-events: none;
 }
 
-/*
- * Ô số liệu vát góc (nằm trên nền bg-market): góc ngoài vát nhỏ (--c1), góc hướng vào tâm vát lớn (--c2) để bốn ô
- * chừa ra một hình thoi ở giữa cho logo. Viền là nền gradient của ô ngoài lộ ra quanh ô trong (clip-path cắt mất
- * border thường) nên ô trong phải có nền đặc.
- */
-.num-tile {
-  --c1: 1.25rem;
-  --c2: 2.25rem;
-  padding: 1.5px;
-  background: linear-gradient(135deg, oklch(0.78 0.15 155 / 0.9), oklch(0.72 0.13 250 / 0.9));
-  clip-path: var(--shape);
+/* Vệt sáng quét qua nút khi rê chuột */
+.shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
 }
-.num-tile > * {
-  clip-path: var(--shape);
-  background: linear-gradient(160deg, oklch(0.38 0.07 165), oklch(0.33 0.06 205) 55%, oklch(0.35 0.085 256));
+.shine::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, oklch(1 0 0 / 0.45), transparent);
+  transform: translateX(-120%) skewX(-20deg);
+  pointer-events: none;
 }
-.num-tile[data-pos="tl"] {
-  --shape: polygon(var(--c1) 0, 100% 0, 100% calc(100% - var(--c2)), calc(100% - var(--c2)) 100%, 0 100%, 0 var(--c1));
+
+/* Thẻ có viền chuyển màu thương hiệu khi rê chuột */
+.glow-card {
+  position: relative;
 }
-.num-tile[data-pos="tr"] {
-  --shape: polygon(0 0, calc(100% - var(--c1)) 0, 100% var(--c1), 100% 100%, var(--c2) 100%, 0 calc(100% - var(--c2)));
+.glow-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(135deg, var(--brand-green), var(--brand-blue));
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
 }
-.num-tile[data-pos="bl"] {
-  --shape: polygon(0 0, calc(100% - var(--c2)) 0, 100% var(--c2), 100% 100%, var(--c1) 100%, 0 calc(100% - var(--c1)));
+.glow-card:hover::before,
+.glow-card:focus-visible::before {
+  opacity: 1;
 }
-.num-tile[data-pos="br"] {
-  --shape: polygon(var(--c2) 0, 100% 0, 100% calc(100% - var(--c1)), calc(100% - var(--c1)) 100%, 0 100%, 0 var(--c2));
+
+/* Đường nối có nét đứt (sơ đồ luồng dữ liệu): ngang trên màn rộng, dọc trên điện thoại */
+.flow-line {
+  width: 2px;
+  height: 1.75rem;
+  background-image: repeating-linear-gradient(180deg, var(--primary) 0 6px, transparent 6px 12px);
+  background-size: 2px 24px;
 }
 @media (min-width: 48rem) {
-  .num-tile {
-    --c1: 2.75rem;
-    --c2: 4.5rem;
+  .flow-line {
+    width: 3rem;
+    height: 2px;
+    background-image: repeating-linear-gradient(90deg, var(--primary) 0 6px, transparent 6px 12px);
+    background-size: 24px 2px;
   }
+}
+
+/* Thanh báo đã đọc tới đâu, dính trên cùng. Trình duyệt chưa hỗ trợ thì không hiện */
+.scroll-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 60;
+  height: 3px;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--brand-green), var(--brand-blue));
+  pointer-events: none;
+}
+
+/* Làm dịu nền gạch sau cột chữ để dễ đọc */
+.hero-veil {
+  background: radial-gradient(
+    44rem 30rem at 24% 50%,
+    color-mix(in oklab, var(--background) 38%, transparent),
+    transparent 76%
+  );
+  pointer-events: none;
+}
+.hero-veil[data-center] {
+  background: radial-gradient(
+    40rem 30rem at 50% 48%,
+    color-mix(in oklab, var(--background) 44%, transparent),
+    transparent 78%
+  );
+}
+
+/* Thư mục màu sáng: bỏ bớt lớp tối component phủ lên nắp khi mở, không thì nhìn xỉn */
+.cv-folder * {
+  --folder-dim: 0.02 !important;
+}
+
+/* Quầng sáng dưới thư mục hồ sơ */
+.folder-glow {
+  background: radial-gradient(closest-side, oklch(0.68 0.07 265 / 0.35), transparent);
+  filter: blur(8px);
+  pointer-events: none;
+}
+
+/* Thẻ ứng viên nhỏ ở đầu khu doanh nghiệp (nền của SpotlightCard theo giao diện sáng/tối) */
+.applicant-chip {
+  --spotlight-card-surface: var(--card) !important;
+  --spotlight-card-border: var(--border) !important;
+  box-shadow: 0 1rem 2rem -1rem rgb(60 76 120 / 0.4) !important;
+}
+
+/* Bảng ước tính hoa hồng: trắng ghi xanh cùng tông nền gạch */
+.calc-card {
+  --spotlight-card-surface: var(--card) !important;
+  --spotlight-card-border: var(--border) !important;
+  box-shadow: 0 1.5rem 3rem -1.5rem rgb(60 76 120 / 0.4) !important;
+}
+.calc-tint {
+  background: color-mix(in oklab, #8a9cd0 12%, var(--card));
+}
+/* Khung nền sau nhân vật, cùng sắc với thẻ ứng viên */
+.calc-stage {
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, #8a9cd0 12%, var(--card)),
+    color-mix(in oklab, #8a9cd0 38%, var(--card))
+  );
 }
 
 /*
  * Chuyển động của trang công khai. Mọi hiệu ứng nằm trong prefers-reduced-motion: no-preference -
  * người dùng chọn giảm chuyển động thì trang đứng yên, nội dung vẫn đủ.
  */
-@keyframes reveal-rise {
+@keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(28px) scale(0.985);
+    transform: translateY(20px);
   }
 }
-@keyframes hero-drift {
+@keyframes pop-in {
   from {
-    transform: translate3d(-3%, -2%, 0) scale(1.06);
+    opacity: 0;
+    transform: translateX(-12px);
   }
+}
+@keyframes shine-sweep {
   to {
-    transform: translate3d(3%, 3%, 0) scale(1.14);
+    transform: translateX(320%) skewX(-20deg);
+  }
+}
+@keyframes flow-down {
+  to {
+    background-position: 0 24px;
+  }
+}
+@keyframes flow-right {
+  to {
+    background-position: 24px 0;
+  }
+}
+@keyframes draw-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes grow-up {
+  from {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes scroll-bar {
+  to {
+    transform: scaleX(1);
   }
 }
 @keyframes job-dot-in {
@@ -466,9 +567,13 @@
     transform: scale(0.2);
   }
 }
-@keyframes marquee {
-  to {
-    transform: translateX(calc(-50% - 0.375rem));
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
   }
 }
 @keyframes float-slow {
@@ -480,57 +585,67 @@
   }
 }
 
-.marquee {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.marquee::-webkit-scrollbar {
-  display: none;
-}
-
-/* Giảm chuyển động: dải logo đứng yên nên bỏ bản lặp, chỉ còn một lượt cuộn ngang được */
-@media (prefers-reduced-motion: reduce) {
-  .marquee-track > [aria-hidden="true"] {
-    display: none;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  /* Hiện dần khi cuộn tới: gắn theo vị trí cuộn, không cần JavaScript. Trình duyệt chưa hỗ trợ thì hiện bình thường. */
-  @supports (animation-timeline: view()) {
-    .reveal {
-      animation: reveal-rise linear backwards;
-      animation-timeline: view();
-      animation-range: entry 0% entry 40%;
-    }
-    .reveal-grid > * {
-      animation: reveal-rise linear backwards;
-      animation-timeline: view();
-      animation-range: entry 0% entry 60%;
-    }
-  }
-  .hero-glow {
-    animation: hero-drift 16s ease-in-out infinite alternate;
-  }
   .float-slow {
     animation: float-slow 7s ease-in-out infinite alternate;
+  }
+  /* Thẻ ứng viên bay lơ lửng, mỗi thẻ lệch nhịp theo --i */
+  .bob {
+    animation: bob 6s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -1.4s);
+  }
+  /* Nút tạm dừng ở khối đầu trang (HeroMotion) */
+  [data-motion="paused"] .bob,
+  [data-motion="paused"] .float-slow {
+    animation-play-state: paused;
+  }
+  /* Đầu trang hiện lần lượt (--i = thứ tự) */
+  .rise {
+    animation: rise-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 90ms);
+  }
+  /* Các dòng trong hình minh hoạ lần lượt hiện ra */
+  .pop {
+    animation: pop-in 0.5s ease-out backwards;
+    animation-delay: calc(700ms + var(--i, 0) * 280ms);
+  }
+  .shine:hover::after {
+    animation: shine-sweep 0.9s ease;
+  }
+  .glow-card::before {
+    transition: opacity 0.3s ease;
+  }
+  .flow-line {
+    animation: flow-down 1.2s linear infinite;
+  }
+  @media (min-width: 48rem) {
+    .flow-line {
+      animation-name: flow-right;
+    }
+  }
+  /* Đường nối và cột "vẽ ra" theo vị trí cuộn */
+  @supports (animation-timeline: view()) {
+    .draw-x {
+      transform-origin: left;
+      animation: draw-x linear both;
+      animation-timeline: view();
+      animation-range: entry 30% cover 40%;
+    }
+    .grow-up {
+      transform-origin: bottom;
+      animation: grow-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 35%;
+    }
+    .scroll-progress {
+      animation: scroll-bar linear both;
+      animation-timeline: scroll(root);
+    }
   }
   /* Chấm việc làm bật lên lần lượt khi bản đồ hiện (--pop do job-street-map đặt cho từng chấm) */
   .job-dot {
     animation: job-dot-in 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
     animation-delay: var(--pop, 0ms);
-  }
-  .marquee {
-    overflow: hidden;
-    mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
-  }
-  .marquee-track {
-    animation: marquee 48s linear infinite;
-  }
-  .marquee:hover .marquee-track,
-  .marquee:focus-within .marquee-track,
-  .marquee[data-paused] .marquee-track {
-    animation-play-state: paused;
   }
   /* Thẻ nhấc nhẹ khi rê chuột */
   .lift {

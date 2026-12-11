@@ -14,7 +14,8 @@ export type HandbookArticle = {
   /** Ngày đăng dạng yyyy-MM-dd (giờ Việt Nam) */
   publishedAt: string;
   tags: string[];
-  cover: { icon: HandbookCoverIcon; tone: number };
+  /** `image`: đường dẫn ảnh trong public/; không có thì ảnh bìa vẽ bằng CSS theo `icon` và `tone` */
+  cover: { icon: HandbookCoverIcon; tone: number; image?: string };
   /** Nội dung markdown; mỗi mục lớn bắt đầu bằng "## " (dùng làm mục lục) */
   body: string;
   /** true = nội dung soạn có AI hỗ trợ → trang bài viết phải ghi nhãn (Luật AI 134/2025) */

@@ -2,57 +2,50 @@ import { Suspense } from "react";
 import { HomeView } from "@/components/jobs/home-view";
 import { HomeSkeleton } from "@/components/jobs/skeletons";
 import {
-  JOBS_ARE_SAMPLE,
-  getDefaultMapArea,
   getFieldStats,
   getHomeJobs,
   getJobCatalog,
   getJobTotals,
-  getMapJobs,
-  getMapTiles,
-  getMarketToday,
   getProvinceStats,
   getTopCompanies,
+  jobsAreSample,
 } from "@/server/jobboard";
 import { listHandbookArticles } from "@/server/handbook";
+import { getSetting } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 
 async function HomeContent() {
-  const [stats, catalog, totals, jobs, fieldStats, companies, map, market, articles] = await Promise.all([
+  const [stats, catalog, totals, jobs, companies, fieldStats, articles, sample, cvReview, posting] = await Promise.all([
     getProvinceStats(),
     getJobCatalog(),
     getJobTotals(),
-    getHomeJobs(45),
+    getHomeJobs(6),
+    getTopCompanies(6),
     getFieldStats(),
-    getTopCompanies(18),
-    getMapTiles(),
-    getMarketToday(),
     listHandbookArticles(),
+    jobsAreSample(),
+    getSetting("cvReview"),
+    getSetting("jobs"),
   ]);
-  const initialMap = await getMapJobs(await getDefaultMapArea(stats));
   return (
     <HomeView
       stats={stats}
       fields={catalog.fields}
       totals={totals}
-      jobs={{ featured: jobs.featured, latest: jobs.latest.slice(0, 9) }}
-      fieldStats={fieldStats}
+      // Tối đa 3 tin nổi bật đứng đầu rồi tới tin mới; `latest` không gồm tin nổi bật nên phải ghép cả hai
+      jobs={[...jobs.featured.slice(0, 3), ...jobs.latest, ...jobs.featured.slice(3)].slice(0, 6)}
       companies={companies}
-      market={market}
+      fieldStats={fieldStats}
       articles={articles.slice(0, 3)}
-      initialMap={initialMap}
-      tiles={{ light: map.light, dark: map.dark, attribution: map.attribution }}
-      askBeforeLoad={map.askBeforeLoad}
-      sample={JOBS_ARE_SAMPLE}
+      sample={sample}
+      cvReview={cvReview.enabled}
+      postingEnabled={posting.postingEnabled}
     />
   );
 }
 
-/**
- * Trang chủ: tìm việc + bản đồ việc làm (đường phố theo khu vực, hoặc cả nước), thị trường hôm nay,
- * việc nổi bật, ngành, công ty, cẩm nang và các con số.
- */
+/** Trang chủ là khu của người tìm việc. Doanh nghiệp và cộng tác viên có trang riêng (xem `src/lib/audience.ts`). */
 export default function HomePage() {
   return (
     <Suspense fallback={<HomeSkeleton />}>

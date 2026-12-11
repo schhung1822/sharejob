@@ -51,6 +51,7 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh số điện thoại",
   MARKETING_PERSONALIZED: "Gợi ý tin theo nhu cầu tìm việc",
+  JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
 };
 
 function StatusBadge({ status }: { status: CvStatus }) {

@@ -142,6 +142,74 @@ const GROUPS: GroupDef[] = [
     ],
   },
   {
+    id: "jobs",
+    title: "Tin tuyển dụng",
+    description: "Tin do doanh nghiệp đăng. Duyệt tin tại mục Tin tuyển dụng.",
+    fields: [
+      { key: "postingEnabled", label: "Nhận tin tuyển dụng mới", type: "bool" },
+      { key: "postingDays", label: "Số ngày hiển thị sau khi duyệt", type: "number", hint: "Từ 7 đến 180." },
+      { key: "maxPendingPerUser", label: "Số tin chờ duyệt tối đa/tài khoản", type: "number", hint: "Từ 1 đến 50." },
+      {
+        key: "sampleWhenEmpty",
+        label: "Hiện tin minh hoạ khi chưa có tin thật",
+        hint: "Tin minh hoạ là tin tự sinh, có tên một số thương hiệu thật. Nên TẮT trước khi mở trang cho người dùng. Mục này tự tắt khi bạn duyệt tin thật đầu tiên.",
+        type: "bool",
+      },
+    ],
+  },
+  {
+    id: "partner",
+    title: "Phí và hoa hồng",
+    description:
+      "Số liệu trên trang Dành cho doanh nghiệp và Dành cho cộng tác viên. Đây là mức dự kiến để hiển thị, hệ thống chưa tính tiền.",
+    fields: [
+      { key: "showFees", label: "Hiện bảng phí và tỷ lệ hoa hồng", type: "bool" },
+      { key: "proFeeMonthsMin", label: "Chuyên viên, quản lý: phí thấp nhất (tháng lương)", type: "number" },
+      { key: "proFeeMonthsMax", label: "Chuyên viên, quản lý: phí cao nhất (tháng lương)", type: "number" },
+      { key: "proFeeMinMillion", label: "Chuyên viên, quản lý: phí tối thiểu (triệu)", type: "number" },
+      { key: "proGuaranteeDays", label: "Chuyên viên, quản lý: bảo hành (ngày, tối đa 60)", type: "number" },
+      { key: "proPaymentNote", label: "Chuyên viên, quản lý: cách thanh toán" },
+      { key: "activationFeeMinMillion", label: "Phí kích hoạt thấp nhất (triệu)", type: "number" },
+      { key: "activationFeeMaxMillion", label: "Phí kích hoạt cao nhất (triệu)", type: "number" },
+      { key: "earlyFeeMinMillion", label: "Thực tập, mới tốt nghiệp: phí thấp nhất (triệu/người)", type: "number" },
+      { key: "earlyFeeMaxMillion", label: "Thực tập, mới tốt nghiệp: phí cao nhất (triệu/người)", type: "number" },
+      { key: "earlyGuaranteeDays", label: "Thực tập, mới tốt nghiệp: bảo hành (ngày, tối đa 60)", type: "number" },
+      { key: "workerFeeMinMillion", label: "KCN phổ thông: phí thấp nhất (triệu/người)", type: "number" },
+      { key: "workerFeeMaxMillion", label: "KCN phổ thông: phí cao nhất (triệu/người)", type: "number" },
+      { key: "workerMinHeads", label: "KCN phổ thông: đơn tối thiểu (người)", type: "number" },
+      { key: "workerPaymentNote", label: "KCN phổ thông: cách thanh toán" },
+      { key: "technicianFeeMonthsMin", label: "KCN kỹ thuật: phí thấp nhất (tháng lương)", type: "number" },
+      { key: "technicianFeeMonthsMax", label: "KCN kỹ thuật: phí cao nhất (tháng lương)", type: "number" },
+      { key: "technicianMinHeads", label: "KCN kỹ thuật: đơn tối thiểu (người)", type: "number" },
+      { key: "technicianPaymentNote", label: "KCN kỹ thuật: cách thanh toán" },
+      { key: "commissionBronze", label: "Hoa hồng hạng Đồng (%)", type: "number" },
+      { key: "commissionSilver", label: "Hoa hồng hạng Bạc (%)", type: "number" },
+      { key: "commissionGold", label: "Hoa hồng hạng Vàng (%)", type: "number" },
+      { key: "commissionPlatinum", label: "Hoa hồng hạng Bạch kim (%)", type: "number" },
+      { key: "commissionDiamond", label: "Hoa hồng hạng Kim cương (%)", type: "number" },
+    ],
+  },
+  {
+    id: "cvReview",
+    title: "Chấm CV",
+    description: "Chấm hồ sơ theo 6 tiêu chí bằng quy tắc chạy trên máy chủ, không gọi AI.",
+    fields: [
+      { key: "enabled", label: "Bật tính năng Chấm CV", type: "bool" },
+      {
+        key: "resultWords",
+        label: "Từ cho thấy có kết quả",
+        type: "textarea",
+        hint: "Cách nhau bằng dấu phẩy.",
+      },
+      {
+        key: "weakStarters",
+        label: "Cụm mở đầu chung chung",
+        type: "textarea",
+        hint: "Cách nhau bằng dấu phẩy.",
+      },
+    ],
+  },
+  {
     id: "features",
     title: "Tính năng",
     description: "Bật tắt nhanh khi bảo trì.",
@@ -273,6 +341,7 @@ function GroupForm({ group, initial }: { group: GroupDef; initial: Record<string
               hint={f.hint}
               error={errors[f.key]}
               type={f.type ?? "text"}
+              step={f.type === "number" ? "any" : undefined}
               value={String(values[f.key] ?? "")}
               onChange={(e) => set(f.key, e.target.value)}
             />

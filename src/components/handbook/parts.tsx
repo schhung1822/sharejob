@@ -1,3 +1,4 @@
+import Image from "next/image";
 import {
   ArrowUpRight01Icon,
   File01Icon,
@@ -35,7 +36,7 @@ const COVER_TONES = [
 ];
 
 /**
- * Ảnh bìa bài viết vẽ bằng CSS (nền chuyển màu + biểu tượng) - bộ bài khởi đầu chưa có ảnh riêng.
+ * Ảnh bìa bài viết: ảnh của bài, chưa có ảnh thì vẽ bằng CSS (nền chuyển màu + biểu tượng).
  * Đặt trong phần tử có class `group` để có hiệu ứng phóng nhẹ khi rê chuột.
  */
 export function ArticleCover({
@@ -47,6 +48,20 @@ export function ArticleCover({
   className?: string;
   iconSize?: number;
 }) {
+  if (cover.image) {
+    // Ảnh chỉ minh hoạ, tiêu đề bài nằm ngay cạnh nên để alt rỗng
+    return (
+      <div className={cn("relative overflow-hidden bg-muted", className)}>
+        <Image
+          src={cover.image}
+          alt=""
+          fill
+          sizes="(min-width: 1024px) 50vw, 100vw"
+          className="object-cover transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none"
+        />
+      </div>
+    );
+  }
   return (
     <div
       aria-hidden

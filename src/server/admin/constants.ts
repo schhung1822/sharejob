@@ -51,4 +51,5 @@ export const CONSENT_LABELS: Record<string, string> = {
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh SĐT (Kết nối AI)",
   MARKETING_PERSONALIZED: "Tin theo nhu cầu tìm việc",
+  JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
 };

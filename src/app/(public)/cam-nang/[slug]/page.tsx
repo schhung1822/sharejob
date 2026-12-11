@@ -190,13 +190,13 @@ export default async function HandbookArticlePage({ params }: { params: Params }
           aria-labelledby="bai-lien-quan"
           className="mx-auto flex w-full max-w-page flex-col gap-6 px-3 pt-6 md:px-4"
         >
-          <div className="flex flex-col gap-2">
+          <div className="reveal flex flex-col gap-2">
             <Label>Đọc tiếp</Label>
             <h2 id="bai-lien-quan" className="text-2xl font-semibold tracking-tight md:text-3xl">
               Bài viết liên quan
             </h2>
           </div>
-          <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="reveal-grid grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
             {related.map((a) => (
               <ArticleCard key={a.slug} article={a} />
             ))}
