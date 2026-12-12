@@ -41,6 +41,31 @@ Lưu ý khi đưa lên Vercel:
 
 Yêu cầu: VPS Ubuntu 22.04+ hoặc Debian 12+, tối thiểu 2 vCPU · 4GB RAM (script tự tạo swap nếu RAM thấp), 20GB đĩa; một domain; GitHub username + **token classic** có quyền `repo`.
 
+### Cài từ máy bạn bằng một lệnh (khuyên dùng, kể cả khi VPS đang chạy dự án khác)
+
+Không cần SSH vào rồi tải file bằng tay: `deploy/remote-install.sh` gửi bộ cài qua chính phiên SSH, chạy kiểm tra, rồi cài.
+
+```bash
+bash deploy/remote-install.sh deploy@IP_VPS           # PowerShell: .scriptsinstall-vps.cmd deploy@IP_VPS
+bash deploy/remote-install.sh deploy@IP_VPS --dry-run  # chỉ kiểm tra bộ cài, không SSH
+```
+
+Chuẩn bị sẵn (script hỏi từng thứ ngay trên VPS, **không có bí mật nào đi qua dòng lệnh**):
+
+1. GitHub username + **token classic** quyền `repo`.
+2. **Domain** sẽ dùng. Trỏ domain **sau hoặc trong lúc** cài đều được: Cloudflare Tunnel thì thêm Public Hostname, trỏ thẳng thì bản ghi A → IP VPS.
+3. Nếu chọn Cloudflare Tunnel: **token tunnel** (hoặc để trống nếu VPS đã có cloudflared và bạn thêm Public Hostname vào đó).
+4. **Email Google** của chủ sở hữu (thành Admin đầu tiên).
+5. Mật khẩu SSH và mật khẩu `sudo` của tài khoản trên VPS (không dùng root thì tài khoản phải có sudo: `usermod -aG sudo <tài khoản>`).
+
+Trình tự trên VPS: xin `sudo` → **kiểm tra chỉ đọc** (`deploy/preflight.sh`: hệ điều hành, RAM, đĩa, Docker, ai đang giữ cổng 80/443, cloudflared, dự án đang chạy, kết nối GitHub) và in khuyến nghị nên chọn cách dùng domain nào → hỏi lại `Tiếp tục cài?` → `deploy/install.sh`. Trả lời `n` ở bước hỏi lại thì **chưa thay đổi gì**. Cài xong script in link đăng nhập Admin dùng một lần.
+
+Với VPS **đang chạy dự án khác**: bộ cài không dừng, không sửa, không đổi cổng của chương trình đang chạy; web AI-CV chỉ nghe ở `127.0.0.1:<cổng trống từ 3100>`, các container mang tên `ai-cv-*`. Việc duy nhất chạm tới hệ thống chung là cài gói apt cần thiết, cài Docker nếu chưa có, tạo swap 4GB khi RAM dưới 3.5GB và (chỉ khi chọn cách 2/3 với Nginx/Caddy/Traefik/nginx-proxy có sẵn) thêm **một site riêng** cho domain mới, có sao lưu và tự khôi phục nếu cấu hình lỗi. Chọn cách 1 (Cloudflare Tunnel) thì không đụng tới proxy nào.
+
+Rớt mạng giữa chừng: chạy lại đúng lệnh trên (an toàn, giữ nguyên khoá mã hoá và dữ liệu đã tạo; lớp build đã có sẽ được dùng lại). Từ lần sau cập nhật bằng `scripts/release.sh --deploy` hoặc `deploy/remote-update.sh` (mục *Phát hành và deploy bằng một lệnh*).
+
+### Cài tay trên VPS và các cách dùng domain
+
 ```bash
 curl -fsSL -H "Authorization: token <GITHUB_TOKEN>" \
   https://raw.githubusercontent.com/gdtnoti/AI-CV-v2/main/deploy/install.sh -o install.sh
@@ -128,7 +153,7 @@ bash deploy/remote-update.sh root@IP_VPS                  # chỉ cập nhật V
 
 Đặt sẵn để khỏi gõ lại (trong `~/.bashrc` hoặc trước lệnh): `DEPLOY_HOST=root@IP_VPS`, `DEPLOY_URL=https://ten-mien` (tự kiểm tra `/api/health` sau khi cập nhật), `DEPLOY_DIR` (mặc định `/opt/ai-cv`), `DEPLOY_SSH_PORT` (mặc định 22). Cần SSH được vào VPS; dùng khoá SSH để khỏi nhập mật khẩu; tài khoản không phải root cần có `sudo`.
 
-**VPS mới (chưa cài):** chạy `deploy/install.sh` một lần như mục trên (nó cài đúng tag ổn định mới nhất, nên phát hành tag trước rồi mới cài). Từ lần sau chỉ cần lệnh ở trên.
+**VPS mới (chưa cài):** chạy `bash deploy/remote-install.sh user@IP_VPS` một lần (mục *Cài từ máy bạn bằng một lệnh*; nó cài đúng tag ổn định mới nhất, nên phát hành tag trước rồi mới cài). Từ lần sau chỉ cần lệnh ở trên.
 
 ### Vận hành
 

@@ -4,6 +4,7 @@
 #
 #  Chạy:  curl -fsSL <link raw của file này> -o install.sh && sudo bash install.sh
 #     hoặc trong thư mục mã nguồn:  sudo bash deploy/install.sh
+#     hoặc từ máy bạn qua SSH (kiểm tra VPS trước):  bash deploy/remote-install.sh user@ip
 #
 #  Cách dùng domain:
 #    1) Cloudflare Tunnel - không mở cổng nào trên VPS
