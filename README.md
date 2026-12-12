@@ -68,7 +68,7 @@ Rớt mạng giữa chừng: chạy lại đúng lệnh trên (an toàn, giữ n
 
 ```bash
 curl -fsSL -H "Authorization: token <GITHUB_TOKEN>" \
-  https://raw.githubusercontent.com/gdtnoti/AI-CV-v2/main/deploy/install.sh -o install.sh
+  https://raw.githubusercontent.com/schhung1822/sharejob/main/deploy/install.sh -o install.sh
 sudo bash install.sh
 ```
 
@@ -150,6 +150,8 @@ bash deploy/remote-update.sh root@IP_VPS                  # chỉ cập nhật V
 ```
 
 `scripts/release.sh` làm tuần tự: cây làm việc phải sạch → `pnpm typecheck && lint && test` (bỏ bằng `--skip-checks`) → đẩy nhánh hiện tại → đưa vào `main` **chỉ bằng fast-forward** (không `--force`; `main` có commit mới hơn thì dừng để bạn merge trước) → gắn tag có chú thích → đẩy tag → nếu có `--deploy`, SSH vào VPS chạy `deploy/update.sh` (tự sao lưu DB, build khi bản cũ còn chạy, migrate, chuyển bản, tự quay lại nếu lỗi). Không đẩy tới remote nào ngoài `origin`, từ chối khi `docs/share-jobs-doc` bị git theo dõi, và không gắn lại tag đã tồn tại.
+
+**Repo mà VPS cài từ đó phải là repo nhận tag.** Bộ cài mặc định lấy `schhung1822/sharejob`; `release.sh` mặc định đẩy lên remote `origin`. Nếu `origin` là repo khác, đặt `RELEASE_REMOTE=sharejob` và `DEPLOY_REMOTE=sharejob` (PowerShell: `$env:RELEASE_REMOTE="sharejob"; $env:DEPLOY_REMOTE="sharejob"`), nếu không VPS sẽ báo không thấy tag mới.
 
 Đặt sẵn để khỏi gõ lại (trong `~/.bashrc` hoặc trước lệnh): `DEPLOY_HOST=root@IP_VPS`, `DEPLOY_URL=https://ten-mien` (tự kiểm tra `/api/health` sau khi cập nhật), `DEPLOY_DIR` (mặc định `/opt/ai-cv`), `DEPLOY_SSH_PORT` (mặc định 22). Cần SSH được vào VPS; dùng khoá SSH để khỏi nhập mật khẩu; tài khoản không phải root cần có `sudo`.
 

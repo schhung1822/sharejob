@@ -17,7 +17,7 @@
 #  Các bước: kiểm tra cây làm việc sạch → typecheck + lint + test → đẩy nhánh hiện tại → đưa vào nhánh chính
 #  (CHỈ fast-forward, không ghi đè, không --force) → gắn tag có chú thích → đẩy tag → (--deploy) cập nhật VPS.
 #  Máy chủ production cập nhật theo TAG (xem README, mục "Phát hành phiên bản"): tag mới là thứ làm bản mới có hiệu lực.
-#  Không bao giờ đẩy lên remote nào khác ngoài RELEASE_REMOTE (repo "sharejob" công khai không bị đụng tới).
+#  Không bao giờ đẩy lên remote nào khác ngoài RELEASE_REMOTE (chỉ một remote; VPS cài từ repo nào thì đặt RELEASE_REMOTE là remote trỏ tới repo đó, VD sharejob).
 # =============================================================================
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

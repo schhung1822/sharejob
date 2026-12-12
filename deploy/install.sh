@@ -16,7 +16,7 @@
 # =============================================================================
 set -Eeuo pipefail
 
-DEFAULT_REPO="gdtnoti/AI-CV-v2"
+DEFAULT_REPO="schhung1822/sharejob"
 DEFAULT_BRANCH="main"
 DEFAULT_DIR="/opt/ai-cv"
 
