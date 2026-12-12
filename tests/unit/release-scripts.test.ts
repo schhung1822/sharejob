@@ -29,13 +29,13 @@ T="$(mktemp -d)"; export GIT_CONFIG_GLOBAL="$T/gitconfig"
 printf '[user]\\n\\tname = t\\n\\temail = t@t\\n[init]\\n\\tdefaultBranch = main\\n' > "$GIT_CONFIG_GLOBAL"
 git init -q --bare "$T/remote.git"
 git init -q "$T/work"; cd "$T/work"
-git remote add origin "$T/remote.git"
+git remote add sharejob "$T/remote.git"
 mkdir scripts deploy
 printf '%s' "$RELEASE_SH" > scripts/release.sh
 printf '%s' "$REMOTE_SH" > deploy/remote-update.sh
 git add -A; git commit -q -m c1; git tag v1.0.0
 git commit -q --allow-empty -m c2; git tag v1.1.0
-git push -q origin main --tags
+git push -q sharejob main --tags
 git checkout -q -b feat/x
 echo x > f.txt; git add f.txt; git commit -q -m "feat: x"
 ${setup}
@@ -68,8 +68,8 @@ describe("scripts/release.sh", () => {
     () => {
       const out = scenario("bash scripts/release.sh --yes --skip-checks");
       expect(out).toContain("sẽ phát hành v1.1.1");
-      expect(out).toContain("Sẽ đưa 1 commit vào origin/main");
-      expect(out).toContain("Đã phát hành v1.1.1 lên origin");
+      expect(out).toContain("Sẽ đưa 1 commit vào sharejob/main");
+      expect(out).toContain("Đã phát hành v1.1.1 lên sharejob");
       expect(out).toContain("Bước tiếp theo");
       expect(out).toContain("EXIT=0");
       expect(out).toContain("MAIN_IS_HEAD=yes");
@@ -92,7 +92,7 @@ describe("scripts/release.sh", () => {
       // Nhánh làm việc chưa được đẩy: remote chỉ có main
       expect(out).toContain("REMOTE_BRANCHES=main \n");
       // Dòng "Bản mới nhất" in đúng một lần số phiên bản
-      expect(out).toContain("Bản mới nhất trên origin: v1.1.0  →");
+      expect(out).toContain("Bản mới nhất trên sharejob: v1.1.0  →");
     },
     SLOW,
   );
@@ -167,6 +167,24 @@ describe("scripts/release.sh", () => {
       expect(out).toContain("REMOTE_TAGS=v1.0.0 v1.1.0 \n");
     },
     SLOW,
+  );
+
+  it.skipIf(!hasBash)(
+    "RELEASE_REMOTE đổi được remote (và deploy kiểm tra tag trên cùng remote); thiếu remote mặc định thì báo cách thêm",
+    () => {
+      const out = scenario(
+        "RELEASE_REMOTE=mirror bash scripts/release.sh --yes --skip-checks",
+        `git remote rename sharejob mirror`,
+      );
+      expect(out).toContain("Đã phát hành v1.1.1 lên mirror");
+      expect(out).toContain("REMOTE_TAGS=v1.0.0 v1.1.0 v1.1.1 ");
+
+      const missing = scenario("bash scripts/release.sh --yes --skip-checks", `git remote rename sharejob mirror`);
+      expect(missing).toContain("Không có remote 'sharejob'");
+      expect(missing).toContain("EXIT=1");
+      expect(missing).toContain("REMOTE_TAGS=v1.0.0 v1.1.0 \n");
+    },
+    SLOW * 2,
   );
 
   it("mọi lệnh git push đều nhắm vào $REMOTE (không remote khác) và không có --force", () => {

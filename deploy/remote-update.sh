@@ -11,7 +11,7 @@
 #    DEPLOY_DIR       thư mục cài trên VPS             (mặc định /opt/ai-cv)
 #    DEPLOY_SSH_PORT  cổng SSH                         (mặc định 22)
 #    DEPLOY_URL       địa chỉ web, VD https://sharejob.vn - nếu có, script kiểm tra /api/health sau khi cập nhật
-#    DEPLOY_REMOTE    remote git để kiểm tra tag đã có trên GitHub (mặc định origin)
+#    DEPLOY_REMOTE    remote git để kiểm tra tag đã có trên GitHub (mặc định sharejob)
 #
 #  Điều kiện: VPS đã cài bằng deploy/install.sh; máy bạn SSH vào được (khoá SSH hoặc mật khẩu);
 #  tag phải đã được đẩy lên GitHub (scripts/release.sh làm việc này).
@@ -31,7 +31,7 @@ TAG="${2:-}"
 DIR="${DEPLOY_DIR:-/opt/ai-cv}"
 PORT="${DEPLOY_SSH_PORT:-22}"
 URL="${DEPLOY_URL:-}"
-REMOTE="${DEPLOY_REMOTE:-origin}"
+REMOTE="${DEPLOY_REMOTE:-sharejob}"
 
 # Kiểm tra mọi giá trị trước khi ghép vào lệnh chạy trên máy chủ (chặn chèn lệnh / tuỳ chọn ssh)
 [[ -n "$HOST" ]] || die "Thiếu máy chủ. Dùng: bash deploy/remote-update.sh user@host [vX.Y.Z]"

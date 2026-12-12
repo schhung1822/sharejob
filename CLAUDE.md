@@ -189,7 +189,7 @@ Mọi thao tác admin ghi `AuditLog`. Viewer không thấy PII đầy đủ (che
 - Cấu hình: Admin › MCP & tri thức (`mcp`, `verification`, `knowledge` trong `src/server/settings.ts`). MCP mặc định tắt.
 - MCP ghi nhận **nhu cầu tìm việc** (`JobInterest`, `User.jobSeekingAt`) từ các lần tra cứu - chỉ thực thể trong danh mục, không câu chữ người dùng, **không ghi vào hồ sơ CV**; đã công khai trong Chính sách bảo mật. Mọi thay đổi cách thu thập phải cập nhật lại chính sách.
 - Địa lý: bảng `Province` (34 tỉnh/thành + "Làm việc từ xa"; `null` = Toàn quốc). Tiêu chí gắn rõ ngành · vị trí · công ty · nơi làm việc · cấp bậc.
-- Cập nhật hệ thống theo **git tag** (semver `vX.Y.Z`) - phát hành: `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`.
+- Cập nhật hệ thống theo **git tag** (semver `vX.Y.Z`) - phát hành: `scripts/release.sh` (hoặc `git tag -a vX.Y.Z -m "..." && git push sharejob vX.Y.Z`). Remote mặc định là `sharejob` (github.com/schhung1822/sharejob) - repo mà VPS cài và cập nhật từ đó; đổi bằng `RELEASE_REMOTE`. Cài VPS lần đầu: `deploy/remote-install.sh`.
 
 ---
 

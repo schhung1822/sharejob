@@ -130,7 +130,7 @@ Tag theo [semver](https://semver.org/lang/vi/) `vMAJOR.MINOR.PATCH`:
 git checkout main && git pull
 pnpm lint && pnpm typecheck && pnpm test     # phải xanh
 git tag -a v1.5.0 -m "v1.5.0 - mô tả ngắn các thay đổi chính"
-git push origin v1.5.0
+git push sharejob v1.5.0
 ```
 
 - Chỉ gắn tag trên commit đã merge vào nhánh chính và đã kiểm thử. Đã đẩy tag lên thì **không gắn lại** cho commit khác - sai thì phát hành tag mới (VD `v1.5.1`).
@@ -149,9 +149,9 @@ bash scripts/release.sh v1.2.0                            # đúng số phiên b
 bash deploy/remote-update.sh root@IP_VPS                  # chỉ cập nhật VPS lên tag mới nhất (hoặc thêm v1.2.0)
 ```
 
-`scripts/release.sh` làm tuần tự: cây làm việc phải sạch → `pnpm typecheck && lint && test` (bỏ bằng `--skip-checks`) → đẩy nhánh hiện tại → đưa vào `main` **chỉ bằng fast-forward** (không `--force`; `main` có commit mới hơn thì dừng để bạn merge trước) → gắn tag có chú thích → đẩy tag → nếu có `--deploy`, SSH vào VPS chạy `deploy/update.sh` (tự sao lưu DB, build khi bản cũ còn chạy, migrate, chuyển bản, tự quay lại nếu lỗi). Không đẩy tới remote nào ngoài `origin`, từ chối khi `docs/share-jobs-doc` bị git theo dõi, và không gắn lại tag đã tồn tại.
+`scripts/release.sh` làm tuần tự: cây làm việc phải sạch → `pnpm typecheck && lint && test` (bỏ bằng `--skip-checks`) → đẩy nhánh hiện tại → đưa vào `main` **chỉ bằng fast-forward** (không `--force`; `main` có commit mới hơn thì dừng để bạn merge trước) → gắn tag có chú thích → đẩy tag → nếu có `--deploy`, SSH vào VPS chạy `deploy/update.sh` (tự sao lưu DB, build khi bản cũ còn chạy, migrate, chuyển bản, tự quay lại nếu lỗi). Không đẩy tới remote nào ngoài `sharejob` (đổi bằng `RELEASE_REMOTE`), từ chối khi `docs/share-jobs-doc` bị git theo dõi, và không gắn lại tag đã tồn tại.
 
-**Repo mà VPS cài từ đó phải là repo nhận tag.** Bộ cài mặc định lấy `schhung1822/sharejob`; `release.sh` mặc định đẩy lên remote `origin`. Nếu `origin` là repo khác, đặt `RELEASE_REMOTE=sharejob` và `DEPLOY_REMOTE=sharejob` (PowerShell: `$env:RELEASE_REMOTE="sharejob"; $env:DEPLOY_REMOTE="sharejob"`), nếu không VPS sẽ báo không thấy tag mới.
+**Repo mà VPS cài từ đó phải là repo nhận tag.** Bộ cài và `release.sh` / `remote-update.sh` đều mặc định dùng repo `schhung1822/sharejob` (remote `sharejob`: `git remote add sharejob https://github.com/schhung1822/sharejob.git` nếu máy chưa có). Dùng repo khác thì đặt `RELEASE_REMOTE` (và `DEPLOY_REMOTE` nếu muốn kiểm tra tag ở remote khác).
 
 Đặt sẵn để khỏi gõ lại (trong `~/.bashrc` hoặc trước lệnh): `DEPLOY_HOST=root@IP_VPS`, `DEPLOY_URL=https://ten-mien` (tự kiểm tra `/api/health` sau khi cập nhật), `DEPLOY_DIR` (mặc định `/opt/ai-cv`), `DEPLOY_SSH_PORT` (mặc định 22). Cần SSH được vào VPS; dùng khoá SSH để khỏi nhập mật khẩu; tài khoản không phải root cần có `sudo`.
 

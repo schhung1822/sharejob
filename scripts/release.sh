@@ -12,12 +12,12 @@
 #             --skip-checks        bỏ typecheck / lint / test (chỉ dùng khi đã chạy xanh ngay trước đó)
 #             --yes                không hỏi xác nhận
 #             --dry-run            không đẩy, không gắn tag, không deploy
-#  Biến môi trường: RELEASE_REMOTE (mặc định origin), RELEASE_MAIN (mặc định main), DEPLOY_HOST, DEPLOY_URL, DEPLOY_DIR...
+#  Biến môi trường: RELEASE_REMOTE (mặc định sharejob), RELEASE_MAIN (mặc định main), DEPLOY_HOST, DEPLOY_URL, DEPLOY_DIR...
 #
 #  Các bước: kiểm tra cây làm việc sạch → typecheck + lint + test → đẩy nhánh hiện tại → đưa vào nhánh chính
 #  (CHỈ fast-forward, không ghi đè, không --force) → gắn tag có chú thích → đẩy tag → (--deploy) cập nhật VPS.
 #  Máy chủ production cập nhật theo TAG (xem README, mục "Phát hành phiên bản"): tag mới là thứ làm bản mới có hiệu lực.
-#  Không bao giờ đẩy lên remote nào khác ngoài RELEASE_REMOTE (chỉ một remote; VPS cài từ repo nào thì đặt RELEASE_REMOTE là remote trỏ tới repo đó, VD sharejob).
+#  Không bao giờ đẩy lên remote nào khác ngoài RELEASE_REMOTE (mặc định remote "sharejob" = repo mà VPS cài và cập nhật từ đó).
 # =============================================================================
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -29,7 +29,7 @@ warn() { printf '%s!%s %s\n' "$c_ylw" "$c_0" "$*"; }
 die()  { printf '%s✗ %s%s\n' "$c_red" "$*" "$c_0" >&2; exit 1; }
 title(){ printf '\n%s%s== %s ==%s\n' "$c_b" "$c_blu" "$*" "$c_0"; }
 
-REMOTE="${RELEASE_REMOTE:-origin}"
+REMOTE="${RELEASE_REMOTE:-sharejob}"
 MAIN="${RELEASE_MAIN:-main}"
 VERSION=""
 BUMP="patch"
@@ -164,7 +164,8 @@ fi
 if [[ -n "$DEPLOY_TO" ]]; then
   title "5. Cập nhật VPS"
   if (( DRY )); then say "  [dry-run] bash deploy/remote-update.sh $DEPLOY_TO $VERSION"; else
-    bash deploy/remote-update.sh "$DEPLOY_TO" "$VERSION"
+    # Kiểm tra tag trên đúng remote vừa đẩy (nếu đã đổi RELEASE_REMOTE)
+    DEPLOY_REMOTE="${DEPLOY_REMOTE:-$REMOTE}" bash deploy/remote-update.sh "$DEPLOY_TO" "$VERSION"
   fi
 else
   title "Bước tiếp theo - cập nhật VPS"
