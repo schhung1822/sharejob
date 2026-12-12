@@ -228,9 +228,12 @@ export function JobMapExplorer({
   ];
 
   return (
-    <div className="grid border-b bg-card lg:h-[calc(100svh-4.75rem)] lg:min-h-[44rem] lg:grid-cols-[26.5rem_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
+    <div
+      data-hide-footer
+      className="isolate grid border-b bg-card lg:-mt-[4.75rem] lg:h-svh lg:min-h-[48rem] lg:grid-cols-[26.5rem_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:border-b-0"
+    >
       {/* 1. Tiêu đề + bộ lọc */}
-      <div className="flex flex-col gap-3 border-b p-4 lg:col-start-1 lg:row-start-1 lg:border-r">
+      <div className="flex flex-col gap-3 border-b p-4 lg:col-start-1 lg:row-start-1 lg:border-r lg:pt-[5.75rem]">
         <div className="flex flex-col gap-0.5">
           <h1 className="text-xl font-semibold tracking-tight">Bản đồ việc làm</h1>
           <p aria-live="polite" className="text-sm text-muted-foreground">
@@ -371,7 +374,7 @@ export function JobMapExplorer({
       <div
         ref={slotRef}
         className={cn(
-          "relative bg-map-sea lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-auto lg:min-h-0",
+          "job-map-slot relative bg-map-sea lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-auto lg:min-h-0",
           mode === "area" ? "h-[66svh] min-h-[24rem]" : "",
         )}
       >
@@ -432,7 +435,7 @@ export function JobMapExplorer({
               ) : null}
             </div>
             {activeJob ? (
-              <div className="absolute top-3 right-3 z-10 flex w-72 max-w-[calc(100%-4.5rem)] flex-col gap-1.5 rounded-2xl border bg-card p-3 shadow-card-hover">
+              <div className="map-top-offset absolute top-3 right-3 z-10 flex w-72 max-w-[calc(100%-4.5rem)] flex-col gap-1.5 rounded-2xl border bg-card p-3 shadow-card-hover">
                 <p className="line-clamp-2 text-sm leading-snug font-semibold">{activeJob.title}</p>
                 <p className="truncate text-xs text-muted-foreground">
                   {activeJob.company} · <span className="font-medium text-primary">{activeJob.salary}</span>

@@ -298,7 +298,7 @@ export function JobStreetMap({
       ) : !ready ? (
         <Skeleton className="absolute inset-0 z-10 rounded-none" aria-hidden />
       ) : null}
-      <div className="absolute top-3 left-3 z-10 flex flex-col overflow-hidden rounded-4xl border bg-card shadow-sm">
+      <div className="map-top-offset absolute top-3 left-3 z-10 flex flex-col overflow-hidden rounded-4xl border bg-card shadow-sm">
         <button
           type="button"
           aria-label="Phóng to bản đồ"
@@ -322,7 +322,7 @@ export function JobStreetMap({
       {tilesDown ? (
         <p
           role="status"
-          className="absolute top-3 left-1/2 z-10 w-max max-w-[70%] -translate-x-1/2 rounded-xl border bg-card px-3 py-1.5 text-center text-xs text-muted-foreground shadow-sm"
+          className="map-top-offset absolute top-3 left-1/2 z-10 w-max max-w-[70%] -translate-x-1/2 rounded-xl border bg-card px-3 py-1.5 text-center text-xs text-muted-foreground shadow-sm"
         >
           Chưa tải được nền bản đồ - các chấm việc làm vẫn đúng vị trí tương đối.
         </p>

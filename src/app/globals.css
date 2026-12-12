@@ -197,7 +197,7 @@
   --color-map-3: var(--map-3);
   --color-map-4: var(--map-4);
   --color-map-5: var(--map-5);
-  --container-page: 85rem;
+  --container-page: 90rem;
   --radius-sm: calc(var(--radius) - 8px);
   --radius-md: calc(var(--radius) - 6px);
   --radius-lg: calc(var(--radius) - 4px);
@@ -335,6 +335,24 @@
     .job-dot {
       transition: none;
     }
+  }
+}
+
+/*
+ * Trang có `data-hide-footer` (bản đồ việc làm) thì ẩn chân trang. Dùng :has nên không cần JavaScript
+ * và tự đúng khi chuyển trang không tải lại.
+ */
+body:has([data-hide-footer]) footer {
+  display: none;
+}
+
+/*
+ * Bản đồ việc làm trên màn rộng tràn lên sát mép trên, thanh đầu trang (cao 4.75rem) nổi phía trên:
+ * các nút và hộp nổi trên bản đồ (class map-top-offset) phải nằm dưới thanh đó, trừ khi đang toàn màn hình.
+ */
+@media (min-width: 64rem) {
+  .job-map-slot:not(:fullscreen) .map-top-offset {
+    top: 5.5rem;
   }
 }
 

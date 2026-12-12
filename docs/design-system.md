@@ -40,7 +40,8 @@ Chia ba khu theo người xem, khai báo ở `src/lib/audience.ts`: **Ứng viê
 
 - Thanh đầu trang (`PublicHeader`): thanh nổi `glass` bo `rounded-3xl`, cao 56px (64px từ 768px), cách mép 8-16px, dính trên cùng. Thứ tự: logo (dưới 400px chỉ biểu tượng) · nút chuyển khu · menu của khu (từ 1280px, hẹp hơn thì vào menu ☰) · Đăng nhập · một nút `brand` riêng của khu.
 - Nút chuyển khu: `nav` tên "Bạn là", khu đang xem nền `--primary` và có `aria-current`. Dưới 1024px nó xuống hàng riêng ngay dưới thanh; dưới 375px chữ và đệm thu nhỏ để ba mục không tràn.
-- Nội dung tối đa 1360px: class `max-w-page` (`--container-page: 85rem`), lề `px-3 md:px-4`.
+- Nội dung tối đa 1440px: class `max-w-page` (`--container-page: 90rem`), lề `px-3 md:px-4`.
+- Trang bản đồ việc làm là ngoại lệ: từ 1024px tràn hết bề ngang và chiều cao màn hình, thanh đầu trang nổi kính ngay trên bản đồ, không chân trang. Trang nào cần ẩn chân trang thì đặt `data-hide-footer` ở phần tử gốc của trang.
 - Khối dựng trang giới thiệu nằm ở `components/landing/`: `Section`, `SectionHeading` (nhãn `Eyebrow` + h2), `Steps`, `Faq` (`<details>`), `CtaBand`.
 - Nền đầu trang: cả ba khu dùng `HeroTiles` (`landing/glass-tiles.tsx`, WebGL tự viết): gạch lớn trắng xám (bản tối: xám đen), vài ô có bóng xanh xám đổ từ một cạnh, ô gần con trỏ nhô lên; gạch to ở trên, tan vào nền trang ở dưới. Không pha màu thương hiệu vào nền, không bọc khối đầu trong khung. Lấy ý tưởng từ Spectral Tiles của React Bits Pro nhưng không dùng mã của họ (bản đó cần license trả phí). Khối kêu gọi cuối trang (`CtaBand`) dùng cùng nền gạch nhưng lật lại (gạch to sát chân trang, đứng yên), tràn hết bề ngang, nối thẳng xuống chân trang; chỉ đặt làm khối cuối trang. Logo ở chân trang là bản tô trắng (`Logo white`), không bọc khung.
 - Tiêu đề lớn gồm hai vế, vế sau tô màu nhấn. Chữ tô gradient phải là phần tử inline (xuống dòng bằng `<br />`): đặt `display: block` thì nền chỉ phủ hết chiều cao dòng và cắt mất dấu nặng.
@@ -90,6 +91,10 @@ Chuyển động chỉ để dẫn mắt, không mang thông tin: tắt hết th
 - **Cộng tác viên**: đầu trang ghi rõ "Sắp ra mắt", bên phải là `CommissionCalculator` (React Bits SpotlightCard, Counter, ElasticSlider: số tiền lăn trên khung ghi xanh có nhân vật 3D, chọn hạng dạng nút liền, thanh kéo co giãn, hai thẻ bay quanh như hai khu kia; ghi "Mức dự kiến" và "Hình minh hoạ") → ai hợp làm (`Personas`) → các bước → một ví dụ từ đầu đến cuối (`PlacementStory`) → bậc hạng (`RankLadder`) → ai lo việc gì (`Duties`) → quy tắc bảo vệ ứng viên → hỏi đáp → khối kêu gọi. Không có ô nào thu dữ liệu.
 - Hình minh hoạ giao diện vẽ bằng HTML/SVG (`cv-folder.tsx`, `applicant-board.tsx`), luôn có chú thích "Hình minh hoạ", dùng tên chung chung, không mượn thương hiệu thật, không ảnh người thật.
 - **Mọi con số phải đếm từ dữ liệu đang hiển thị** hoặc lấy từ Admin › Cài đặt. Không đặt số liệu quảng bá, lời nhận xét hay logo khách hàng tự nghĩ ra.
+
+### Trang 404
+
+`NotFoundView`: nền gạch đứng yên, tiêu đề, và thư mục Folder Float (React Bits) mở sẵn với các trang gợi ý trôi lơ lửng phía trên, kéo thả được, bấm hoặc Enter để chuyển trang. Màu thư mục xanh lá đậm của thương hiệu, thẻ trắng. Hai nút phụ: Về trang chủ, Xem việc làm.
 
 ### Chân trang công khai (`PublicFooter`)
 

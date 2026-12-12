@@ -174,6 +174,23 @@ test.describe("Trang việc làm", () => {
     );
   });
 
+  test("trang không tìm thấy: gợi ý trang trong thư mục, chọn bằng bàn phím thì chuyển trang", async ({ page }) => {
+    const response = await page.goto("/trang-khong-ton-tai");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Không tìm thấy");
+    // Vẫn có thanh đầu trang và chân trang như mọi trang công khai
+    await expect(page.getByRole("banner")).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toBeAttached();
+    const folder = page.getByRole("button", { name: /Có thể bạn quan tâm/ });
+    await expect(folder).toHaveAttribute("aria-expanded", "true");
+    // Các thẻ trôi lơ lửng nên không chờ "đứng yên" để bấm: tới thẻ bằng bàn phím rồi Enter
+    const suggestion = page.getByRole("button", { name: "Bản đồ việc làm" });
+    await expect(suggestion).toBeVisible();
+    await suggestion.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/ban-do-viec-lam$/);
+  });
+
   test("trang giới thiệu tạo CV bằng AI nằm ở /cv-ai", async ({ page }) => {
     await page.goto("/cv-ai");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
