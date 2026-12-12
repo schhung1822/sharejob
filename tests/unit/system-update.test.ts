@@ -395,6 +395,9 @@ rm -rf "$T"
   return spawnSync(BASH!, ["-c", script], { input: lf("deploy/update.sh"), encoding: "utf8" }).stdout;
 }
 
+// Hai test dưới chạy bash thật trên kho git tạm: trên Windows mất vài giây, quá 5 giây mặc định khi cả bộ test chạy song song
+const SLOW = 40_000;
+
 describe("deploy/update.sh", () => {
   it.skipIf(!hasBash)("cú pháp bash hợp lệ (bash -n) - update.sh và install.sh", () => {
     for (const f of ["deploy/update.sh", "deploy/install.sh"]) {
@@ -414,17 +417,22 @@ describe("deploy/update.sh", () => {
       expect(out).toContain("HEAD=c3");
       expect(out).toContain("TAGS=v1.0.0 \n");
     },
+    SLOW,
   );
 
-  it.skipIf(!hasBash)("từ chối tag sai định dạng và tag không tồn tại", () => {
-    const bad = runUpdateScenario("", "main");
-    expect(bad).toContain("Tag không hợp lệ");
-    expect(bad).toContain("EXIT=1");
-    const missing = runUpdateScenario("", "", "UPDATE_REF=v9.9.9");
-    expect(missing).toContain("Không tìm thấy tag v9.9.9");
-    expect(missing).toContain("EXIT=1");
-    expect(missing).toContain("HEAD=c3");
-  });
+  it.skipIf(!hasBash)(
+    "từ chối tag sai định dạng và tag không tồn tại",
+    () => {
+      const bad = runUpdateScenario("", "main");
+      expect(bad).toContain("Tag không hợp lệ");
+      expect(bad).toContain("EXIT=1");
+      const missing = runUpdateScenario("", "", "UPDATE_REF=v9.9.9");
+      expect(missing).toContain("Không tìm thấy tag v9.9.9");
+      expect(missing).toContain("EXIT=1");
+      expect(missing).toContain("HEAD=c3");
+    },
+    SLOW,
+  );
 
   it("fetch tag bằng refspec tường minh (để --prune xoá được tag)", () => {
     expect(lf("deploy/update.sh")).toContain(`"+refs/tags/*:refs/tags/*"`);
