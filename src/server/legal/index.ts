@@ -71,12 +71,18 @@ export const needsReconsent = cache(async (userId: string) => {
   return out;
 });
 
+/**
+ * Ghi một lần đồng ý / rút đồng ý. `doc.contentHash` thường là mã băm của văn bản; với đồng ý gắn với một câu cụ thể
+ * (vd chia sẻ CV khi ứng tuyển) thì là mã băm của chính câu đó. `refId` = đối tượng mà sự đồng ý gắn với (id hồ sơ ứng
+ * tuyển, id tin tuyển dụng...) để sau này chứng minh được "đồng ý cho việc gì".
+ */
 export async function recordConsent(
   userId: string,
   type: ConsentType,
   granted: boolean,
   doc?: { version: string; contentHash: string } | null,
   tx: Pick<typeof db, "consentRecord"> = db,
+  refId?: string,
 ) {
   const meta = await requestMeta();
   return tx.consentRecord.create({
@@ -87,6 +93,7 @@ export async function recordConsent(
       granted,
       documentVersion: doc?.version ?? null,
       contentHash: doc?.contentHash ?? null,
+      refId: refId ?? null,
       ip: meta.ip,
       userAgent: meta.userAgent,
     },

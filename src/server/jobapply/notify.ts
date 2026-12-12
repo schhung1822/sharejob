@@ -1,0 +1,145 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { STATUS_NOTICE_TEXT, STATUS_NOTIFY_STATUSES, type ApplicationStatusKey } from "@/lib/job-application";
+import { resumeHref } from "@/lib/resume-path";
+import { errorSummary } from "@/lib/utils";
+import { appBaseUrl } from "@/server/mcp/url";
+import { sendTransactional } from "@/server/messaging/transactional";
+import { hitRateLimit } from "@/server/rate-limit";
+import { getSetting } from "@/server/settings";
+
+/**
+ * Email giao dịch quanh hồ sơ ứng tuyển. Không email nào mang tên, email, số điện thoại hay nội dung hồ sơ của ứng viên,
+ * và không mang ghi chú của doanh nghiệp (ghi chú chỉ hiện trong tài khoản): chỉ tên vị trí, tên công ty, trạng thái và link.
+ * Mẫu sửa ở Admin › Mẫu tin (application_received, application_status, application_withdrawn).
+ * Mọi hàm gửi KHÔNG BAO GIỜ ném lỗi: gửi lỗi không được làm hỏng thao tác nộp, đổi trạng thái hay rút hồ sơ.
+ */
+
+const ONE_LINE = (text: string) => text.replace(/\s+/g, " ").trim();
+const HOUR_MS = 3_600_000;
+
+/** Thuần (không DB): khoá mẫu và biến của từng loại email. `base` = địa chỉ gốc website, không có "/" cuối. */
+export type ApplicationNotice =
+  | { kind: "received"; postingId: string; title: string }
+  | { kind: "status"; title: string; company: string; status: ApplicationStatusKey }
+  | { kind: "withdrawn"; postingId: string; title: string };
+
+export function applicationNoticeMessage(
+  base: string,
+  notice: ApplicationNotice,
+): {
+  key: "application_received" | "application_status" | "application_withdrawn";
+  vars: Record<string, string>;
+} | null {
+  if (notice.kind === "status") {
+    const statusText = STATUS_NOTICE_TEXT[notice.status];
+    if (!statusText) return null;
+    return {
+      key: "application_status",
+      vars: {
+        jobTitle: ONE_LINE(notice.title),
+        company: ONE_LINE(notice.company),
+        statusText,
+        link: `${base}${resumeHref("/app/ung-tuyen")}`,
+      },
+    };
+  }
+  return {
+    key: notice.kind === "received" ? "application_received" : "application_withdrawn",
+    vars: {
+      jobTitle: ONE_LINE(notice.title),
+      link: `${base}${resumeHref(`/app/tin-tuyen-dung/${notice.postingId}/ho-so`)}`,
+    },
+  };
+}
+
+async function send(userId: string, notice: ApplicationNotice) {
+  const message = applicationNoticeMessage(await appBaseUrl(), notice);
+  if (message) await sendTransactional(userId, message.key, message.vars);
+}
+
+/**
+ * Báo người đăng có hồ sơ mới: chỉ khi doanh nghiệp đã xác minh (xem được hồ sơ), tài khoản còn hoạt động, cài đặt bật,
+ * và tối đa một email mỗi giờ cho mỗi tin (đánh dấu nguyên tử trong DB nên nhiều hồ sơ cùng lúc chỉ gửi một email).
+ */
+export async function notifyEmployerOfApplication(postingId: string, now: Date = new Date()): Promise<void> {
+  try {
+    if (!(await getSetting("jobs")).applicationNotifyEmployer) return;
+    const posting = await db.jobPosting.findUnique({
+      where: { id: postingId },
+      select: {
+        title: true,
+        employer: { select: { ownerId: true, verifiedAt: true, owner: { select: { status: true } } } },
+      },
+    });
+    if (!posting || posting.employer.verifiedAt === null || posting.employer.owner.status !== "ACTIVE") return;
+    const claimed = await db.jobPosting.updateMany({
+      where: {
+        id: postingId,
+        OR: [{ lastApplicationNoticeAt: null }, { lastApplicationNoticeAt: { lt: new Date(now.getTime() - HOUR_MS) } }],
+      },
+      data: { lastApplicationNoticeAt: now },
+    });
+    if (!claimed.count) return;
+    await send(posting.employer.ownerId, { kind: "received", postingId, title: posting.title });
+  } catch (e) {
+    console.error("[jobapply] không gửi được email báo hồ sơ mới:", errorSummary(e));
+  }
+}
+
+/**
+ * Báo ứng viên khi doanh nghiệp chuyển hồ sơ sang trạng thái có ý nghĩa (rút gọn, phỏng vấn, đề nghị, nhận việc, chưa phù
+ * hợp). "Đã xem" không báo (tự động). Tối đa 5 email mỗi hồ sơ mỗi ngày để doanh nghiệp bấm qua lại không làm phiền ứng viên.
+ */
+export async function notifyApplicantOfStatus(
+  application: { id: string; applicantId: string; postingTitle: string; companyName: string },
+  status: ApplicationStatusKey,
+): Promise<void> {
+  try {
+    if (!STATUS_NOTIFY_STATUSES.includes(status)) return;
+    if (!(await getSetting("jobs")).applicationNotifyCandidate) return;
+    const user = await db.user.findUnique({ where: { id: application.applicantId }, select: { status: true } });
+    if (!user || user.status !== "ACTIVE") return;
+    const quota = await hitRateLimit(`apply-status:${application.id}`, "day", 5);
+    if (!quota.ok) return;
+    await send(application.applicantId, {
+      kind: "status",
+      title: application.postingTitle,
+      company: application.companyName,
+      status,
+    });
+  } catch (e) {
+    console.error("[jobapply] không gửi được email báo trạng thái hồ sơ:", errorSummary(e));
+  }
+}
+
+/**
+ * Báo người đăng khi ứng viên rút hồ sơ (hoặc xoá tài khoản) SAU KHI họ đã mở xem hoặc tải CV: nhắc xoá bản đã tải về hoặc
+ * lưu riêng (Điều khoản mục 4b.7). Chưa mở thì không có gì để xoá nên không báo.
+ */
+export async function notifyEmployerOfWithdrawal(postingId: string): Promise<void> {
+  try {
+    const posting = await db.jobPosting.findUnique({
+      where: { id: postingId },
+      select: { title: true, employer: { select: { ownerId: true, owner: { select: { status: true } } } } },
+    });
+    if (!posting || posting.employer.owner.status !== "ACTIVE") return;
+    await send(posting.employer.ownerId, { kind: "withdrawn", postingId, title: posting.title });
+  } catch (e) {
+    console.error("[jobapply] không gửi được email báo ứng viên rút hồ sơ:", errorSummary(e));
+  }
+}
+
+export type WithdrawalNotice = { postingId: string };
+
+/**
+ * Trước khi xoá tài khoản ứng viên: các tin mà doanh nghiệp đã mở xem hoặc tải hồ sơ của họ (hồ sơ còn hiệu lực).
+ * Gọi TRƯỚC khi xoá (hồ sơ bị xoá theo tài khoản), gửi bằng `notifyEmployerOfWithdrawal` SAU khi xoá xong.
+ */
+export async function postingsWithOpenedApplications(applicantId: string): Promise<WithdrawalNotice[]> {
+  const rows = await db.jobApplication.findMany({
+    where: { applicantId, status: { not: "WITHDRAWN" }, accesses: { some: {} } },
+    select: { postingId: true },
+  });
+  return [...new Set(rows.map((r) => r.postingId))].map((postingId) => ({ postingId }));
+}

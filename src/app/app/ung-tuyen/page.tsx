@@ -1,0 +1,143 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Briefcase01Icon, FileViewIcon, SentIcon } from "@hugeicons/core-free-icons";
+import { ToneBadge } from "@/app/admin/_components/ui";
+import { Icon } from "@/components/icon";
+import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { formatDateTime, formatRelative } from "@/lib/format";
+import { APPLICATION_STATUS_LABELS, APPLICATION_STATUS_TONES, APPLICATION_WITHDRAW_NOTE } from "@/lib/job-application";
+import { requireUser } from "@/server/auth/session";
+import { listOwnApplications } from "@/server/jobapply/repo";
+import { getSetting } from "@/server/settings";
+import { WithdrawButton } from "./withdraw-button";
+
+export const metadata = { title: "Việc đã ứng tuyển" };
+export const dynamic = "force-dynamic";
+
+/** Hồ sơ ứng viên đã nộp qua sharejob.vn: trạng thái, xem lại bản CV đã gửi, rút hồ sơ. */
+export default async function MyApplicationsPage() {
+  const viewer = await requireUser();
+  const [cfg, site, applications] = await Promise.all([
+    getSetting("jobs"),
+    getSetting("site"),
+    listOwnApplications(viewer.id),
+  ]);
+  const reportEmail = site.supportEmail.trim() || null;
+  // Chưa mở tính năng và chưa có hồ sơ nào thì không có gì để xem
+  if (!cfg.applicationsEnabled && applications.length === 0) redirect("/app");
+  return (
+    <>
+      <PageHeader
+        title="Việc đã ứng tuyển"
+        description="Theo dõi hồ sơ bạn đã nộp qua sharejob.vn, xem lại bản CV đã gửi và rút hồ sơ khi cần."
+        action={
+          <PrimaryLink href="/viec-lam" icon={Briefcase01Icon}>
+            Tìm việc làm
+          </PrimaryLink>
+        }
+      />
+      {!cfg.applicationsEnabled ? (
+        <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+          Hiện sharejob.vn tạm ngừng nhận hồ sơ mới. Bạn vẫn xem và rút được các hồ sơ đã nộp.
+        </p>
+      ) : null}
+      {applications.length === 0 ? (
+        <section className="rounded-2xl border bg-card">
+          <EmptyState
+            icon={SentIcon}
+            title="Bạn chưa nộp hồ sơ nào"
+            description='Mở một tin có nút "Ứng tuyển qua sharejob.vn", chọn CV bạn đã tạo rồi nộp.'
+            action={
+              <Button asChild variant="brand" size="lg">
+                <Link href="/viec-lam" prefetch={false}>
+                  Xem việc làm
+                </Link>
+              </Button>
+            }
+          />
+        </section>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {applications.map((a) => (
+            <li key={a.id} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 md:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <h2 className="text-base font-semibold break-words">{a.posting.title}</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {a.posting.company} · Nộp {formatDateTime(a.createdAt)}
+                    {a.cvTitle ? <> · CV &quot;{a.cvTitle}&quot;</> : null}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <ToneBadge tone={APPLICATION_STATUS_TONES[a.status]}>{APPLICATION_STATUS_LABELS[a.status]}</ToneBadge>
+                  {a.status !== "SUBMITTED" ? (
+                    <span className="text-xs text-muted-foreground">Cập nhật {formatRelative(a.statusAt)}</span>
+                  ) : null}
+                </div>
+              </div>
+              {a.statusNote && a.status !== "WITHDRAWN" ? (
+                <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm">
+                  <span className="font-medium">Ghi chú từ nhà tuyển dụng:</span> {a.statusNote}
+                  {reportEmail ? (
+                    <>
+                      {" "}
+                      <a
+                        href={`mailto:${reportEmail}?subject=${encodeURIComponent(`Báo cáo ghi chú hồ sơ: ${a.id}`)}`}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Báo cáo ghi chú này
+                      </a>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+              {a.status !== "WITHDRAWN" && (a.viewedAt || a.downloads > 0) ? (
+                <p className="text-sm text-muted-foreground">
+                  Nhà tuyển dụng đã mở xem CV của bạn
+                  {a.viewedAt ? ` lúc ${formatDateTime(a.viewedAt)}` : ""}
+                  {a.downloads > 0 ? ` và đã bấm tải CV ${a.downloads} lần` : ""}.
+                </p>
+              ) : null}
+              {a.message ? (
+                <p className="line-clamp-3 text-sm text-muted-foreground">
+                  <span className="font-medium text-foreground">Lời nhắn của bạn:</span> {a.message}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                {a.hasFile ? (
+                  <Button asChild variant="outline" size="sm">
+                    <a href={`/api/ung-tuyen/${a.id}/pdf?xem=1`} target="_blank" rel="noopener">
+                      <Icon icon={FileViewIcon} /> Xem CV đã gửi
+                    </a>
+                  </Button>
+                ) : null}
+                {a.posting.visible ? (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/viec-lam/${a.posting.slug}`} prefetch={false}>
+                      Xem tin
+                    </Link>
+                  </Button>
+                ) : null}
+                {a.status !== "WITHDRAWN" ? (
+                  <WithdrawButton id={a.id} title={a.posting.title} company={a.posting.company} />
+                ) : a.posting.visible && cfg.applicationsEnabled ? (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/app/ung-tuyen/${a.posting.slug}`} prefetch={false}>
+                      Nộp lại
+                    </Link>
+                  </Button>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="px-1 text-sm text-muted-foreground">
+        Bản CV đã gửi là bản chụp lúc nộp, không đổi khi bạn sửa hoặc xoá CV gốc. sharejob.vn giữ bản đã gửi khi tin còn
+        hiển thị và tối đa {cfg.retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn, rồi xoá. Bạn rút hồ sơ
+        bất cứ lúc nào. {APPLICATION_WITHDRAW_NOTE}
+      </p>
+    </>
+  );
+}

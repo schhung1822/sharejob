@@ -7,6 +7,10 @@ import type { PrismaClient } from "@prisma/client";
  * {{jobTitle}} tên vị trí; {{link}} = trang tin công khai (đã duyệt) hoặc trang sửa tin (bị từ chối / gỡ);
  * {{deadline}} ngày hết hạn hiển thị (chỉ job_approved); {{reason}} lý do của người duyệt và {{statusText}}
  * ("chưa được duyệt" hoặc "đã được gỡ khỏi trang việc làm") - chỉ job_rejected.
+ * Hồ sơ ứng tuyển qua sharejob.vn (xem src/server/jobapply/notify.ts): application_received (báo người đăng có hồ sơ mới,
+ * {{jobTitle}} {{link}}), application_status (báo ứng viên khi doanh nghiệp đổi trạng thái: {{jobTitle}} {{company}}
+ * {{statusText}} {{link}}), application_withdrawn (báo người đăng khi ứng viên rút hồ sơ sau khi họ đã mở xem: {{jobTitle}} {{link}}).
+ * Không mẫu nào chứa tên, email hay nội dung hồ sơ của ứng viên.
  * Mẫu mới thêm vào đây chỉ vào CSDL khi chạy `pnpm db:seed` (mẫu đã có không bị ghi đè, admin sửa tự do ở Admin › Mẫu tin).
  */
 const button = (label: string) =>
@@ -98,6 +102,35 @@ ${button("Xem tin")}
 <p>Bạn sửa tin theo góp ý rồi gửi lại, tin sẽ được xem xét lại.</p>
 ${button("Sửa tin")}
 <p style="color:#6f6461;font-size:13px;">Nếu bạn thấy có nhầm lẫn, hãy trả lời email này để chúng tôi kiểm tra.</p>`,
+  },
+  {
+    key: "application_received",
+    name: "Có hồ sơ ứng tuyển mới",
+    subject: 'Có hồ sơ mới cho tin "{{jobTitle}}"',
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Tin tuyển dụng <strong>{{jobTitle}}</strong> của bạn vừa nhận hồ sơ qua {{siteName}}.</p>
+<p>Bạn mở hộp thư hồ sơ để xem CV và cập nhật trạng thái cho ứng viên.</p>
+${button("Xem hồ sơ")}
+<p style="color:#6f6461;font-size:13px;">Chúng tôi gộp thông báo: tối đa một email mỗi giờ cho mỗi tin. Hồ sơ là dữ liệu cá nhân của ứng viên - bạn chỉ dùng để xét tuyển cho đúng tin này.</p>`,
+  },
+  {
+    key: "application_status",
+    name: "Hồ sơ ứng tuyển có trạng thái mới",
+    subject: "Hồ sơ của bạn tại {{company}}: {{statusText}}",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Hồ sơ ứng tuyển vị trí <strong>{{jobTitle}}</strong> tại <strong>{{company}}</strong> của bạn {{statusText}}.</p>
+<p>Bạn xem chi tiết và ghi chú từ nhà tuyển dụng (nếu có) trong tài khoản.</p>
+${button("Xem hồ sơ của tôi")}
+<p style="color:#6f6461;font-size:13px;">Trạng thái và ghi chú do nhà tuyển dụng cập nhật, chúng tôi không kiểm chứng. Bạn không phải trả khoản phí nào để ứng tuyển - nếu bị yêu cầu đặt cọc hay đóng tiền, đừng chuyển và báo cho chúng tôi.</p>`,
+  },
+  {
+    key: "application_withdrawn",
+    name: "Ứng viên đã rút hồ sơ",
+    subject: 'Một ứng viên đã rút hồ sơ khỏi tin "{{jobTitle}}"',
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Một ứng viên đã rút hồ sơ khỏi tin <strong>{{jobTitle}}</strong> trên {{siteName}}. Bản CV đã gửi được xoá khỏi hệ thống của chúng tôi.</p>
+<p>Nếu bạn đã tải CV đó về hoặc lưu ở nơi khác, hãy xoá bản đó và không dùng thêm, đúng cam kết trong Điều khoản dịch vụ (mục 4b.7).</p>
+${button("Xem hộp thư hồ sơ")}`,
   },
   {
     key: "email_otp",

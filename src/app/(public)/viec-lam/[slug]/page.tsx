@@ -25,13 +25,24 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function JobDetailPage({ params }: { params: Params }) {
   const job = await getJobBySlug((await params).slug);
   if (!job) notFound();
-  const [related, sample, site] = await Promise.all([getRelatedJobs(job, 4), jobsAreSample(), getSetting("site")]);
+  const [related, sample, site, jobsCfg] = await Promise.all([
+    getRelatedJobs(job, 4),
+    jobsAreSample(),
+    getSetting("site"),
+    getSetting("jobs"),
+  ]);
   return (
     <>
       {sample ? null : (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonForScript(jobPostingJsonLd(job)) }} />
       )}
-      <JobDetailView job={job} related={related} sample={sample} reportEmail={site.supportEmail.trim() || null} />
+      <JobDetailView
+        job={job}
+        related={related}
+        sample={sample}
+        reportEmail={site.supportEmail.trim() || null}
+        applyOnline={jobsCfg.applicationsEnabled && job.acceptApplications}
+      />
     </>
   );
 }

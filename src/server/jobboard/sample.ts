@@ -1058,6 +1058,7 @@ export function buildSampleJobs(catalog: { provinces: ProvinceOption[]; fields: 
       requirements,
       benefits: sample(BENEFITS, 4 + Math.floor(random() * 2)),
       workingTime: type === "part-time" ? "Linh hoạt, tối thiểu 20 giờ mỗi tuần" : pick(WORKING_TIMES),
+      acceptApplications: false,
     });
   }
   return jobs.sort((a, b) => b.postedAt.localeCompare(a.postedAt));

@@ -15,7 +15,9 @@ import {
 } from "@/lib/jobboard";
 import { importedLogo } from "@/server/jobboard/imported";
 
-export type PostingRow = JobPosting & { employer: Pick<Employer, "slug" | "name"> };
+export type PostingRow = JobPosting & {
+  employer: Pick<Employer, "slug" | "name" | "taxCode" | "legalName" | "verifiedAt">;
+};
 
 const asLevel = (v: string): JobLevel => ((JOB_LEVELS as readonly string[]).includes(v) ? (v as JobLevel) : "junior");
 const asType = (v: string): JobType => ((JOB_TYPES as readonly string[]).includes(v) ? (v as JobType) : "full-time");
@@ -65,6 +67,8 @@ export function postingToJob(
     workingTime: p.workingTime,
     address: p.address,
     apply: { email: decryptOptional(p.applyEmailEnc), url: p.applyUrl },
+    // Chỉ doanh nghiệp đã được xác minh mới nhận hồ sơ qua sharejob.vn (cùng điều kiện với `canApply`)
+    acceptApplications: p.acceptApplications && p.employer.verifiedAt !== null,
   };
 }
 
@@ -93,6 +97,11 @@ export function postingToForm(p: PostingRow): JobPostingForm {
     sourceUrl: p.sourceUrl,
     applyEmail: decryptOptional(p.applyEmailEnc) ?? "",
     applyUrl: p.applyUrl ?? "",
+    acceptApplications: p.acceptApplications,
+    // Mỗi lần gửi tin phải xác nhận lại cam kết (như ô xác nhận quyền đăng tin)
+    receiverDuty: false,
+    taxCode: p.employer.taxCode ?? "",
+    legalName: p.employer.legalName ?? "",
     confirmed: false,
     publicConsent: false,
   };

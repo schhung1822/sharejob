@@ -5,7 +5,15 @@
 export const RESUME_COOKIE = "aicv_next";
 export const RESUME_MAX_AGE = 15 * 60;
 
-const ALLOWED = [/^\/app\/tin-tuyen-dung\/moi$/, /^\/app\/tao-cv(\?viec=[a-z0-9-]{1,140})?$/, /^\/app\/cham-cv$/];
+const ALLOWED = [
+  /^\/app\/tin-tuyen-dung\/moi$/,
+  /^\/app\/tao-cv(\?viec=[a-z0-9-]{1,140})?$/,
+  /^\/app\/cham-cv$/,
+  /^\/app\/ung-tuyen\/[a-z0-9-]{1,140}$/,
+  // Link trong email giao dịch về hồ sơ ứng tuyển (notify.ts): hộp thư của một tin và trang Việc đã ứng tuyển
+  /^\/app\/tin-tuyen-dung\/[a-z0-9]{10,40}\/ho-so$/,
+  /^\/app\/ung-tuyen$/,
+];
 
 export function safeResumePath(path: string | null | undefined): string | null {
   return path && ALLOWED.some((re) => re.test(path)) ? path : null;

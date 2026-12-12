@@ -65,17 +65,50 @@ function BulletList({ items }: { items: string[] }) {
   );
 }
 
-/** Cách nộp hồ sơ do nhà tuyển dụng công bố. sharejob.vn không nhận hồ sơ thay họ. */
-function HowToApply({ job, reportEmail }: { job: Job; reportEmail: string | null }) {
-  const apply = job.apply!;
+/**
+ * Cách nộp hồ sơ do nhà tuyển dụng công bố (email, đường dẫn) và, khi tin nhận hồ sơ qua sharejob.vn, lối nộp ngay trên
+ * trang. Với tin không bật nhận hồ sơ trực tuyến, sharejob.vn không nhận hồ sơ thay doanh nghiệp.
+ */
+function HowToApply({
+  job,
+  reportEmail,
+  applyHref,
+}: {
+  job: Job;
+  reportEmail: string | null;
+  /** Đường dẫn nộp hồ sơ qua sharejob.vn; null = tin này không nhận hồ sơ trực tuyến */
+  applyHref: string | null;
+}) {
+  const apply = job.apply ?? { email: null, url: null };
   const company = job.company.name;
   const reportHref = reportEmail
     ? `mailto:${reportEmail}?subject=${encodeURIComponent(`Báo cáo tin tuyển dụng: ${job.slug}`)}`
     : null;
   return (
     <section id="ung-tuyen" className="scroll-mt-24">
-      <Panel title="Cách ứng tuyển" description={`Bạn gửi hồ sơ trực tiếp cho ${company}.`}>
+      <Panel
+        title="Cách ứng tuyển"
+        description={
+          applyHref
+            ? apply.email || apply.url
+              ? `Bạn nộp hồ sơ ngay trên sharejob.vn hoặc gửi trực tiếp cho ${company}.`
+              : `Bạn nộp hồ sơ ngay trên sharejob.vn, ${company} sẽ nhận hồ sơ của bạn.`
+            : `Bạn gửi hồ sơ trực tiếp cho ${company}.`
+        }
+      >
         <div className="flex flex-col gap-3 text-[15px]">
+          {applyHref ? (
+            <p className="flex gap-2.5">
+              <Icon icon={SentIcon} size={18} className="mt-1 shrink-0 text-muted-foreground" />
+              <span className="min-w-0">
+                Chọn một CV bạn đã tạo rồi nộp tại{" "}
+                <a href={applyHref} className="font-medium text-primary hover:underline">
+                  Ứng tuyển qua sharejob.vn
+                </a>
+                . Bạn đăng nhập, xem rõ thông tin được chia sẻ rồi mới bấm nộp.
+              </span>
+            </p>
+          ) : null}
           {apply.email ? (
             <p className="flex gap-2.5">
               <Icon icon={Mail01Icon} size={18} className="mt-1 shrink-0 text-muted-foreground" />
@@ -130,14 +163,19 @@ export function JobDetailView({
   related,
   sample,
   reportEmail = null,
+  applyOnline = false,
 }: {
   job: Job;
   related: JobSummary[];
   sample: boolean;
   /** Hộp thư nhận báo cáo tin vi phạm. */
   reportEmail?: string | null;
+  /** Tin nhận hồ sơ qua sharejob.vn VÀ công tắc tổng jobs.applicationsEnabled đang bật (trang quyết định, không phải tin minh hoạ). */
+  applyOnline?: boolean;
 }) {
   const expired = new Date(job.deadline).getTime() < Date.now();
+  const applyHref = applyOnline && !expired && !sample ? resumeHref(`/app/ung-tuyen/${job.slug}`) : null;
+  const hasExternalApply = Boolean(job.apply && (job.apply.email || job.apply.url));
 
   const info: Array<[string, React.ReactNode]> = [
     ["Cấp bậc", JOB_LEVEL_LABELS[job.level]],
@@ -223,7 +261,20 @@ export function JobDetailView({
           />
         </dl>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          {job.apply ? (
+          {applyHref ? (
+            <>
+              <Button asChild variant="brand" size="lg" className="h-11 px-6 text-base">
+                <a href={applyHref}>
+                  <Icon icon={SentIcon} /> Ứng tuyển qua sharejob.vn
+                </a>
+              </Button>
+              {hasExternalApply ? (
+                <Button asChild variant="outline" size="lg" className="h-11 px-5 text-base">
+                  <a href="#ung-tuyen">Cách ứng tuyển khác</a>
+                </Button>
+              ) : null}
+            </>
+          ) : hasExternalApply ? (
             <Button asChild variant="brand" size="lg" className="h-11 px-6 text-base">
               <a href="#ung-tuyen">
                 <Icon icon={SentIcon} /> Xem cách ứng tuyển
@@ -268,7 +319,9 @@ export function JobDetailView({
               <BulletList items={job.benefits} />
             </Panel>
           ) : null}
-          {job.apply ? <HowToApply job={job} reportEmail={reportEmail} /> : null}
+          {hasExternalApply || applyHref ? (
+            <HowToApply job={job} reportEmail={reportEmail} applyHref={applyHref} />
+          ) : null}
           <Panel title="Nơi làm việc và thời gian">
             <ul className="flex flex-col gap-3 text-[15px]">
               <li className="flex gap-2.5">

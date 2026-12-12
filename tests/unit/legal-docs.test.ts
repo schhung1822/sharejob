@@ -61,14 +61,16 @@ describe("văn bản pháp lý mặc định (docs/legal)", () => {
     for (const f of SEEDED) expect(files.has(f)).toBe(true);
   });
 
-  it("Điều khoản và Chính sách bảo mật nêu việc đăng tin tuyển dụng và không gửi hồ sơ cho nhà tuyển dụng", () => {
+  it("Điều khoản và Chính sách bảo mật nêu việc đăng tin, ứng tuyển qua web và chỉ chuyển CV khi ứng viên chủ động nộp", () => {
     const terms = readFileSync(join(DIR, "terms-of-service.md"), "utf8");
     const privacy = readFileSync(join(DIR, "privacy-policy.md"), "utf8");
     expect(terms).toContain("## 4b. Đăng tin tuyển dụng");
-    expect(terms).toMatch(/không gửi CV hoặc hồ sơ của bạn cho nhà tuyển dụng/);
+    expect(terms).toContain("## 4c. Ứng tuyển qua {{site.name}}");
+    expect(terms).toMatch(/không tự gửi CV hay hồ sơ của bạn cho nhà tuyển dụng/);
     expect(terms).not.toMatch(/Dịch vụ \*\*không\*\* phải dịch vụ việc làm/);
     expect(privacy).toMatch(/Tin tuyển dụng \(khi bạn đăng tin\)/);
     expect(privacy).toContain("{{jobs.retentionDays}}");
+    expect(privacy).toMatch(/Hồ sơ ứng tuyển \(khi bạn nộp hồ sơ qua sharejob\.vn\)/);
   });
 });
 

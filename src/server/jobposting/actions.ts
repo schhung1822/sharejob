@@ -18,6 +18,8 @@ import { closePosting, deletePosting, savePosting } from "./repo";
 const idSchema = z.string().min(1).max(40);
 /** Ô chứa đường dẫn: dãy số dài trong URL (id fanpage...) không phải số giấy tờ. */
 const URL_FIELDS = new Set(["companyWebsite", "sourceUrl", "applyUrl"]);
+/** Mã số thuế đã được schema kiểm tra chặt (đúng 10 hoặc 13 số): không chạy bộ dò số giấy tờ trên ô này. */
+const SKIP_ID_CHECK = new Set([...URL_FIELDS, "taxCode"]);
 
 /** Dữ liệu form dạng JSON; quá lớn thì bỏ qua không đọc (giới hạn thực tế của form chỉ vài chục KB). */
 const MAX_FORM_JSON = 100_000;
@@ -41,8 +43,15 @@ export async function saveJobPostingAction(fd: FormData) {
     }
     const rawId = fd.get("id");
     const id = typeof rawId === "string" && rawId ? idSchema.parse(rawId) : undefined;
-    const value = jobPostingInputSchema.parse(input);
-    const hit = findIdNumberPath(value, URL_FIELDS);
+    // Schema đã bắt buộc `receiverDuty` khi `acceptApplications` = true
+    const parsed = jobPostingInputSchema.parse(input);
+    // Nhận hồ sơ qua sharejob.vn chỉ có hiệu lực khi công tắc tổng bật; tắt thì tin phải có email hoặc đường dẫn nhận hồ sơ
+    const value = { ...parsed, acceptApplications: parsed.acceptApplications && cfg.applicationsEnabled };
+    if (!value.acceptApplications && !value.applyEmail && !value.applyUrl) {
+      const message = "Cho ứng viên biết cách nộp hồ sơ: nhập email hoặc đường dẫn nhận hồ sơ.";
+      throw new ActionError(message, { applyEmail: message });
+    }
+    const hit = findIdNumberPath(value, SKIP_ID_CHECK);
     if (hit !== null) throw new ActionError(ID_NUMBER_MESSAGE, { [hit.split(".")[0]]: ID_NUMBER_MESSAGE });
     const catalog = await getJobCatalog();
     if (!catalog.fields.some((f) => f.slug === value.fieldSlug))
@@ -53,7 +62,10 @@ export async function saveJobPostingAction(fd: FormData) {
     const logo = await readLogoChange(fd);
     const saved = await savePosting(viewer.id, value, id, cfg.maxPendingPerUser, logo);
     // Bằng chứng đồng ý công khai (giữ lại cả khi tin bị sửa hay xoá), gắn phiên bản Chính sách bảo mật lúc đó
-    await recordConsent(viewer.id, "JOB_POSTING_PUBLIC", true, await getPublishedDoc("PRIVACY"));
+    await recordConsent(viewer.id, "JOB_POSTING_PUBLIC", true, await getPublishedDoc("PRIVACY"), undefined, saved.id);
+    // Người đăng cam kết xử lý hồ sơ ứng viên (Điều khoản mục 4b.7, 4c): mỗi lần gửi tin có nhận hồ sơ qua sharejob.vn
+    if (value.acceptApplications)
+      await recordConsent(viewer.id, "APPLICATION_RECEIVER", true, await getPublishedDoc("TERMS"), undefined, saved.id);
     await audit({
       actorId: viewer.id,
       action: "jobposting.submit",

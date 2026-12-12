@@ -120,6 +120,31 @@ export async function hitRateLimit(
   return { ok, count, limit, retryAfterSec: ok ? 0 : info.retryAfterSec };
 }
 
+/**
+ * Trả lại lượt đã ghi nhận bằng `hitRateLimit` khi việc đó cuối cùng không xảy ra (vd tạo PDF lỗi nên hồ sơ chưa nộp),
+ * để người dùng không mất lượt vì lỗi hệ thống. Làm tốt nhất có thể: lỗi Redis chỉ được log.
+ */
+export async function refundRateLimit(
+  keyId: string,
+  window: RateWindow,
+  amount = 1,
+  now: Date = new Date(),
+): Promise<void> {
+  const n = Math.max(1, amount);
+  const key = rateKey(window, keyId, now);
+  const redis = mcpRedis();
+  if (redis) {
+    try {
+      await redisCall(redis.decrby(key, n));
+      return;
+    } catch {
+      console.error("[mcp]", "rate_limit_redis_error");
+    }
+  }
+  const cur = mem.map.get(key);
+  if (cur && cur.expiresAt > now.getTime()) cur.count = Math.max(0, cur.count - n);
+}
+
 /** Số lượt đã dùng trong cửa sổ hiện tại (không tăng) - vd hiển thị "lượt gọi công cụ hôm nay". */
 export async function peekRateCount(keyId: string, window: RateWindow, now: Date = new Date()): Promise<number> {
   const key = rateKey(window, keyId, now);

@@ -52,6 +52,8 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   PHONE_VERIFICATION: "Xác minh số điện thoại",
   MARKETING_PERSONALIZED: "Gợi ý tin theo nhu cầu tìm việc",
   JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
+  APPLICATION_SHARE: "Chia sẻ CV khi ứng tuyển",
+  APPLICATION_RECEIVER: "Cam kết xử lý hồ sơ ứng viên",
 };
 
 function StatusBadge({ status }: { status: CvStatus }) {
@@ -125,7 +127,8 @@ export default async function AccountPage() {
     db.cvDocument.count({ where: { userId: viewer.id, createdAt: { gte: weekAgo } } }),
     db.cvDocument.aggregate({ where: { userId: viewer.id, status: "READY" }, _avg: { matchScore: true } }),
     db.consentRecord.findMany({
-      where: { userId: viewer.id },
+      // Đồng ý chia sẻ CV theo từng hồ sơ xem ở Quyền dữ liệu và Việc đã ứng tuyển, không đưa vào tóm tắt này
+      where: { userId: viewer.id, type: { not: "APPLICATION_SHARE" } },
       orderBy: { createdAt: "desc" },
       take: 6,
       select: { id: true, type: true, granted: true, documentVersion: true, createdAt: true },

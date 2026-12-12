@@ -41,6 +41,7 @@ async function HomeContent() {
       sample={sample}
       cvReview={cvReview.enabled}
       postingEnabled={posting.postingEnabled}
+      applicationsEnabled={posting.applicationsEnabled}
     />
   );
 }

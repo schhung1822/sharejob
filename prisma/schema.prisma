@@ -62,6 +62,7 @@ model User {
   mcpKeys           McpKey[]
   jobInterests      JobInterest[]
   verificationCodes VerificationCode[]
+  applications      JobApplication[]
   employers         Employer[]
 
   @@index([createdAt])
@@ -554,6 +555,8 @@ enum ConsentType {
   PHONE_VERIFICATION // đồng ý xử lý SĐT để xác minh tài khoản (Kết nối AI / MCP)
   MARKETING_PERSONALIZED // đồng ý chọn tin giới thiệu theo nhu cầu tìm việc (Kết nối AI)
   JOB_POSTING_PUBLIC // đồng ý hiển thị công khai tin tuyển dụng, gồm cách nhận hồ sơ
+  APPLICATION_SHARE // đồng ý chia sẻ CV với nhà tuyển dụng của một tin khi ứng tuyển qua sharejob.vn
+  APPLICATION_RECEIVER // người đăng tin cam kết xử lý hồ sơ ứng viên đúng quy định khi bật nhận hồ sơ qua sharejob.vn
 }
 
 model ConsentRecord {
@@ -564,6 +567,8 @@ model ConsentRecord {
   type            ConsentType
   documentVersion String?
   contentHash     String?
+  /// Đối tượng mà sự đồng ý gắn với (vd id hồ sơ ứng tuyển), để chứng minh đồng ý cho việc gì
+  refId           String?
   granted         Boolean
   ip              String?
   userAgent       String?
@@ -1088,12 +1093,19 @@ enum JobPostingStatus {
 /// Doanh nghiệp đăng tin tuyển dụng, gắn với tài khoản đăng tin.
 /// Khác `Company` (công ty trong kho tri thức do admin soạn).
 model Employer {
-  id        String   @id @default(cuid())
-  ownerId   String
-  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  slug      String   @unique
-  name      String
-  createdAt DateTime @default(now())
+  id           String    @id @default(cuid())
+  ownerId      String
+  owner        User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  slug         String    @unique
+  name         String
+  /// Mã số thuế doanh nghiệp (10 hoặc 13 số) và tên pháp lý theo đăng ký kinh doanh - người đăng khai khi nhận hồ sơ qua sharejob.vn
+  taxCode      String?
+  legalName    String?
+  /// Quản trị viên đã đối chiếu mã số thuế và tên pháp lý với đăng ký kinh doanh: chỉ doanh nghiệp đã xác minh mới nhận và xem
+  /// được hồ sơ ứng tuyển. Người đăng đổi mã số thuế hoặc tên pháp lý thì về null.
+  verifiedAt   DateTime?
+  verifiedById String?
+  createdAt    DateTime  @default(now())
 
   postings JobPosting[]
 
@@ -1137,18 +1149,23 @@ model JobPosting {
   lng             Float?
 
   /// Thời điểm người đăng xác nhận quyền đăng tin và đồng ý hiển thị công khai cách nhận hồ sơ
-  confirmedAt  DateTime
-  reviewedById String?
-  reviewedAt   DateTime?
-  rejectReason String?
-  publishedAt  DateTime?
+  confirmedAt             DateTime
+  reviewedById            String?
+  reviewedAt              DateTime?
+  rejectReason            String?
+  publishedAt             DateTime?
   /// Hạn hiển thị, đặt khi duyệt
-  deadline     DateTime?
+  deadline                DateTime?
   /// Thời điểm tải logo lên (null = tin không có logo). Dùng làm mã phiên bản trên đường dẫn ảnh để trình duyệt tải lại khi đổi logo.
-  logoAt       DateTime?
-  logo         JobPostingLogo?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  logoAt                  DateTime?
+  logo                    JobPostingLogo?
+  /// true = nhận hồ sơ ngay trên sharejob.vn (ngoài email / đường dẫn nếu có). Người đăng chọn cho từng tin.
+  acceptApplications      Boolean          @default(false)
+  applications            JobApplication[]
+  /// Lần gần nhất gửi email "có hồ sơ mới" cho người đăng - để gộp, không gửi mỗi hồ sơ một email
+  lastApplicationNoticeAt DateTime?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
 
   @@index([status, deadline])
   @@index([employerId])
@@ -1204,4 +1221,87 @@ model HandbookArticle {
   updatedAt   DateTime         @updatedAt
 
   @@index([status, sortOrder])
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  VIEWED
+  SHORTLISTED
+  INTERVIEW
+  OFFERED
+  HIRED
+  REJECTED
+  WITHDRAWN
+}
+
+/// Hồ sơ ứng tuyển qua sharejob.vn: ứng viên chọn một CV đã tạo, hệ thống chụp bản PDF tại lúc nộp (JobApplicationFile)
+/// và chỉ doanh nghiệp đăng tin đó xem được. Mỗi ứng viên nộp một lần cho một tin.
+model JobApplication {
+  id               String            @id @default(cuid())
+  postingId        String
+  posting          JobPosting        @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  applicantId      String
+  applicant        User              @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  /// Chỉ để ứng viên mở lại CV gốc; bản doanh nghiệp xem là bản chụp trong file, không đổi khi ứng viên sửa hay xoá CV
+  cvId             String?
+  cvTitle          String
+  /// Bản chụp người nhận tại lúc ứng viên đồng ý: sửa tin sau này không đổi được "chia sẻ với ai"
+  postingTitle     String            @default("")
+  companyName      String            @default("")
+  /// Chủ tài khoản đăng tin lúc đó
+  recipientId      String?
+  /// Mã băm câu đồng ý đã hiển thị cho ứng viên (cùng bản ghi ConsentRecord)
+  consentHash      String            @default("")
+  termsVersion     String?
+  privacyVersion   String?
+  /// Lời nhắn của ứng viên (mã hoá)
+  messageEnc       String?
+  /// Họ tên ghi trên CV đã nộp (mã hoá) - để doanh nghiệp nhận ra hồ sơ trong danh sách. Xoá khi ứng viên rút hồ sơ.
+  applicantNameEnc String?
+  status           ApplicationStatus @default(SUBMITTED)
+  /// Ghi chú của doanh nghiệp về trạng thái, ứng viên thấy được (mã hoá)
+  statusNoteEnc    String?
+  statusAt         DateTime          @default(now())
+  /// Doanh nghiệp mở xem hồ sơ lần đầu
+  viewedAt         DateTime?
+  /// Lúc ứng viên đồng ý chia sẻ CV (cùng ConsentRecord APPLICATION_SHARE)
+  consentAt        DateTime
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  file     JobApplicationFile?
+  accesses JobApplicationAccess[]
+
+  @@unique([postingId, applicantId])
+  @@index([applicantId, createdAt])
+  @@index([postingId, status])
+}
+
+/// Bản PDF của CV tại lúc nộp, mã hoá (chứa thông tin cá nhân). Tách bảng để truy vấn danh sách không kéo dữ liệu nặng.
+/// Ứng viên rút hồ sơ thì xoá dòng này.
+model JobApplicationFile {
+  applicationId String         @id
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  dataEnc       String
+  createdAt     DateTime       @default(now())
+}
+
+enum ApplicationAccessKind {
+  VIEW // mở xem bản CV trong trình duyệt
+  DOWNLOAD // tải bản CV về máy
+}
+
+/// Nhật ký doanh nghiệp mở xem hoặc tải bản CV đã gửi (chỉ mã, không nội dung). Ứng viên xem được số lần; dùng để giới hạn tải
+/// theo ngày và làm bằng chứng khi có sự cố. Xoá cùng hồ sơ; giữ lại khi ứng viên rút hồ sơ.
+model JobApplicationAccess {
+  id            String                @id @default(cuid())
+  applicationId String
+  application   JobApplication        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// Tài khoản doanh nghiệp đã mở (không khoá ngoại: nhật ký chỉ ghi mã)
+  viewerId      String
+  kind          ApplicationAccessKind
+  at            DateTime              @default(now())
+
+  @@index([applicationId, at])
+  @@index([viewerId, at])
 }

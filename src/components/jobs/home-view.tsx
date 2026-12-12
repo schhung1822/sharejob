@@ -24,6 +24,7 @@ import { EmptyState } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
 import type { HandbookSummary } from "@/lib/handbook";
+import { applyFaqAnswer } from "@/lib/job-application";
 import { jobsHref, type FieldOption, type JobSummary, type ProvinceStat } from "@/lib/jobboard";
 import { resumeHref } from "@/lib/resume-path";
 import { cn } from "@/lib/utils";
@@ -32,14 +33,14 @@ import type { CompanyStat } from "@/server/jobboard/query";
 const TEXT_LINK =
   "rounded-sm font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
-const faqItems = (cvReview: boolean): FaqItem[] => [
+const faqItems = (cvReview: boolean, applicationsEnabled: boolean): FaqItem[] => [
   {
     q: "Người tìm việc có phải trả phí không?",
     a: `Không. ${cvReview ? "Tìm việc, tạo CV và chấm CV" : "Tìm việc và tạo CV"} đều miễn phí. Nếu một tin đòi bạn đặt cọc hay đóng tiền để được nhận, đừng chuyển.`,
   },
   {
     q: "Tôi ứng tuyển bằng cách nào?",
-    a: "Mở tin bạn quan tâm, xem phần cách ứng tuyển rồi gửi CV tới email hoặc đường dẫn nhà tuyển dụng công bố. Chúng tôi không tự gửi hồ sơ của bạn cho ai.",
+    a: applyFaqAnswer(applicationsEnabled),
   },
   {
     q: "AI có đọc thông tin cá nhân của tôi không?",
@@ -96,6 +97,7 @@ export function HomeView({
   sample,
   cvReview,
   postingEnabled,
+  applicationsEnabled,
 }: {
   stats: ProvinceStat[];
   /** Ngành cho ô tìm kiếm */
@@ -113,6 +115,8 @@ export function HomeView({
   cvReview: boolean;
   /** Cài đặt jobs.postingEnabled */
   postingEnabled: boolean;
+  /** Cài đặt jobs.applicationsEnabled: quyết định câu trả lời "Tôi ứng tuyển bằng cách nào?" */
+  applicationsEnabled: boolean;
 }) {
   const activeFields = fieldStats.filter((f) => f.count > 0).slice(0, 11);
   const topProvinces = stats
@@ -395,7 +399,7 @@ export function HomeView({
         </div>
       ) : null}
 
-      <Faq items={faqItems(cvReview)} />
+      <Faq items={faqItems(cvReview, applicationsEnabled)} />
 
       <CtaBand
         id="bat-dau-ngay"

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { ActionError } from "@/lib/action";
 import { encryptOptional } from "@/lib/crypto";
 import { slugify } from "@/lib/utils";
-import { splitSkills, type JobPostingInput } from "@/lib/job-posting";
+import { normalizeTaxCode, splitSkills, type JobPostingInput } from "@/lib/job-posting";
 import type { FieldOption, Job, ProvinceOption } from "@/lib/jobboard";
 import type { LogoChange } from "./logo";
 import { postingToJob, type PostingRow } from "./map";
@@ -13,7 +13,9 @@ import { postingToJob, type PostingRow } from "./map";
  * Người gọi chịu trách nhiệm kiểm tra đăng nhập và validate dữ liệu.
  */
 
-const WITH_EMPLOYER = { employer: { select: { slug: true, name: true } } } as const;
+const WITH_EMPLOYER = {
+  employer: { select: { slug: true, name: true, taxCode: true, legalName: true, verifiedAt: true } },
+} as const;
 
 /** Tin đang hiển thị trên trang việc làm: đã duyệt, còn hạn, tài khoản đăng tin đang hoạt động. Mới nhất trước. */
 export async function loadPublishedJobs(catalog: {
@@ -42,6 +44,9 @@ export function getOwnPosting(userId: string, id: string): Promise<PostingRow | 
   return db.jobPosting.findFirst({ where: { id, employer: { ownerId: userId } }, include: WITH_EMPLOYER });
 }
 
+export const COMPANY_LOCKED_MESSAGE =
+  "Tin này đã có hồ sơ ứng tuyển nên không đổi được tên công ty. Bạn đóng tin này và đăng tin mới với tên công ty khác.";
+
 const shortId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 8);
 
 /** Slug nằm trên địa chỉ trang (và số liệu truy cập) nên bỏ email, số điện thoại người đăng gõ vào tên. */
@@ -53,6 +58,27 @@ async function ensureEmployer(ownerId: string, name: string) {
   const base = slugify(urlSafe(name)) || "cong-ty";
   const taken = await db.employer.findUnique({ where: { slug: base }, select: { id: true } });
   return db.employer.create({ data: { ownerId, name, slug: taken ? `${base}-${shortId()}` : base } });
+}
+
+/**
+ * Lưu mã số thuế và tên pháp lý người đăng khai cho công ty. Khác với bản đã lưu thì doanh nghiệp phải được quản trị viên
+ * xác minh lại (verifiedAt về null) - xác minh luôn gắn với đúng mã số thuế và tên pháp lý đã đối chiếu. Không khai gì
+ * (tin không nhận hồ sơ qua sharejob.vn) thì giữ nguyên.
+ */
+async function syncEmployerIdentity(
+  employer: { id: string; taxCode: string | null; legalName: string | null },
+  input: Pick<JobPostingInput, "taxCode" | "legalName">,
+) {
+  const taxCode = input.taxCode ? normalizeTaxCode(input.taxCode) : null;
+  const legalName = input.legalName.trim();
+  if (!taxCode && !legalName) return;
+  const nextTax = taxCode ?? employer.taxCode;
+  const nextLegal = legalName || employer.legalName;
+  if (nextTax === employer.taxCode && nextLegal === employer.legalName) return;
+  await db.employer.update({
+    where: { id: employer.id },
+    data: { taxCode: nextTax, legalName: nextLegal, verifiedAt: null, verifiedById: null },
+  });
 }
 
 /** Công ty không còn tin nào thì xoá luôn - không giữ dữ liệu thừa. */
@@ -78,7 +104,14 @@ export async function savePosting(
     if (pending >= maxPending)
       throw new ActionError(`Bạn đang có ${pending} tin chờ duyệt. Đợi duyệt xong rồi gửi thêm nhé.`);
   }
+  // Người nhận hồ sơ là "người đăng tin, nhân danh công ty này" (ứng viên đã đồng ý với đúng tên đó): tin đã có hồ sơ
+  // còn hiệu lực thì không đổi tên công ty. Hồ sơ đã rút không tính vì không còn dữ liệu nào được chia sẻ.
+  if (existing && existing.employer.name !== input.companyName) {
+    const live = await db.jobApplication.count({ where: { postingId: existing.id, status: { not: "WITHDRAWN" } } });
+    if (live > 0) throw new ActionError(COMPANY_LOCKED_MESSAGE, { companyName: COMPANY_LOCKED_MESSAGE });
+  }
   const employer = await ensureEmployer(userId, input.companyName);
+  await syncEmployerIdentity(employer, input);
   // Đổi nơi làm việc thì toạ độ admin đã nhập không còn đúng
   const samePlace =
     existing && existing.address === input.address && existing.provinceSlugs.join() === input.provinceSlugs.join();
@@ -104,6 +137,7 @@ export async function savePosting(
     sourceUrl: input.sourceUrl,
     applyEmailEnc: encryptOptional(input.applyEmail || null),
     applyUrl: input.applyUrl || null,
+    acceptApplications: input.acceptApplications,
     lat: samePlace ? existing.lat : null,
     lng: samePlace ? existing.lng : null,
     confirmedAt: now,
@@ -119,28 +153,34 @@ export async function savePosting(
   // Prisma nhận Bytes dạng Uint8Array: sao chép để không phụ thuộc kiểu Buffer của sharp
   const bytes = logo.kind === "set" ? new Uint8Array(logo.data) : null;
   let saved: { id: string };
-  if (!existing) {
-    saved = await db.jobPosting.create({
-      data: {
-        ...data,
-        slug: `${slugify(urlSafe(`${input.title} ${input.companyName}`), 72) || "viec-lam"}-${shortId()}`,
-        ...(bytes ? { logo: { create: { data: bytes } } } : {}),
-      },
-      select,
-    });
-  } else if (bytes) {
-    saved = await db.jobPosting.update({
-      where: { id: existing.id },
-      data: { ...data, logo: { upsert: { create: { data: bytes }, update: { data: bytes } } } },
-      select,
-    });
-  } else if (logo.kind === "remove") {
-    [saved] = await db.$transaction([
-      db.jobPosting.update({ where: { id: existing.id }, data, select }),
-      db.jobPostingLogo.deleteMany({ where: { postingId: existing.id } }),
-    ]);
-  } else {
-    saved = await db.jobPosting.update({ where: { id: existing.id }, data, select });
+  // Ghi lỗi thì công ty vừa tạo ở trên không còn tin nào: dọn luôn, đừng để lại công ty rỗng
+  try {
+    if (!existing) {
+      saved = await db.jobPosting.create({
+        data: {
+          ...data,
+          slug: `${slugify(urlSafe(`${input.title} ${input.companyName}`), 72) || "viec-lam"}-${shortId()}`,
+          ...(bytes ? { logo: { create: { data: bytes } } } : {}),
+        },
+        select,
+      });
+    } else if (bytes) {
+      saved = await db.jobPosting.update({
+        where: { id: existing.id },
+        data: { ...data, logo: { upsert: { create: { data: bytes }, update: { data: bytes } } } },
+        select,
+      });
+    } else if (logo.kind === "remove") {
+      [saved] = await db.$transaction([
+        db.jobPosting.update({ where: { id: existing.id }, data, select }),
+        db.jobPostingLogo.deleteMany({ where: { postingId: existing.id } }),
+      ]);
+    } else {
+      saved = await db.jobPosting.update({ where: { id: existing.id }, data, select });
+    }
+  } catch (e) {
+    await dropEmptyEmployers(userId).catch(() => {});
+    throw e;
   }
   await dropEmptyEmployers(userId);
   return saved;

@@ -6,6 +6,7 @@ import { ToneBadge } from "@/app/admin/_components/ui";
 import { formatDate } from "@/lib/format";
 import { POSTING_STATUS_LABELS, type PostingStatus } from "@/lib/job-posting";
 import { requireUser } from "@/server/auth/session";
+import { applicationCountsByPosting } from "@/server/jobapply/employer";
 import { listOwnPostings } from "@/server/jobposting/repo";
 import { getSetting } from "@/server/settings";
 import { PostingActions } from "./posting-actions";
@@ -21,7 +22,11 @@ const TONES: Record<PostingStatus, "warning" | "success" | "danger" | "neutral">
 
 export default async function MyPostingsPage() {
   const viewer = await requireUser();
-  const [postings, cfg] = await Promise.all([listOwnPostings(viewer.id), getSetting("jobs")]);
+  const [postings, cfg, appCounts] = await Promise.all([
+    listOwnPostings(viewer.id),
+    getSetting("jobs"),
+    applicationCountsByPosting(viewer.id),
+  ]);
   const now = new Date();
   return (
     <>
@@ -61,6 +66,8 @@ export default async function MyPostingsPage() {
           {postings.map((p) => {
             const expired = p.status === "PUBLISHED" && p.deadline !== null && p.deadline < now;
             const live = p.status === "PUBLISHED" && !expired;
+            const apps = appCounts.get(p.id) ?? { total: 0, fresh: 0 };
+            const showInbox = p.acceptApplications || apps.total > 0;
             return (
               <li key={p.id} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 md:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -75,10 +82,28 @@ export default async function MyPostingsPage() {
                     {expired ? "Hết hạn" : POSTING_STATUS_LABELS[p.status]}
                   </ToneBadge>
                 </div>
+                {p.acceptApplications ? (
+                  <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <ToneBadge tone={p.employer.verifiedAt ? "success" : "warning"}>
+                      {p.employer.verifiedAt ? "Doanh nghiệp đã xác minh" : "Chờ xác minh doanh nghiệp"}
+                    </ToneBadge>
+                    {p.employer.verifiedAt
+                      ? "Tin nhận hồ sơ ngay trên sharejob.vn."
+                      : "Tin chỉ nhận hồ sơ qua sharejob.vn sau khi quản trị viên xác minh mã số thuế và tên pháp lý bạn khai."}
+                  </p>
+                ) : null}
                 {p.status === "REJECTED" && p.rejectReason ? (
                   <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm">Lý do: {p.rejectReason}</p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">
+                  {showInbox ? (
+                    <Button asChild variant="brand" size="sm">
+                      <Link href={`/app/tin-tuyen-dung/${p.id}/ho-so`} prefetch={false}>
+                        Hồ sơ ứng tuyển · {apps.total}
+                        {apps.fresh > 0 ? ` (${apps.fresh} mới)` : ""}
+                      </Link>
+                    </Button>
+                  ) : null}
                   {live ? (
                     <Button asChild variant="outline" size="sm">
                       <Link href={`/viec-lam/${p.slug}`} prefetch={false}>

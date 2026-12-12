@@ -111,6 +111,7 @@ export function PostingForm({
   fields,
   provinces,
   postingDays,
+  applicationsEnabled = false,
   currentLogo = null,
 }: {
   initial: JobPostingForm;
@@ -118,6 +119,8 @@ export function PostingForm({
   fields: FieldOption[];
   provinces: ProvinceOption[];
   postingDays: number;
+  /** Cài đặt jobs.applicationsEnabled: tắt thì ẩn ô "Nhận hồ sơ qua sharejob.vn" và tin luôn phải có email hoặc đường dẫn nhận hồ sơ. */
+  applicationsEnabled?: boolean;
   /** Địa chỉ ảnh logo đã lưu của tin đang sửa (chỉ chủ tin và quản trị viên xem được khi tin chưa hiển thị công khai). */
   currentLogo?: string | null;
 }) {
@@ -185,7 +188,9 @@ export function PostingForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const fd = new FormData();
-    fd.set("data", JSON.stringify(form));
+    // Công tắc tổng tắt: ô bị ẩn nên luôn gửi "không" (máy chủ cũng tự kiểm tra lại)
+    const accept = applicationsEnabled && form.acceptApplications;
+    fd.set("data", JSON.stringify({ ...form, acceptApplications: accept, receiverDuty: accept && form.receiverDuty }));
     if (postingId) fd.set("id", postingId);
     if (logo) {
       fd.set("logoChange", "set");
@@ -421,17 +426,91 @@ export function PostingForm({
 
       <Panel
         title="Ứng viên nộp hồ sơ thế nào"
-        description="Thông tin ở đây hiển thị công khai trên tin. Nhập ít nhất một ô."
+        description={
+          applicationsEnabled
+            ? "Email và đường dẫn hiển thị công khai trên tin. Nhập ít nhất một ô, hoặc chọn nhận hồ sơ ngay trên sharejob.vn."
+            : "Thông tin ở đây hiển thị công khai trên tin. Nhập ít nhất một ô."
+        }
       >
-        <div className="grid gap-4 md:grid-cols-2">
-          <TextField
-            label="Email nhận hồ sơ"
-            type="email"
-            placeholder="tuyendung@congty.vn"
-            hint="Nên dùng email chung của bộ phận tuyển dụng."
-            {...text("applyEmail")}
-          />
-          <TextField label="Hoặc đường dẫn nộp hồ sơ" placeholder="https://..." inputMode="url" {...text("applyUrl")} />
+        <div className="flex flex-col gap-4">
+          {applicationsEnabled ? (
+            <div className="flex flex-col gap-1.5 rounded-2xl bg-muted/50 p-4">
+              <CheckRow
+                id="acceptApplications"
+                checked={form.acceptApplications}
+                onChange={(v) => {
+                  set("acceptApplications", v);
+                  // Bỏ nhận hồ sơ thì cam kết cũng hết: lần sau tích lại phải xác nhận lại
+                  if (!v) set("receiverDuty", false);
+                }}
+                error={errors.acceptApplications}
+              >
+                <span className="font-semibold">Nhận hồ sơ qua sharejob.vn</span>
+              </CheckRow>
+              <p className="pl-6.5 text-xs text-muted-foreground">
+                Ứng viên nộp CV ngay trên tin của bạn. Bạn xem và xử lý hồ sơ ngay trên sharejob.vn, không cần gửi qua
+                email. Hồ sơ chứa dữ liệu cá nhân của ứng viên: bạn chỉ dùng để tuyển dụng cho đúng tin này.
+              </p>
+              {form.acceptApplications ? (
+                <div className="mt-2 flex flex-col gap-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <TextField
+                      label="Mã số thuế doanh nghiệp"
+                      placeholder="0101234567"
+                      inputMode="numeric"
+                      maxLength={20}
+                      hint="10 số (hoặc 13 số nếu là đơn vị phụ thuộc). Không nhập mã số thuế cá nhân vì trùng số CCCD."
+                      {...text("taxCode")}
+                    />
+                    <TextField
+                      label="Tên pháp lý của doanh nghiệp"
+                      placeholder="Công ty TNHH Ví Dụ"
+                      maxLength={160}
+                      hint="Đúng như giấy đăng ký kinh doanh."
+                      {...text("legalName")}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Quản trị viên đối chiếu hai thông tin này với đăng ký kinh doanh. Chỉ doanh nghiệp đã xác minh mới
+                    nhận và xem được hồ sơ ứng viên; đổi mã số thuế hoặc tên pháp lý thì phải xác minh lại.
+                  </p>
+                  <CheckRow
+                    id="receiverDuty"
+                    checked={form.receiverDuty}
+                    onChange={(v) => set("receiverDuty", v)}
+                    error={errors.receiverDuty}
+                  >
+                    Tôi hiểu hồ sơ ứng viên là dữ liệu cá nhân. Tôi chỉ dùng để xét tuyển cho đúng tin này, giữ bảo mật,
+                    không chuyển cho bên khác, không dùng để quảng cáo hay bán lại, xoá khi hết nhu cầu hoặc khi ứng
+                    viên rút hồ sơ, và báo ngay cho sharejob.vn khi để lộ dữ liệu. Tôi đã đọc mục 4b.7 và 4c{" "}
+                    <Link
+                      href="/dieu-khoan#4b-dang-tin-tuyen-dung"
+                      target="_blank"
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Điều khoản dịch vụ
+                    </Link>
+                    .
+                  </CheckRow>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="grid gap-4 md:grid-cols-2">
+            <TextField
+              label="Email nhận hồ sơ"
+              type="email"
+              placeholder="tuyendung@congty.vn"
+              hint="Nên dùng email chung của bộ phận tuyển dụng."
+              {...text("applyEmail")}
+            />
+            <TextField
+              label="Hoặc đường dẫn nộp hồ sơ"
+              placeholder="https://..."
+              inputMode="url"
+              {...text("applyUrl")}
+            />
+          </div>
         </div>
       </Panel>
 

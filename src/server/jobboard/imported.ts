@@ -69,6 +69,7 @@ export function importedJobs(catalog: { provinces: ProvinceOption[]; fields: Fie
         workingTime: j.workingTime,
         address: j.address,
         apply: { email: j.applyEmail || null, url: j.applyUrl || null },
+        acceptApplications: false,
       };
     });
 }

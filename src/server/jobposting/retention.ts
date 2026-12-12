@@ -17,12 +17,15 @@ export function jobRetentionCutoff(now: Date, days: number): Date | null {
  * Tin bị xoá khi quá mốc `cutoff`:
  * - Đã đóng / bị từ chối: lần cập nhật cuối (= lúc đóng hoặc từ chối) trước mốc.
  * - Đang hiển thị nhưng đã hết hạn: hạn hiển thị trước mốc.
- * Tin chờ duyệt (PENDING) không nằm trong điều kiện nào nên không bao giờ bị xoá tự động.
+ * - Chờ duyệt (PENDING) mà lần cập nhật cuối (= lúc gửi hoặc sửa tin) trước mốc: tin bị bỏ quên không giữ mãi. Lý do chính:
+ *   tin đang hiển thị mà người đăng sửa sẽ về "Chờ duyệt"; nếu không dọn thì hồ sơ ứng tuyển của tin đó (xoá theo tin qua
+ *   khoá ngoại) sẽ bị giữ vô hạn, trái với thời hạn lưu đã nêu cho ứng viên.
+ * Hồ sơ ứng tuyển và bản PDF xoá theo tin (ON DELETE CASCADE) nên không cần bước xoá riêng.
  */
 export function postingRetentionWhere(cutoff: Date): Prisma.JobPostingWhereInput {
   return {
     OR: [
-      { status: { in: ["CLOSED", "REJECTED"] }, updatedAt: { lt: cutoff } },
+      { status: { in: ["CLOSED", "REJECTED", "PENDING"] }, updatedAt: { lt: cutoff } },
       { status: "PUBLISHED", deadline: { lt: cutoff } },
     ],
   };

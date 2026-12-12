@@ -25,17 +25,17 @@ describe("thời hạn lưu tin tuyển dụng (jobs.retentionDays)", () => {
     expect(jobRetentionCutoff(NOW, Number.NaN)).toBeNull();
   });
 
-  it("chọn tin đã đóng / bị từ chối theo lúc cập nhật cuối, tin đang hiển thị theo hạn; không có tin chờ duyệt", () => {
+  it("chọn tin đã đóng / bị từ chối / chờ duyệt bị bỏ quên theo lúc cập nhật cuối, tin đang hiển thị theo hạn", () => {
     const cut = jobRetentionCutoff(NOW, 180)!;
     const where = postingRetentionWhere(cut);
     expect(where).toEqual({
       OR: [
-        { status: { in: ["CLOSED", "REJECTED"] }, updatedAt: { lt: cut } },
+        { status: { in: ["CLOSED", "REJECTED", "PENDING"] }, updatedAt: { lt: cut } },
         { status: "PUBLISHED", deadline: { lt: cut } },
       ],
     });
-    // Không điều kiện nào nhắc tới PENDING
-    expect(JSON.stringify(where)).not.toContain("PENDING");
+    // Tin đang hiển thị (PUBLISHED) chỉ bị xoá theo hạn hiển thị, không theo lần cập nhật cuối
+    expect(JSON.stringify(where.OR)).toContain('"status":"PUBLISHED","deadline"');
   });
 
   it("chỉ xoá công ty không còn tin và đã tạo trước hôm qua", () => {

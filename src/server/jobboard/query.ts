@@ -33,6 +33,7 @@ export function toSummary(job: Job): JobSummary {
     headcount: _h,
     address: _a,
     apply: _p,
+    acceptApplications: _ac,
     ...summary
   } = job;
   return summary;
@@ -280,6 +281,7 @@ export function marketToday(
 
 export function jobTotals(jobs: Job[]): { jobs: number; companies: number; provinces: number } {
   const provinces = new Set<string>();
-  for (const job of jobs) for (const p of job.provinces) if (!p.isRemote && p.slug !== ABROAD.slug) provinces.add(p.slug);
+  for (const job of jobs)
+    for (const p of job.provinces) if (!p.isRemote && p.slug !== ABROAD.slug) provinces.add(p.slug);
   return { jobs: jobs.length, companies: new Set(jobs.map((j) => j.company.slug)).size, provinces: provinces.size };
 }

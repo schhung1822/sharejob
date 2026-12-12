@@ -22,6 +22,7 @@ export default async function NewPostingPage() {
         fields={catalog.fields}
         provinces={catalog.provinces}
         postingDays={cfg.postingDays}
+        applicationsEnabled={cfg.applicationsEnabled}
       />
     </>
   );

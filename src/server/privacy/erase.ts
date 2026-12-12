@@ -6,11 +6,15 @@ import { audit } from "@/server/audit";
 import { enqueue, redisConnection } from "@/server/queue";
 import { sendTransactional } from "@/server/messaging/transactional";
 import { invalidateKeyCache } from "@/server/mcp/keys";
+import { notifyEmployerOfWithdrawal, postingsWithOpenedApplications } from "@/server/jobapply/notify";
 
 /**
  * Xoá tài khoản ứng viên.
  * - Xoá cứng User → cascade: hồ sơ, lĩnh vực/trường, JD, CV (kèm nội dung đã mã hoá), thẻ, quyền admin, công ty và
- *   tin tuyển dụng đã đăng (kèm logo, email nhận hồ sơ đã mã hoá).
+ *   tin tuyển dụng đã đăng (kèm logo, email nhận hồ sơ đã mã hoá), hồ sơ ứng tuyển đã nộp qua sharejob.vn (kèm bản PDF
+ *   mã hoá của CV đã gửi: User → JobApplication → JobApplicationFile, ON DELETE CASCADE cả hai đầu) và, vì tin bị xoá,
+ *   cả hồ sơ mà các ứng viên khác đã nộp cho những tin đó (JobPosting → JobApplication). Nhật ký doanh nghiệp mở/tải CV
+ *   (JobApplicationAccess) xoá theo hồ sơ. Doanh nghiệp đã mở CV của người bị xoá được email nhắc xoá bản đã tải.
  * - Giữ lại (đã tách danh tính, userId = null, chỉ còn subjectRef): ConsentRecord, DataSubjectRequest, MessageLog, AuditLog
  *   (targetId user → subjectRef). Xoá: ContentFeedback (văn bản tự do). AnalyticsEvent bỏ userId.
  * - Không có file trên đĩa: PDF được dựng lại khi tải, nên xoá DB là đủ. Bản sao lưu hết hạn theo chu kỳ.
@@ -128,7 +132,11 @@ export async function eraseUserJob(userId: string, requestId?: string): Promise<
   const mcpKeys = await db.mcpKey.findMany({ where: { userId }, select: { id: true } });
   await invalidateKeyCache({ userId });
   await purgeMcpRedis(mcpKeys.map((k) => k.id));
+  // Doanh nghiệp đã mở xem hoặc tải CV của người này thì sau khi xoá phải được nhắc xoá bản đã tải (Điều khoản mục 4b.7).
+  // Lấy danh sách tin TRƯỚC khi xoá (hồ sơ bị xoá theo tài khoản), gửi SAU khi xoá xong.
+  const openedBy = await postingsWithOpenedApplications(userId);
   await db.user.delete({ where: { id: userId } });
+  for (const n of openedBy) await notifyEmployerOfWithdrawal(n.postingId);
 
   if (requestId) {
     await db.dataSubjectRequest.updateMany({

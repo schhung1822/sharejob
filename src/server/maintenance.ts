@@ -62,8 +62,8 @@ export function warnedBeforeDeletion(
  * 8. Nhu cầu tìm việc (Kết nối AI): xoá JobInterest không tra cứu lại quá `mcp.interestRetentionDays`, bỏ
  *    `jobSeekingAt` cũ hơn mốc đó.
  * 9. Tin tuyển dụng: xoá hẳn tin đã đóng / bị từ chối quá `jobs.retentionDays` (tính từ lúc đóng / từ chối) và tin
- *    hết hạn hiển thị quá số ngày đó (logo xoá theo), rồi xoá công ty không còn tin. Tin chờ duyệt không bao giờ bị
- *    xoá; `retentionDays` = 0 thì bỏ qua bước này.
+ *    hết hạn hiển thị quá số ngày đó (logo, hồ sơ ứng tuyển và bản PDF xoá theo), rồi xoá công ty không còn tin. Tin chờ
+ *    duyệt cũng bị xoá khi lần gửi hoặc sửa cuối đã quá số ngày đó; `retentionDays` ≤ 0 thì bỏ qua bước này.
  *
  * Mỗi bước độc lập: lỗi một bước không chặn các bước còn lại; cuối cùng ghi AuditLog rồi mới ném lỗi
  * (job hiện "failed" trong hàng đợi). Job lập lịch không retry nên không gửi cảnh báo trùng.

@@ -132,12 +132,14 @@ export type Job = {
   address?: string;
   /** Cách nộp hồ sơ do nhà tuyển dụng công bố; không có ở tin minh hoạ */
   apply?: { email: string | null; url: string | null };
+  /** Doanh nghiệp bật "Nhận hồ sơ qua sharejob.vn" cho tin này (còn phải bật công tắc tổng jobs.applicationsEnabled). Tin minh hoạ và tin nhập sẵn luôn false. */
+  acceptApplications: boolean;
 };
 
 /** Bản rút gọn cho thẻ việc làm - không mang nội dung mô tả. */
 export type JobSummary = Omit<
   Job,
-  "description" | "requirements" | "benefits" | "workingTime" | "headcount" | "address" | "apply"
+  "description" | "requirements" | "benefits" | "workingTime" | "headcount" | "address" | "apply" | "acceptApplications"
 >;
 
 /** Một dòng trong bảng "nhu cầu tuyển dụng": ngành hoặc tỉnh/thành kèm số việc đang tuyển. */

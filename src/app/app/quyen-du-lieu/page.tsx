@@ -13,6 +13,9 @@ import { PrivacyActions, RequestForm, DeleteAccount, InterestTracking } from "./
 export const metadata = { title: "Quyền dữ liệu của tôi" };
 export const dynamic = "force-dynamic";
 
+/** Số lần đồng ý chia sẻ CV khi ứng tuyển hiện trong lịch sử đồng ý (phần còn lại gộp thành một dòng). */
+const APPLICATION_CONSENTS_SHOWN = 3;
+
 const CONSENT_LABELS: Record<string, string> = {
   TERMS: "Điều khoản dịch vụ",
   PRIVACY: "Chính sách bảo mật",
@@ -21,6 +24,8 @@ const CONSENT_LABELS: Record<string, string> = {
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh số điện thoại (Kết nối AI)",
   JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
+  APPLICATION_SHARE: "Chia sẻ CV khi ứng tuyển",
+  APPLICATION_RECEIVER: "Cam kết xử lý hồ sơ ứng viên",
   MARKETING_PERSONALIZED: "Gợi ý tin theo nhu cầu tìm việc",
 };
 
@@ -38,20 +43,45 @@ function Badge({ tone, children }: { tone: "ok" | "muted" | "warn"; children: Re
 
 export default async function PrivacyPage() {
   const viewer = await requireUser();
-  const [user, cvCount, jdCount, consents, requests, company, interestCount, mcp] = await Promise.all([
+  const [
+    user,
+    cvCount,
+    jdCount,
+    otherConsents,
+    applicationConsents,
+    applicationConsentCount,
+    requests,
+    company,
+    interestCount,
+    mcp,
+  ] = await Promise.all([
     db.user.findUnique({
       where: { id: viewer.id },
       include: { profile: { select: { isComplete: true, updatedAt: true, completeness: true } } },
     }),
     db.cvDocument.count({ where: { userId: viewer.id } }),
     db.jobDescription.count({ where: { userId: viewer.id } }),
-    db.consentRecord.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" }, take: 30 }),
+    // Mỗi hồ sơ ứng tuyển ghi một lần đồng ý (và một lần rút): chỉ lấy vài lần gần nhất để lịch sử không bị ngập
+    db.consentRecord.findMany({
+      where: { userId: viewer.id, type: { not: "APPLICATION_SHARE" } },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+    db.consentRecord.findMany({
+      where: { userId: viewer.id, type: "APPLICATION_SHARE" },
+      orderBy: { createdAt: "desc" },
+      take: APPLICATION_CONSENTS_SHOWN,
+    }),
+    db.consentRecord.count({ where: { userId: viewer.id, type: "APPLICATION_SHARE" } }),
     db.dataSubjectRequest.findMany({ where: { userId: viewer.id }, orderBy: { receivedAt: "desc" }, take: 20 }),
     getSetting("company"),
     db.jobInterest.count({ where: { userId: viewer.id } }),
     getSetting("mcp"),
   ]);
   if (!user) return null;
+  const consents = [...otherConsents, ...applicationConsents].sort(
+    (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+  );
   const showInterest = mcp.trackJobInterest || interestCount > 0 || Boolean(user.jobInterestOptOutAt);
 
   return (
@@ -147,6 +177,19 @@ export default async function PrivacyPage() {
               </li>
             ))}
           </ul>
+          {applicationConsentCount > 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Chia sẻ CV khi ứng tuyển: đã ghi nhận {applicationConsentCount} lần đồng ý hoặc rút
+              {applicationConsentCount > APPLICATION_CONSENTS_SHOWN
+                ? `, chỉ hiện ${APPLICATION_CONSENTS_SHOWN} lần gần nhất`
+                : ""}
+              . Xem từng hồ sơ ở mục{" "}
+              <Link href="/app/ung-tuyen" className="font-medium text-primary">
+                Việc đã ứng tuyển
+              </Link>
+              .
+            </p>
+          ) : null}
         </Panel>
 
         <Panel

@@ -30,6 +30,18 @@ const salary = z.preprocess(
     .nullable(),
 );
 
+export const TAX_CODE_MESSAGE =
+  "Nhập mã số thuế doanh nghiệp: 10 số, hoặc 13 số nếu là đơn vị phụ thuộc. Mã số thuế cá nhân trùng số CCCD nên sharejob.vn không nhận.";
+
+/** "0101234567", "0101234567 001", "0101234567-001" → "0101234567" hoặc "0101234567-001"; không phải mã doanh nghiệp → null. */
+export function normalizeTaxCode(raw: string): string | null {
+  if (!/^[\d\s.-]+$/.test(raw)) return null;
+  const digits = raw.replace(/[\s.-]/g, "");
+  if (/^\d{10}$/.test(digits)) return digits;
+  if (/^\d{13}$/.test(digits)) return `${digits.slice(0, 10)}-${digits.slice(10)}`;
+  return null;
+}
+
 const slug = z.string().regex(/^[a-z0-9-]{1,60}$/, "Giá trị chưa hợp lệ.");
 const longText = (max: number) => z.string().trim().max(max, `Tối đa ${max} ký tự.`).default("");
 
@@ -56,11 +68,38 @@ export const jobPostingInputSchema = z
     sourceUrl: optionalUrl("Đường dẫn tin cũ phải bắt đầu bằng https://."),
     applyEmail: z.union([z.literal(""), z.string().trim().pipe(z.email("Email chưa đúng."))]).default(""),
     applyUrl: optionalUrl("Đường dẫn nhận hồ sơ phải bắt đầu bằng https://."),
+    /** Nhận hồ sơ ngay trên sharejob.vn (chỉ có hiệu lực khi công tắc jobs.applicationsEnabled bật - máy chủ quyết định). */
+    acceptApplications: z.boolean().default(false),
+    /** Người đăng cam kết xử lý hồ sơ ứng viên đúng quy định - bắt buộc khi acceptApplications = true (xem superRefine). */
+    receiverDuty: z.boolean().default(false),
+    /** Mã số thuế và tên pháp lý của doanh nghiệp: bắt buộc khi nhận hồ sơ qua sharejob.vn để quản trị viên xác minh. */
+    taxCode: z.string().trim().max(20, TAX_CODE_MESSAGE).default(""),
+    legalName: z.string().trim().max(160, "Tối đa 160 ký tự.").default(""),
     confirmed: z.literal(true, "Bạn cần xác nhận trước khi gửi tin."),
     publicConsent: z.literal(true, "Bạn cần đồng ý hiển thị công khai thì tin mới đăng được."),
   })
   .superRefine((v, ctx) => {
-    if (!v.applyEmail && !v.applyUrl)
+    if (v.taxCode && normalizeTaxCode(v.taxCode) === null)
+      ctx.addIssue({ code: "custom", path: ["taxCode"], message: TAX_CODE_MESSAGE });
+    if (v.acceptApplications && !v.taxCode)
+      ctx.addIssue({
+        code: "custom",
+        path: ["taxCode"],
+        message: "Nhập mã số thuế để sharejob.vn xác minh doanh nghiệp trước khi nhận hồ sơ.",
+      });
+    if (v.acceptApplications && v.legalName.length < 5)
+      ctx.addIssue({
+        code: "custom",
+        path: ["legalName"],
+        message: "Nhập tên pháp lý của doanh nghiệp theo giấy đăng ký kinh doanh.",
+      });
+    if (v.acceptApplications && !v.receiverDuty)
+      ctx.addIssue({
+        code: "custom",
+        path: ["receiverDuty"],
+        message: "Bạn cần xác nhận cam kết xử lý hồ sơ ứng viên thì mới nhận hồ sơ qua sharejob.vn được.",
+      });
+    if (!v.applyEmail && !v.applyUrl && !v.acceptApplications)
       ctx.addIssue({
         code: "custom",
         path: ["applyEmail"],
@@ -109,6 +148,10 @@ export const EMPTY_POSTING_FORM: JobPostingForm = {
   sourceUrl: "",
   applyEmail: "",
   applyUrl: "",
+  acceptApplications: false,
+  receiverDuty: false,
+  taxCode: "",
+  legalName: "",
   confirmed: false,
   publicConsent: false,
 };

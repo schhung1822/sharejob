@@ -36,6 +36,7 @@ export default async function EditPostingPage({ params }: { params: Promise<{ id
         fields={catalog.fields}
         provinces={catalog.provinces}
         postingDays={cfg.postingDays}
+        applicationsEnabled={cfg.applicationsEnabled}
         currentLogo={posting.logoAt ? jobLogoUrl(posting.slug, posting.logoAt) : null}
       />
     </>

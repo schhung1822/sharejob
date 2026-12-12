@@ -10,12 +10,17 @@ export const dynamic = "force-dynamic";
 
 export default async function CandidateLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireUser();
-  const [announcements, cvCount, mcp, cvReview] = await Promise.all([
+  const [announcements, cvCount, mcp, cvReview, jobs] = await Promise.all([
     activeAnnouncements("CANDIDATE"),
     db.cvDocument.count({ where: { userId: viewer.id } }),
     getSetting("mcp"),
     getSetting("cvReview"),
+    getSetting("jobs"),
   ]);
+  // Mục "Việc đã ứng tuyển": hiện khi cho ứng tuyển qua sharejob.vn, hoặc khi công tắc đã tắt mà ứng viên còn hồ sơ đã nộp
+  const applications =
+    jobs.applicationsEnabled ||
+    (await db.jobApplication.findFirst({ where: { applicantId: viewer.id }, select: { id: true } })) !== null;
   return (
     <AppShell
       area="candidate"
@@ -23,7 +28,11 @@ export default async function CandidateLayout({ children }: { children: React.Re
       permissions={[]}
       badges={{ cvCount }}
       announcements={announcements}
-      features={[...(mcp.enabled ? ["mcp"] : []), ...(cvReview.enabled ? ["cvReview"] : [])]}
+      features={[
+        ...(mcp.enabled ? ["mcp"] : []),
+        ...(cvReview.enabled ? ["cvReview"] : []),
+        ...(applications ? ["applications"] : []),
+      ]}
     >
       <MaintenanceBanner />
       {children}

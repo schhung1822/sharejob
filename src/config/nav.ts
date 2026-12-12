@@ -55,7 +55,7 @@ export type NavItem = {
   exact?: boolean;
   badgeKey?: string;
   /** Chỉ hiện khi tính năng này đang bật (AppShell `features`) */
-  feature?: "mcp" | "cvReview";
+  feature?: "mcp" | "cvReview" | "applications";
 };
 
 export type NavGroup = { label?: string; items: NavItem[] };
@@ -67,6 +67,7 @@ export const CANDIDATE_NAV: NavGroup[] = [
       { title: "Trang chủ", href: "/app", icon: Home01Icon, exact: true, helpKey: "candidate.home" },
       { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon, helpKey: "candidate.create" },
       { title: "CV của tôi", href: "/app/cv", icon: File01Icon, helpKey: "candidate.cvs", badgeKey: "cvCount" },
+      { title: "Việc đã ứng tuyển", href: "/app/ung-tuyen", icon: SentIcon, feature: "applications" },
       { title: "Chấm CV", href: "/app/cham-cv", icon: TaskDone01Icon, feature: "cvReview" },
       { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon, helpKey: "candidate.profile" },
       {

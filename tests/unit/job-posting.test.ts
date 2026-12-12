@@ -6,6 +6,7 @@ import {
   EMPTY_POSTING_FORM,
   findPostingWarnings,
   jobPostingInputSchema,
+  normalizeTaxCode,
   parseCoordinates,
   splitLines,
   splitSkills,
@@ -28,6 +29,14 @@ const valid = {
   publicConsent: true,
 };
 
+/** Tin nhận hồ sơ qua sharejob.vn: đủ cam kết, mã số thuế và tên pháp lý */
+const accepting = {
+  acceptApplications: true,
+  receiverDuty: true,
+  taxCode: "0101234567",
+  legalName: "Công ty TNHH Ví Dụ",
+};
+
 const errorsOf = (input: unknown) => {
   const r = jobPostingInputSchema.safeParse(input);
   return r.success ? [] : r.error.issues.map((i) => i.path.join("."));
@@ -48,6 +57,69 @@ describe("form đăng tin", () => {
   it("bắt buộc có cách nộp hồ sơ", () => {
     expect(errorsOf({ ...valid, applyEmail: "", applyUrl: "" })).toContain("applyEmail");
     expect(errorsOf({ ...valid, applyEmail: "", applyUrl: "https://vidu.vn/nop" })).toEqual([]);
+  });
+
+  it("nhận hồ sơ qua sharejob.vn thì không cần email hay đường dẫn; mặc định là không nhận", () => {
+    expect(jobPostingInputSchema.parse(valid).acceptApplications).toBe(false);
+    expect(errorsOf({ ...valid, ...accepting, applyEmail: "", applyUrl: "" })).toEqual([]);
+    expect(errorsOf({ ...valid, applyEmail: "", applyUrl: "", acceptApplications: false })).toContain("applyEmail");
+  });
+
+  it("nhận hồ sơ qua sharejob.vn thì bắt buộc cam kết xử lý hồ sơ ứng viên; không nhận thì không cần", () => {
+    expect(jobPostingInputSchema.parse(valid).receiverDuty).toBe(false);
+    expect(errorsOf({ ...valid, ...accepting, receiverDuty: false })).toContain("receiverDuty");
+    expect(errorsOf({ ...valid, ...accepting, receiverDuty: undefined })).toContain("receiverDuty");
+    expect(errorsOf({ ...valid, ...accepting })).toEqual([]);
+    expect(errorsOf({ ...valid, acceptApplications: false, receiverDuty: false })).toEqual([]);
+  });
+
+  it("nhận hồ sơ qua sharejob.vn thì phải khai mã số thuế doanh nghiệp (10 hoặc 13 số) và tên pháp lý", () => {
+    expect(errorsOf({ ...valid, ...accepting, taxCode: "", legalName: "" })).toEqual(["taxCode", "legalName"]);
+    expect(errorsOf({ ...valid, ...accepting, taxCode: "0101234567", legalName: "Cty" })).toContain("legalName");
+    for (const ok of ["0101234567", "0101234567-001", "0101 234 567", "0101234567 001"])
+      expect(errorsOf({ ...valid, ...accepting, taxCode: ok })).toEqual([]);
+    // Mã số thuế cá nhân trùng số CCCD (12 số) và các giá trị lạ đều bị từ chối
+    for (const bad of ["012345678901", "123", "abc0101234567", "0101234567-0011", "01012345678"])
+      expect(errorsOf({ ...valid, ...accepting, taxCode: bad })).toContain("taxCode");
+    // Không nhận hồ sơ qua sharejob.vn thì có thể bỏ trống, nhưng đã khai thì phải đúng dạng
+    expect(errorsOf({ ...valid, taxCode: "", legalName: "" })).toEqual([]);
+    expect(errorsOf({ ...valid, taxCode: "012345678901" })).toContain("taxCode");
+  });
+
+  it("normalizeTaxCode chuẩn hoá về 10 số hoặc 10 số-3 số", () => {
+    expect(normalizeTaxCode("0101234567")).toBe("0101234567");
+    expect(normalizeTaxCode(" 0101 234 567 - 001 ")).toBe("0101234567-001");
+    expect(normalizeTaxCode("0101.234.567")).toBe("0101234567");
+    expect(normalizeTaxCode("012345678901")).toBeNull();
+    expect(normalizeTaxCode("")).toBeNull();
+  });
+
+  it("form sửa tin điền sẵn mã số thuế và tên pháp lý đã khai", () => {
+    const form = postingToForm(
+      row({ employer: { slug: "x", name: "X", taxCode: "0101234567", legalName: "Công ty X", verifiedAt: null } }),
+    );
+    expect(form.taxCode).toBe("0101234567");
+    expect(form.legalName).toBe("Công ty X");
+    expect(postingToForm(row()).taxCode).toBe("");
+  });
+
+  it("tin nhận hồ sơ qua sharejob.vn chỉ hiện nút ứng tuyển khi doanh nghiệp đã xác minh", () => {
+    const catalog2 = catalog;
+    const verified = { slug: "x", name: "X", taxCode: "0101234567", legalName: "Công ty X", verifiedAt: new Date() };
+    expect(postingToJob(row({ acceptApplications: true, employer: verified }), catalog2)?.acceptApplications).toBe(
+      true,
+    );
+    expect(
+      postingToJob(row({ acceptApplications: true, employer: { ...verified, verifiedAt: null } }), catalog2)
+        ?.acceptApplications,
+    ).toBe(false);
+    expect(postingToJob(row({ acceptApplications: false, employer: verified }), catalog2)?.acceptApplications).toBe(
+      false,
+    );
+  });
+
+  it("form sửa tin không tích sẵn cam kết: mỗi lần gửi phải xác nhận lại", () => {
+    expect(postingToForm(row({ acceptApplications: true })).receiverDuty).toBe(false);
   });
 
   it("cần mức lương hoặc chọn Thoả thuận; mức thấp không vượt mức cao", () => {
@@ -141,7 +213,7 @@ const catalog = {
 const row = (patch: Partial<PostingRow> = {}): PostingRow => ({
   id: "p1",
   employerId: "e1",
-  employer: { slug: "cong-ty-vi-du", name: "Công ty Ví Dụ" },
+  employer: { slug: "cong-ty-vi-du", name: "Công ty Ví Dụ", taxCode: null, legalName: null, verifiedAt: null },
   slug: "nhan-vien-kinh-doanh-abc",
   status: "PUBLISHED",
   title: "Nhân viên kinh doanh",
@@ -172,6 +244,8 @@ const row = (patch: Partial<PostingRow> = {}): PostingRow => ({
   publishedAt: new Date("2026-12-02T00:00:00Z"),
   deadline: new Date("2027-01-01T00:00:00Z"),
   logoAt: null,
+  acceptApplications: false,
+  lastApplicationNoticeAt: null,
   createdAt: new Date("2026-12-01T00:00:00Z"),
   updatedAt: new Date("2026-12-02T00:00:00Z"),
   ...patch,
@@ -190,8 +264,13 @@ describe("tin đã duyệt hiển thị trên trang việc làm", () => {
     expect(postingToJob(row(), catalog)!.company.logo).toBeNull();
     // Tin người khác đăng dưới tên một công ty đã nhập sẵn cũng không được mượn logo của công ty đó
     expect(
-      postingToJob(row({ employer: { slug: "techcombank", name: "Techcombank" }, slug: "tin-gia-mao-abc" }), catalog)!
-        .company.logo,
+      postingToJob(
+        row({
+          employer: { slug: "techcombank", name: "Techcombank", taxCode: null, legalName: null, verifiedAt: null },
+          slug: "tin-gia-mao-abc",
+        }),
+        catalog,
+      )!.company.logo,
     ).toBeNull();
   });
 
@@ -203,6 +282,15 @@ describe("tin đã duyệt hiển thị trên trang việc làm", () => {
 
   it("tin chưa duyệt thì không hiển thị", () => {
     expect(postingToJob(row({ publishedAt: null, deadline: null }), catalog)).toBeNull();
+  });
+
+  it("cờ nhận hồ sơ qua sharejob.vn đi từ tin sang tin hiển thị và form sửa, nhưng không vào bản rút gọn của danh sách", () => {
+    expect(postingToJob(row(), catalog)!.acceptApplications).toBe(false);
+    const verified = { slug: "x", name: "X", taxCode: "0101234567", legalName: "Công ty X", verifiedAt: new Date() };
+    const job = postingToJob(row({ acceptApplications: true, employer: verified }), catalog)!;
+    expect(job.acceptApplications).toBe(true);
+    expect(postingToForm(row({ acceptApplications: true })).acceptApplications).toBe(true);
+    expect("acceptApplications" in toSummary(job)).toBe(false);
   });
 
   it("danh sách tin không mang thông tin nhận hồ sơ", () => {
@@ -233,12 +321,18 @@ describe("tin đã duyệt hiển thị trên trang việc làm", () => {
 });
 
 describe("quay lại sau đăng nhập", () => {
-  it.each(["/app/tin-tuyen-dung/moi", "/app/tao-cv?viec=ke-toan-1a2b3c4d", "/app/tao-cv", "/app/cham-cv"])(
-    "nhận đích hợp lệ: %s",
-    (path) => {
-      expect(safeResumePath(path)).toBe(path);
-    },
-  );
+  it.each([
+    "/app/tin-tuyen-dung/moi",
+    "/app/tao-cv?viec=ke-toan-1a2b3c4d",
+    "/app/tao-cv",
+    "/app/cham-cv",
+    "/app/ung-tuyen/ke-toan-1a2b3c4d",
+    // link trong email hồ sơ ứng tuyển
+    "/app/ung-tuyen",
+    "/app/tin-tuyen-dung/cmxk5bwyf000t6s28vxyvanwq/ho-so",
+  ])("nhận đích hợp lệ: %s", (path) => {
+    expect(safeResumePath(path)).toBe(path);
+  });
 
   it.each([
     "https://vidu.vn",
@@ -248,6 +342,16 @@ describe("quay lại sau đăng nhập", () => {
     "/app/tin-tuyen-dung/moi/../../../admin",
     "/app/tao-cv?tiep=//vidu.vn",
     "/app/cham-cv/../../admin",
+    "/app/ung-tuyen/",
+    "/app/ung-tuyen?tiep=//vidu.vn",
+    "/app/tin-tuyen-dung/abc/ho-so",
+    "/app/tin-tuyen-dung/cmxk5bwyf000t6s28vxyvanwq/ho-so/",
+    "/app/tin-tuyen-dung/cmxk5bwyf000t6s28vxyvanwq/ho-so?trang-thai=HIRED",
+    "/app/tin-tuyen-dung/cmxk5bwyf000t6s28vxyvanwq/../../../admin/ho-so",
+    "/app/tin-tuyen-dung/CMXK5BWYF000T6S28VXYVANWQ/ho-so",
+    "/app/tin-tuyen-dung/cmxk5bwyf000t6s28vxyvanwq",
+    "/app/ung-tuyen/ke-toan/../../admin",
+    "/app/ung-tuyen/a?tiep=//vidu.vn",
     "",
     undefined,
   ])("từ chối đích khác: %s", (path) => {

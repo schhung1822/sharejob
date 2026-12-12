@@ -29,7 +29,16 @@ const h = vi.hoisted(() => {
     mcpKey: { findMany: vi.fn(async () => []) },
     analyticsEvent: { updateMany: vi.fn(async () => ({ count: 0 })) },
   };
-  return { state, db, sendTransactional: vi.fn(async () => undefined), scheduleErase: vi.fn(async () => undefined) };
+  const order: string[] = [];
+  return {
+    state,
+    db,
+    order,
+    sendTransactional: vi.fn(async () => undefined),
+    scheduleErase: vi.fn(async () => undefined),
+    opened: vi.fn(async (): Promise<Array<{ postingId: string }>> => []),
+    notifyWithdrawn: vi.fn(async (_postingId: string) => undefined),
+  };
 });
 
 vi.mock("@/lib/db", () => ({ db: h.db }));
@@ -42,6 +51,10 @@ vi.mock("@/server/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/server/mcp/keys", () => ({ invalidateKeyCache: vi.fn(async () => undefined) }));
 vi.mock("@/server/queue", () => ({ enqueue: vi.fn(), redisConnection: () => null }));
 vi.mock("@/server/messaging/transactional", () => ({ sendTransactional: h.sendTransactional }));
+vi.mock("@/server/jobapply/notify", () => ({
+  postingsWithOpenedApplications: h.opened,
+  notifyEmployerOfWithdrawal: h.notifyWithdrawn,
+}));
 
 import { deleteCandidates, setCandidatesLocked } from "@/server/admin/candidates";
 import { eraseUserJob } from "@/server/privacy/erase";
@@ -93,6 +106,29 @@ describe("eraseUserJob", () => {
       data: { targetType: "subject", targetId: subjectRef("u1") },
     });
     expect(h.db.user.delete).toHaveBeenCalledWith({ where: { id: "u1" } });
+  });
+
+  it("doanh nghiệp đã mở CV của người bị xoá: lấy danh sách tin TRƯỚC khi xoá, báo họ xoá bản đã tải SAU khi xoá xong", async () => {
+    h.opened.mockImplementationOnce(async () => {
+      h.order.push("collect");
+      return [{ postingId: "p1" }, { postingId: "p2" }];
+    });
+    h.db.user.delete.mockImplementationOnce(async () => {
+      h.order.push("delete");
+      return {};
+    });
+    h.notifyWithdrawn.mockImplementation(async (postingId: string) => {
+      h.order.push(`notify:${postingId}`);
+    });
+    h.order.length = 0;
+    await eraseUserJob("u1");
+    expect(h.opened).toHaveBeenCalledWith("u1");
+    expect(h.order).toEqual(["collect", "delete", "notify:p1", "notify:p2"]);
+  });
+
+  it("không có doanh nghiệp nào đã mở CV: không báo ai", async () => {
+    await eraseUserJob("u1");
+    expect(h.notifyWithdrawn).not.toHaveBeenCalled();
   });
 
   it("gửi email xác nhận một lần; chạy lại (retry) thì không gửi lần hai", async () => {

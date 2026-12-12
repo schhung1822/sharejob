@@ -6,6 +6,7 @@ import {
   hitRateLimit,
   peekRateCount,
   rateKey,
+  refundRateLimit,
   resetMemoryRateLimits,
   secondsUntilVnMidnight,
   vnDateKey,
@@ -58,6 +59,20 @@ describe("hạn mức trong bộ nhớ (không có Redis)", () => {
     expect(await peekRateCount("k1", "day", t1)).toBe(6);
     const nextDay = new Date("2026-11-09T17:00:01Z");
     expect(await hitRateLimit("k1", "day", 5, { now: nextDay })).toMatchObject({ ok: true, count: 1 });
+  });
+
+  it("refundRateLimit trả lại lượt đã ghi nhận (việc cuối cùng không xảy ra), không xuống dưới 0", async () => {
+    const t = new Date("2026-11-09T10:00:00Z");
+    await hitRateLimit("k7", "day", 2, { now: t });
+    await hitRateLimit("k7", "day", 2, { now: t });
+    expect(await peekRateCount("k7", "day", t)).toBe(2);
+    await refundRateLimit("k7", "day", 1, t);
+    expect(await peekRateCount("k7", "day", t)).toBe(1);
+    expect((await hitRateLimit("k7", "day", 2, { now: t })).ok).toBe(true);
+    await refundRateLimit("k7", "day", 5, t);
+    expect(await peekRateCount("k7", "day", t)).toBe(0);
+    // khoá chưa từng ghi nhận: không lỗi
+    await expect(refundRateLimit("khong-co", "day", 1, t)).resolves.toBeUndefined();
   });
 
   it("refundOnReject: lượt bị từ chối không tốn quota", async () => {

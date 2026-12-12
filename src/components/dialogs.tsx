@@ -55,6 +55,7 @@ export function ResponsiveDialog({
   children,
   footer,
   className,
+  scrollBody = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -63,6 +64,8 @@ export function ResponsiveDialog({
   children?: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
+  /** Nội dung dài: tiêu đề và nút ở chân luôn hiện, chỉ phần thân cuộn (mặc định cả hộp cuộn). */
+  scrollBody?: boolean;
 }) {
   const small = useIsSmall();
   if (small) {
@@ -77,6 +80,20 @@ export function ResponsiveDialog({
           {footer ? <DrawerFooter className="flex-col-reverse gap-2">{footer}</DrawerFooter> : null}
         </DrawerContent>
       </Drawer>
+    );
+  }
+  if (scrollBody) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className={cn("flex max-h-[90svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg", className)}>
+          <DialogHeader className="px-6 pt-6 pr-14 pb-4">
+            <DialogTitle>{title}</DialogTitle>
+            {description ? <DialogDescription>{description}</DialogDescription> : null}
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">{children}</div>
+          {footer ? <DialogFooter className="border-t px-6 py-4">{footer}</DialogFooter> : null}
+        </DialogContent>
+      </Dialog>
     );
   }
   return (

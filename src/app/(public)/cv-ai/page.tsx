@@ -1,11 +1,5 @@
 import Link from "next/link";
-import {
-  ArrowRight01Icon,
-  File01Icon,
-  PaintBoardIcon,
-  SparklesIcon,
-  UserIcon,
-} from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, File01Icon, PaintBoardIcon, SparklesIcon, UserIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import { CRITERIA_DEMOS, PrivacyFlow } from "@/components/landing/candidate";
@@ -16,6 +10,7 @@ import { HeroTiles } from "@/components/landing/hero-backgrounds";
 import { HeroMotion } from "@/components/landing/hero-motion";
 import { CtaBand, Eyebrow, Faq, Section, SectionHeading, Steps, type FaqItem } from "@/components/landing/parts";
 import { ScrollProgress, order } from "@/components/landing/effects";
+import { cvSharingFaqAnswer } from "@/lib/job-application";
 import { resumeHref } from "@/lib/resume-path";
 import { getSetting } from "@/server/settings";
 
@@ -49,7 +44,7 @@ const STEPS = [
   },
 ];
 
-const FAQ: FaqItem[] = [
+const faqItems = (applicationsEnabled: boolean): FaqItem[] => [
   {
     q: "Tạo CV bằng AI có mất phí không?",
     a: "Không. Người tìm việc dùng miễn phí. Nếu ai đó đòi bạn đóng tiền để được tạo CV hay nhận việc, đừng chuyển.",
@@ -76,7 +71,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Bạn có gửi CV của tôi cho nhà tuyển dụng không?",
-    a: "Không. CV chỉ nằm trong tài khoản của bạn. Bạn tự tải PDF và tự gửi cho nơi bạn muốn ứng tuyển.",
+    a: cvSharingFaqAnswer(applicationsEnabled),
   },
   {
     q: "Tôi xoá dữ liệu bằng cách nào?",
@@ -90,7 +85,7 @@ const FAQ: FaqItem[] = [
 
 /** Trang giới thiệu tính năng tạo CV theo JD. */
 export default async function CvAiPage() {
-  const [site, review] = await Promise.all([getSetting("site"), getSetting("cvReview")]);
+  const [site, review, jobs] = await Promise.all([getSetting("site"), getSetting("cvReview"), getSetting("jobs")]);
   const cvReview = review.enabled;
 
   return (
@@ -219,12 +214,7 @@ export default async function CvAiPage() {
       ) : null}
 
       <Section labelledBy="danh-cho-ai">
-        <SectionHeading
-          center
-          id="danh-cho-ai"
-          eyebrow="Dành cho ai"
-          title="Dùng khi bạn cần một CV khớp đúng tin"
-        />
+        <SectionHeading center id="danh-cho-ai" eyebrow="Dành cho ai" title="Dùng khi bạn cần một CV khớp đúng tin" />
         <UseCases />
       </Section>
 
@@ -254,7 +244,7 @@ export default async function CvAiPage() {
         <ReadMore />
       </Section>
 
-      <Faq items={FAQ} />
+      <Faq items={faqItems(jobs.applicationsEnabled)} />
 
       <CtaBand
         id="bat-dau-tao-cv"

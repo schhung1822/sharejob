@@ -29,6 +29,7 @@ export async function GET() {
     analytics,
     jobInterests,
     employers,
+    applications,
   ] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } } } }),
     getProfile(viewer.id),
@@ -117,6 +118,33 @@ export async function GET() {
     db.employer.findMany({
       where: { ownerId: viewer.id },
       include: { postings: { orderBy: { createdAt: "desc" } } },
+    }),
+    // Hồ sơ ứng tuyển bạn đã nộp qua sharejob.vn (không kèm nội dung PDF - bạn xem lại ở mục Việc đã ứng tuyển)
+    db.jobApplication.findMany({
+      where: { applicantId: viewer.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        cvId: true,
+        cvTitle: true,
+        applicantNameEnc: true,
+        postingTitle: true,
+        companyName: true,
+        consentHash: true,
+        termsVersion: true,
+        privacyVersion: true,
+        messageEnc: true,
+        status: true,
+        statusNoteEnc: true,
+        statusAt: true,
+        viewedAt: true,
+        consentAt: true,
+        createdAt: true,
+        file: { select: { createdAt: true } },
+        // Nhật ký doanh nghiệp mở xem / tải CV (chỉ loại và thời điểm, không có danh tính tài khoản doanh nghiệp)
+        accesses: { orderBy: { at: "asc" }, select: { kind: true, at: true } },
+        posting: { select: { slug: true, title: true, employer: { select: { name: true } } } },
+      },
     }),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
@@ -241,10 +269,40 @@ export async function GET() {
     jobPostings: employers.flatMap((e) =>
       e.postings.map(({ applyEmailEnc, employerId: _e, reviewedById: _r, ...p }) => ({
         company: e.name,
+        companyTaxCode: e.taxCode,
+        companyLegalName: e.legalName,
+        companyVerifiedAt: e.verifiedAt,
         ...p,
         applyEmail: decryptOptional(applyEmailEnc),
       })),
     ),
+    jobApplications: {
+      note: "Hồ sơ bạn đã nộp qua sharejob.vn. Bản PDF của CV đã gửi không nằm trong tệp này - bạn xem lại ở mục Việc đã ứng tuyển.",
+      items: applications.map((a) => ({
+        id: a.id,
+        // Tên tin và công ty tại lúc bạn đồng ý chia sẻ
+        job: a.postingTitle || a.posting.title,
+        company: a.companyName || a.posting.employer.name,
+        jobSlug: a.posting.slug,
+        // Hồ sơ đã rút: tên CV và mã CV đã bị xoá cùng bản PDF
+        cvId: a.cvId,
+        cvTitle: a.cvTitle || null,
+        // Họ tên trên CV, lưu riêng để doanh nghiệp nhận ra hồ sơ trong danh sách (xoá khi rút hồ sơ)
+        nameShownToEmployer: decryptOptional(a.applicantNameEnc),
+        message: decryptOptional(a.messageEnc),
+        status: a.status,
+        employerNote: decryptOptional(a.statusNoteEnc),
+        appliedAt: a.createdAt,
+        statusAt: a.statusAt,
+        viewedByEmployerAt: a.viewedAt,
+        employerAccessLog: a.accesses.map((x) => ({ action: x.kind === "DOWNLOAD" ? "tải CV" : "xem CV", at: x.at })),
+        consentGivenAt: a.consentAt,
+        consentTextHash: a.consentHash || null,
+        termsVersion: a.termsVersion,
+        privacyVersion: a.privacyVersion,
+        cvCopyStoredSince: a.file?.createdAt ?? null,
+      })),
+    },
     messages: messages.map((m) => ({
       channel: m.channel,
       purpose: m.purpose,

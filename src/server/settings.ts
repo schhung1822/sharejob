@@ -112,7 +112,7 @@ export const settingSchemas = {
     postingDays: z.number().int().min(7).max(180).default(30),
     /**
      * Sau bao nhiêu ngày thì tự xoá hẳn tin đã đóng, bị từ chối hoặc hết hạn hiển thị (tính từ lúc đóng / từ chối /
-     * hết hạn), cùng logo và công ty không còn tin nào. Tin đang chờ duyệt không bao giờ bị xoá tự động. Tối thiểu
+     * hết hạn), cùng logo và công ty không còn tin nào. Tin chờ duyệt cũng bị xoá khi lần gửi hoặc sửa cuối đã quá số ngày này (kể cả hồ sơ ứng tuyển của tin). Tối thiểu
      * 1 ngày: Chính sách bảo mật nêu đúng số này qua {{jobs.retentionDays}} nên không có chế độ "giữ mãi".
      */
     retentionDays: z.number().int().min(1).max(3650).default(180),
@@ -121,6 +121,27 @@ export const settingSchemas = {
      * không cho công cụ tìm kiếm lập chỉ mục). Có tin thật đầu tiên thì tin minh hoạ tự ẩn.
      */
     sampleWhenEmpty: z.boolean().default(false),
+    /**
+     * Công tắc tổng của "Ứng tuyển qua sharejob.vn" (ứng viên nộp một CV đã tạo cho nhà tuyển dụng của tin).
+     * Mặc định TẮT: khi tắt, nút ứng tuyển trên tin, ô "Nhận hồ sơ qua sharejob.vn" trong form đăng tin, trang nộp hồ sơ
+     * và action nộp hồ sơ đều không hoạt động. Chỉ bật khi doanh nghiệp đã có chỗ xem và xử lý hồ sơ (hộp thư hồ sơ -
+     * giai đoạn 2) và Điều khoản, Chính sách bảo mật đã nêu việc chia sẻ CV cho nhà tuyển dụng. Ứng viên đã nộp vẫn xem
+     * và rút được hồ sơ của mình kể cả khi công tắc tắt.
+     */
+    applicationsEnabled: z.boolean().default(false),
+    /** Số hồ sơ một ứng viên được nộp mỗi ngày (giờ Việt Nam) - chặn spam và render PDF dồn dập. */
+    applicationMaxPerDay: z.number().int().min(1).max(200).default(20),
+    /**
+     * Công tắc khẩn cấp xem hồ sơ: tắt thì doanh nghiệp tạm không mở được hồ sơ ứng viên (hộp thư và tải CV đều từ chối),
+     * ứng viên vẫn xem và rút hồ sơ của mình. Dùng khi có sự cố rò rỉ hoặc cần rà soát hệ thống. Mặc định BẬT.
+     */
+    applicationViewEnabled: z.boolean().default(true),
+    /** Số bản CV một tài khoản doanh nghiệp được mở xem hoặc tải mỗi ngày (giờ Việt Nam) - chặn tải hàng loạt. */
+    applicationViewMaxPerDay: z.number().int().min(10).max(5000).default(200),
+    /** Email báo ứng viên khi doanh nghiệp đổi trạng thái hồ sơ (mời phỏng vấn, đề nghị, nhận việc, chưa phù hợp). */
+    applicationNotifyCandidate: z.boolean().default(true),
+    /** Email báo người đăng tin khi có hồ sơ mới (gộp tối đa một email mỗi giờ cho mỗi tin). */
+    applicationNotifyEmployer: z.boolean().default(true),
   }),
   /**
    * Số liệu trên trang "Dành cho doanh nghiệp" và "Dành cho CTV" - Admin › Cài đặt › Phí và hoa hồng.
