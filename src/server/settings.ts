@@ -111,6 +111,12 @@ export const settingSchemas = {
     /** Số ngày một tin được hiển thị kể từ lúc duyệt. */
     postingDays: z.number().int().min(7).max(180).default(30),
     /**
+     * Sau bao nhiêu ngày thì tự xoá hẳn tin đã đóng, bị từ chối hoặc hết hạn hiển thị (tính từ lúc đóng / từ chối /
+     * hết hạn), cùng logo và công ty không còn tin nào. Tin đang chờ duyệt không bao giờ bị xoá tự động. Tối thiểu
+     * 1 ngày: Chính sách bảo mật nêu đúng số này qua {{jobs.retentionDays}} nên không có chế độ "giữ mãi".
+     */
+    retentionDays: z.number().int().min(1).max(3650).default(180),
+    /**
      * Khi chưa có tin thật nào: false (mặc định) = hiện trạng thái trống, true = hiện tin minh hoạ (kèm ghi chú,
      * không cho công cụ tìm kiếm lập chỉ mục). Có tin thật đầu tiên thì tin minh hoạ tự ẩn.
      */

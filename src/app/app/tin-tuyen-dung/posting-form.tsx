@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Alert02Icon, Cancel01Icon, SentIcon } from "@hugeicons/core-free-icons";
+import { Alert02Icon, Cancel01Icon, SentIcon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Icon } from "@/components/icon";
 import { Panel } from "@/components/page";
 import { Field, TextAreaField, TextField, useAction } from "@/app/admin/_components/client";
+import { LOGO_ACCEPT, LOGO_MAX_UPLOAD_BYTES, LOGO_TOO_BIG_MESSAGE } from "@/lib/job-logo";
 import { findPostingWarnings, type JobPostingForm } from "@/lib/job-posting";
 import {
   JOB_LEVELS,
@@ -110,17 +111,35 @@ export function PostingForm({
   fields,
   provinces,
   postingDays,
+  currentLogo = null,
 }: {
   initial: JobPostingForm;
   postingId?: string;
   fields: FieldOption[];
   provinces: ProvinceOption[];
   postingDays: number;
+  /** Địa chỉ ảnh logo đã lưu của tin đang sửa (chỉ chủ tin và quản trị viên xem được khi tin chưa hiển thị công khai). */
+  currentLogo?: string | null;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
   const [form, setForm] = React.useState(initial);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
+  // Logo: file vừa chọn (chỉ xem trước ở trình duyệt, máy chủ mới chuẩn hoá) hoặc đánh dấu xoá logo đã lưu
+  const [logo, setLogo] = React.useState<{ file: File; url: string } | null>(null);
+  const [removeLogo, setRemoveLogo] = React.useState(false);
+  const logoInput = React.useRef<HTMLInputElement>(null);
+  const logoNow = React.useRef(logo);
+  React.useEffect(() => {
+    logoNow.current = logo;
+  }, [logo]);
+  React.useEffect(
+    () => () => {
+      if (logoNow.current) URL.revokeObjectURL(logoNow.current.url);
+    },
+    [],
+  );
+  const logoSrc = logo?.url ?? (removeLogo ? null : currentLogo);
 
   function set<K extends keyof JobPostingForm>(key: K, value: JobPostingForm[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -141,9 +160,38 @@ export function PostingForm({
     salaryMax: form.negotiable ? null : toNumber(form.salaryMax),
   });
 
+  function pickLogo(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // chọn lại đúng file cũ vẫn kích hoạt sự kiện
+    if (!file) return;
+    // Máy chủ mới là nơi quyết định theo nội dung file; ở đây chỉ báo lỗi sớm các trường hợp rõ ràng
+    if (file.size > LOGO_MAX_UPLOAD_BYTES) return void setErrors((x) => ({ ...x, logo: LOGO_TOO_BIG_MESSAGE }));
+    if (file.type && !LOGO_ACCEPT.split(",").includes(file.type))
+      return void setErrors((x) => ({ ...x, logo: "Logo cần là ảnh PNG, JPG hoặc WebP." }));
+    if (logo) URL.revokeObjectURL(logo.url);
+    setLogo({ file, url: URL.createObjectURL(file) });
+    setRemoveLogo(false);
+    setErrors(({ logo: _fixed, ...rest }) => rest);
+  }
+
+  function dropLogo() {
+    if (logo) URL.revokeObjectURL(logo.url);
+    setLogo(null);
+    // Có logo đã lưu thì đánh dấu xoá khi gửi tin; chỉ mới chọn file chưa gửi thì bỏ file là đủ
+    setRemoveLogo(Boolean(currentLogo));
+    setErrors(({ logo: _fixed, ...rest }) => rest);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const r = await run(() => saveJobPostingAction(form, postingId), { refresh: false });
+    const fd = new FormData();
+    fd.set("data", JSON.stringify(form));
+    if (postingId) fd.set("id", postingId);
+    if (logo) {
+      fd.set("logoChange", "set");
+      fd.set("logo", logo.file);
+    } else if (removeLogo) fd.set("logoChange", "remove");
+    const r = await run(() => saveJobPostingAction(fd), { refresh: false });
     if (r.ok) {
       router.push("/app/tin-tuyen-dung");
       router.refresh();
@@ -170,6 +218,59 @@ export function PostingForm({
             hint="Hiển thị công khai trên tin và dùng để xác minh công ty trước khi duyệt."
             {...text("companyWebsite")}
           />
+        </div>
+      </Panel>
+
+      <Panel
+        title="Logo công ty"
+        description="Không bắt buộc. Tin có logo dễ được ứng viên chú ý hơn. Logo hiển thị công khai cùng tin sau khi được duyệt."
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-4">
+            <span className="flex size-20 shrink-0 items-center justify-center rounded-2xl border bg-logo-surface p-1.5">
+              {logoSrc ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={logoSrc} alt="Logo công ty" className="size-full object-contain" />
+              ) : (
+                <span className="text-xs text-muted-foreground">Logo</span>
+              )}
+            </span>
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex flex-wrap gap-2">
+                <input
+                  ref={logoInput}
+                  id="logo"
+                  aria-label="File logo công ty"
+                  type="file"
+                  accept={LOGO_ACCEPT}
+                  className="sr-only"
+                  onChange={pickLogo}
+                  aria-invalid={errors.logo ? true : undefined}
+                  aria-describedby={errors.logo ? "logo-error" : "logo-hint"}
+                />
+                <Button type="button" variant="outline" size="sm" onClick={() => logoInput.current?.click()}>
+                  <Icon icon={Upload01Icon} /> {logoSrc ? "Đổi logo" : "Chọn logo"}
+                </Button>
+                {logoSrc ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={dropLogo}>
+                    Xoá logo
+                  </Button>
+                ) : null}
+              </div>
+              <p id="logo-hint" className="text-xs text-muted-foreground">
+                PNG, JPG hoặc WebP, tối đa 800 KB. Ảnh được đặt vừa ô vuông trên nền trắng.
+              </p>
+            </div>
+          </div>
+          {errors.logo ? (
+            <p id="logo-error" role="alert" className="text-xs text-destructive">
+              {errors.logo}
+            </p>
+          ) : null}
+          <p className="text-sm text-muted-foreground">
+            Chỉ dùng logo của công ty, không dùng ảnh chân dung. Bạn xác nhận có quyền sử dụng logo này khi tích ô xác
+            nhận ở cuối form.
+          </p>
         </div>
       </Panel>
 
@@ -244,7 +345,12 @@ export function PostingForm({
                 ) : null}
               </div>
             </Field>
-            <TextField label="Địa chỉ làm việc (không bắt buộc)" maxLength={200} {...text("address")} />
+            <TextField
+              label="Địa chỉ làm việc (không bắt buộc)"
+              maxLength={200}
+              hint="Địa chỉ này hiện công khai và có thể được đánh dấu trên bản đồ việc làm. Đừng nhập nhà riêng nếu bạn không muốn công khai."
+              {...text("address")}
+            />
             <SelectField
               id="fieldSlug"
               label="Ngành"
@@ -353,7 +459,16 @@ export function PostingForm({
           error={errors.confirmed}
         >
           Tôi có quyền đăng tin cho công ty này, thông tin là đúng sự thật và không thu bất kỳ khoản phí nào của ứng
-          viên.
+          viên. Nếu có tải logo, tôi có quyền sử dụng logo đó. Email liên hệ trong tin (nếu là email của một cá nhân) đã
+          được chủ email đồng ý hiển thị công khai. Tôi đã đọc{" "}
+          <Link
+            href="/dieu-khoan#4b-dang-tin-tuyen-dung"
+            target="_blank"
+            className="font-medium text-primary hover:underline"
+          >
+            mục 4b của Điều khoản dịch vụ
+          </Link>
+          .
         </CheckRow>
         <CheckRow
           id="publicConsent"
@@ -361,7 +476,8 @@ export function PostingForm({
           onChange={(v) => set("publicConsent", v)}
           error={errors.publicConsent}
         >
-          Tôi đồng ý để nội dung tin, gồm email hoặc đường dẫn nhận hồ sơ, hiển thị công khai trên internet theo{" "}
+          Tôi đồng ý để nội dung tin, gồm email hoặc đường dẫn nhận hồ sơ và logo (nếu có), hiển thị công khai trên
+          internet theo{" "}
           <Link href="/bao-mat" target="_blank" className="font-medium text-primary hover:underline">
             Chính sách bảo mật
           </Link>

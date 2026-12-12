@@ -171,6 +171,7 @@ const row = (patch: Partial<PostingRow> = {}): PostingRow => ({
   rejectReason: null,
   publishedAt: new Date("2026-12-02T00:00:00Z"),
   deadline: new Date("2027-01-01T00:00:00Z"),
+  logoAt: null,
   createdAt: new Date("2026-12-01T00:00:00Z"),
   updatedAt: new Date("2026-12-02T00:00:00Z"),
   ...patch,
@@ -183,6 +184,21 @@ describe("tin đã duyệt hiển thị trên trang việc làm", () => {
     expect(job.requirements).toEqual(["Giao tiếp tốt", "Biết dùng Excel"]);
     expect(job.apply).toEqual({ email: "tuyendung@vidu.vn", url: null });
     expect(job.location).toBeNull();
+  });
+
+  it("tin không tải logo thì không có logo (chỉ tin nhập sẵn mới có logo mặc định)", () => {
+    expect(postingToJob(row(), catalog)!.company.logo).toBeNull();
+    // Tin người khác đăng dưới tên một công ty đã nhập sẵn cũng không được mượn logo của công ty đó
+    expect(
+      postingToJob(row({ employer: { slug: "techcombank", name: "Techcombank" }, slug: "tin-gia-mao-abc" }), catalog)!
+        .company.logo,
+    ).toBeNull();
+  });
+
+  it("tin có logo người đăng tải lên thì dùng ảnh phục vụ qua route logo, địa chỉ kèm phiên bản", () => {
+    const logoAt = new Date("2026-12-05T03:04:05Z");
+    const job = postingToJob(row({ logoAt }), catalog)!;
+    expect(job.company.logo).toBe(`/api/viec-lam/logo/nhan-vien-kinh-doanh-abc?v=${logoAt.getTime()}`);
   });
 
   it("tin chưa duyệt thì không hiển thị", () => {

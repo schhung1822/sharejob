@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { ArrowLeft01Icon, ArrowRight01Icon, SparklesIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/icon";
 import { NavLink } from "@/components/nav-link";
-import { ArticleToc, ReadingProgress, ShareButtons } from "@/components/handbook/article-client";
+import { ArticleBody } from "@/components/article/article-body";
+import { ArticleToc, MobileToc, ReadingProgress, ShareButtons } from "@/components/handbook/article-client";
 import { ArticleCard, ArticleCover, ArticleMeta } from "@/components/handbook/parts";
 import { extractToc, handbookHref, toHandbookSummary, type HandbookSummary } from "@/lib/handbook";
 import { getHandbookArticle, getHandbookNeighbours } from "@/server/handbook";
@@ -56,8 +55,6 @@ export default async function HandbookArticlePage({ params }: { params: Params }
   const toc = extractToc(article.body);
   const hasToc = toc.length > 1;
   const url = `${site.url.replace(/\/+$/, "")}${handbookHref(article)}`;
-  // Gắn id cho từng tiêu đề "## " theo đúng thứ tự mục lục
-  let heading = 0;
 
   return (
     <>
@@ -90,37 +87,9 @@ export default async function HandbookArticlePage({ params }: { params: Params }
 
       <div className="mx-auto w-full max-w-page px-3 pt-8 pb-10 md:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_17.5rem] lg:gap-14 lg:pt-12">
         <div className="min-w-0">
-          {hasToc ? (
-            <details className="group mb-8 rounded-2xl border bg-card lg:hidden">
-              <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-                Mục lục
-                <span className="text-xs font-normal text-muted-foreground group-open:hidden">Mở</span>
-                <span className="hidden text-xs font-normal text-muted-foreground group-open:inline">Đóng</span>
-              </summary>
-              <div className="px-4 pb-4">
-                <ArticleToc toc={toc} />
-              </div>
-            </details>
-          ) : null}
+          {hasToc ? <MobileToc toc={toc} className="mb-8 lg:hidden" /> : null}
 
-          <article
-            id={ARTICLE_ID}
-            className="flex max-w-3xl flex-col gap-5 text-[17px] leading-8 text-foreground/90 [&_h2]:mt-6 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:leading-snug [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-foreground [&_li]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_strong]:font-semibold [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:pl-6 [&>*:first-child]:mt-0"
-          >
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                h2: ({ children }) => <h2 id={toc[heading++]?.id}>{children}</h2>,
-                a: ({ href, children }) => (
-                  <a href={href} className="font-medium text-primary underline-offset-4 hover:underline">
-                    {children}
-                  </a>
-                ),
-              }}
-            >
-              {article.body}
-            </ReactMarkdown>
-          </article>
+          <ArticleBody id={ARTICLE_ID} body={article.body} toc={toc} />
 
           {article.aiAssisted ? (
             <p

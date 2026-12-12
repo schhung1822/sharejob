@@ -92,6 +92,14 @@ Chuyển động chỉ để dẫn mắt, không mang thông tin: tắt hết th
 - Hình minh hoạ giao diện vẽ bằng HTML/SVG (`cv-folder.tsx`, `applicant-board.tsx`), luôn có chú thích "Hình minh hoạ", dùng tên chung chung, không mượn thương hiệu thật, không ảnh người thật.
 - **Mọi con số phải đếm từ dữ liệu đang hiển thị** hoặc lấy từ Admin › Cài đặt. Không đặt số liệu quảng bá, lời nhận xét hay logo khách hàng tự nghĩ ra.
 
+### Trang đọc dài (bài cẩm nang và văn bản pháp lý)
+
+Dùng chung `ArticleBody` (`src/components/article/article-body.tsx`: markdown an toàn, mỗi `## ` gắn id theo `extractToc`, bảng cuộn ngang trong khung), `ReadingProgress`, `ArticleToc` và `MobileToc` (`src/components/handbook/article-client.tsx`). Từ 1024px: nội dung `max-w-3xl` bên trái, cột phải 17,5rem dính (`sticky top-24`) chứa mục lục; dưới 1024px mục lục là khối thu gọn phía trên bài, bấm một mục thì đóng lại rồi cuộn tới mục đó.
+
+**Bấm mục lục thì cuộn mượt** (`scrollToSection`): thời gian 0,4-0,9 giây theo quãng đường, tăng tốc rồi giảm tốc, dừng ngay khi người dùng cuộn tay/chạm/bấm phím, mục đích đến dừng cách đỉnh 96px (trùng `scroll-mt-24`), tiêu đề vừa tới nháy quầng sáng (`.toc-flash`), địa chỉ trang có neo (`pushState`), vạch nhấn của mục lục trượt êm sang mục mới; trong lúc cuộn, mục đang đọc không nhảy qua các mục trung gian. Chọn giảm chuyển động thì nhảy thẳng, không nháy. Chưa tải JavaScript thì là link neo thường.
+
+Văn bản pháp lý (`LegalView`, `src/components/legal/legal-view.tsx`; trang `LegalPage` chỉ nạp dữ liệu): khối đầu có đường dẫn, tên văn bản, mô tả (`LEGAL_META`), nhãn phiên bản · hiệu lực · số mục · phút đọc; phiên bản có từ hai bản trở lên thì hiện khung "Có gì mới" (từ `summary`); cột phải thêm lịch sử phiên bản; cuối trang có khung liên hệ và lưới "Các văn bản khác". Tiêu đề `# ...` và dòng "Phiên bản ..." ở đầu văn bản bị bỏ khỏi thân bài vì đã nằm ở khối đầu.
+
 ### Trang 404
 
 `NotFoundView`: nền gạch đứng yên, tiêu đề, và thư mục Folder Float (React Bits) mở sẵn với các trang gợi ý trôi lơ lửng phía trên, kéo thả được, bấm hoặc Enter để chuyển trang. Màu thư mục xanh lá đậm của thương hiệu, thẻ trắng. Hai nút phụ: Về trang chủ, Xem việc làm.

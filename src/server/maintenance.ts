@@ -11,6 +11,7 @@ import { OPEN_DSR } from "@/server/privacy/dsr";
 import { appBaseUrl } from "@/server/mcp/url";
 import { addDays, formatDate } from "@/lib/format";
 import { errorSummary } from "@/lib/utils";
+import { emptyEmployerWhere, jobRetentionCutoff, postingRetentionWhere } from "@/server/jobposting/retention";
 
 const SLA_PREFIX = "[SLA] ";
 const INACTIVE_PREFIX = "[Lưu trữ] ";
@@ -60,6 +61,9 @@ export function warnedBeforeDeletion(
  * 7. Nhập liệu AI: xoá văn bản nguồn thô + bản nháp chưa duyệt/từ chối quá `knowledge.rawRetentionDays`.
  * 8. Nhu cầu tìm việc (Kết nối AI): xoá JobInterest không tra cứu lại quá `mcp.interestRetentionDays`, bỏ
  *    `jobSeekingAt` cũ hơn mốc đó.
+ * 9. Tin tuyển dụng: xoá hẳn tin đã đóng / bị từ chối quá `jobs.retentionDays` (tính từ lúc đóng / từ chối) và tin
+ *    hết hạn hiển thị quá số ngày đó (logo xoá theo), rồi xoá công ty không còn tin. Tin chờ duyệt không bao giờ bị
+ *    xoá; `retentionDays` = 0 thì bỏ qua bước này.
  *
  * Mỗi bước độc lập: lỗi một bước không chặn các bước còn lại; cuối cùng ghi AuditLog rồi mới ném lỗi
  * (job hiện "failed" trong hàng đợi). Job lập lịch không retry nên không gửi cảnh báo trùng.
@@ -181,6 +185,10 @@ export async function dailyMaintenance(): Promise<void> {
     ]);
     return purgeStaleJobInterest(cfg.interestRetentionDays, now);
   });
+  // Tin tuyển dụng đã đóng / bị từ chối / hết hạn quá jobs.retentionDays: xoá hẳn (logo xoá theo qua khoá ngoại)
+  const jobPostings = await step("job-postings", { postings: 0, employers: 0 }, async () =>
+    purgeOldJobPostings(now, (await getSetting("jobs")).retentionDays),
+  );
   // Tin "đang gửi" bị kẹt quá lâu (worker chết giữa chừng) → đánh dấu lỗi, không tự gửi lại (tránh gửi trùng)
   const stuckSendingFailed = await step("stuck-sending", 0, async () => {
     const { failStuckSending } = await import("@/server/messaging/send");
@@ -244,12 +252,33 @@ export async function dailyMaintenance(): Promise<void> {
       jobInterestsDeleted: interest.interests,
       jobSeekingCleared: interest.users,
       stuckSendingFailed,
+      jobPostingsDeleted: jobPostings.postings,
+      jobEmployersDeleted: jobPostings.employers,
       dsrOverdue: dsr.overdue,
       dsrDueSoon: dsr.dueSoon,
       ...(failures.length ? { failedSteps: failures } : {}),
     },
   });
   if (failures.length) throw new Error(`Bảo trì lỗi ở bước: ${failures.join(", ")}`);
+}
+
+/**
+ * Xoá hẳn tin tuyển dụng quá hạn lưu (xem `postingRetentionWhere`), logo xoá theo qua khoá ngoại ON DELETE CASCADE,
+ * rồi xoá công ty không còn tin nào. `retentionDays` ≤ 0 = tắt, không xoá gì.
+ */
+export async function purgeOldJobPostings(
+  now: Date,
+  retentionDays: number,
+): Promise<{ postings: number; employers: number }> {
+  const cut = jobRetentionCutoff(now, retentionDays);
+  if (!cut) return { postings: 0, employers: 0 };
+  const where = postingRetentionWhere(cut);
+  const postings = await deleteInBatches(
+    (take) => db.jobPosting.findMany({ where, select: { id: true }, take }),
+    (ids) => db.jobPosting.deleteMany({ where: { id: { in: ids } } }),
+  );
+  const employers = await db.employer.deleteMany({ where: emptyEmployerWhere(now) });
+  return { postings, employers: employers.count };
 }
 
 /**

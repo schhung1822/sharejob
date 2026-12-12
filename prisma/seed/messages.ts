@@ -3,6 +3,11 @@ import type { PrismaClient } from "@prisma/client";
 /**
  * Mẫu email giao dịch của hệ thống (isSystem). Khung email (logo, chân thư) do src/server/messaging/render.ts thêm.
  * Biến: {{name}}, {{firstName}}, {{link}}, {{cvTitle}}, {{requestType}}, {{dueDate}}, {{docTitle}}, {{role}}, {{siteName}}, {{siteUrl}}, {{otp}}, {{otpMinutes}}.
+ * Tin tuyển dụng (job_approved, job_rejected - gửi cho người đăng tin, xem src/server/jobposting/notify.ts):
+ * {{jobTitle}} tên vị trí; {{link}} = trang tin công khai (đã duyệt) hoặc trang sửa tin (bị từ chối / gỡ);
+ * {{deadline}} ngày hết hạn hiển thị (chỉ job_approved); {{reason}} lý do của người duyệt và {{statusText}}
+ * ("chưa được duyệt" hoặc "đã được gỡ khỏi trang việc làm") - chỉ job_rejected.
+ * Mẫu mới thêm vào đây chỉ vào CSDL khi chạy `pnpm db:seed` (mẫu đã có không bị ghi đè, admin sửa tự do ở Admin › Mẫu tin).
  */
 const button = (label: string) =>
   `<p style="margin:24px 0;"><a href="{{link}}" style="display:inline-block;background:#D6303C;background-image:linear-gradient(135deg,#D6303C,#CC4A0E);color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px;">${label}</a></p>`;
@@ -72,6 +77,27 @@ ${button("Xem văn bản mới")}`,
 <p>Bạn được mời tham gia trang quản trị <strong>{{siteName}}</strong> với vai trò <strong>{{role}}</strong>.</p>
 <p>Đăng nhập bằng tài khoản Google dùng email này để nhận quyền. Sau khi đăng nhập, bạn nhớ bật xác thực 2 bước tại mục Tài khoản của tôi.</p>
 ${button("Đăng nhập")}`,
+  },
+  {
+    key: "job_approved",
+    name: "Tin tuyển dụng đã được duyệt",
+    subject: 'Tin "{{jobTitle}}" đã được duyệt',
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Tin tuyển dụng <strong>{{jobTitle}}</strong> của bạn đã được duyệt và đang hiển thị trên {{siteName}}.</p>
+<p>Tin hiển thị đến hết ngày <strong>{{deadline}}</strong>. Bạn có thể sửa hoặc đóng tin bất cứ lúc nào - sau khi sửa, tin tạm ẩn cho đến khi được duyệt lại.</p>
+${button("Xem tin")}
+<p style="color:#6f6461;font-size:13px;">Ứng viên sẽ liên hệ trực tiếp qua email hoặc đường dẫn nhận hồ sơ bạn đã cung cấp trong tin.</p>`,
+  },
+  {
+    key: "job_rejected",
+    name: "Tin tuyển dụng chưa được duyệt hoặc đã bị gỡ",
+    subject: 'Tin "{{jobTitle}}" {{statusText}}',
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Tin tuyển dụng <strong>{{jobTitle}}</strong> của bạn {{statusText}}.</p>
+<p><strong>Lý do:</strong> {{reason}}</p>
+<p>Bạn sửa tin theo góp ý rồi gửi lại, tin sẽ được xem xét lại.</p>
+${button("Sửa tin")}
+<p style="color:#6f6461;font-size:13px;">Nếu bạn thấy có nhầm lẫn, hãy trả lời email này để chúng tôi kiểm tra.</p>`,
   },
   {
     key: "email_otp",

@@ -150,6 +150,12 @@ const GROUPS: GroupDef[] = [
       { key: "postingDays", label: "Số ngày hiển thị sau khi duyệt", type: "number", hint: "Từ 7 đến 180." },
       { key: "maxPendingPerUser", label: "Số tin chờ duyệt tối đa/tài khoản", type: "number", hint: "Từ 1 đến 50." },
       {
+        key: "retentionDays",
+        label: "Tự xoá tin cũ sau (ngày)",
+        type: "number",
+        hint: "Mỗi đêm hệ thống xoá hẳn tin đã đóng hoặc bị từ chối sau số ngày này kể từ lúc đóng hoặc từ chối, tin hết hạn hiển thị sau số ngày này kể từ hạn, kèm logo và công ty không còn tin. Tin chờ duyệt không bị xoá. Từ 1 đến 3650. Chính sách bảo mật mục 7 tự lấy đúng số này qua {{jobs.retentionDays}}.",
+      },
+      {
         key: "sampleWhenEmpty",
         label: "Hiện tin minh hoạ khi chưa có tin thật",
         hint: "Tin minh hoạ là tin tự sinh, có tên một số thương hiệu thật. Nên TẮT trước khi mở trang cho người dùng. Mục này tự tắt khi bạn duyệt tin thật đầu tiên.",

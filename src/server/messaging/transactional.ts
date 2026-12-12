@@ -3,11 +3,13 @@ import "server-only";
 /**
  * Gửi tin GIAO DỊCH (không cần đồng ý marketing) theo mẫu hệ thống có `key`.
  * Mẫu được quản lý trong Admin › Mẫu tin (MessageTemplate.key).
- * Biến: {{name}}, {{link}}, {{cvTitle}}, {{requestType}}, {{dueDate}}...
+ * Biến: {{name}}, {{link}}, {{cvTitle}}, {{requestType}}, {{dueDate}}, {{jobTitle}}, {{deadline}}, {{reason}}...
  * Không bao giờ ném lỗi ra ngoài - lỗi gửi được ghi vào MessageLog.
  */
 export type TransactionalKey =
   | "cv_ready"
+  | "job_approved"
+  | "job_rejected"
   | "dsr_received"
   | "dsr_completed"
   | "account_deleted"

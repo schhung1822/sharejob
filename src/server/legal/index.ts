@@ -7,12 +7,32 @@ import { hasDatabase } from "@/lib/runtime";
 import { subjectRef } from "@/lib/crypto";
 import { requestMeta } from "@/server/audit";
 
-export const LEGAL_META: Record<LegalType, { title: string; path: string }> = {
-  TERMS: { title: "Điều khoản dịch vụ", path: "/dieu-khoan" },
-  PRIVACY: { title: "Chính sách bảo mật", path: "/bao-mat" },
-  COOKIE: { title: "Chính sách cookie", path: "/cookie" },
-  AI_NOTICE: { title: "Thông báo sử dụng AI", path: "/chinh-sach-ai" },
-  MARKETING: { title: "Chính sách gửi tin & huỷ đăng ký", path: "/chinh-sach-nhan-tin" },
+export const LEGAL_META: Record<LegalType, { title: string; path: string; description: string }> = {
+  TERMS: {
+    title: "Điều khoản dịch vụ",
+    path: "/dieu-khoan",
+    description: "Quy tắc khi bạn dùng dịch vụ: tìm việc, tạo CV, đăng tin tuyển dụng và kết nối AI.",
+  },
+  PRIVACY: {
+    title: "Chính sách bảo mật",
+    path: "/bao-mat",
+    description: "Chúng tôi thu thập gì, dùng để làm gì, lưu bao lâu và bạn kiểm soát dữ liệu của mình ra sao.",
+  },
+  COOKIE: {
+    title: "Chính sách cookie",
+    path: "/cookie",
+    description: "Các nhóm cookie chúng tôi dùng và cách bạn bật, tắt từng nhóm.",
+  },
+  AI_NOTICE: {
+    title: "Thông báo sử dụng AI",
+    path: "/chinh-sach-ai",
+    description: "AI được dùng ở đâu, AI thấy gì và không thấy gì, và bạn kiểm soát nội dung ra sao.",
+  },
+  MARKETING: {
+    title: "Chính sách gửi tin & huỷ đăng ký",
+    path: "/chinh-sach-nhan-tin",
+    description: "Khi nào chúng tôi gửi tin giới thiệu, khung giờ gửi và cách huỷ nhận từng kênh.",
+  },
 };
 
 export function hashContent(content: string): string {

@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/page";
+import { jobLogoUrl } from "@/lib/job-logo";
 import { requireUser } from "@/server/auth/session";
 import { getJobCatalog } from "@/server/jobboard";
 import { postingToForm } from "@/server/jobposting/map";
@@ -35,6 +36,7 @@ export default async function EditPostingPage({ params }: { params: Promise<{ id
         fields={catalog.fields}
         provinces={catalog.provinces}
         postingDays={cfg.postingDays}
+        currentLogo={posting.logoAt ? jobLogoUrl(posting.slug, posting.logoAt) : null}
       />
     </>
   );

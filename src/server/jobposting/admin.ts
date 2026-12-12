@@ -10,6 +10,7 @@ import { ID_NUMBER_MESSAGE, containsIdNumber } from "@/lib/sensitive-id";
 import { assertAdmin } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { getSetting, setSetting } from "@/server/settings";
+import { notifyPoster } from "./notify";
 
 /** Duyệt tin tuyển dụng (quyền jobs.moderate). */
 
@@ -57,6 +58,8 @@ export async function approveJobPostingAction(input: { id: string; version: stri
     });
     if (!res.count) throw new ActionError(STALE);
     await audit({ actorId: admin.id, action: "jobposting.approve", targetType: "jobPosting", targetId: id });
+    // Báo người đăng (email giao dịch). Lỗi gửi không làm hỏng việc duyệt.
+    await notifyPoster(id, { kind: "approved" });
     // Đã có tin thật thì tắt hẳn tin minh hoạ, kẻo tin thật hết hạn là tin tự sinh (mang tên thương hiệu thật) hiện lại
     const jobs = await getSetting("jobs");
     if (jobs.sampleWhenEmpty) {
@@ -80,8 +83,10 @@ export async function rejectJobPostingAction(input: { id: string; version: strin
     });
     if (!res.count) throw new ActionError(STALE);
     await audit({ actorId: admin.id, action: "jobposting.reject", targetType: "jobPosting", targetId: id });
-    refresh();
     takenDown = before?.status === "PUBLISHED";
+    // Báo người đăng kèm lý do để họ sửa. Lỗi gửi không làm hỏng việc từ chối / gỡ tin.
+    await notifyPoster(id, { kind: "rejected", reason, takenDown });
+    refresh();
   });
   if (result.ok) result.message = takenDown ? "Đã gỡ tin." : "Đã từ chối tin.";
   return result;

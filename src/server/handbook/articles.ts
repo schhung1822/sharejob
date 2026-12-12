@@ -1,6 +1,9 @@
 /**
- * Bài viết cẩm nang xin việc - BỘ KHỞI ĐẦU đặt trong code để dựng giao diện.
- * Việc còn lại: bảng bài viết (Prisma) + màn hình Admin soạn/duyệt/xuất bản, rồi thay nguồn đọc trong ./index.ts.
+ * Bài viết cẩm nang xin việc - BỘ KHỞI ĐẦU đặt trong code. Hai việc duy nhất của file này:
+ * 1. Nguồn nạp lần đầu vào bảng HandbookCategory / HandbookArticle (`prisma/seed/handbook.ts`, chỉ chạy khi hai bảng
+ *    còn trống, không bao giờ ghi đè bài Admin đã sửa).
+ * 2. Dữ liệu dự phòng của chế độ xem giao diện khi chưa cấu hình cơ sở dữ liệu (./index.ts).
+ * Đã có cơ sở dữ liệu thì bài thật nằm trong DB và soạn ở Admin › Cẩm nang - sửa file này KHÔNG đổi bài đang hiển thị.
  * Quy ước nội dung: lời khuyên thực hành, không nêu số liệu thống kê hay trích dẫn không có nguồn;
  * mỗi mục lớn mở bằng "## " để tạo mục lục. Bài soạn có AI hỗ trợ đặt aiAssisted = true (trang sẽ ghi nhãn).
  */

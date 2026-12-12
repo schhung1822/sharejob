@@ -93,6 +93,17 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
     content: 'Thêm, sửa, xoá lĩnh vực, trường học, kỹ năng. Mục ứng viên đề xuất ("Khác") nằm ở tab **Chờ duyệt**.',
   },
   {
+    routeKey: "admin.handbook",
+    title: "Cẩm nang xin việc",
+    content: `- **Viết bài mới** để soạn bài. Bài lưu ở trạng thái **Bản nháp** (không hiện ở trang công khai) cho tới khi bạn chọn **Đã đăng**.
+- Nội dung viết bằng markdown, mỗi mục lớn mở bằng \`## Tên mục\` - các mục này tạo mục lục của bài. Khung **Xem trước** giống hệt trang công khai.
+- **Thứ tự**: dùng mũi tên lên/xuống ở danh sách. Bài đầu tiên đã đăng là bài nổi bật ở đầu trang Cẩm nang.
+- **Đổi đường dẫn** của bài đã đăng sẽ làm link cũ không mở được nữa.
+- Bài có dùng AI để viết hoặc viết lại thì bật ô **Bài có AI hỗ trợ soạn** để trang ghi nhãn theo Luật AI 134/2025.
+- Nên viết lời khuyên thực hành; không nêu số liệu thống kê hay trích dẫn khi chưa có nguồn. Không nhập số CCCD/CMND.
+- **Thêm › Quản lý chủ đề** để thêm, đổi tên, sắp xếp chủ đề. Chỉ xoá được chủ đề chưa có bài.`,
+  },
+  {
     routeKey: "admin.dsr",
     title: "Yêu cầu dữ liệu",
     content:

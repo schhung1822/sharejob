@@ -10,6 +10,7 @@ import { audit } from "@/server/audit";
 import { getPublishedDoc, recordConsent } from "@/server/legal";
 import { getJobCatalog } from "@/server/jobboard";
 import { getSetting } from "@/server/settings";
+import { readLogoChange } from "./logo";
 import { closePosting, deletePosting, savePosting } from "./repo";
 
 /** Thao tác của người đăng tin trên tin của chính họ. */
@@ -18,11 +19,28 @@ const idSchema = z.string().min(1).max(40);
 /** Ô chứa đường dẫn: dãy số dài trong URL (id fanpage...) không phải số giấy tờ. */
 const URL_FIELDS = new Set(["companyWebsite", "sourceUrl", "applyUrl"]);
 
-export async function saveJobPostingAction(input: unknown, id?: string) {
+/** Dữ liệu form dạng JSON; quá lớn thì bỏ qua không đọc (giới hạn thực tế của form chỉ vài chục KB). */
+const MAX_FORM_JSON = 100_000;
+
+/**
+ * Lưu tin (tạo mới hoặc sửa). Nhận FormData để kèm logo:
+ * `data` = JSON của form, `id` = mã tin khi sửa, `logoChange` = keep | set | remove, `logo` = file ảnh khi `set`.
+ */
+export async function saveJobPostingAction(fd: FormData) {
   return runAction(async () => {
     const viewer = await assertUser();
     const cfg = await getSetting("jobs");
     if (!cfg.postingEnabled) throw new ActionError("Hiện trang chưa nhận tin tuyển dụng. Bạn quay lại sau nhé.");
+    const raw = fd.get("data");
+    let input: unknown;
+    try {
+      if (typeof raw !== "string" || raw.length > MAX_FORM_JSON) throw new Error("form");
+      input = JSON.parse(raw);
+    } catch {
+      throw new ActionError("Dữ liệu gửi lên chưa đúng. Bạn tải lại trang rồi thử lại nhé.");
+    }
+    const rawId = fd.get("id");
+    const id = typeof rawId === "string" && rawId ? idSchema.parse(rawId) : undefined;
     const value = jobPostingInputSchema.parse(input);
     const hit = findIdNumberPath(value, URL_FIELDS);
     if (hit !== null) throw new ActionError(ID_NUMBER_MESSAGE, { [hit.split(".")[0]]: ID_NUMBER_MESSAGE });
@@ -31,15 +49,18 @@ export async function saveJobPostingAction(input: unknown, id?: string) {
       throw new ActionError("Ngành này không còn trong danh mục.", { fieldSlug: "Chọn lại ngành." });
     if (!value.provinceSlugs.every((s) => catalog.provinces.some((p) => p.slug === s)))
       throw new ActionError("Nơi làm việc không còn trong danh mục.", { provinceSlugs: "Chọn lại nơi làm việc." });
-    const saved = await savePosting(
-      viewer.id,
-      value,
-      id === undefined ? undefined : idSchema.parse(id),
-      cfg.maxPendingPerUser,
-    );
+    // Chuẩn hoá logo trước khi lưu: logo lỗi thì không lưu dở tin
+    const logo = await readLogoChange(fd);
+    const saved = await savePosting(viewer.id, value, id, cfg.maxPendingPerUser, logo);
     // Bằng chứng đồng ý công khai (giữ lại cả khi tin bị sửa hay xoá), gắn phiên bản Chính sách bảo mật lúc đó
     await recordConsent(viewer.id, "JOB_POSTING_PUBLIC", true, await getPublishedDoc("PRIVACY"));
-    await audit({ actorId: viewer.id, action: "jobposting.submit", targetType: "jobPosting", targetId: saved.id });
+    await audit({
+      actorId: viewer.id,
+      action: "jobposting.submit",
+      targetType: "jobPosting",
+      targetId: saved.id,
+      ...(logo.kind === "keep" ? {} : { meta: { logo: logo.kind } }),
+    });
     revalidatePath("/app/tin-tuyen-dung");
     return saved;
   }, "Đã gửi tin. Tin sẽ hiển thị sau khi được duyệt.");

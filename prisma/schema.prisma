@@ -1144,9 +1144,64 @@ model JobPosting {
   publishedAt  DateTime?
   /// Hạn hiển thị, đặt khi duyệt
   deadline     DateTime?
+  /// Thời điểm tải logo lên (null = tin không có logo). Dùng làm mã phiên bản trên đường dẫn ảnh để trình duyệt tải lại khi đổi logo.
+  logoAt       DateTime?
+  logo         JobPostingLogo?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   @@index([status, deadline])
   @@index([employerId])
+}
+
+/// Logo do người đăng tải lên, đã được máy chủ chuẩn hoá (ảnh vuông WebP nhỏ). Tách khỏi JobPosting để các truy vấn
+/// danh sách tin không phải kéo dữ liệu ảnh. Mọi lần đổi logo đều đưa tin về "Chờ duyệt".
+model JobPostingLogo {
+  postingId String     @id
+  posting   JobPosting @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  data      Bytes
+  updatedAt DateTime   @updatedAt
+}
+
+enum HandbookStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// Chủ đề của cẩm nang xin việc (quản lý trong Admin › Cẩm nang).
+model HandbookCategory {
+  id        String            @id @default(cuid())
+  slug      String            @unique
+  name      String
+  sortOrder Int               @default(0)
+  articles  HandbookArticle[]
+}
+
+/// Bài cẩm nang xin việc. Giao diện công khai chỉ đọc bài PUBLISHED.
+model HandbookArticle {
+  id          String           @id @default(cuid())
+  slug        String           @unique
+  title       String
+  excerpt     String
+  categoryId  String
+  category    HandbookCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  tags        String[]
+  /// Markdown; mỗi mục lớn mở bằng "## " (dùng làm mục lục)
+  body        String
+  /// Biểu tượng và tông màu của ảnh bìa vẽ bằng CSS khi chưa có ảnh (xem HandbookCoverIcon)
+  coverIcon   String           @default("cv")
+  coverTone   Int              @default(0)
+  /// Đường dẫn ảnh bìa trong public/ (vd /handbook/ban-viet.webp); null = dùng ảnh bìa vẽ bằng CSS
+  coverImage  String?
+  /// true = bài soạn có AI hỗ trợ → trang bài viết ghi nhãn "Nội dung được hỗ trợ bởi AI"
+  aiAssisted  Boolean          @default(false)
+  status      HandbookStatus   @default(DRAFT)
+  /// Thứ tự hiển thị tăng dần (bài đầu tiên là bài nổi bật)
+  sortOrder   Int              @default(0)
+  publishedAt DateTime?
+  createdBy   String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([status, sortOrder])
 }

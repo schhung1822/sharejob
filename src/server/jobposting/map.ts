@@ -1,6 +1,7 @@
 /** Chuyển bản ghi JobPosting sang kiểu dữ liệu mà trang việc làm và form sử dụng. Không chạm DB. */
 import type { Employer, JobPosting } from "@prisma/client";
 import { decryptOptional } from "@/lib/crypto";
+import { jobLogoUrl } from "@/lib/job-logo";
 import { splitLines, type JobPostingForm } from "@/lib/job-posting";
 import {
   JOB_LEVELS,
@@ -35,8 +36,9 @@ export function postingToJob(
     company: {
       slug: p.employer.slug,
       name: p.employer.name,
-      // Chưa có chức năng tải logo: chỉ tin nhập sẵn có logo
-      logo: importedLogo(p.slug, p.employer.name),
+      // Logo người đăng tải lên (đã duyệt cùng tin); không có thì chỉ tin nhập sẵn mới có logo.
+      // Chỉ cần cột logoAt - không đọc bảng JobPostingLogo (chứa dữ liệu ảnh) khi dựng danh sách tin.
+      logo: p.logoAt ? jobLogoUrl(p.slug, p.logoAt) : importedLogo(p.slug, p.employer.name),
       mark: null,
       size: "",
       fieldName: field.name,

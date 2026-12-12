@@ -603,7 +603,23 @@ body:has([data-hide-footer]) footer {
   }
 }
 
+/* Tiêu đề mục vừa được cuộn tới từ mục lục: quầng sáng nhạt rồi tắt dần */
+@keyframes toc-flash {
+  0% {
+    background-color: color-mix(in oklab, var(--primary) 16%, transparent);
+    box-shadow: 0 0 0 10px color-mix(in oklab, var(--primary) 16%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .toc-flash {
+    border-radius: 0.5rem;
+    animation: toc-flash 1.6s ease-out;
+  }
   .float-slow {
     animation: float-slow 7s ease-in-out infinite alternate;
   }

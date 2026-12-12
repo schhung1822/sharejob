@@ -40,6 +40,7 @@ import {
   SquareLock02Icon,
   Settings02Icon,
   Activity03Icon,
+  BookEditIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { Permission } from "@/server/auth/rbac";
@@ -255,6 +256,13 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: Megaphone01Icon,
         permission: "content.manage",
         helpKey: "admin.content",
+      },
+      {
+        title: "Cẩm nang",
+        href: "/admin/cam-nang",
+        icon: BookEditIcon,
+        permission: "content.manage",
+        helpKey: "admin.handbook",
       },
     ],
   },

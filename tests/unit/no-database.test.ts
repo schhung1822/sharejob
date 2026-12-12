@@ -22,6 +22,8 @@ import {
   searchJobs,
 } from "@/server/jobboard";
 import { getPublishedDoc } from "@/server/legal";
+import { getHandbookArticle, listHandbookArticles, listHandbookCategories } from "@/server/handbook";
+import { HANDBOOK_ARTICLES } from "@/server/handbook/articles";
 import { getSetting, settingSchemas } from "@/server/settings";
 import { FIELDS } from "../../prisma/seed/catalog";
 import { PROVINCES } from "../../prisma/seed/provinces";
@@ -87,5 +89,12 @@ describe("chế độ xem giao diện khi chưa cấu hình cơ sở dữ liệu
 
   it("văn bản chính sách chưa có (nằm trong cơ sở dữ liệu) thay vì báo lỗi", async () => {
     await expect(getPublishedDoc("TERMS")).resolves.toBeNull();
+  });
+
+  it("cẩm nang xin việc dùng bộ bài khởi đầu trong mã", async () => {
+    const articles = await listHandbookArticles();
+    expect(articles.map((a) => a.slug)).toEqual(HANDBOOK_ARTICLES.map((a) => a.slug));
+    expect((await listHandbookCategories()).length).toBeGreaterThan(0);
+    await expect(getHandbookArticle(HANDBOOK_ARTICLES[0]!.slug)).resolves.toMatchObject({ aiAssisted: true });
   });
 });

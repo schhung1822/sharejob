@@ -5,6 +5,7 @@ import { encryptOptional } from "@/lib/crypto";
 import { slugify } from "@/lib/utils";
 import { splitSkills, type JobPostingInput } from "@/lib/job-posting";
 import type { FieldOption, Job, ProvinceOption } from "@/lib/jobboard";
+import type { LogoChange } from "./logo";
 import { postingToJob, type PostingRow } from "./map";
 
 /**
@@ -59,14 +60,17 @@ const dropEmptyEmployers = (ownerId: string) => db.employer.deleteMany({ where: 
 
 /**
  * Tạo tin mới hoặc sửa tin của mình. Mọi lần lưu đều đưa tin về "Chờ duyệt" (kể cả tin đang hiển thị),
- * để không nội dung nào lên trang mà chưa qua người duyệt.
+ * để không nội dung nào lên trang mà chưa qua người duyệt - đổi hay xoá logo cũng vậy.
+ * `logo`: keep = giữ logo hiện có, set = thay bằng ảnh đã chuẩn hoá, remove = xoá logo.
  */
 export async function savePosting(
   userId: string,
   input: JobPostingInput,
   id: string | undefined,
   maxPending: number,
+  logo: LogoChange = { kind: "keep" },
 ): Promise<{ id: string }> {
+  const now = new Date();
   const existing = id ? await getOwnPosting(userId, id) : null;
   if (id && !existing) throw new ActionError("Không tìm thấy tin này.");
   if (existing?.status !== "PENDING") {
@@ -102,22 +106,42 @@ export async function savePosting(
     applyUrl: input.applyUrl || null,
     lat: samePlace ? existing.lat : null,
     lng: samePlace ? existing.lng : null,
-    confirmedAt: new Date(),
+    confirmedAt: now,
     reviewedById: null,
     reviewedAt: null,
     rejectReason: null,
     publishedAt: null,
     deadline: null,
+    // Mã phiên bản của logo trên đường dẫn ảnh: đổi logo thì đổi để trình duyệt tải lại
+    ...(logo.kind === "set" ? { logoAt: now } : logo.kind === "remove" ? { logoAt: null } : {}),
   };
-  const saved = existing
-    ? await db.jobPosting.update({ where: { id: existing.id }, data, select: { id: true } })
-    : await db.jobPosting.create({
-        data: {
-          ...data,
-          slug: `${slugify(urlSafe(`${input.title} ${input.companyName}`), 72) || "viec-lam"}-${shortId()}`,
-        },
-        select: { id: true },
-      });
+  const select = { id: true } as const;
+  // Prisma nhận Bytes dạng Uint8Array: sao chép để không phụ thuộc kiểu Buffer của sharp
+  const bytes = logo.kind === "set" ? new Uint8Array(logo.data) : null;
+  let saved: { id: string };
+  if (!existing) {
+    saved = await db.jobPosting.create({
+      data: {
+        ...data,
+        slug: `${slugify(urlSafe(`${input.title} ${input.companyName}`), 72) || "viec-lam"}-${shortId()}`,
+        ...(bytes ? { logo: { create: { data: bytes } } } : {}),
+      },
+      select,
+    });
+  } else if (bytes) {
+    saved = await db.jobPosting.update({
+      where: { id: existing.id },
+      data: { ...data, logo: { upsert: { create: { data: bytes }, update: { data: bytes } } } },
+      select,
+    });
+  } else if (logo.kind === "remove") {
+    [saved] = await db.$transaction([
+      db.jobPosting.update({ where: { id: existing.id }, data, select }),
+      db.jobPostingLogo.deleteMany({ where: { postingId: existing.id } }),
+    ]);
+  } else {
+    saved = await db.jobPosting.update({ where: { id: existing.id }, data, select });
+  }
   await dropEmptyEmployers(userId);
   return saved;
 }

@@ -2,9 +2,11 @@ import Link from "next/link";
 import { Alert02Icon, Briefcase01Icon } from "@hugeicons/core-free-icons";
 import { EmptyState, PageHeader } from "@/components/page";
 import { Icon } from "@/components/icon";
+import { CompanyAvatar } from "@/components/jobs/job-card";
 import { db } from "@/lib/db";
 import { decrypt, decryptOptional, maskEmail } from "@/lib/crypto";
 import { formatDateTime, formatSalaryRange } from "@/lib/format";
+import { jobLogoUrl } from "@/lib/job-logo";
 import { redactText } from "@/lib/redact";
 import { POSTING_STATUSES, POSTING_STATUS_LABELS, findPostingWarnings, type PostingStatus } from "@/lib/job-posting";
 import {
@@ -154,6 +156,18 @@ export default async function AdminPostingsPage({
                           {email(decrypt(r.employer.owner.emailEnc))}
                         </Link>,
                       ],
+                      // Logo do người đăng tải lên: người duyệt xem trước khi cho hiển thị công khai (ảnh đã chuẩn hoá khi tải lên)
+                      r.logoAt
+                        ? [
+                            "Logo công ty (người đăng xác nhận có quyền sử dụng)",
+                            <CompanyAvatar
+                              key="l"
+                              name={r.employer.name}
+                              logo={jobLogoUrl(r.slug, r.logoAt)}
+                              size={64}
+                            />,
+                          ]
+                        : null,
                       ["Mức lương", formatSalaryRange(r.salaryMin, r.salaryMax)],
                       ["Số lượng", r.headcount > 0 ? `${r.headcount} người` : "Không ghi"],
                       ["Nơi làm việc", [r.address, places.join(", ")].filter(Boolean).join(" · ")],

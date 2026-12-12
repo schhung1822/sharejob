@@ -55,7 +55,15 @@ export function CompanyAvatar({
         className={cn("flex shrink-0 items-center justify-center rounded-2xl border bg-logo-surface p-1.5", className)}
         style={{ width: size, height: size }}
       >
-        <Image src={logo} alt="" width={size} height={size} className="size-full object-contain" />
+        {/* Logo người đăng tải lên đã được thu nhỏ khi lưu (256px, WebP) và có cache riêng: không qua bộ tối ưu ảnh của Next */}
+        <Image
+          src={logo}
+          alt=""
+          width={size}
+          height={size}
+          unoptimized={logo.startsWith("/api/")}
+          className="size-full object-contain"
+        />
       </span>
     );
   }

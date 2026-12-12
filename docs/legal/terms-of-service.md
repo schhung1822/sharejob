@@ -1,7 +1,7 @@
 ---
 type: terms
-version: 1.2.0
-summary: Bổ sung mục 4a - Kết nối AI (MCP): xác minh, quy tắc dùng khoá, tạm khoá/thu hồi và giải trình, ghi nhận nhu cầu tìm việc khi bạn tra cứu (xoá và ngừng ghi nhận bất cứ lúc nào), giới hạn trách nhiệm với ứng dụng AI của bên thứ ba.
+version: 1.3.0
+summary: Dịch vụ nay gồm cả trang tin tuyển dụng - bạn xem tin và tự liên hệ nhà tuyển dụng, chúng tôi không gửi hồ sơ của bạn cho họ. Bổ sung mục 4b - Đăng tin tuyển dụng (điều kiện đăng, nội dung bị cấm như phân biệt đối xử và thu phí ứng viên, hiển thị công khai email nhận hồ sơ và logo, kiểm duyệt, email thông báo kết quả, tin bị báo cáo) và cập nhật các mục 1, 5, 6, 7, 8, 9 cho phù hợp.
 material: true
 ---
 
@@ -13,11 +13,13 @@ Phiên bản {{doc.version}} · Hiệu lực từ {{doc.effectiveAt}}
 
 ## 1. Dịch vụ
 
-1.1. Dịch vụ giúp bạn tạo CV phù hợp với mô tả công việc (JD) bạn cung cấp, dựa trên thông tin hồ sơ do chính bạn nhập, với sự hỗ trợ của trí tuệ nhân tạo (AI) trong việc phân tích JD và đề xuất cách trình bày.
+1.1. Dịch vụ gồm: (a) trang tin tuyển dụng, nơi bạn tìm việc theo tỉnh/thành, ngành, mức lương và xem bản đồ việc làm; (b) tạo CV phù hợp với mô tả công việc (JD) bạn cung cấp hoặc chọn từ một tin tuyển dụng, dựa trên thông tin hồ sơ do chính bạn nhập, với sự hỗ trợ của trí tuệ nhân tạo (AI) trong việc phân tích JD và đề xuất cách trình bày; (c) chấm CV theo quy tắc, không dùng AI; (d) cẩm nang xin việc; (e) đăng tin tuyển dụng dành cho người dùng đã đăng nhập (mục 4b); (f) Kết nối AI (mục 4a).
 
-1.2. Dịch vụ **không** phải dịch vụ việc làm, không giới thiệu, cung ứng lao động, không gửi CV cho nhà tuyển dụng và không cam kết kết quả tuyển dụng.
+1.2. {{site.name}} là nền tảng trực tuyến để doanh nghiệp, tổ chức hoặc cá nhân có nhu cầu tuyển người đăng tin, và để người tìm việc xem tin. Chúng tôi **không** phải nhà tuyển dụng, không phải một bên của hợp đồng lao động hay thoả thuận nào giữa bạn và nhà tuyển dụng, **không gửi CV hoặc hồ sơ của bạn cho nhà tuyển dụng** và không cam kết kết quả tuyển dụng. Bạn tự liên hệ nhà tuyển dụng theo cách tin tuyển dụng nêu (email hoặc đường dẫn) và tự quyết định gửi cho họ thông tin nào. Hiện chúng tôi chưa cung cấp dịch vụ giới thiệu việc làm hay cung ứng lao động; nếu sau này có, chúng tôi sẽ công bố riêng và cập nhật Điều khoản này trước khi áp dụng.
 
 1.3. Phí: {{billing.summary}}. Nếu sau này có gói trả phí, giá và điều kiện sẽ được công bố rõ trước khi bạn mua.
+
+1.4. Tin tuyển dụng là nội dung do người đăng cung cấp. Dù tin đã được duyệt, chúng tôi không bảo đảm mọi tin đều chính xác, còn nhu cầu tuyển hay đúng quy định. Bạn hãy tự tìm hiểu nhà tuyển dụng. **Không chuyển tiền cho bất kỳ ai** (đặt cọc, phí hồ sơ, phí đào tạo, mua hàng...) để được nhận việc hay được phỏng vấn, và hãy báo cho chúng tôi bằng nút "Báo cáo tin này" trên trang tin nếu gặp trường hợp như vậy.
 
 ## 2. Tài khoản
 
@@ -56,17 +58,42 @@ Phiên bản {{doc.version}} · Hiệu lực từ {{doc.effectiveAt}}
 - Ứng dụng AI bạn kết nối do bên thứ ba cung cấp theo điều khoản riêng của họ. Chúng tôi không chịu trách nhiệm về cách họ xử lý nội dung bạn nhập vào ứng dụng đó.
 - Doanh nghiệp hoặc cá nhân cho rằng thông tin về mình chưa chính xác có thể yêu cầu đính chính hoặc gỡ qua {{company.email}}. Chúng tôi tạm ẩn nội dung bị khiếu nại trong 1 ngày làm việc và phản hồi trong 5 ngày làm việc. {{site.name}} không liên kết với các doanh nghiệp được nhắc tới trừ khi ghi rõ.
 
+## 4b. Đăng tin tuyển dụng
+
+4b.1. **Ai được đăng.** Người dùng đã đăng nhập và đủ 16 tuổi có thể gửi tin khi trang đang nhận tin. Bạn chỉ đăng tin cho đơn vị mà bạn là đại diện hoặc được đơn vị đó cho phép, hoặc cho nhu cầu tuyển dụng hợp pháp của chính bạn. Khi gửi tin, bạn tích ô xác nhận điều này.
+
+4b.2. **Nội dung tin.** Bạn cam kết thông tin trong tin (tên công ty, vị trí, mức lương, nơi làm việc, yêu cầu, quyền lợi, cách nhận hồ sơ) là trung thực, đang còn nhu cầu tuyển và phù hợp pháp luật lao động. Tin **không được**:
+- phân biệt đối xử, kể cả theo giới tính, độ tuổi, ngoại hình, chiều cao, cân nặng, tôn giáo, dân tộc, tình trạng hôn nhân, thai sản hoặc kế hoạch sinh con, khuyết tật, tình trạng nhiễm HIV, quê quán, hộ khẩu hoặc nơi cư trú, quan điểm chính trị, nguồn gốc xã hội, hoặc căn cứ khác mà Bộ luật Lao động cấm, trừ trường hợp pháp luật cho phép do tính chất đặc thù của công việc;
+- thu hoặc yêu cầu ứng viên nộp tiền, đặt cọc, mua hàng, tham gia khoá học hay trả bất kỳ khoản phí nào để được nhận việc hoặc được phỏng vấn;
+- quảng cáo đa cấp, cho vay, cờ bạc hoặc nội dung vi phạm pháp luật; đăng việc làm ở nước ngoài khi đơn vị đăng chưa đủ điều kiện theo quy định;
+- chứa số CCCD/CMND/hộ chiếu, hoặc thông tin cá nhân của người khác khi chưa được họ đồng ý (email liên hệ tuyển dụng chỉ được đưa vào tin nếu chủ email đồng ý hiển thị công khai);
+- mạo danh doanh nghiệp hoặc cá nhân khác.
+
+4b.3. **Hiển thị công khai.** Nội dung tin, tên công ty, **email hoặc đường dẫn nhận hồ sơ** và logo (nếu có) hiển thị công khai cho mọi người truy cập, kể cả công cụ tìm kiếm. Bạn đồng ý công khai khi gửi từng tin và chúng tôi ghi nhận sự đồng ý đó. Nơi làm việc của tin có thể được đánh dấu trên bản đồ việc làm, nên đừng nhập địa chỉ nhà riêng nếu bạn không muốn công khai. Đừng đưa vào tin thông tin bạn không muốn công khai. Chúng tôi không kiểm soát được bản sao do công cụ tìm kiếm hoặc bên thứ ba đã lưu trước khi tin bị gỡ. Nhà tuyển dụng và người tìm việc trao đổi trực tiếp với nhau, chúng tôi không nhận hồ sơ thay.
+
+4b.4. **Kiểm duyệt.** Mỗi tin mới và mỗi lần bạn sửa tin (kể cả đổi hay xoá logo) đều chờ quản trị viên duyệt trước khi hiển thị. Chúng tôi có thể duyệt, từ chối hoặc gỡ tin vi phạm hay bị báo cáo, kèm lý do. Chúng tôi gửi email thông báo kết quả tới địa chỉ email của tài khoản; đây là thông báo giao dịch nên vẫn gửi dù bạn đã huỷ nhận tin giới thiệu. Tin hiển thị tối đa {{jobs.postingDays}} ngày kể từ khi được duyệt rồi tự đóng. Bạn có thể sửa, đóng hoặc xoá tin bất cứ lúc nào tại mục Tin tuyển dụng trong tài khoản.
+
+4b.5. **Logo.** Bạn chỉ tải lên logo mà bạn có quyền sử dụng. Trước khi lưu, chúng tôi chuẩn hoá ảnh (đưa về khung vuông nền trắng, thu nhỏ, bỏ thông tin ẩn trong ảnh như vị trí, thiết bị chụp) và không giữ lại file gốc. Không dùng ảnh chân dung của người khác làm logo. Logo chỉ hiển thị cùng tin của bạn trên Dịch vụ, sau khi tin được duyệt.
+
+4b.6. **Quyền đối với nội dung tin.** Bạn giữ quyền đối với nội dung tin và logo. Bạn cấp cho chúng tôi quyền không độc quyền, miễn phí để lưu trữ, định dạng lại, hiển thị và cho công cụ tìm kiếm lập chỉ mục tin của bạn trên Dịch vụ cho đến khi tin bị xoá; để thống kê tổng hợp (ví dụ số việc theo ngành, theo khu vực); và để người tìm việc dùng nội dung tin làm đầu vào khi tạo CV theo tin đó (nội dung được bỏ thông tin liên hệ của nhà tuyển dụng, che thông tin liên hệ còn sót rồi mới gửi tới nhà cung cấp AI để phân tích).
+
+4b.7. **Dữ liệu của ứng viên.** Khi ứng viên liên hệ bạn, họ gửi thông tin trực tiếp cho bạn. Bạn là bên kiểm soát dữ liệu đó và chịu trách nhiệm xử lý đúng pháp luật về bảo vệ dữ liệu cá nhân: chỉ dùng cho mục đích tuyển dụng, giữ bảo mật, xoá khi hết nhu cầu. Bạn không dùng thông tin liên hệ của ứng viên hay của người đăng khác để gửi quảng cáo hàng loạt.
+
+4b.8. **Tin bị báo cáo hoặc bị gỡ.** Ai cũng có thể báo cáo tin qua nút "Báo cáo tin này". Chúng tôi xem xét báo cáo và có thể gỡ tin ngay trong lúc xác minh. Khi tin bị từ chối hoặc gỡ, bạn thấy lý do trong tài khoản, có thể sửa rồi gửi lại hoặc giải trình qua {{company.email}}.
+
+4b.9. **Lưu trữ.** Tin đã đóng, bị từ chối hoặc hết hạn được lưu thêm một thời gian rồi xoá hẳn theo Chính sách bảo mật mục 7. Xoá tài khoản sẽ xoá toàn bộ tin và logo bạn đã đăng.
+
 ## 5. Hành vi bị cấm
 
-Bạn không được: cung cấp thông tin giả mạo hoặc của người khác; dùng Dịch vụ để lừa đảo, vi phạm pháp luật; tải lên mã độc, nội dung vi phạm thuần phong mỹ tục, quyền sở hữu trí tuệ, bí mật của bên khác; can thiệp, dò quét, khai thác lỗ hổng, thu thập dữ liệu tự động (scraping), vượt giới hạn sử dụng; sao chép, bán lại template hoặc Dịch vụ khi chưa được phép.
+Bạn không được: cung cấp thông tin giả mạo hoặc của người khác; dùng Dịch vụ để lừa đảo, vi phạm pháp luật; đăng tin tuyển dụng sai sự thật hoặc vi phạm mục 4b; dùng thông tin liên hệ trong tin tuyển dụng hay dữ liệu của người dùng khác để gửi quảng cáo, lừa đảo hoặc thu thập hàng loạt; tải lên mã độc, nội dung vi phạm thuần phong mỹ tục, quyền sở hữu trí tuệ, bí mật của bên khác; can thiệp, dò quét, khai thác lỗ hổng, thu thập dữ liệu tự động (scraping), vượt giới hạn sử dụng; sao chép, bán lại template hoặc Dịch vụ khi chưa được phép.
 
 ## 6. Quyền sở hữu trí tuệ
 
-Giao diện, mã nguồn, template CV, thương hiệu {{site.name}} và noti.vn thuộc {{company.name}} hoặc bên cấp phép. Bạn được dùng template để tạo và sử dụng CV cho mục đích cá nhân.
+Giao diện, mã nguồn, template CV, thương hiệu {{site.name}} và noti.vn thuộc {{company.name}} hoặc bên cấp phép. Bạn được dùng template để tạo và sử dụng CV cho mục đích cá nhân. Nội dung tin tuyển dụng và logo thuộc người đăng theo mục 4b.6.
 
 ## 7. Liên lạc
 
-7.1. Chúng tôi gửi thông báo giao dịch cần thiết cho việc sử dụng Dịch vụ qua email hoặc ZNS.
+7.1. Chúng tôi gửi thông báo giao dịch cần thiết cho việc sử dụng Dịch vụ qua email hoặc ZNS (ví dụ CV đã tạo xong, xác nhận yêu cầu, cảnh báo bảo mật, kết quả duyệt tin tuyển dụng của bạn).
 
 7.2. Khi đồng ý Điều khoản này lúc đăng ký, bạn đồng ý nhận **email** và **tin nhắn Zalo (ZNS)** giới thiệu cơ hội việc làm, mẹo viết CV và tính năng mới của Dịch vụ, gửi trong khung giờ cho phép theo Nghị định 91/2020/NĐ-CP.
 
@@ -76,7 +103,7 @@ Giao diện, mã nguồn, template CV, thương hiệu {{site.name}} và noti.vn
 
 8.1. Bạn có thể xoá tài khoản bất cứ lúc nào tại **Tài khoản › Quyền dữ liệu của tôi**.
 
-8.2. Chúng tôi có thể tạm khoá hoặc chấm dứt tài khoản vi phạm mục 5 sau khi thông báo (trừ trường hợp khẩn cấp để bảo vệ hệ thống hoặc theo yêu cầu cơ quan có thẩm quyền), và cho bạn cơ hội giải trình.
+8.2. Chúng tôi có thể gỡ ngay tin vi phạm mục 4b hoặc bị báo cáo và thông báo lý do cho bạn ngay sau đó. Việc tạm khoá hoặc chấm dứt tài khoản vi phạm mục 4b hoặc mục 5 được thực hiện sau khi thông báo (trừ trường hợp khẩn cấp để bảo vệ hệ thống hoặc theo yêu cầu cơ quan có thẩm quyền), và cho bạn cơ hội giải trình.
 
 8.3. Khi chấm dứt, dữ liệu được xử lý theo Chính sách bảo mật.
 
@@ -84,7 +111,7 @@ Giao diện, mã nguồn, template CV, thương hiệu {{site.name}} và noti.vn
 
 9.1. Dịch vụ được cung cấp với nỗ lực hợp lý để hoạt động ổn định; có thể gián đoạn do bảo trì (thông báo trước khi có thể) hoặc sự kiện bất khả kháng.
 
-9.2. Chúng tôi không chịu trách nhiệm về quyết định tuyển dụng của bên thứ ba hoặc thiệt hại phát sinh từ thông tin sai do bạn cung cấp.
+9.2. Trong phạm vi pháp luật cho phép, chúng tôi không chịu trách nhiệm về quyết định tuyển dụng của bên thứ ba, về nội dung tin tuyển dụng do người đăng cung cấp, về điều kiện làm việc hay tranh chấp giữa bạn và nhà tuyển dụng, hoặc thiệt hại phát sinh từ thông tin sai do bạn cung cấp. Chúng tôi vẫn thực hiện nghĩa vụ của nền tảng trực tuyến theo pháp luật, ví dụ gỡ nội dung vi phạm khi nhận được thông báo hợp lệ.
 
 9.3. Không điều khoản nào loại trừ hoặc hạn chế trách nhiệm của chúng tôi trong phạm vi pháp luật về bảo vệ quyền lợi người tiêu dùng không cho phép loại trừ, hạn chế.
 

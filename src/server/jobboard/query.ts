@@ -211,6 +211,8 @@ export function topCompanies(jobs: Job[], limit: number): CompanyStat[] {
   const map = new Map<string, { company: JobCompany; jobCount: number; provinces: Map<string, number> }>();
   for (const job of jobs) {
     const entry = map.get(job.company.slug) ?? { company: job.company, jobCount: 0, provinces: new Map() };
+    // Công ty có nhiều tin mà chỉ một số tin có logo: thẻ công ty dùng logo đó, không phụ thuộc tin nào mới nhất
+    if (!entry.company.logo && job.company.logo) entry.company = { ...entry.company, logo: job.company.logo };
     entry.jobCount++;
     for (const p of job.provinces) entry.provinces.set(p.name, (entry.provinces.get(p.name) ?? 0) + 1);
     map.set(job.company.slug, entry);

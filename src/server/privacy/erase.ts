@@ -9,7 +9,8 @@ import { invalidateKeyCache } from "@/server/mcp/keys";
 
 /**
  * Xoá tài khoản ứng viên.
- * - Xoá cứng User → cascade: hồ sơ, lĩnh vực/trường, JD, CV (kèm nội dung đã mã hoá), thẻ, quyền admin.
+ * - Xoá cứng User → cascade: hồ sơ, lĩnh vực/trường, JD, CV (kèm nội dung đã mã hoá), thẻ, quyền admin, công ty và
+ *   tin tuyển dụng đã đăng (kèm logo, email nhận hồ sơ đã mã hoá).
  * - Giữ lại (đã tách danh tính, userId = null, chỉ còn subjectRef): ConsentRecord, DataSubjectRequest, MessageLog, AuditLog
  *   (targetId user → subjectRef). Xoá: ContentFeedback (văn bản tự do). AnalyticsEvent bỏ userId.
  * - Không có file trên đĩa: PDF được dựng lại khi tải, nên xoá DB là đủ. Bản sao lưu hết hạn theo chu kỳ.
