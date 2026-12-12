@@ -113,6 +113,23 @@ git push origin v1.5.0
 - Tuỳ chọn: tạo GitHub Release cho tag - phần ghi chú phát hành hiện trên trang Cập nhật hệ thống.
 - Phiên bản đang chạy (tag + commit + thời điểm build) được ghi vào ảnh Docker qua `GIT_TAG`/`GIT_SHA`/`BUILD_TIME`.
 
+#### Phát hành và deploy bằng một lệnh
+
+Trên máy bạn (Git Bash / macOS / Linux), sau khi đã commit hết:
+
+```bash
+bash scripts/release.sh --minor --deploy root@IP_VPS      # kiểm thử → lên GitHub → gắn tag → cập nhật VPS
+bash scripts/release.sh --dry-run                         # chỉ in việc sẽ làm, không đẩy gì
+bash scripts/release.sh v1.2.0                            # đúng số phiên bản, chưa deploy
+bash deploy/remote-update.sh root@IP_VPS                  # chỉ cập nhật VPS lên tag mới nhất (hoặc thêm v1.2.0)
+```
+
+`scripts/release.sh` làm tuần tự: cây làm việc phải sạch → `pnpm typecheck && lint && test` (bỏ bằng `--skip-checks`) → đẩy nhánh hiện tại → đưa vào `main` **chỉ bằng fast-forward** (không `--force`; `main` có commit mới hơn thì dừng để bạn merge trước) → gắn tag có chú thích → đẩy tag → nếu có `--deploy`, SSH vào VPS chạy `deploy/update.sh` (tự sao lưu DB, build khi bản cũ còn chạy, migrate, chuyển bản, tự quay lại nếu lỗi). Không đẩy tới remote nào ngoài `origin`, từ chối khi `docs/share-jobs-doc` bị git theo dõi, và không gắn lại tag đã tồn tại.
+
+Đặt sẵn để khỏi gõ lại (trong `~/.bashrc` hoặc trước lệnh): `DEPLOY_HOST=root@IP_VPS`, `DEPLOY_URL=https://ten-mien` (tự kiểm tra `/api/health` sau khi cập nhật), `DEPLOY_DIR` (mặc định `/opt/ai-cv`), `DEPLOY_SSH_PORT` (mặc định 22). Cần SSH được vào VPS; dùng khoá SSH để khỏi nhập mật khẩu; tài khoản không phải root cần có `sudo`.
+
+**VPS mới (chưa cài):** chạy `deploy/install.sh` một lần như mục trên (nó cài đúng tag ổn định mới nhất, nên phát hành tag trước rồi mới cài). Từ lần sau chỉ cần lệnh ở trên.
+
 ### Vận hành
 
 ```bash
