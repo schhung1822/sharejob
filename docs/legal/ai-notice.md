@@ -1,7 +1,7 @@
 ---
 type: ai_notice
-version: 1.1.0
-summary: Bổ sung thông tin về Kết nối AI (MCP) và tri thức tuyển dụng biên soạn có hỗ trợ của AI.
+version: 1.2.0
+summary: Làm rõ AI không tham gia việc nộp hồ sơ ứng tuyển cho nhà tuyển dụng; CV chỉ được chuyển khi chính bạn bấm nộp.
 material: false
 ---
 
@@ -17,7 +17,7 @@ Thông báo này được công bố theo nguyên tắc minh bạch của Luật
 ## 2. AI không làm gì
 - Không nhận họ tên, email, số điện thoại, trường học, kinh nghiệm hay bất kỳ dữ liệu hồ sơ nào của bạn.
 - Không viết thêm thành tích, kinh nghiệm, bằng cấp bạn không cung cấp.
-- Không quyết định thay bạn và không gửi CV cho nhà tuyển dụng.
+- Không quyết định thay bạn và không tự gửi CV cho nhà tuyển dụng (CV chỉ được chuyển khi chính bạn bấm nộp hồ sơ, và nội dung đó không đi qua AI).
 
 ## 3. Ai quyết định
 Bạn. Mọi đề xuất đều được hiển thị để bạn xem trước, chỉnh sửa hoặc bỏ. Các phần do AI đề xuất được gắn nhãn "Được hỗ trợ bởi AI".

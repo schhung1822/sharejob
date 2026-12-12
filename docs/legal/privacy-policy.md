@@ -1,7 +1,7 @@
 ---
 type: privacy
-version: 1.3.0
-summary: Bổ sung dữ liệu của tính năng đăng tin tuyển dụng - nội dung tin, email hoặc đường dẫn nhận hồ sơ và logo hiển thị công khai, căn cứ xử lý, email thông báo kết quả duyệt, thời hạn lưu và tự xoá tin đã đóng; ảnh nền bản đồ do bên thứ ba cung cấp (nhà cung cấp nhận địa chỉ IP khi bạn mở bản đồ đường phố); làm rõ chúng tôi không gửi hồ sơ của bạn cho nhà tuyển dụng.
+version: 1.4.0
+summary: Người tìm việc có thể nộp CV cho nhà tuyển dụng ngay trên sharejob.vn - bổ sung dữ liệu hồ sơ ứng tuyển (bản PDF CV tại lúc nộp, lời nhắn, họ tên ghi trên CV lưu riêng), đồng ý riêng cho từng lần nộp, nhà tuyển dụng của tin là bên nhận và chỉ xem được khi doanh nghiệp đã được xác minh (mã số thuế, tên pháp lý), nhật ký mở xem và tải CV (ứng viên thấy lần mở đầu và số lần tải), email báo trạng thái hồ sơ, thời hạn lưu, cách rút hồ sơ; giữ nguyên các nội dung về tin tuyển dụng, logo, bản đồ bên thứ ba và thời hạn xoá tin cũ.
 material: true
 ---
 
@@ -30,6 +30,9 @@ Chính sách này giải thích cách {{company.name}} ("chúng tôi") thu thậ
 | Kết nối AI (MCP) | Khoá kết nối (lưu ở dạng mã hoá và băm), thời điểm tạo/dùng, tên ứng dụng AI đã kết nối, công cụ được gọi, trạng thái, địa chỉ IP đã băm một chiều. **Không lưu** nội dung bạn gửi qua ứng dụng AI (JD, câu hỏi) | Tự động, khi bạn dùng tính năng Kết nối AI |
 | Nhu cầu tìm việc | Trạng thái "đang tìm việc", các ngành, vị trí, công ty, khu vực làm việc và cấp bậc bạn tra cứu qua Kết nối AI (chỉ tên mục trong danh mục của chúng tôi, không lưu câu chữ bạn gửi), số lần và thời điểm tra cứu | Tự động, khi bạn dùng Kết nối AI để tra cứu tiêu chí, bố cục CV, công ty hoặc phân tích JD |
 | Tin tuyển dụng (khi bạn đăng tin) | Tên công ty và website, vị trí, mức lương, ngành, nơi làm việc, mô tả, yêu cầu, quyền lợi, **email hoặc đường dẫn nhận hồ sơ**, logo công ty (ảnh bạn tải lên, được thu nhỏ và bỏ thông tin ẩn trong ảnh; file gốc không được giữ lại), trạng thái duyệt và lý do từ chối, thời điểm bạn xác nhận đăng, hạn hiển thị (hệ thống đặt khi duyệt) và toạ độ nơi làm việc (quản trị viên nhập khi duyệt để đánh dấu tin trên bản đồ). Email nhận hồ sơ được mã hoá khi lưu nhưng **hiển thị công khai** trên tin | Bạn nhập; hạn hiển thị và toạ độ do hệ thống và quản trị viên bổ sung |
+| Hồ sơ ứng tuyển (khi bạn nộp hồ sơ qua sharejob.vn) | Bản PDF của CV tại lúc nộp (mã hoá khi lưu, gồm mọi thông tin có trên CV như họ tên, email, số điện thoại, ảnh chân dung nếu có), họ tên ghi trên CV (lưu riêng, mã hoá, để người đăng tin nhận ra hồ sơ trong danh sách), lời nhắn bạn viết, tên CV, tin và công ty bạn nộp, trạng thái xử lý và ghi chú do người đăng tin cập nhật, thời điểm họ xem, thời điểm nộp và đồng ý cùng bản ghi chứng minh đồng ý (mã băm câu đồng ý, phiên bản Điều khoản và Chính sách) | Bạn nộp; trạng thái, ghi chú và thời điểm xem do người đăng tin tạo ra |
+| Nhật ký mở xem, tải hồ sơ ứng tuyển | Mỗi lần người đăng tin mở xem hoặc tải CV của bạn: mã tài khoản người mở, loại thao tác (xem hoặc tải), thời điểm. Không chứa nội dung CV. Bạn thấy thời điểm mở đầu tiên và số lần tải ở mục Việc đã ứng tuyển | Tự động |
+| Xác minh doanh nghiệp (khi bạn đăng tin nhận hồ sơ qua sharejob.vn) | Mã số thuế doanh nghiệp, tên pháp lý theo giấy đăng ký kinh doanh, thời điểm và quản trị viên đã xác minh. Chỉ dùng để xác minh, không hiển thị công khai trên tin | Bạn nhập; quản trị viên đối chiếu |
 | Báo cáo tin tuyển dụng | Nội dung bạn viết khi báo cáo một tin và địa chỉ email bạn dùng để gửi, qua hộp thư hỗ trợ | Bạn gửi |
 | Kỹ thuật | Địa chỉ IP, loại trình duyệt, thời điểm đăng nhập, nhật ký bảo mật | Tự động |
 | Nguồn đăng ký | Kênh và chiến dịch đưa bạn đến website (tham số UTM như utm_source, utm_campaign; trang giới thiệu; loại mã nhấp quảng cáo), trang đầu tiên bạn truy cập | Tự động, khi bạn tạo tài khoản |
@@ -45,7 +48,10 @@ Nhật ký sử dụng Kết nối AI, **nhu cầu tìm việc ghi nhận từ K
 |---|---|
 | Tạo và quản lý tài khoản, xác thực đăng nhập | Sự đồng ý của bạn; thực hiện hợp đồng dịch vụ |
 | Tạo CV phù hợp với JD bạn chọn | Sự đồng ý của bạn; thực hiện hợp đồng dịch vụ |
-| Gửi thông báo giao dịch (CV đã sẵn sàng, xác nhận yêu cầu, cảnh báo bảo mật, thay đổi điều khoản, kết quả duyệt tin tuyển dụng: đã duyệt, bị từ chối hoặc bị gỡ) | Thực hiện hợp đồng dịch vụ |
+| Gửi thông báo giao dịch (CV đã sẵn sàng, xác nhận yêu cầu, cảnh báo bảo mật, thay đổi điều khoản, kết quả duyệt tin tuyển dụng: đã duyệt, bị từ chối hoặc bị gỡ; về hồ sơ ứng tuyển: có hồ sơ mới gửi người đăng tin, đổi trạng thái hồ sơ gửi ứng viên, ứng viên rút hồ sơ hoặc xoá tài khoản sau khi hồ sơ đã được mở gửi người đăng tin) | Thực hiện hợp đồng dịch vụ |
+| Chuyển CV và lời nhắn cho nhà tuyển dụng của tin bạn ứng tuyển, và hiển thị trạng thái xử lý hồ sơ cho bạn | Sự đồng ý của bạn, ghi nhận riêng cho từng lần nộp (tích ô trước khi bấm nộp); bạn rút lại bằng cách rút hồ sơ |
+| Xác minh doanh nghiệp đăng tin trước khi cho nhận và xem hồ sơ ứng viên (đối chiếu mã số thuế, tên pháp lý) | Thực hiện hợp đồng dịch vụ với người đăng tin (Điều khoản mục 4b.10); sự đồng ý của người đăng tin khi tự khai mã số thuế và tên pháp lý cho mục đích này |
+| Ghi nhật ký người đăng tin mở xem, tải hồ sơ; giới hạn số bản mỗi ngày; khoá quyền xem khi có vi phạm | Thực hiện hợp đồng dịch vụ với người đăng tin, người đăng tin đã biết và chấp nhận việc ghi nhật ký khi đồng ý Điều khoản (mục 4b.7); ứng viên được thông báo việc này ngay trên màn hình nộp hồ sơ trước khi đồng ý nộp, và xem được lần mở đầu cùng số lần tải ở mục Việc đã ứng tuyển |
 | Hiển thị tin tuyển dụng bạn đăng (kể cả email hoặc đường dẫn nhận hồ sơ và logo), kiểm duyệt tin, xử lý báo cáo vi phạm | Sự đồng ý của bạn (ô xác nhận công khai khi gửi từng tin, được ghi nhận); thực hiện hợp đồng dịch vụ; nghĩa vụ pháp lý khi cơ quan có thẩm quyền yêu cầu |
 | Thống kê tổng hợp trên trang việc làm (số việc theo ngành, theo khu vực) từ nội dung tin đang hiển thị | Thực hiện hợp đồng dịch vụ; chỉ dùng dữ liệu trong tin, không gắn với cá nhân người xem |
 | Gửi email/ZNS giới thiệu cơ hội việc làm, sự kiện, tính năng mới | Theo đồng ý của bạn khi chấp nhận Điều khoản dịch vụ lúc đăng ký (mục 7.2); bạn có thể huỷ từng kênh bất cứ lúc nào tại Tài khoản › Thông báo hoặc qua liên kết trong tin |
@@ -66,6 +72,7 @@ Nhật ký sử dụng Kết nối AI, **nhu cầu tìm việc ghi nhận từ K
 - Hệ thống dùng AI để (1) phân tích nội dung JD và đề xuất cấu trúc, tiêu chí, cách trình bày, màu sắc cho CV; (2) hỗ trợ biên tập viên soạn bản nháp tri thức tuyển dụng từ tài liệu nguồn công khai (không chứa dữ liệu của người dùng).
 - **Chúng tôi không gửi dữ liệu cá nhân của bạn** (họ tên, email, số điện thoại, trường học, kinh nghiệm, kỹ năng...) **tới bất kỳ nhà cung cấp AI nào**. Trước khi gửi JD, hệ thống tự động che các thông tin liên hệ có trong JD.
 - Dữ liệu của bạn được ghép vào CV trên máy chủ của chúng tôi, sau khi AI trả kết quả.
+- Hồ sơ bạn nộp cho nhà tuyển dụng **không đi qua AI**.
 - Khi bạn bấm "Tạo CV theo việc này" trên một tin tuyển dụng, nội dung công khai của tin được dùng làm JD (không kèm thông tin liên hệ của nhà tuyển dụng) và đi qua các bước che thông tin như JD bạn tự dán.
 - AI không được phép thêm kinh nghiệm hay thông tin bạn không cung cấp. Bạn luôn xem trước, chỉnh sửa và quyết định cuối cùng về nội dung CV.
 - Nhà cung cấp AI chúng tôi có thể dùng: {{ai.providerList}}. Danh sách được cập nhật tại trang này.
@@ -79,7 +86,7 @@ Nhật ký sử dụng Kết nối AI, **nhu cầu tìm việc ghi nhận từ K
 
 ## 5. Chia sẻ dữ liệu
 
-Chúng tôi **không bán** dữ liệu cá nhân và **không chia sẻ hồ sơ của bạn cho nhà tuyển dụng**. CV do bạn tải về và tự nộp. Khi bạn tự gửi CV cho một nhà tuyển dụng, họ nhận dữ liệu trực tiếp từ bạn và là bên kiểm soát dữ liệu đó, không phải bên xử lý của chúng tôi.
+Chúng tôi **không bán** dữ liệu cá nhân và **không tự chia sẻ hồ sơ của bạn cho nhà tuyển dụng**. Chúng tôi chỉ chuyển CV khi chính bạn bấm nộp hồ sơ ở một tin cho phép ứng tuyển qua sharejob.vn, và chỉ cho nhà tuyển dụng đã đăng tin đó; ngoài trường hợp này, CV do bạn tải về và tự nộp. Khi bạn nộp qua sharejob.vn, chúng tôi lưu bản CV bạn chọn và cho người đăng tin đó xem, tải về, nhưng chỉ khi doanh nghiệp của họ đã được quản trị viên đối chiếu mã số thuế và tên pháp lý (việc đối chiếu thủ công này không phải bảo đảm tuyệt đối). Mỗi lần họ mở xem hoặc tải CV đều được ghi lại (thời điểm, tài khoản, xem hay tải; việc xem danh sách hồ sơ thì không ghi) và bạn thấy thời điểm họ mở lần đầu cùng số lần họ bấm tải ở mục Việc đã ứng tuyển, mỗi tài khoản có giới hạn số bản xem và tải mỗi ngày, và chúng tôi có thể khoá quyền xem hồ sơ bất cứ lúc nào khi có dấu hiệu vi phạm. Khi bạn rút hồ sơ hoặc xoá tài khoản sau khi họ đã mở xem hay tải, chúng tôi gửi email nhắc họ xoá bản đã tải. Phần họ xem, tải về hoặc lưu riêng để xét tuyển do họ là bên kiểm soát cho mục đích tuyển dụng của họ, không phải bên xử lý của chúng tôi; chúng tôi là bên kiểm soát bản lưu trên sharejob.vn. Họ cam kết báo cho chúng tôi trong 24 giờ khi để lộ dữ liệu ứng viên (Điều khoản mục 4b.7). Khi bạn tự gửi CV ngoài sharejob.vn, họ nhận dữ liệu trực tiếp từ bạn.
 
 Có một trường hợp công khai do chính bạn chọn: **tin tuyển dụng bạn đăng** (gồm email hoặc đường dẫn nhận hồ sơ và logo) hiển thị cho mọi người truy cập và công cụ tìm kiếm cho đến khi tin bị xoá. Chúng tôi không kiểm soát bản sao do công cụ tìm kiếm hoặc bên thứ ba đã lưu trước đó. Chúng tôi không đưa dữ liệu hồ sơ CV của bạn vào tin.
 
@@ -91,6 +98,7 @@ Ngoài ra, chúng tôi chỉ chia sẻ trong phạm vi cần thiết với bên 
 | Google LLC | Đăng nhập; gửi email (nếu dùng Gmail) | Thông tin tài khoản Google; địa chỉ email người nhận và nội dung email |
 | {{vendor.smtp}} | Gửi email | Địa chỉ email, nội dung email |
 | Công ty Cổ phần VNG (Zalo) | Gửi tin ZNS; gửi mã xác minh (OTP) khi bạn xác minh số điện thoại | Số điện thoại, nội dung tin (gồm mã OTP) |
+| Người đăng tin bạn ứng tuyển, nhân danh nhà tuyển dụng (doanh nghiệp đã được chúng tôi đối chiếu mã số thuế và tên pháp lý thủ công mới nhận và xem được hồ sơ; chúng tôi không bảo đảm tuyệt đối về tư cách pháp lý của họ) | Xét tuyển | Bản PDF CV bạn đã chọn nộp và lời nhắn của bạn, chỉ khi bạn bấm nộp; phần họ tải về hoặc lưu riêng do họ là bên kiểm soát, không phải bên xử lý của chúng tôi |
 | Nhà cung cấp AI | Phân tích JD; hỗ trợ soạn tri thức tuyển dụng | JD đã che thông tin liên hệ; tài liệu nguồn về ngành/công ty do biên tập viên nhập - **không có dữ liệu của bạn** |
 | Ứng dụng AI do bạn tự kết nối (ví dụ Anthropic - Claude, OpenAI - ChatGPT, Google - Gemini) | Bên thứ ba độc lập do bạn lựa chọn, **không phải** bên xử lý của chúng tôi | Từ chúng tôi: chỉ tri thức tuyển dụng, không chứa dữ liệu cá nhân của bạn. Dữ liệu bạn tự nhập vào ứng dụng đó do bạn trực tiếp cung cấp cho họ |
 | Nhà cung cấp ảnh nền bản đồ: {{map.attribution}} | Hiển thị ảnh nền đường phố trên trang Bản đồ việc làm | Trang Bản đồ việc làm mở sẵn ở chế độ bản đồ đường phố: ngay khi bạn vào trang, trình duyệt của bạn tải ảnh nền trực tiếp từ nhà cung cấp nên họ nhận địa chỉ IP, loại trình duyệt và vùng bản đồ bạn đang xem. **Không** gửi thông tin tài khoản hay hồ sơ. Các trang khác và bản đồ "Cả nước" do chúng tôi tự vẽ không gọi nhà cung cấp này |
@@ -116,9 +124,12 @@ Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có th�
 | Bằng chứng đồng ý, nhật ký yêu cầu quyền dữ liệu | {{retention.consentYears}} năm kể từ khi chấm dứt, ở dạng đã tách khỏi danh tính khi có thể |
 | Nhật ký bảo mật (IP, đăng nhập) | {{retention.securityLogMonths}} tháng |
 | Nhật ký gửi tin | {{retention.messageLogMonths}} tháng |
-| Tin tuyển dụng chờ duyệt | Đến khi được duyệt, bị từ chối hoặc bạn xoá |
+| Tin tuyển dụng chờ duyệt | Đến khi được duyệt, bị từ chối hoặc bạn xoá; tin chờ duyệt không có thay đổi nào quá {{jobs.retentionDays}} ngày bị xoá hẳn |
 | Tin tuyển dụng đang hiển thị | Tối đa {{jobs.postingDays}} ngày kể từ khi được duyệt, hoặc đến khi bạn đóng hoặc xoá tin |
 | Tin tuyển dụng đã đóng, bị từ chối hoặc hết hạn (gồm email nhận hồ sơ đã mã hoá và logo) | {{jobs.retentionDays}} ngày kể từ khi đóng, bị từ chối hoặc hết hạn, sau đó tự động xoá hẳn; bạn xoá sớm hơn được bất cứ lúc nào |
+| Mã số thuế, tên pháp lý và kết quả xác minh doanh nghiệp | Đến khi công ty của bạn không còn tin nào (bị xoá cùng tin cuối cùng) hoặc bạn xoá tài khoản; đổi thông tin thì phải xác minh lại |
+| Nhật ký người đăng tin mở xem, tải hồ sơ ứng tuyển | Giữ cùng hồ sơ ứng tuyển, kể cả dòng "đã rút" nếu ứng viên rút hồ sơ, đến khi tin bị xoá theo thời hạn của tin (dòng trên); xoá sớm hơn khi ứng viên xoá tài khoản hoặc khi người đăng xoá tin hay xoá tài khoản. Nếu ứng viên nộp lại sau khi rút, nhật ký của lần nộp trước bị xoá |
+| Hồ sơ ứng tuyển (bản PDF CV, họ tên ghi trên CV và lời nhắn) | Giữ khi tin còn hiển thị và tối đa {{jobs.retentionDays}} ngày sau khi tin đóng, bị từ chối hoặc hết hạn, rồi tự động xoá hẳn; xoá khỏi hệ thống ngay khi bạn rút hồ sơ hoặc xoá tài khoản (bản sao lưu hết hạn theo thời hạn sao lưu bên dưới). Sau khi rút chỉ còn dòng "đã rút", tên tin, tên công ty và bằng chứng đồng ý, giữ đến hết thời hạn của tin. Bản người đăng tin đã tải về hoặc lưu riêng do họ quản lý |
 | Báo cáo tin tuyển dụng gửi qua email | Chỉ giữ trong thời gian cần để xử lý báo cáo và đối chiếu khi có khiếu nại |
 | Mã xác minh (OTP) | Mã hết hiệu lực sau {{verification.otpTtlMinutes}} phút; bản ghi xác minh (mã đã băm, email/số điện thoại đang xác minh ở dạng mã hoá, IP đã băm) xoá sau 7 ngày |
 | Nhật ký sử dụng Kết nối AI (MCP) | {{mcp.logRetentionDays}} ngày |
@@ -136,6 +147,7 @@ Bạn có quyền: được biết; đồng ý hoặc không đồng ý; xem, ch
 
 Cách thực hiện:
 - Tự thực hiện ngay tại **Tài khoản › Quyền dữ liệu của tôi** (xem, sửa, tải về, rút đồng ý, xoá tài khoản).
+- Hồ sơ ứng tuyển của bạn: xem, tải bản đã nộp, theo dõi trạng thái, biết nhà tuyển dụng đã mở xem lúc nào và đã tải bao nhiêu lần, báo ghi chú không phù hợp, và rút hồ sơ tại mục Việc đã ứng tuyển trong tài khoản.
 - Tin tuyển dụng của bạn: sửa, đóng hoặc xoá tại mục Tin tuyển dụng trong tài khoản. Xoá tài khoản sẽ xoá toàn bộ tin và logo bạn đã đăng.
 - Hoặc gửi yêu cầu tới {{company.dpoEmail}}.
 
