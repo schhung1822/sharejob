@@ -115,10 +115,10 @@ git push origin v1.5.0
 
 #### Phát hành và deploy bằng một lệnh
 
-Trên máy bạn (Git Bash / macOS / Linux), sau khi đã commit hết:
+Trên máy bạn, sau khi đã commit hết. **Windows:** trong PowerShell đừng gõ `bash ...` (đó là WSL, thường chưa cài bản Linux nên báo `execvpe(/bin/bash) failed`); dùng `.\scripts\release.cmd ...` (tự tìm Git Bash) hoặc mở Git Bash rồi gõ `bash scripts/release.sh ...`. Với `deploy/remote-update.sh` trên Windows: `& "C:\Program Files\Git\bin\bash.exe" deploy/remote-update.sh root@IP_VPS`.
 
 ```bash
-bash scripts/release.sh --minor --deploy root@IP_VPS      # kiểm thử → lên GitHub → gắn tag → cập nhật VPS
+bash scripts/release.sh --minor --deploy root@IP_VPS      # (PowerShell: .\scripts\release.cmd ...) kiểm thử → lên GitHub → gắn tag → cập nhật VPS
 bash scripts/release.sh --dry-run                         # chỉ in việc sẽ làm, không đẩy gì
 bash scripts/release.sh v1.2.0                            # đúng số phiên bản, chưa deploy
 bash deploy/remote-update.sh root@IP_VPS                  # chỉ cập nhật VPS lên tag mới nhất (hoặc thêm v1.2.0)
