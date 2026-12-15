@@ -232,8 +232,9 @@ export function JobMapExplorer({
       data-hide-footer
       className="isolate grid border-b bg-card lg:-mt-[4.75rem] lg:h-svh lg:min-h-[48rem] lg:grid-cols-[26.5rem_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:border-b-0"
     >
-      {/* 1. Tiêu đề + bộ lọc */}
-      <div className="flex flex-col gap-3 border-b p-4 lg:col-start-1 lg:row-start-1 lg:border-r lg:pt-[5.75rem]">
+      {/* 1. Tiêu đề + bộ lọc. Chừa chỗ cho thanh đầu trang nổi (cao 4.75rem) ở phía trên; từ 2300px thanh đó (rộng tối đa
+          1440px, nằm giữa) không còn che cột này nên không chừa nữa, cột lên sát mép trên */}
+      <div className="flex flex-col gap-3 border-b p-4 lg:col-start-1 lg:row-start-1 lg:border-r lg:max-[2299px]:pt-[5.75rem]">
         <div className="flex flex-col gap-0.5">
           <h1 className="text-xl font-semibold tracking-tight">Bản đồ việc làm</h1>
           <p aria-live="polite" className="text-sm text-muted-foreground">

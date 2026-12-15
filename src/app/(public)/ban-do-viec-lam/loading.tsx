@@ -9,7 +9,7 @@ export default function JobMapLoading() {
       className="isolate grid border-b bg-card lg:-mt-[4.75rem] lg:h-svh lg:min-h-[48rem] lg:grid-cols-[26.5rem_minmax(0,1fr)] lg:border-b-0"
     >
       <span className="sr-only">Đang tải bản đồ việc làm</span>
-      <div className="flex flex-col gap-3 p-4 lg:border-r lg:pt-[5.75rem]">
+      <div className="flex flex-col gap-3 p-4 lg:border-r lg:max-[2299px]:pt-[5.75rem]">
         <Skeleton className="h-7 w-48" />
         <Skeleton className="h-4 w-64" />
         <Skeleton className="h-10" />
