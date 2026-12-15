@@ -51,6 +51,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -662,44 +663,47 @@ function CommandMenu({
   };
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="Tìm nhanh" description="Đi tới trang hoặc chạy lệnh">
-      <CommandInput placeholder="Gõ tên trang hoặc lệnh..." />
-      <CommandList>
-        <CommandEmpty>Không tìm thấy kết quả.</CommandEmpty>
-        {groups.map((g, i) => (
-          <CommandGroup key={g.label ?? i} heading={g.label ?? "Trang"}>
-            {g.items.map((it) => (
-              <CommandItem key={it.href} value={`${it.title} ${it.href}`} onSelect={() => go(it.href)}>
-                <Icon icon={it.icon} /> {it.title}
+      {/* cmdk bắt buộc có <Command> bao ngoài: thiếu thì ô gõ và danh sách sập ngay khi mở */}
+      <Command>
+        <CommandInput placeholder="Gõ tên trang hoặc lệnh..." />
+        <CommandList>
+          <CommandEmpty>Không tìm thấy kết quả.</CommandEmpty>
+          {groups.map((g, i) => (
+            <CommandGroup key={g.label ?? i} heading={g.label ?? "Trang"}>
+              {g.items.map((it) => (
+                <CommandItem key={it.href} value={`${it.title} ${it.href}`} onSelect={() => go(it.href)}>
+                  <Icon icon={it.icon} /> {it.title}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ))}
+          <CommandGroup heading="Lệnh">
+            {role === "CANDIDATE" ? (
+              <CommandItem onSelect={() => go("/app/tao-cv")}>
+                <Icon icon={ArrowRight01Icon} /> Tạo CV mới
               </CommandItem>
-            ))}
+            ) : null}
+            {role === "EMPLOYER" ? (
+              <CommandItem onSelect={() => go("/app/tin-tuyen-dung/moi")}>
+                <Icon icon={ArrowRight01Icon} /> Đăng tin mới
+              </CommandItem>
+            ) : null}
+            {isAdmin ? (
+              <CommandItem onSelect={() => go(area === "admin" ? "/app" : "/admin")}>
+                <Icon icon={ArrowRight01Icon} /> {area === "admin" ? "Mở giao diện người dùng" : "Mở trang quản trị"}
+              </CommandItem>
+            ) : null}
+            <CommandItem
+              onSelect={() => {
+                setTheme(isDark ? "light" : "dark");
+                onOpenChange(false);
+              }}
+            >
+              <Icon icon={isDark ? Sun03Icon : Moon02Icon} /> Đổi giao diện sáng/tối
+            </CommandItem>
           </CommandGroup>
-        ))}
-        <CommandGroup heading="Lệnh">
-          {role === "CANDIDATE" ? (
-            <CommandItem onSelect={() => go("/app/tao-cv")}>
-              <Icon icon={ArrowRight01Icon} /> Tạo CV mới
-            </CommandItem>
-          ) : null}
-          {role === "EMPLOYER" ? (
-            <CommandItem onSelect={() => go("/app/tin-tuyen-dung/moi")}>
-              <Icon icon={ArrowRight01Icon} /> Đăng tin mới
-            </CommandItem>
-          ) : null}
-          {isAdmin ? (
-            <CommandItem onSelect={() => go(area === "admin" ? "/app" : "/admin")}>
-              <Icon icon={ArrowRight01Icon} /> {area === "admin" ? "Mở giao diện người dùng" : "Mở trang quản trị"}
-            </CommandItem>
-          ) : null}
-          <CommandItem
-            onSelect={() => {
-              setTheme(isDark ? "light" : "dark");
-              onOpenChange(false);
-            }}
-          >
-            <Icon icon={isDark ? Sun03Icon : Moon02Icon} /> Đổi giao diện sáng/tối
-          </CommandItem>
-        </CommandGroup>
-      </CommandList>
+        </CommandList>
+      </Command>
     </CommandDialog>
   );
 }
