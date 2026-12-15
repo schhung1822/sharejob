@@ -88,6 +88,7 @@ Script hỏi lần lượt: GitHub username + token (lưu vào `.env` để cậ
 | Caddy cài trên máy | Thêm khối `<domain>` vào `/etc/caddy/Caddyfile` (có đánh dấu, chạy lại không trùng), lỗi thì khôi phục bản cũ |
 | Traefik trong Docker (bộ cài n8n chính thức) | Nối web vào mạng Docker của Traefik + gắn label `Host(<domain>)`, tự đọc entrypoint và certresolver đang dùng |
 | nginx-proxy trong Docker | Nối mạng + `VIRTUAL_HOST`/`LETSENCRYPT_HOST` |
+| Caddy trong Docker (của dự án khác) | Bộ cài chỉ nối mạng. Chạy thêm trên VPS: `sudo bash deploy/caddy-domain.sh` - thêm một khối `<domain>` vào Caddyfile của Caddy đó (sao lưu, `caddy validate`, lỗi thì khôi phục; `--remove` để gỡ). Domain để bản ghi A, DNS only |
 | Khác | In hướng dẫn: chuyển `<domain>` → `http://127.0.0.1:<WEB_PORT>` |
 
 Web luôn mở thêm cổng `127.0.0.1:<WEB_PORT>` (mặc định 3100, chỉ trong máy) để các proxy/tunnel có sẵn chuyển vào.
