@@ -44,6 +44,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { Permission } from "@/server/auth/rbac";
+import type { AccountRole } from "@/lib/account-role";
 
 export type NavItem = {
   title: string;
@@ -59,6 +60,31 @@ export type NavItem = {
 };
 
 export type NavGroup = { label?: string; items: NavItem[] };
+
+/** Bài hướng dẫn của ba trang chung nói về hồ sơ CV nên chỉ gắn cho khu ứng viên; khu khác dùng bài mặc định của khu. */
+const accountGroup = (candidate: boolean): NavGroup => ({
+  label: "Tài khoản",
+  items: [
+    {
+      title: "Tài khoản của tôi",
+      href: "/app/tai-khoan",
+      icon: UserCircleIcon,
+      helpKey: candidate ? "candidate.account" : undefined,
+    },
+    {
+      title: "Thông báo",
+      href: "/app/thong-bao",
+      icon: Notification01Icon,
+      helpKey: candidate ? "candidate.notifications" : undefined,
+    },
+    {
+      title: "Quyền dữ liệu",
+      href: "/app/quyen-du-lieu",
+      icon: SecurityCheckIcon,
+      helpKey: candidate ? "candidate.privacy" : undefined,
+    },
+  ],
+});
 
 export const CANDIDATE_NAV: NavGroup[] = [
   {
@@ -79,27 +105,63 @@ export const CANDIDATE_NAV: NavGroup[] = [
       },
     ],
   },
-  {
-    label: "Doanh nghiệp",
-    items: [{ title: "Tin tuyển dụng", href: "/app/tin-tuyen-dung", icon: Briefcase01Icon }],
-  },
-  {
-    label: "Tài khoản",
-    items: [
-      { title: "Tài khoản của tôi", href: "/app/tai-khoan", icon: UserCircleIcon, helpKey: "candidate.account" },
-      { title: "Thông báo", href: "/app/thong-bao", icon: Notification01Icon, helpKey: "candidate.notifications" },
-      { title: "Quyền dữ liệu", href: "/app/quyen-du-lieu", icon: SecurityCheckIcon, helpKey: "candidate.privacy" },
-    ],
-  },
+  accountGroup(true),
 ];
 
-/** 4 tab đáy trên điện thoại + "Menu" */
-export const CANDIDATE_TABS = [
-  { title: "Trang chủ", href: "/app", icon: Home01Icon, exact: true },
-  { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon },
-  { title: "CV của tôi", href: "/app/cv", icon: File01Icon },
-  { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon },
+export const EMPLOYER_NAV: NavGroup[] = [
+  {
+    label: "Doanh nghiệp",
+    items: [
+      { title: "Tổng quan", href: "/app/doanh-nghiep", icon: Home01Icon, exact: true, helpKey: "employer.home" },
+      { title: "Tin tuyển dụng", href: "/app/tin-tuyen-dung", icon: Briefcase01Icon, helpKey: "employer.postings" },
+    ],
+  },
+  accountGroup(false),
 ];
+
+export const COLLABORATOR_NAV: NavGroup[] = [
+  {
+    label: "Cộng tác viên",
+    items: [
+      { title: "Tổng quan", href: "/app/cong-tac-vien", icon: Home01Icon, exact: true, helpKey: "collaborator.home" },
+      { title: "Việc đang tuyển", href: "/app/cong-tac-vien/viec-lam", icon: Briefcase01Icon },
+    ],
+  },
+  accountGroup(false),
+];
+
+/** Menu của từng khu người dùng */
+export const ROLE_NAV: Record<AccountRole, NavGroup[]> = {
+  CANDIDATE: CANDIDATE_NAV,
+  EMPLOYER: EMPLOYER_NAV,
+  COLLABORATOR: COLLABORATOR_NAV,
+};
+
+/** Menu khi tài khoản chưa chọn vai trò nào: chỉ còn các trang chung */
+export const NO_ROLE_NAV: NavGroup[] = [accountGroup(false)];
+
+/** Tối đa 4 tab đáy trên điện thoại + "Menu" */
+export const ROLE_TABS: Record<AccountRole, { title: string; href: string; icon: IconSvgElement; exact?: boolean }[]> =
+  {
+    CANDIDATE: [
+      { title: "Trang chủ", href: "/app", icon: Home01Icon, exact: true },
+      { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon },
+      { title: "CV của tôi", href: "/app/cv", icon: File01Icon },
+      { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon },
+    ],
+    EMPLOYER: [
+      { title: "Tổng quan", href: "/app/doanh-nghiep", icon: Home01Icon, exact: true },
+      { title: "Tin đăng", href: "/app/tin-tuyen-dung", icon: Briefcase01Icon },
+      { title: "Thông báo", href: "/app/thong-bao", icon: Notification01Icon },
+      { title: "Tài khoản", href: "/app/tai-khoan", icon: UserCircleIcon },
+    ],
+    COLLABORATOR: [
+      { title: "Tổng quan", href: "/app/cong-tac-vien", icon: Home01Icon, exact: true },
+      { title: "Việc làm", href: "/app/cong-tac-vien/viec-lam", icon: Briefcase01Icon },
+      { title: "Thông báo", href: "/app/thong-bao", icon: Notification01Icon },
+      { title: "Tài khoản", href: "/app/tai-khoan", icon: UserCircleIcon },
+    ],
+  };
 
 export const ADMIN_NAV: NavGroup[] = [
   {

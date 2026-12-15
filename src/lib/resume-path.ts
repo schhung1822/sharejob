@@ -13,6 +13,8 @@ const ALLOWED = [
   // Link trong email giao dịch về hồ sơ ứng tuyển (notify.ts): hộp thư của một tin và trang Việc đã ứng tuyển
   /^\/app\/tin-tuyen-dung\/[a-z0-9]{10,40}\/ho-so$/,
   /^\/app\/ung-tuyen$/,
+  // Nút đăng ký ở hai trang giới thiệu doanh nghiệp và cộng tác viên
+  /^\/app\/(doanh-nghiep|cong-tac-vien)$/,
 ];
 
 export function safeResumePath(path: string | null | undefined): string | null {

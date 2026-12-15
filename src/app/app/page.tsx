@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import { db } from "@/lib/db";
 import { formatDate } from "@/lib/format";
+import { redirect } from "next/navigation";
+import { preferredHome } from "@/lib/account-role";
 import { requireUser } from "@/server/auth/session";
 import { getSetting } from "@/server/settings";
 import { JdForm } from "./_components/jd-form";
@@ -21,6 +23,9 @@ export const metadata = { title: "Trang chủ" };
 
 export default async function CandidateHome() {
   const viewer = await requireUser();
+  // /app là trang đầu khu ứng viên; người không có vai trò này tới khu của mình
+  if (!viewer.admin && !viewer.roles.includes("CANDIDATE"))
+    redirect(preferredHome(viewer.roles, viewer.activeRole) ?? "/chon-vai-tro");
   const [cvs, profile, ai] = await Promise.all([
     db.cvDocument.findMany({
       where: { userId: viewer.id },

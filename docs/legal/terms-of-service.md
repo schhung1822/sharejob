@@ -1,7 +1,7 @@
 ---
 type: terms
-version: 1.4.0
-summary: Người tìm việc có thể nộp hồ sơ ngay trên sharejob.vn cho các tin cho phép ứng tuyển - bổ sung mục 4c (nộp CV và lời nhắn, chỉ nhà tuyển dụng của tin đó xem, đồng ý riêng cho từng lần nộp, rút hồ sơ bất cứ lúc nào, theo dõi trạng thái và biết nhà tuyển dụng đã mở xem hay tải CV) và mục 4b.10 (doanh nghiệp khai mã số thuế, tên pháp lý và được xác minh thủ công trước khi nhận, xem hồ sơ; ghi nhật ký mở xem, tải; giới hạn số bản mỗi ngày; chúng tôi có thể khoá quyền xem hồ sơ), đổi các mục 1.2, 4b.3, 4b.4, 4b.7 cho khớp. Giữ nguyên mục 4b - đăng tin tuyển dụng (điều kiện đăng, nội dung bị cấm như phân biệt đối xử và thu phí ứng viên, hiển thị công khai email nhận hồ sơ và logo, kiểm duyệt, email thông báo kết quả, tin bị báo cáo).
+version: 1.5.0
+summary: Một tài khoản có thể chọn nhiều vai trò (ứng viên, doanh nghiệp, cộng tác viên), mỗi vai trò một khu riêng - thêm mục 2.4; đăng ký cộng tác viên cần đủ 18 tuổi và chưa phát sinh quyền nhận hoa hồng. Người tìm việc có thể nộp hồ sơ ngay trên sharejob.vn cho các tin cho phép ứng tuyển - bổ sung mục 4c (nộp CV và lời nhắn, chỉ nhà tuyển dụng của tin đó xem, đồng ý riêng cho từng lần nộp, rút hồ sơ bất cứ lúc nào, theo dõi trạng thái và biết nhà tuyển dụng đã mở xem hay tải CV) và mục 4b.10 (doanh nghiệp khai mã số thuế, tên pháp lý và được xác minh thủ công trước khi nhận, xem hồ sơ; ghi nhật ký mở xem, tải; giới hạn số bản mỗi ngày; chúng tôi có thể khoá quyền xem hồ sơ), đổi các mục 1.2, 4b.3, 4b.4, 4b.7 cho khớp. Giữ nguyên mục 4b - đăng tin tuyển dụng (điều kiện đăng, nội dung bị cấm như phân biệt đối xử và thu phí ứng viên, hiển thị công khai email nhận hồ sơ và logo, kiểm duyệt, email thông báo kết quả, tin bị báo cáo).
 material: true
 ---
 
@@ -27,7 +27,9 @@ Phiên bản {{doc.version}} · Hiệu lực từ {{doc.effectiveAt}}
 
 2.2. Bạn chịu trách nhiệm bảo mật tài khoản Google của mình và mọi hoạt động dưới tài khoản. Thông báo ngay cho chúng tôi qua {{company.email}} nếu phát hiện truy cập trái phép.
 
-2.3. Mỗi người chỉ dùng một tài khoản cho mục đích cá nhân. Không tạo tài khoản tự động hoặc mạo danh người khác.
+2.3. Mỗi người chỉ dùng một tài khoản (có thể có nhiều vai trò, xem mục 2.4) và không dùng chung cho người khác. Không tạo tài khoản tự động hoặc mạo danh người khác.
+
+2.4. Sau khi đăng ký, bạn chọn vai trò: ứng viên, doanh nghiệp tuyển dụng hoặc cộng tác viên; một tài khoản có thể có nhiều vai trò và mỗi vai trò có khu chức năng riêng. Vai trò cộng tác viên yêu cầu bạn từ đủ 18 tuổi. Chương trình cộng tác viên chưa mở: đăng ký trước không tạo quan hệ hợp tác, quyền nhận hoa hồng hay nghĩa vụ giới thiệu; điều kiện tham gia sẽ được công bố và bạn đồng ý riêng trước khi áp dụng. Thông tin bạn để lại khi đăng ký trước chỉ dùng để mở khu cộng tác viên và báo cho bạn khi chương trình mở. Nếu phát hiện bạn chưa đủ 18 tuổi, chúng tôi sẽ huỷ vai trò cộng tác viên của bạn.
 
 ## 3. Nội dung của bạn và cam kết trung thực
 

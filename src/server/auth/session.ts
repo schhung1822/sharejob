@@ -10,6 +10,7 @@ import { decrypt, decryptOptional } from "@/lib/crypto";
 import { can, type Permission } from "./rbac";
 import { ActionError } from "@/lib/action";
 import { needsReconsent } from "@/server/legal";
+import { chooseRoleHref, type AccountRole } from "@/lib/account-role";
 import { checkTotp, TOTP_MESSAGES } from "./totp";
 
 export type Viewer = {
@@ -19,13 +20,21 @@ export type Viewer = {
   imageUrl: string | null;
   admin: { role: AdminRole; totpEnabled: boolean } | null;
   hasProfile: boolean;
+  /** Vai trò đã đăng ký, theo thứ tự thêm */
+  roles: AccountRole[];
+  /** Khu dùng gần nhất */
+  activeRole: AccountRole | null;
 };
 
 /** Bản ghi người dùng của phiên - đọc 1 lần mỗi yêu cầu (dùng chung cho getAuthState và getViewer). */
 const loadSessionUser = cache((id: string) =>
   db.user.findUnique({
     where: { id },
-    include: { admin: true, profile: { select: { id: true, isComplete: true } } },
+    include: {
+      admin: true,
+      profile: { select: { id: true, isComplete: true } },
+      roles: { select: { role: true }, orderBy: { createdAt: "asc" } },
+    },
   }),
 );
 
@@ -70,6 +79,8 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
     imageUrl: user.imageUrl,
     admin: user.admin ? { role: user.admin.role, totpEnabled: user.admin.totpEnabled } : null,
     hasProfile: Boolean(user.profile?.isComplete),
+    roles: user.roles.map((r) => r.role),
+    activeRole: user.activeRole,
   };
 });
 
@@ -83,6 +94,16 @@ export async function requireUser(opts: { skipReconsent?: boolean } = {}): Promi
   if (!viewer) redirect("/dang-nhap");
   if (!opts.skipReconsent && (await needsReconsent(viewer.id)).length > 0) redirect("/dong-y-lai");
   return viewer;
+}
+
+/**
+ * Dùng trong layout của một khu: chưa có vai trò đó thì mời thêm ở trang chọn vai trò.
+ * Quản trị viên xem được mọi khu. Đây là điều hướng, không thay cho kiểm tra quyền sở hữu dữ liệu.
+ */
+export async function requireRole(role: AccountRole): Promise<Viewer> {
+  const viewer = await requireUser();
+  if (viewer.admin || viewer.roles.includes(role)) return viewer;
+  redirect(chooseRoleHref(role));
 }
 
 /** Dùng trong layout/page admin. */

@@ -33,6 +33,7 @@ import { EmptyState } from "@/components/page";
 import { ConfirmDialog, MoreMenu, ReauthField, ResponsiveDialog } from "@/components/dialogs";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { ACCOUNT_ROLES, ROLE_INFO, type AccountRole } from "@/lib/account-role";
 import type { CandidateFilter } from "@/server/candidates/filter";
 import { SENIORITIES, SENIORITY_LABELS } from "@/server/knowledge/schema";
 import { ProvincePicker } from "../tri-thuc/_components/province-picker";
@@ -58,6 +59,7 @@ export type CandidateRow = {
   status: "ACTIVE" | "LOCKED";
   hasProfile: boolean;
   isAdmin: boolean;
+  roles: AccountRole[];
   /** Dùng Kết nối AI tra cứu trong mcp.jobSeekingDays ngày gần nhất. */
   jobSeeking: boolean;
 };
@@ -69,6 +71,7 @@ const FILTER_PARAMS = [
   "tag",
   "consent",
   "status",
+  "role",
   "from",
   "to",
   "minCv",
@@ -238,6 +241,24 @@ export function CandidatesView({
                   <SelectItem value="all">Tất cả</SelectItem>
                   <SelectItem value="ACTIVE">Đang hoạt động</SelectItem>
                   <SelectItem value="LOCKED">Đã khoá</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field id="f-role" label="Vai trò">
+              <Select
+                value={params.role ?? "all"}
+                onValueChange={(v) => setParam({ role: v === "all" ? undefined : v })}
+              >
+                <SelectTrigger id="f-role" className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả</SelectItem>
+                  {ACCOUNT_ROLES.map((role) => (
+                    <SelectItem key={role} value={role}>
+                      {ROLE_INFO[role].label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </Field>
@@ -506,6 +527,13 @@ export function CandidatesView({
                               {r.name}
                               {r.status === "LOCKED" ? <ToneBadge tone="danger">Đã khoá</ToneBadge> : null}
                               {r.isAdmin ? <ToneBadge tone="info">Admin</ToneBadge> : null}
+                              {r.roles
+                                .filter((role) => role !== "CANDIDATE")
+                                .map((role) => (
+                                  <ToneBadge key={role} tone="warning">
+                                    {ROLE_INFO[role].label}
+                                  </ToneBadge>
+                                ))}
                               {r.jobSeeking ? <ToneBadge tone="success">Đang tìm việc</ToneBadge> : null}
                             </span>
                             <span className="truncate text-xs text-muted-foreground">

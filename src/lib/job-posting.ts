@@ -309,3 +309,24 @@ export function parseCoordinates(text: string): { lat: number; lng: number } | n
   const lng = Number(m[2]);
   return lat >= 8 && lat <= 24 && lng >= 102 && lng <= 110 ? { lat, lng } : undefined;
 }
+
+/** Số liệu trang tổng quan doanh nghiệp. Tin đang hiển thị nhưng quá hạn tính là đã kết thúc. */
+export function summarizePostings(
+  postings: ReadonlyArray<{ id: string; status: PostingStatus; deadline: Date | null }>,
+  applications: ReadonlyMap<string, { total: number; fresh: number }>,
+  now: Date,
+) {
+  const out = { live: 0, pending: 0, rejected: 0, ended: 0, applications: 0, fresh: 0 };
+  for (const p of postings) {
+    if (p.status === "PENDING") out.pending++;
+    else if (p.status === "REJECTED") out.rejected++;
+    else if (p.status === "CLOSED" || (p.deadline !== null && p.deadline < now)) out.ended++;
+    else out.live++;
+    const a = applications.get(p.id);
+    if (a) {
+      out.applications += a.total;
+      out.fresh += a.fresh;
+    }
+  }
+  return out;
+}

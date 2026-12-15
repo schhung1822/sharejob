@@ -79,7 +79,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <h1 id="login-title" className="text-2xl font-semibold tracking-tight">
             Đăng nhập {site.name}
           </h1>
-          <p className="text-sm text-muted-foreground">Dùng tài khoản Google để tạo và lưu CV của bạn.</p>
+          <p className="text-sm text-muted-foreground">
+            Dùng tài khoản Google cho cả ba khu: ứng viên, doanh nghiệp và cộng tác viên.
+          </p>
         </div>
         {error ? (
           <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">

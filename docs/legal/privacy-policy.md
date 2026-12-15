@@ -1,7 +1,7 @@
 ---
 type: privacy
-version: 1.4.0
-summary: Người tìm việc có thể nộp CV cho nhà tuyển dụng ngay trên sharejob.vn - bổ sung dữ liệu hồ sơ ứng tuyển (bản PDF CV tại lúc nộp, lời nhắn, họ tên ghi trên CV lưu riêng), đồng ý riêng cho từng lần nộp, nhà tuyển dụng của tin là bên nhận và chỉ xem được khi doanh nghiệp đã được xác minh (mã số thuế, tên pháp lý), nhật ký mở xem và tải CV (ứng viên thấy lần mở đầu và số lần tải), email báo trạng thái hồ sơ, thời hạn lưu, cách rút hồ sơ; giữ nguyên các nội dung về tin tuyển dụng, logo, bản đồ bên thứ ba và thời hạn xoá tin cũ.
+version: 1.5.0
+summary: Bổ sung dữ liệu vai trò tài khoản (ứng viên, doanh nghiệp, cộng tác viên) và xác nhận đủ 18 tuổi của cộng tác viên. Người tìm việc có thể nộp CV cho nhà tuyển dụng ngay trên sharejob.vn - bổ sung dữ liệu hồ sơ ứng tuyển (bản PDF CV tại lúc nộp, lời nhắn, họ tên ghi trên CV lưu riêng), đồng ý riêng cho từng lần nộp, nhà tuyển dụng của tin là bên nhận và chỉ xem được khi doanh nghiệp đã được xác minh (mã số thuế, tên pháp lý), nhật ký mở xem và tải CV (ứng viên thấy lần mở đầu và số lần tải), email báo trạng thái hồ sơ, thời hạn lưu, cách rút hồ sơ; giữ nguyên các nội dung về tin tuyển dụng, logo, bản đồ bên thứ ba và thời hạn xoá tin cũ.
 material: true
 ---
 
@@ -22,6 +22,7 @@ Chính sách này giải thích cách {{company.name}} ("chúng tôi") thu thậ
 | Nhóm | Dữ liệu | Nguồn |
 |---|---|---|
 | Tài khoản | Tên hiển thị, email, ảnh đại diện Google, mã định danh Google | Đăng nhập Google |
+| Vai trò | Vai trò bạn chọn (ứng viên, doanh nghiệp, cộng tác viên), thời điểm chọn, khu bạn dùng gần nhất; với cộng tác viên là xác nhận bạn đủ 18 tuổi | Bạn chọn |
 | Hồ sơ CV | Họ và tên, email công việc, số điện thoại, tỉnh/thành, năm sinh (chỉ để xác nhận đủ 16 tuổi), chức danh mục tiêu, liên kết hồ sơ nghề nghiệp, trường học, chuyên ngành, bằng cấp, kinh nghiệm làm việc, dự án, kỹ năng, ngoại ngữ, chứng chỉ, hoạt động, lĩnh vực làm việc, ảnh chân dung (tuỳ chọn) | Bạn nhập |
 | Mô tả công việc (JD) | Nội dung JD bạn gửi | Bạn cung cấp |
 | CV đã tạo | Nội dung và file CV | Hệ thống tạo từ dữ liệu của bạn |
@@ -47,6 +48,7 @@ Nhật ký sử dụng Kết nối AI, **nhu cầu tìm việc ghi nhận từ K
 | Mục đích | Căn cứ |
 |---|---|
 | Tạo và quản lý tài khoản, xác thực đăng nhập | Sự đồng ý của bạn; thực hiện hợp đồng dịch vụ |
+| Mở đúng khu chức năng theo vai trò bạn chọn; lưu lời khai đủ 18 tuổi của cộng tác viên làm bằng chứng; báo cho người đã đăng ký trước khi chương trình cộng tác viên mở | Thực hiện hợp đồng dịch vụ |
 | Tạo CV phù hợp với JD bạn chọn | Sự đồng ý của bạn; thực hiện hợp đồng dịch vụ |
 | Gửi thông báo giao dịch (CV đã sẵn sàng, xác nhận yêu cầu, cảnh báo bảo mật, thay đổi điều khoản, kết quả duyệt tin tuyển dụng: đã duyệt, bị từ chối hoặc bị gỡ; về hồ sơ ứng tuyển: có hồ sơ mới gửi người đăng tin, đổi trạng thái hồ sơ gửi ứng viên, ứng viên rút hồ sơ hoặc xoá tài khoản sau khi hồ sơ đã được mở gửi người đăng tin) | Thực hiện hợp đồng dịch vụ |
 | Chuyển CV và lời nhắn cho nhà tuyển dụng của tin bạn ứng tuyển, và hiển thị trạng thái xử lý hồ sơ cho bạn | Sự đồng ý của bạn, ghi nhận riêng cho từng lần nộp (tích ô trước khi bấm nộp); bạn rút lại bằng cách rút hồ sơ |
@@ -120,7 +122,7 @@ Ngoài ra, chúng tôi cung cấp dữ liệu khi cơ quan nhà nước có th�
 
 | Dữ liệu | Thời hạn |
 |---|---|
-| Tài khoản, hồ sơ, CV, JD | Đến khi bạn xoá hoặc xoá tài khoản; tài khoản không hoạt động {{retention.inactiveMonths}} tháng sẽ được thông báo trước rồi xoá |
+| Tài khoản, vai trò, hồ sơ, CV, JD | Đến khi bạn xoá hoặc xoá tài khoản; tài khoản không hoạt động {{retention.inactiveMonths}} tháng sẽ được thông báo trước rồi xoá |
 | Bằng chứng đồng ý, nhật ký yêu cầu quyền dữ liệu | {{retention.consentYears}} năm kể từ khi chấm dứt, ở dạng đã tách khỏi danh tính khi có thể |
 | Nhật ký bảo mật (IP, đăng nhập) | {{retention.securityLogMonths}} tháng |
 | Nhật ký gửi tin | {{retention.messageLogMonths}} tháng |
@@ -159,9 +161,9 @@ Rút lại sự đồng ý không ảnh hưởng tính hợp pháp của việc 
 
 Mã hoá đường truyền (TLS) · mã hoá dữ liệu cá nhân khi lưu trữ · phân quyền truy cập theo vai trò và nhật ký kiểm toán cho nhân sự quản trị · xác thực lại cho thao tác nhạy cảm · sao lưu định kỳ · rà soát an ninh. Khi xảy ra vi phạm dữ liệu cá nhân, chúng tôi thông báo cho cơ quan có thẩm quyền và cho bạn theo quy định.
 
-## 10. Người dùng dưới 16 tuổi
+## 10. Độ tuổi
 
-Dịch vụ dành cho người từ đủ 16 tuổi. Chúng tôi không cố ý thu thập dữ liệu của trẻ em. Nếu phát hiện, chúng tôi sẽ xoá.
+Dịch vụ dành cho người từ đủ 16 tuổi; đăng ký cộng tác viên cần đủ 18 tuổi. Chúng tôi không cố ý thu thập dữ liệu của trẻ em. Nếu phát hiện, chúng tôi sẽ xoá.
 
 ## 11. Cookie
 

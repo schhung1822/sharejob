@@ -31,7 +31,7 @@ export async function GET() {
     employers,
     applications,
   ] = await Promise.all([
-    db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } } } }),
+    db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } }, roles: true } }),
     getProfile(viewer.id),
     db.jobDescription.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" } }),
     db.cvDocument.findMany({
@@ -161,6 +161,8 @@ export async function GET() {
       marketingEmail: user.marketingEmail,
       marketingZns: user.marketingZns,
       tags: user.tags.map((t) => t.tag.name),
+      roles: user.roles.map((r) => ({ role: r.role, since: r.createdAt })),
+      activeRole: user.activeRole,
     },
     verification: {
       emailVerifiedAt: user.emailVerifiedAt,

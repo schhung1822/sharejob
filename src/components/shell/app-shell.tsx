@@ -5,6 +5,7 @@ import Link from "next/link";
 import { NavLink } from "@/components/nav-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
+import { toast } from "sonner";
 import {
   ArrowRight01Icon,
   HelpCircleIcon,
@@ -18,6 +19,10 @@ import {
   UserIcon,
   DashboardSquare01Icon,
   Alert02Icon,
+  Briefcase01Icon,
+  CheckmarkCircle02Icon,
+  PlusSignIcon,
+  UserMultipleIcon,
 } from "@hugeicons/core-free-icons";
 import { signOut } from "next-auth/react";
 import {
@@ -64,17 +69,28 @@ import { setReduceTransparency } from "@/components/providers";
 import {
   ADMIN_NAV,
   ADMIN_TABS,
-  CANDIDATE_NAV,
-  CANDIDATE_TABS,
   MENU_ICON,
+  NO_ROLE_NAV,
+  ROLE_NAV,
+  ROLE_TABS,
   type NavGroup,
   type NavItem,
 } from "@/config/nav";
+import { ACCOUNT_ROLES, ROLE_INFO, roleForPath, type AccountRole } from "@/lib/account-role";
+import { switchRoleAction } from "@/server/account/role-actions";
 import { getHelpArticle } from "@/server/content/actions";
 import { cn } from "@/lib/utils";
 
 export type ShellUser = { name: string | null; email: string; imageUrl: string | null; isAdmin: boolean };
 export type ShellAnnouncement = { id: string; message: string; level: string };
+
+/** "app" = khu người dùng (menu đổi theo vai trò đang xem) · "admin" = trang quản trị */
+type ShellArea = "app" | "admin";
+
+const ROLE_ICONS = { CANDIDATE: UserIcon, EMPLOYER: Briefcase01Icon, COLLABORATOR: UserMultipleIcon } as const;
+
+const homeOf = (area: ShellArea, role: AccountRole | null) =>
+  area === "admin" ? "/admin" : role ? ROLE_INFO[role].home : "/app/tai-khoan";
 
 /** Chỉ đọc theme sau khi mount để HTML server và client giống nhau (tránh lỗi hydration). */
 function useMounted() {
@@ -123,15 +139,20 @@ export function AppShell({
   badges = {},
   announcements = [],
   features = [],
+  roles = [],
+  activeRole = null,
   children,
 }: {
-  area: "candidate" | "admin";
+  area: ShellArea;
   user: ShellUser;
   permissions: string[];
   badges?: Record<string, number>;
   announcements?: ShellAnnouncement[];
   /** Tính năng đang bật (vd "mcp") - mục menu có `feature` chỉ hiện khi tính năng đó bật. */
   features?: string[];
+  /** Vai trò của người dùng (quản trị viên: mọi khu) - chỉ dùng cho khu người dùng */
+  roles?: AccountRole[];
+  activeRole?: AccountRole | null;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useResponsiveSidebar();
@@ -139,9 +160,17 @@ export function AppShell({
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const pathname = usePathname();
 
+  // Khu đang xem lấy theo đường dẫn; ở trang chung (tài khoản, thông báo...) giữ khu vừa xem trước đó
+  const pathRole = area === "app" ? roleForPath(pathname) : null;
+  const [lastRole, setLastRole] = React.useState<AccountRole | null>(pathRole ?? activeRole ?? roles[0] ?? null);
+  React.useEffect(() => {
+    if (pathRole) setLastRole(pathRole);
+  }, [pathRole]);
+  const role = area === "app" ? (pathRole ?? lastRole) : null;
+
   const featureKey = features.join(",");
   const groups = React.useMemo(() => {
-    const source = area === "admin" ? ADMIN_NAV : CANDIDATE_NAV;
+    const source = area === "admin" ? ADMIN_NAV : role ? ROLE_NAV[role] : NO_ROLE_NAV;
     const on = new Set(featureKey ? featureKey.split(",") : []);
     return source
       .map((g) => ({
@@ -151,7 +180,7 @@ export function AppShell({
         ),
       }))
       .filter((g) => g.items.length > 0);
-  }, [area, permissions, featureKey]);
+  }, [area, role, permissions, featureKey]);
   const current = bestMatch(pathname, groups);
 
   React.useEffect(() => {
@@ -167,10 +196,19 @@ export function AppShell({
 
   return (
     <SidebarProvider open={open} onOpenChange={setOpen} className="app-bg">
-      <AppSidebar area={area} groups={groups} pathname={pathname} user={user} badges={badges} />
+      <AppSidebar
+        area={area}
+        role={role}
+        roles={roles}
+        groups={groups}
+        pathname={pathname}
+        user={user}
+        badges={badges}
+      />
       <div className="flex min-h-svh min-w-0 flex-1 flex-col gap-4 p-2 pb-28 md:p-3 md:pb-6 md:pl-0">
         <Topbar
           area={area}
+          role={role}
           current={current}
           announcements={announcements}
           onHelp={() => setHelpOpen(true)}
@@ -178,21 +216,36 @@ export function AppShell({
         />
         <main className="flex min-w-0 flex-1 flex-col gap-6 px-1 md:px-2">{children}</main>
       </div>
-      <BottomTabs area={area} pathname={pathname} groups={groups} />
-      <HelpPanel open={helpOpen} onOpenChange={setHelpOpen} helpKey={current?.helpKey ?? `${area}.default`} />
-      <CommandMenu open={cmdOpen} onOpenChange={setCmdOpen} groups={groups} area={area} isAdmin={user.isAdmin} />
+      <BottomTabs area={area} role={role} pathname={pathname} groups={groups} />
+      <HelpPanel
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        helpKey={current?.helpKey ?? `${area === "admin" ? "admin" : (role ?? "CANDIDATE").toLowerCase()}.default`}
+      />
+      <CommandMenu
+        open={cmdOpen}
+        onOpenChange={setCmdOpen}
+        groups={groups}
+        area={area}
+        role={role}
+        isAdmin={user.isAdmin}
+      />
     </SidebarProvider>
   );
 }
 
 function AppSidebar({
   area,
+  role,
+  roles,
   groups,
   pathname,
   user,
   badges,
 }: {
-  area: "candidate" | "admin";
+  area: ShellArea;
+  role: AccountRole | null;
+  roles: AccountRole[];
   groups: NavGroup[];
   pathname: string;
   user: ShellUser;
@@ -206,12 +259,12 @@ function AppSidebar({
       aria-label={area === "admin" ? "Điều hướng quản trị" : "Điều hướng chính"}
     >
       <SidebarHeader className="px-3 pt-4 pb-2 group-data-[collapsible=icon]:px-2">
-        <Link href={area === "admin" ? "/admin" : "/app"} className="flex items-center gap-2" aria-label="Về trang chủ">
+        <Link href={homeOf(area, role)} className="flex items-center gap-2" aria-label="Về trang chủ">
           <LogoMark size={30} className="hidden group-data-[collapsible=icon]:block" />
           <span className="flex flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
             <Logo height={24} />
             <span className="text-xs font-medium text-muted-foreground">
-              {area === "admin" ? "Quản trị hệ thống" : "Tạo CV theo JD"}
+              {area === "admin" ? "Quản trị hệ thống" : role ? ROLE_INFO[role].areaLabel : "Tài khoản"}
             </span>
           </span>
         </Link>
@@ -252,13 +305,32 @@ function AppSidebar({
         ))}
       </SidebarContent>
       <SidebarFooter className="p-2">
-        <UserMenu user={user} area={area} />
+        <UserMenu user={user} area={area} role={role} roles={roles} />
       </SidebarFooter>
     </Sidebar>
   );
 }
 
-function UserMenu({ user, area }: { user: ShellUser; area: "candidate" | "admin" }) {
+function UserMenu({
+  user,
+  area,
+  role,
+  roles,
+}: {
+  user: ShellUser;
+  area: ShellArea;
+  role: AccountRole | null;
+  roles: AccountRole[];
+}) {
+  const router = useRouter();
+  const canAddRole = !user.isAdmin && roles.length < ACCOUNT_ROLES.length;
+  const switchTo = (next: AccountRole) => {
+    // Ghi nhớ khu để lần đăng nhập sau tới đúng chỗ; không cần chờ
+    void switchRoleAction(next).then((r) => {
+      if (!r.ok) toast.error(r.error);
+    });
+    router.push(ROLE_INFO[next].home);
+  };
   const { resolvedTheme, setTheme } = useTheme();
   const isDark = useMounted() && resolvedTheme === "dark";
   const [reduce, setReduce] = React.useState(false);
@@ -289,7 +361,7 @@ function UserMenu({ user, area }: { user: ShellUser; area: "candidate" | "admin"
               area === "admin" ? (
                 <DropdownMenuItem asChild>
                   <Link href="/app">
-                    <Icon icon={UserIcon} /> Giao diện ứng viên
+                    <Icon icon={UserIcon} /> Giao diện người dùng
                   </Link>
                 </DropdownMenuItem>
               ) : (
@@ -300,12 +372,36 @@ function UserMenu({ user, area }: { user: ShellUser; area: "candidate" | "admin"
                 </DropdownMenuItem>
               )
             ) : null}
-            {area === "candidate" ? (
+            {area === "app" ? (
               <DropdownMenuItem asChild>
                 <Link href="/app/tai-khoan">
                   <Icon icon={UserIcon} /> Tài khoản của tôi
                 </Link>
               </DropdownMenuItem>
+            ) : null}
+            {area === "app" && (roles.length > 1 || canAddRole) ? (
+              <>
+                <DropdownMenuSeparator />
+                {roles.length > 1 ? (
+                  <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+                    Chuyển khu
+                  </DropdownMenuLabel>
+                ) : null}
+                {roles.map((r) => (
+                  <DropdownMenuItem key={r} onSelect={() => switchTo(r)} aria-current={r === role || undefined}>
+                    <Icon icon={ROLE_ICONS[r]} /> {ROLE_INFO[r].label}
+                    {r === role ? <Icon icon={CheckmarkCircle02Icon} className="ml-auto text-primary" /> : null}
+                  </DropdownMenuItem>
+                ))}
+                {canAddRole ? (
+                  <DropdownMenuItem asChild>
+                    <Link href="/chon-vai-tro">
+                      <Icon icon={PlusSignIcon} /> Thêm vai trò
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuSeparator />
+              </>
             ) : null}
             {area === "admin" ? (
               <DropdownMenuItem asChild>
@@ -341,12 +437,14 @@ function UserMenu({ user, area }: { user: ShellUser; area: "candidate" | "admin"
 
 function Topbar({
   area,
+  role,
   current,
   announcements,
   onHelp,
   onCommand,
 }: {
-  area: "candidate" | "admin";
+  area: ShellArea;
+  role: AccountRole | null;
   current?: NavItem;
   announcements: ShellAnnouncement[];
   onHelp: () => void;
@@ -359,12 +457,14 @@ function Topbar({
   return (
     <header className="glass sticky top-2 z-20 flex min-h-14 flex-wrap items-center gap-1 rounded-3xl px-2 py-1.5 md:top-3">
       <SidebarTrigger className="hidden size-10 rounded-full md:inline-flex" aria-label="Thu gọn hoặc mở thanh bên" />
-      <Link href={area === "admin" ? "/admin" : "/app"} className="px-1 md:hidden" aria-label="Trang chủ">
+      <Link href={homeOf(area, role)} className="px-1 md:hidden" aria-label="Trang chủ">
         <LogoMark size={28} />
       </Link>
       <nav aria-label="Đường dẫn" className="min-w-0">
         <ol className="flex items-center gap-1.5 truncate text-sm">
-          <li className="hidden text-muted-foreground sm:block">{area === "admin" ? "Quản trị" : "Tạo CV"}</li>
+          <li className="hidden text-muted-foreground sm:block">
+            {area === "admin" ? "Quản trị" : role ? ROLE_INFO[role].label : "Tài khoản"}
+          </li>
           {current ? (
             <>
               <li aria-hidden className="hidden text-muted-foreground sm:block">
@@ -442,11 +542,22 @@ function Ticker({ items }: { items: ShellAnnouncement[] }) {
   );
 }
 
-function BottomTabs({ area, pathname, groups }: { area: "candidate" | "admin"; pathname: string; groups: NavGroup[] }) {
+function BottomTabs({
+  area,
+  role,
+  pathname,
+  groups,
+}: {
+  area: ShellArea;
+  role: AccountRole | null;
+  pathname: string;
+  groups: NavGroup[];
+}) {
   const { setOpenMobile } = useSidebar();
   // Chỉ hiện tab có mục menu tương ứng đã qua lọc quyền / tính năng (vd viewer không có "Chiến dịch")
   const allowed = new Set(groups.flatMap((g) => g.items.map((it) => it.href)));
-  const tabs = (area === "admin" ? ADMIN_TABS : CANDIDATE_TABS).filter((t) => allowed.has(t.href));
+  const source = area === "admin" ? ADMIN_TABS : role ? ROLE_TABS[role] : [];
+  const tabs = source.filter((t) => allowed.has(t.href));
   return (
     <nav
       aria-label="Điều hướng nhanh"
@@ -532,12 +643,14 @@ function CommandMenu({
   onOpenChange,
   groups,
   area,
+  role,
   isAdmin,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   groups: NavGroup[];
-  area: "candidate" | "admin";
+  area: ShellArea;
+  role: AccountRole | null;
   isAdmin: boolean;
 }) {
   const router = useRouter();
@@ -562,14 +675,19 @@ function CommandMenu({
           </CommandGroup>
         ))}
         <CommandGroup heading="Lệnh">
-          {area === "candidate" ? (
+          {role === "CANDIDATE" ? (
             <CommandItem onSelect={() => go("/app/tao-cv")}>
               <Icon icon={ArrowRight01Icon} /> Tạo CV mới
             </CommandItem>
           ) : null}
+          {role === "EMPLOYER" ? (
+            <CommandItem onSelect={() => go("/app/tin-tuyen-dung/moi")}>
+              <Icon icon={ArrowRight01Icon} /> Đăng tin mới
+            </CommandItem>
+          ) : null}
           {isAdmin ? (
             <CommandItem onSelect={() => go(area === "admin" ? "/app" : "/admin")}>
-              <Icon icon={ArrowRight01Icon} /> {area === "admin" ? "Mở giao diện ứng viên" : "Mở trang quản trị"}
+              <Icon icon={ArrowRight01Icon} /> {area === "admin" ? "Mở giao diện người dùng" : "Mở trang quản trị"}
             </CommandItem>
           ) : null}
           <CommandItem

@@ -6,15 +6,22 @@ export async function devLogin(page: Page, email: string, name = "Người dùng
   await page.fill("#dev-email", email);
   await page.fill("#dev-name", name);
   await page.getByRole("button", { name: "Đăng nhập thử" }).click();
-  await page.waitForURL(/\/(dang-ky\/hoan-tat|app|admin)/, { timeout: 60_000, waitUntil: "commit" });
+  await page.waitForURL(/\/(dang-ky\/hoan-tat|chon-vai-tro|app|admin)/, { timeout: 60_000, waitUntil: "commit" });
 }
 
-/** Hoàn tất đăng ký: tích 2 ô bắt buộc. */
-export async function completeSignup(page: Page) {
+/** Hoàn tất đăng ký: tích 2 ô bắt buộc. Xong thì tài khoản ở trang chọn vai trò. */
+export async function submitSignup(page: Page) {
   await expect(page.getByRole("heading", { name: "Hoàn tất đăng ký" })).toBeVisible();
   await page.locator("label[for=terms]").click();
   await page.locator("label[for=age]").click();
   await page.getByRole("button", { name: "Tạo tài khoản" }).click();
+  await page.waitForURL(/\/chon-vai-tro/, { timeout: 60_000, waitUntil: "commit" });
+}
+
+/** Hoàn tất đăng ký rồi chọn vai trò ứng viên. */
+export async function completeSignup(page: Page) {
+  await submitSignup(page);
+  await page.getByRole("button", { name: "Chọn Ứng viên" }).click();
   await page.waitForURL(/\/app/, { timeout: 60_000, waitUntil: "commit" });
 }
 

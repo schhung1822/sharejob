@@ -13,7 +13,8 @@ export async function getHelpArticle(routeKey: string) {
   const article =
     (await db.helpArticle.findUnique({ where: { routeKey: key } })) ??
     (await db.helpArticle.findUnique({
-      where: { routeKey: key.startsWith("admin") ? "admin.default" : "candidate.default" },
+      // Hướng dẫn mặc định chỉ dùng trong đúng khu của nó: khu doanh nghiệp không hiện mẹo của ứng viên
+      where: { routeKey: `${key.split(".")[0]}.default` },
     }));
   return article ? { title: article.title, content: article.content } : null;
 }

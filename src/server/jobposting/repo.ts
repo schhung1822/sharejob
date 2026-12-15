@@ -40,6 +40,16 @@ export function listOwnPostings(userId: string): Promise<PostingRow[]> {
   });
 }
 
+/** Các doanh nghiệp của tài khoản này (trang tổng quan khu doanh nghiệp). */
+export function listOwnEmployers(userId: string) {
+  return db.employer.findMany({
+    where: { ownerId: userId },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, taxCode: true, verifiedAt: true, _count: { select: { postings: true } } },
+    take: 50,
+  });
+}
+
 export function getOwnPosting(userId: string, id: string): Promise<PostingRow | null> {
   return db.jobPosting.findFirst({ where: { id, employer: { ownerId: userId } }, include: WITH_EMPLOYER });
 }

@@ -59,6 +59,26 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
       "Bật hoặc tắt việc nhận email và tin Zalo (ZNS) giới thiệu. Tin giao dịch như CV đã sẵn sàng vẫn được gửi.",
   },
   {
+    routeKey: "employer.default",
+    title: "Hướng dẫn cho doanh nghiệp",
+    content: `- **Đăng tin**: đăng tin tuyển dụng miễn phí. Quản trị viên duyệt từng tin trước khi hiển thị; mỗi lần bạn sửa, tin quay về **Chờ duyệt**.
+- **Nhận hồ sơ qua sharejob.vn**: tích ở từng tin và khai mã số thuế, tên pháp lý. Tin chỉ nhận hồ sơ sau khi quản trị viên xác minh doanh nghiệp.
+- **Không thu tiền của ứng viên** và không đăng tin phân biệt đối xử - tin vi phạm bị từ chối hoặc gỡ.
+
+Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
+  },
+  {
+    routeKey: "collaborator.default",
+    title: "Hướng dẫn cho cộng tác viên",
+    content: `Khu cộng tác viên đang ở bước **đăng ký trước**.
+
+- Bạn xem việc đang tuyển và sao chép liên kết để chia sẻ.
+- Liên kết là liên kết thường: hệ thống **chưa ghi nhận người giới thiệu** và **chưa tính hoa hồng**.
+- Điều kiện tham gia sẽ được công bố khi chương trình mở; bạn chỉ áp dụng khi đồng ý riêng.
+
+Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
+  },
+  {
     routeKey: "admin.default",
     title: "Hướng dẫn quản trị",
     content: `- Mọi thao tác quản trị được ghi vào **Nhật ký kiểm toán**.

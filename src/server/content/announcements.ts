@@ -2,7 +2,7 @@ import "server-only";
 import type { Audience } from "@prisma/client";
 import { db } from "@/lib/db";
 
-export async function activeAnnouncements(audience: Exclude<Audience, "ALL">) {
+export async function activeAnnouncements(audience: Audience) {
   const now = new Date();
   const rows = await db.announcement.findMany({
     where: {

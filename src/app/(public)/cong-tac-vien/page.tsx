@@ -15,6 +15,7 @@ import { HeroMotion } from "@/components/landing/hero-motion";
 import { CtaBand, Eyebrow, Faq, Section, SectionHeading, Steps, type FaqItem } from "@/components/landing/parts";
 import { Duties, Personas, PlacementStory, RankLadder } from "@/components/landing/recruiter";
 import { Button } from "@/components/ui/button";
+import { resumeHref } from "@/lib/resume-path";
 import { getSetting } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
@@ -22,14 +23,14 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Dành cho cộng tác viên tuyển dụng",
   description:
-    "Chương trình cộng tác viên của sharejob.vn đang được chuẩn bị: giới thiệu người phù hợp cho doanh nghiệp và nhận hoa hồng khi họ đi làm.",
+    "Chương trình cộng tác viên của sharejob.vn đang được chuẩn bị: giới thiệu người phù hợp cho doanh nghiệp. Hoa hồng và thời điểm mở sẽ được công bố khi chương trình sẵn sàng.",
 };
 
 const STEPS = [
   {
     icon: Search01Icon,
     title: "Chọn việc",
-    text: "Xem các vị trí doanh nghiệp đang cần người và chọn việc hợp với mạng lưới của bạn.",
+    text: "Xem các vị trí doanh nghiệp đang cần người và chọn việc hợp với người quen của bạn.",
   },
   {
     icon: UserAdd01Icon,
@@ -40,7 +41,7 @@ const STEPS = [
   {
     icon: Wallet01Icon,
     title: "Nhận hoa hồng",
-    text: "Trả làm hai đợt, sau khi doanh nghiệp thanh toán. Đợt sau chỉ trả khi ứng viên làm qua thời gian bảo hành.",
+    text: "Theo dự kiến, trả làm hai đợt, sau khi doanh nghiệp thanh toán. Đợt sau chỉ trả khi ứng viên làm qua thời gian bảo hành.",
   },
 ];
 
@@ -53,7 +54,7 @@ const PRINCIPLES = [
 const FAQ: FaqItem[] = [
   {
     q: "Tôi đăng ký làm cộng tác viên ở đâu?",
-    a: "Chương trình chưa mở nên chúng tôi chưa nhận đăng ký và chưa thu thông tin của ai.",
+    a: "Bạn bấm Đăng ký trước, đăng nhập bằng Google rồi chọn vai trò Cộng tác viên. Chương trình chưa mở nên chưa nhận hồ sơ giới thiệu và chưa tính hoa hồng.",
   },
   {
     q: "Tôi chưa từng làm tuyển dụng thì có tham gia được không?",
@@ -77,7 +78,7 @@ const FAQ: FaqItem[] = [
   },
 ];
 
-/** Khu cộng tác viên: chỉ giới thiệu. Chương trình chưa mở nên không thu thập thông tin đăng ký. */
+/** Khu cộng tác viên: trang giới thiệu, không thu dữ liệu tại đây. Đăng ký trước đi qua đăng nhập và chọn vai trò. */
 export default async function ForRecruitersPage() {
   const fee = await getSetting("partner");
   const ranks = [
@@ -103,7 +104,7 @@ export default async function ForRecruitersPage() {
           >
             <div className="flex min-w-0 flex-col items-start gap-5">
               <div className="rise">
-                <Eyebrow dot>Sắp ra mắt · Chưa nhận đăng ký</Eyebrow>
+                <Eyebrow dot>Sắp ra mắt · Nhận đăng ký trước</Eyebrow>
               </div>
               <h1
                 id="ctv"
@@ -119,14 +120,17 @@ export default async function ForRecruitersPage() {
               </p>
               <div className="rise flex flex-wrap gap-3" style={order(3)}>
                 <Button asChild size="lg" variant="brand" className="shine h-12 px-6 text-base">
-                  <Link href="/viec-lam" prefetch={false}>
-                    Xem việc đang tuyển
-                  </Link>
+                  {/* Thẻ <a>, không prefetch: đường này nhớ đích đến để quay lại sau khi đăng nhập */}
+                  <a href={resumeHref("/app/cong-tac-vien")}>Đăng ký trước</a>
                 </Button>
                 <Button asChild size="lg" variant="outline" className="h-12 bg-card px-6 text-base">
                   <a href="#cach-lam">Xem cách làm</a>
                 </Button>
               </div>
+              <p className="rise max-w-xl text-sm text-pretty text-muted-foreground" style={order(3)}>
+                Cần từ đủ 18 tuổi. Đăng ký trước không bảo đảm được nhận vào chương trình, chưa có mức hoa hồng hay thời
+                điểm mở đã cam kết.
+              </p>
             </div>
             {fee.showFees ? (
               <div className="rise mx-auto w-full max-w-xl" style={order(3)}>
@@ -212,7 +216,7 @@ export default async function ForRecruitersPage() {
       <CtaBand
         id="trong-luc-cho"
         title="Trong lúc chờ, xem ai đang cần người"
-        description="Xem các vị trí đang tuyển để biết mạng lưới của bạn hợp với việc nào."
+        description="Xem các vị trí đang tuyển để biết người quen của bạn hợp với việc nào."
       >
         <Button asChild size="lg" variant="brand" className="shine h-12 px-6 text-base">
           <Link href="/viec-lam" prefetch={false}>

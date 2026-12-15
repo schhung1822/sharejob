@@ -7,6 +7,7 @@ import { VN_PHONE } from "@/server/profile/schema";
 import { isDayKey, vnDayEnd, vnDayStart } from "@/lib/format";
 import { SENIORITIES } from "@/server/knowledge/schema";
 import { getSetting } from "@/server/settings";
+import { ACCOUNT_ROLES } from "@/lib/account-role";
 import { jobSeekingCutoff } from "./interest";
 
 /**
@@ -36,6 +37,8 @@ export const candidateFilterSchema = z.object({
   minCv: z.number().int().min(0).optional(),
   minYears: z.number().int().min(0).optional(),
   isAdmin: z.boolean().optional(),
+  /** Có vai trò này (ứng viên, doanh nghiệp, cộng tác viên) */
+  role: z.enum(ACCOUNT_ROLES).optional(),
   // Nguồn đăng ký (Acquisition, first-touch)
   channel: z.string().trim().max(40).optional(),
   utmSource: z.string().trim().max(100).optional(),
@@ -128,6 +131,7 @@ export async function buildCandidateWhere(input: CandidateFilter): Promise<Prism
   if (f.minYears) and.push({ profile: { yearsExperience: { gte: f.minYears } } });
   if (f.isAdmin === true) and.push({ admin: { isNot: null } });
   if (f.isAdmin === false) and.push({ admin: null });
+  if (f.role) and.push({ roles: { some: { role: f.role } } });
   if (f.channel) {
     if (f.channel === "Không rõ") and.push({ acquisition: null });
     else and.push({ acquisition: { channel: f.channel } });

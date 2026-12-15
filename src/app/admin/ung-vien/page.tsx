@@ -5,6 +5,7 @@ import { requireAdmin } from "@/server/auth/session";
 import { can } from "@/server/auth/rbac";
 import { buildCandidateWhere, type CandidateFilter } from "@/server/candidates/filter";
 import { isJobSeeking } from "@/server/candidates/interest";
+import { isAccountRole } from "@/lib/account-role";
 import { SENIORITIES, type Seniority } from "@/server/knowledge/schema";
 import { getSetting } from "@/server/settings";
 import { PageHeader, PrimaryLink } from "@/components/page";
@@ -33,6 +34,7 @@ function filterFromParams(sp: SP, interest: boolean): CandidateFilter {
   }
   if (sp.profile === "yes") f.hasProfile = true;
   if (sp.profile === "no") f.hasProfile = false;
+  if (isAccountRole(sp.role)) f.role = sp.role;
   if (sp.from ?? sp.createdFrom) f.createdFrom = sp.from ?? sp.createdFrom;
   if (sp.to ?? sp.createdTo) f.createdTo = sp.to ?? sp.createdTo;
   if (sp.channel) f.channel = sp.channel;
@@ -72,6 +74,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
       take: PAGE_SIZE,
       include: {
         admin: { select: { role: true } },
+        roles: { select: { role: true }, orderBy: { createdAt: "asc" } },
         profile: {
           include: {
             fields: { include: { field: { select: { name: true } } } },
@@ -132,6 +135,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
       status: u.status === "LOCKED" ? "LOCKED" : "ACTIVE",
       hasProfile: Boolean(u.profile?.isComplete),
       isAdmin: Boolean(u.admin),
+      roles: u.roles.map((r) => r.role),
       jobSeeking: canInterest && isJobSeeking(u, mcp.jobSeekingDays),
     };
   });

@@ -4,7 +4,8 @@ import { requireAdmin } from "@/server/auth/session";
 import { PageHeader } from "@/components/page";
 import { cn } from "@/lib/utils";
 import { formatRelative } from "@/lib/format";
-import { CANDIDATE_NAV, ADMIN_NAV } from "@/config/nav";
+import { ADMIN_NAV, ROLE_NAV } from "@/config/nav";
+import { ACCOUNT_ROLES, ROLE_INFO } from "@/lib/account-role";
 import { AnnouncementsTab, HelpTab } from "./content-client";
 
 export const metadata = { title: "Thông báo & hướng dẫn" };
@@ -15,11 +16,15 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   const { tab: raw } = await searchParams;
   const tab = raw === "huong-dan" ? "huong-dan" : "thong-bao";
   const routeKeys = [
-    { id: "candidate.default", name: "Ứng viên · mặc định" },
+    ...ACCOUNT_ROLES.map((r) => ({ id: `${r.toLowerCase()}.default`, name: `${ROLE_INFO[r].label} · mặc định` })),
     { id: "admin.default", name: "Quản trị · mặc định" },
-    ...CANDIDATE_NAV.flatMap((g) => g.items)
-      .filter((i) => i.helpKey)
-      .map((i) => ({ id: i.helpKey!, name: `Ứng viên · ${i.title}` })),
+    // Trang chung (tài khoản, thông báo...) có trong menu cả ba khu - chỉ liệt kê một lần
+    ...ACCOUNT_ROLES.flatMap((role) =>
+      ROLE_NAV[role]
+        .flatMap((g) => g.items)
+        .filter((i) => i.helpKey?.startsWith(`${role.toLowerCase()}.`))
+        .map((i) => ({ id: i.helpKey!, name: `${ROLE_INFO[role].label} · ${i.title}` })),
+    ),
     ...ADMIN_NAV.flatMap((g) => g.items)
       .filter((i) => i.helpKey)
       .map((i) => ({ id: i.helpKey!, name: `Quản trị · ${i.title}` })),

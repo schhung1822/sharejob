@@ -63,6 +63,7 @@ export function PublicHeader({
 }) {
   const pathname = usePathname();
   const audience = audienceOf(pathname);
+  const onRolePicker = pathname.startsWith("/chon-vai-tro");
   const nav = (AUDIENCES.find((a) => a.key === audience) ?? AUDIENCES[0]!).nav.filter((l) => showFees || !l.needsFees);
   const account = loggedIn ? { href: "/bat-dau", label: "Vào ứng dụng" } : { href: "/dang-nhap", label: "Đăng nhập" };
   // Link qua /tiep-tuc là route chuyển hướng, không phải trang: phải dùng thẻ <a>
@@ -72,7 +73,7 @@ export function PublicHeader({
         ? { href: resumeHref("/app/tin-tuyen-dung/moi"), label: "Đăng tin miễn phí" }
         : null
       : audience === "recruiter"
-        ? { href: "/viec-lam", label: "Xem việc đang tuyển" }
+        ? { href: resumeHref("/app/cong-tac-vien"), label: "Đăng ký trước" }
         : { href: resumeHref("/app/tao-cv"), label: "Tạo CV miễn phí" };
 
   return (
@@ -88,7 +89,8 @@ export function PublicHeader({
             <LogoMark size={32} decorative className="min-[400px]:hidden" />
             <Logo height={28} className="max-[399px]:hidden" />
           </Link>
-          <AudienceSwitch current={audience} className="hidden lg:block" />
+          {/* Trang chọn vai trò có ba thẻ riêng, nút chuyển khu ở đây dễ bị nhầm với chúng */}
+          {onRolePicker ? null : <AudienceSwitch current={audience} className="hidden lg:block" />}
           <nav aria-label="Liên kết chính" className="mx-auto hidden items-center gap-0.5 text-sm font-medium xl:flex">
             {nav.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -145,9 +147,11 @@ export function PublicHeader({
           </div>
         </div>
       </header>
-      <div className="mx-auto w-full max-w-md px-3 pt-3 lg:hidden">
-        <AudienceSwitch current={audience} />
-      </div>
+      {onRolePicker ? null : (
+        <div className="mx-auto w-full max-w-md px-3 pt-3 lg:hidden">
+          <AudienceSwitch current={audience} />
+        </div>
+      )}
     </>
   );
 }

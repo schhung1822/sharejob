@@ -24,6 +24,8 @@ import { Progress } from "@/components/ui/progress";
 import { EmptyState, KpiCard, PageHeader, Panel, PrimaryLink } from "@/components/page";
 import { Icon } from "@/components/icon";
 import { SignOutButton } from "./sign-out-button";
+import { BasicAccount } from "./basic-account";
+import { RolesPanel } from "./roles-panel";
 import { requireUser } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
 import { getSetting } from "@/server/settings";
@@ -47,6 +49,7 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   TERMS: "Điều khoản dịch vụ",
   PRIVACY: "Chính sách bảo mật",
   AGE_16: "Xác nhận đủ 16 tuổi",
+  AGE_18: "Xác nhận đủ 18 tuổi (cộng tác viên)",
   MARKETING_EMAIL: "Nhận email giới thiệu",
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh số điện thoại",
@@ -102,6 +105,7 @@ function InfoRow({
 
 export default async function AccountPage() {
   const viewer = await requireUser();
+  if (!viewer.admin && !viewer.roles.includes("CANDIDATE")) return <BasicAccount viewer={viewer} />;
   const weekAgo = new Date(Date.now() - 7 * 86400_000);
   const [profile, user, cvs, cvTotal, cvWeek, avgMatch, consents, mcp, mcpKeys] = await Promise.all([
     getProfile(viewer.id),
@@ -391,6 +395,8 @@ export default async function AccountPage() {
               <SignOutButton />
             </div>
           </Panel>
+
+          <RolesPanel roles={viewer.roles} isAdmin={Boolean(viewer.admin)} />
 
           {mcp.enabled ? (
             <Panel

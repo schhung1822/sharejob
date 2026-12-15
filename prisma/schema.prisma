@@ -19,6 +19,13 @@ enum UserStatus {
   DELETED
 }
 
+/// Vai trò tài khoản: mỗi vai trò một khu quản trị riêng
+enum AccountRole {
+  CANDIDATE
+  EMPLOYER
+  COLLABORATOR
+}
+
 model User {
   id                  String     @id @default(cuid())
   googleSub           String?    @unique
@@ -46,6 +53,8 @@ model User {
   jobInterestOptOutAt DateTime?
   /// Đồng ý riêng: chọn email/ZNS giới thiệu theo nhu cầu tìm việc (Luật 91/2025 Đ.28.8) - mặc định tắt
   interestMarketing   Boolean    @default(false)
+  /// Khu dùng gần nhất: quyết định nơi tới sau khi đăng nhập và menu ở các trang chung
+  activeRole          AccountRole?
 
   profile           CandidateProfile?
   admin             AdminMember?
@@ -64,9 +73,21 @@ model User {
   verificationCodes VerificationCode[]
   applications      JobApplication[]
   employers         Employer[]
+  roles             UserRole[]
 
   @@index([createdAt])
   @@index([status])
+}
+
+/// Một tài khoản có thể có nhiều vai trò; mỗi vai trò xác minh và khảo sát riêng
+model UserRole {
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      AccountRole
+  createdAt DateTime    @default(now())
+
+  @@id([userId, role])
+  @@index([role])
 }
 
 model CandidateProfile {
@@ -557,6 +578,7 @@ enum ConsentType {
   JOB_POSTING_PUBLIC // đồng ý hiển thị công khai tin tuyển dụng, gồm cách nhận hồ sơ
   APPLICATION_SHARE // đồng ý chia sẻ CV với nhà tuyển dụng của một tin khi ứng tuyển qua sharejob.vn
   APPLICATION_RECEIVER // người đăng tin cam kết xử lý hồ sơ ứng viên đúng quy định khi bật nhận hồ sơ qua sharejob.vn
+  AGE_18 // cộng tác viên xác nhận đủ 18 tuổi
 }
 
 model ConsentRecord {

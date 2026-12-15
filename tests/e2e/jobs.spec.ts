@@ -32,7 +32,7 @@ test.describe("Trang việc làm", () => {
 
     await switcher.getByRole("link", { name: "Cộng tác viên" }).click();
     await expect(page).toHaveURL(/\/cong-tac-vien$/);
-    await expect(header.getByRole("link", { name: "Xem việc đang tuyển" })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Đăng ký trước" })).toHaveAttribute("href", /\/tiep-tuc\?den=/);
   });
 
   test("cộng tác viên: ước tính hoa hồng đổi theo hạng và mức phí", async ({ page }) => {

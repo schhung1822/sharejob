@@ -20,6 +20,7 @@ const CONSENT_LABELS: Record<string, string> = {
   TERMS: "Điều khoản dịch vụ",
   PRIVACY: "Chính sách bảo mật",
   AGE_16: "Xác nhận đủ 16 tuổi",
+  AGE_18: "Xác nhận đủ 18 tuổi (cộng tác viên)",
   MARKETING_EMAIL: "Nhận email giới thiệu",
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh số điện thoại (Kết nối AI)",

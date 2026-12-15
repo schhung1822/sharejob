@@ -1,0 +1,145 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AccountRole } from "@/lib/account-role";
+
+/* Chọn vai trò, chuyển khu và chặn theo vai trò. */
+
+const viewer = {
+  id: "u1",
+  admin: null as null | { role: string },
+  roles: [] as AccountRole[],
+  activeRole: null as AccountRole | null,
+  hasProfile: false,
+};
+const tx = {
+  userRole: { createMany: vi.fn(async () => ({ count: 1 })) },
+  user: { update: vi.fn(async () => ({})) },
+};
+const userUpdate = vi.fn(async () => ({}));
+const findRole = vi.fn(async () => null as null | { role: string });
+const recordConsent = vi.fn(async () => {});
+type Doc = { version: string; contentHash: string };
+const published = {
+  terms: { version: "1.5.0", contentHash: "h-terms" } as Doc | null,
+  privacy: { version: "1.5.0", contentHash: "h-privacy" } as Doc | null,
+};
+const getPublishedDoc = vi.fn(async (type: string) => (type === "TERMS" ? published.terms : published.privacy));
+const audit = vi.fn(async () => {});
+let resumeCookie: string | undefined;
+
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({ get: () => (resumeCookie ? { value: resumeCookie } : undefined) })),
+}));
+vi.mock("@/lib/db", () => ({
+  db: {
+    $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
+    user: { update: userUpdate },
+    userRole: { findUnique: findRole },
+  },
+}));
+vi.mock("@/server/legal", () => ({ recordConsent, getPublishedDoc }));
+vi.mock("@/server/audit", () => ({ audit }));
+vi.mock("@/server/auth/session", () => ({ assertUser: vi.fn(async () => viewer) }));
+
+const { chooseRoleAction, switchRoleAction } = await import("@/server/account/role-actions");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  viewer.roles = [];
+  viewer.admin = null;
+  viewer.hasProfile = false;
+  resumeCookie = undefined;
+  published.terms = { version: "1.5.0", contentHash: "h-terms" };
+  published.privacy = { version: "1.5.0", contentHash: "h-privacy" };
+});
+
+describe("chooseRoleAction", () => {
+  it("thêm vai trò mới, ghi khu đang dùng và nhật ký", async () => {
+    const r = await chooseRoleAction({ role: "EMPLOYER" });
+    expect(r).toMatchObject({ ok: true, data: { redirectTo: "/app/doanh-nghiep" } });
+    expect(tx.userRole.createMany).toHaveBeenCalledWith({
+      data: [{ userId: "u1", role: "EMPLOYER" }],
+      skipDuplicates: true,
+    });
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { activeRole: "EMPLOYER" } });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "user.role.add" }));
+    expect(recordConsent).not.toHaveBeenCalled();
+  });
+
+  it("cộng tác viên phải xác nhận đủ 18 tuổi, có lưu bằng chứng", async () => {
+    const refused = await chooseRoleAction({ role: "COLLABORATOR" });
+    expect(refused.ok).toBe(false);
+    expect(tx.userRole.createMany).not.toHaveBeenCalled();
+
+    const ok = await chooseRoleAction({ role: "COLLABORATOR", confirmAdult: true });
+    expect(ok.ok).toBe(true);
+    // bằng chứng gắn đúng phiên bản Điều khoản đã công bố
+    expect(recordConsent).toHaveBeenCalledWith("u1", "AGE_18", true, { version: "1.5.0", contentHash: "h-terms" }, tx);
+  });
+
+  it("chưa công bố Điều khoản / Chính sách bảo mật từ bản 1.5.0 thì chưa nhận đăng ký cộng tác viên", async () => {
+    for (const [terms, privacy] of [
+      [
+        { version: "1.3.0", contentHash: "h" },
+        { version: "1.5.0", contentHash: "h" },
+      ],
+      [
+        { version: "1.5.0", contentHash: "h" },
+        { version: "1.4.0", contentHash: "h" },
+      ],
+      [null, { version: "1.5.0", contentHash: "h" }],
+      [{ version: "1.5.0", contentHash: "h" }, null],
+    ] as Array<[Doc | null, Doc | null]>) {
+      published.terms = terms;
+      published.privacy = privacy;
+      const r = await chooseRoleAction({ role: "COLLABORATOR", confirmAdult: true });
+      expect(r.ok).toBe(false);
+    }
+    expect(tx.userRole.createMany).not.toHaveBeenCalled();
+    expect(recordConsent).not.toHaveBeenCalled();
+    // vai trò khác không bị chặn bởi cổng này
+    published.terms = null;
+    expect((await chooseRoleAction({ role: "EMPLOYER" })).ok).toBe(true);
+  });
+
+  it("đã có vai trò cộng tác viên trong DB thì không đòi xác nhận lại, không ghi thêm bằng chứng", async () => {
+    findRole.mockResolvedValueOnce({ role: "COLLABORATOR" });
+    tx.userRole.createMany.mockResolvedValueOnce({ count: 0 });
+    const r = await chooseRoleAction({ role: "COLLABORATOR" });
+    expect(r.ok).toBe(true);
+    expect(recordConsent).not.toHaveBeenCalled();
+  });
+
+  it("đã có vai trò thì chỉ chuyển khu, không thêm lại", async () => {
+    viewer.roles = ["COLLABORATOR"];
+    const r = await chooseRoleAction({ role: "COLLABORATOR" });
+    expect(r).toMatchObject({ ok: true, data: { redirectTo: "/app/cong-tac-vien" } });
+    expect(tx.userRole.createMany).not.toHaveBeenCalled();
+    expect(userUpdate).toHaveBeenCalledWith({ where: { id: "u1" }, data: { activeRole: "COLLABORATOR" } });
+  });
+
+  it("quay lại việc đang dở; cookie lạ bị bỏ qua", async () => {
+    resumeCookie = "/app/tin-tuyen-dung/moi";
+    expect(await chooseRoleAction({ role: "EMPLOYER" })).toMatchObject({
+      data: { redirectTo: "/app/tin-tuyen-dung/moi" },
+    });
+    resumeCookie = "https://evil.invalid/";
+    expect(await chooseRoleAction({ role: "CANDIDATE" })).toMatchObject({
+      data: { redirectTo: "/app/ho-so?lan-dau=1" },
+    });
+  });
+
+  it("vai trò không hợp lệ bị từ chối", async () => {
+    const r = await chooseRoleAction({ role: "OWNER" as AccountRole });
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("switchRoleAction", () => {
+  it("không chuyển sang khu chưa có vai trò; quản trị viên thì được", async () => {
+    viewer.roles = ["CANDIDATE"];
+    expect((await switchRoleAction("EMPLOYER")).ok).toBe(false);
+    expect(userUpdate).not.toHaveBeenCalled();
+    viewer.admin = { role: "owner" };
+    expect((await switchRoleAction("EMPLOYER")).ok).toBe(true);
+  });
+});

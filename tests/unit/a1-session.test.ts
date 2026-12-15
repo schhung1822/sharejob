@@ -8,7 +8,12 @@ const session: Record<string, unknown> = {
   locked: false,
   authSub: "google:1",
 };
-const row = { status: "ACTIVE" as string, sessionVersion: 0 };
+const row = {
+  status: "ACTIVE" as string,
+  sessionVersion: 0,
+  roles: [] as Array<{ role: string }>,
+  admin: null as null | { role: string; totpEnabled: boolean },
+};
 
 vi.mock("@/auth", () => ({ auth: vi.fn(async () => session) }));
 vi.mock("@/server/legal", () => ({ needsReconsent: vi.fn(async () => []) }));
@@ -21,14 +26,23 @@ vi.mock("@/lib/db", () => ({
         status: row.status,
         sessionVersion: row.sessionVersion,
         emailEnc: "a@noti.vn",
-        admin: null,
+        admin: row.admin,
         profile: null,
+        roles: row.roles,
+        activeRole: null,
       })),
     },
   },
 }));
 
-const { getAuthState, getViewer } = await import("@/server/auth/session");
+const { getAuthState, getViewer, requireRole } = await import("@/server/auth/session");
+
+/** redirect() của Next ném lỗi có digest chứa đường dẫn đích. */
+const redirectOf = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: { digest?: string }) => e.digest?.split(";")[2] ?? null,
+  );
 
 describe("getAuthState", () => {
   it("tài khoản vừa bị khoá (JWT còn cũ) → locked, không phải user", async () => {
@@ -61,5 +75,17 @@ describe("getAuthState", () => {
     row.sessionVersion = 0;
     delete session.sv;
     expect(await getAuthState()).toEqual({ state: "user", userId: "u1" });
+  });
+});
+
+describe("requireRole", () => {
+  it("chưa có vai trò của khu → mời thêm ở trang chọn vai trò; có rồi hoặc là quản trị viên → vào được", async () => {
+    row.status = "ACTIVE";
+    row.roles = [{ role: "CANDIDATE" }];
+    expect(await redirectOf(requireRole("EMPLOYER"))).toBe("/chon-vai-tro?vai-tro=doanh-nghiep");
+    expect((await requireRole("CANDIDATE")).roles).toEqual(["CANDIDATE"]);
+    row.admin = { role: "OWNER", totpEnabled: false };
+    expect((await requireRole("COLLABORATOR")).id).toBe("u1");
+    row.admin = null;
   });
 });

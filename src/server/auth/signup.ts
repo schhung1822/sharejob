@@ -6,9 +6,8 @@ import { emailHash, encrypt, encryptOptional } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
 import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { clientIp } from "@/lib/client-ip";
-import { RESUME_COOKIE, safeResumePath } from "@/lib/resume-path";
 import { addAttempt } from "@/server/auth/attempts";
 import { signIn, unstable_update } from "@/auth";
 import { getAuthState, getViewer } from "@/server/auth/session";
@@ -75,8 +74,8 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
     // Cùng eventId cho first-party, CAPI (server) và pixel (client) để khử trùng lặp
     const eventId = await trackServerEvent("sign_up", { userId: user.id, path: "/dang-ky/hoan-tat" });
     await unstable_update({});
-    const resume = safeResumePath((await cookies()).get(RESUME_COOKIE)?.value);
-    return { redirectTo: resume ?? "/app/ho-so?lan-dau=1", eventId };
+    // Bước tiếp theo: chọn vai trò. Trang đó đọc cookie để gợi ý vai trò và quay lại việc đang dở.
+    return { redirectTo: "/chon-vai-tro", eventId };
   });
 }
 
