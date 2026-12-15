@@ -1,8 +1,11 @@
+import { Suspense } from "react";
 import { File01Icon, Money03Icon, SentIcon, ChampionIcon, Briefcase01Icon } from "@hugeicons/core-free-icons";
 import { ToneBadge } from "@/app/admin/_components/ui";
 import { ClearResume } from "@/components/clear-resume";
 import { Icon } from "@/components/icon";
 import { PageHeader, Panel, PrimaryLink } from "@/components/page";
+import { SurveyReminder } from "@/components/survey/survey-reminder";
+import { requireUser } from "@/server/auth/session";
 
 export const metadata = { title: "Tổng quan cộng tác viên" };
 
@@ -14,7 +17,8 @@ const COMING = [
   { icon: ChampionIcon, title: "Hạng cộng tác viên", text: "Hạng tính theo kết quả giới thiệu." },
 ];
 
-export default function CollaboratorHome() {
+export default async function CollaboratorHome() {
+  const viewer = await requireUser();
   return (
     <>
       <ClearResume />
@@ -27,6 +31,9 @@ export default function CollaboratorHome() {
           </PrimaryLink>
         }
       />
+      <Suspense fallback={null}>
+        <SurveyReminder userId={viewer.id} role="COLLABORATOR" hasRole={viewer.roles.includes("COLLABORATOR")} />
+      </Suspense>
       <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
         Hiện chưa nhận hồ sơ giới thiệu và chưa tính hoa hồng.
       </p>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page";
 import { ClearResume } from "@/components/clear-resume";
@@ -17,6 +18,15 @@ export default async function NewPostingPage() {
     <>
       <ClearResume />
       <PageHeader title="Đăng tin tuyển dụng" description="Miễn phí. Điền xong khoảng 3 phút." />
+      {cfg.requireVerifiedEmployer ? (
+        <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+          Tin được duyệt sau khi doanh nghiệp của bạn được xác minh. Bạn gửi hồ sơ xác minh trước hoặc sau khi đăng tin
+          đều được.{" "}
+          <Link href="/app/doanh-nghiep/xac-minh" className="font-medium text-primary underline underline-offset-4">
+            Xác minh doanh nghiệp
+          </Link>
+        </p>
+      ) : null}
       <PostingForm
         initial={EMPTY_POSTING_FORM}
         fields={catalog.fields}

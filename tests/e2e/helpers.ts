@@ -25,6 +25,14 @@ export async function completeSignup(page: Page) {
   await page.waitForURL(/\/app/, { timeout: 60_000, waitUntil: "commit" });
 }
 
+/** Đóng banner cookie (cố định ở đáy màn hình, che các nút phía dưới). Không có banner thì bỏ qua. */
+export async function dismissCookieBanner(page: Page) {
+  await page
+    .getByRole("button", { name: "Chỉ cần thiết" })
+    .click({ timeout: 3_000 })
+    .catch(() => {});
+}
+
 export function uniqueEmail(prefix = "e2e") {
   return `${prefix}.${Date.now()}.${Math.floor(Math.random() * 1e4)}@example.com`;
 }

@@ -16,6 +16,7 @@ import {
   type Job,
   type JobCompany,
   type JobFilters,
+  type JobPreferences,
   type JobSummary,
   type MapJobsResult,
   type MarketCount,
@@ -90,6 +91,27 @@ export function searchIn(jobs: Job[], filters: JobFilters): JobSearchResult {
   const page = Math.min(Math.max(1, filters.page ?? 1), pageCount);
   const start = (page - 1) * JOBS_PER_PAGE;
   return { items: found.slice(start, start + JOBS_PER_PAGE).map(toSummary), total: found.length, page, pageCount };
+}
+
+/**
+ * Việc phù hợp với khảo sát của ứng viên. Phải đúng một trong các ngành đã chọn, đúng một trong các nơi đã chọn
+ * (tin "toàn quốc" không ghi nơi nào thì hợp mọi nơi) và không đòi nhiều năm kinh nghiệm hơn mức đã chọn; mức lương
+ * khớp thì xếp trước. Chưa chọn ngành lẫn nơi làm thì không gợi ý (tránh trả về cả danh sách).
+ */
+export function recommendIn(jobs: Job[], prefs: JobPreferences, limit: number): { items: JobSummary[]; total: number } {
+  if (!prefs.fields.length && !prefs.provinces.length) return { items: [], total: 0 };
+  const maxYears = EXPERIENCE_BUCKETS.find((b) => b.key === prefs.experience)?.max;
+  const fit: Array<{ job: Job; score: number }> = [];
+  for (const job of jobs) {
+    if (prefs.fields.length && !prefs.fields.includes(job.field.slug)) continue;
+    if (prefs.provinces.length && job.provinces.length && !job.provinces.some((p) => prefs.provinces.includes(p.slug)))
+      continue;
+    if (maxYears !== undefined && job.experienceYears > maxYears) continue;
+    fit.push({ job, score: prefs.salary && matchesSalary(job, prefs.salary) ? 1 : 0 });
+  }
+  // sort ổn định: cùng điểm thì giữ thứ tự gốc (mới nhất trước)
+  fit.sort((a, b) => b.score - a.score);
+  return { items: fit.slice(0, limit).map((f) => toSummary(f.job)), total: fit.length };
 }
 
 /** Việc cùng ngành, ưu tiên cùng nơi làm việc. */

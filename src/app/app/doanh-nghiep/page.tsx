@@ -1,15 +1,19 @@
+import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight01Icon, Briefcase01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, PlusSignIcon, ShieldUserIcon } from "@hugeicons/core-free-icons";
 import { ToneBadge } from "@/app/admin/_components/ui";
 import { ClearResume } from "@/components/clear-resume";
 import { Icon } from "@/components/icon";
+import { SurveyReminder } from "@/components/survey/survey-reminder";
 import { EmptyState, KpiCard, PageHeader, Panel, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { EMPLOYER_STATUS_LABELS, EMPLOYER_STATUS_TONES } from "@/lib/employer-verify";
 import { formatNumber } from "@/lib/format";
 import { summarizePostings } from "@/lib/job-posting";
 import { requireUser } from "@/server/auth/session";
+import { listOwnEmployerCards } from "@/server/employer/repo";
 import { applicationCountsByPosting } from "@/server/jobapply/employer";
-import { listOwnEmployers, listOwnPostings } from "@/server/jobposting/repo";
+import { listOwnPostings } from "@/server/jobposting/repo";
 import { getSetting } from "@/server/settings";
 
 export const metadata = { title: "Tổng quan doanh nghiệp" };
@@ -20,7 +24,7 @@ export default async function EmployerHome() {
   const [postings, appCounts, employers, cfg] = await Promise.all([
     listOwnPostings(viewer.id),
     applicationCountsByPosting(viewer.id),
-    listOwnEmployers(viewer.id),
+    listOwnEmployerCards(viewer.id),
     getSetting("jobs"),
   ]);
   const s = summarizePostings(postings, appCounts, new Date());
@@ -40,6 +44,10 @@ export default async function EmployerHome() {
           ) : null
         }
       />
+
+      <Suspense fallback={null}>
+        <SurveyReminder userId={viewer.id} role="EMPLOYER" hasRole={viewer.roles.includes("EMPLOYER")} />
+      </Suspense>
 
       {cfg.postingEnabled ? null : (
         <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
@@ -69,25 +77,31 @@ export default async function EmployerHome() {
 
       <Panel
         title="Doanh nghiệp của bạn"
-        description="Tên doanh nghiệp và tình trạng xác minh."
+        description={
+          cfg.requireVerifiedEmployer
+            ? "Doanh nghiệp được xác minh thì tin của bạn mới được duyệt."
+            : "Hồ sơ xác minh của các doanh nghiệp bạn đăng tin."
+        }
         actions={
-          postings.length ? (
-            <Button asChild variant="ghost" size="sm" className="max-md:h-10">
-              <Link href="/app/tin-tuyen-dung">
-                Xem tin đăng <Icon icon={ArrowRight01Icon} />
-              </Link>
-            </Button>
-          ) : null
+          <Button asChild variant="ghost" size="sm" className="max-md:h-10">
+            <Link href="/app/doanh-nghiep/xac-minh">
+              Quản lý hồ sơ <Icon icon={ArrowRight01Icon} />
+            </Link>
+          </Button>
         }
       >
         {employers.length ? (
           <ul className="flex flex-col divide-y">
             {employers.map((e) => (
               <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                <div className="flex min-w-0 flex-col gap-0.5">
+                <Link
+                  href={`/app/doanh-nghiep/xac-minh/${e.id}`}
+                  prefetch={false}
+                  className="flex min-w-0 flex-col gap-0.5 rounded-lg outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
                   <span className="truncate font-semibold">{e.name}</span>
                   <span className="text-sm text-muted-foreground">
-                    {formatNumber(e._count.postings)} tin
+                    {formatNumber(e.postings)} tin
                     {e.taxCode ? (
                       <>
                         {" "}
@@ -95,24 +109,24 @@ export default async function EmployerHome() {
                       </>
                     ) : null}
                   </span>
-                </div>
-                <ToneBadge tone={e.verifiedAt ? "success" : e.taxCode ? "warning" : "neutral"}>
-                  {e.verifiedAt ? "Đã xác minh" : e.taxCode ? "Chờ xác minh" : "Chưa khai mã số thuế"}
-                </ToneBadge>
+                </Link>
+                <ToneBadge tone={EMPLOYER_STATUS_TONES[e.status]}>{EMPLOYER_STATUS_LABELS[e.status]}</ToneBadge>
               </li>
             ))}
           </ul>
         ) : (
           <EmptyState
-            icon={Briefcase01Icon}
+            icon={ShieldUserIcon}
             title="Chưa có doanh nghiệp nào"
-            description="Đăng tin đầu tiên để thêm doanh nghiệp của bạn."
+            description={
+              cfg.requireVerifiedEmployer
+                ? "Thêm doanh nghiệp và gửi xác minh để tin của bạn được duyệt."
+                : "Thêm doanh nghiệp và gửi xác minh để nhận hồ sơ ứng viên qua sharejob.vn."
+            }
             action={
-              cfg.postingEnabled ? (
-                <Button asChild size="lg" variant="outline">
-                  <Link href="/app/tin-tuyen-dung/moi">Đăng tin đầu tiên</Link>
-                </Button>
-              ) : undefined
+              <Button asChild size="lg" variant="outline">
+                <Link href="/app/doanh-nghiep/xac-minh">Xác minh doanh nghiệp</Link>
+              </Button>
             }
           />
         )}

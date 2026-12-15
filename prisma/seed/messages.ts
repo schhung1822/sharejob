@@ -7,6 +7,9 @@ import type { PrismaClient } from "@prisma/client";
  * {{jobTitle}} tên vị trí; {{link}} = trang tin công khai (đã duyệt) hoặc trang sửa tin (bị từ chối / gỡ);
  * {{deadline}} ngày hết hạn hiển thị (chỉ job_approved); {{reason}} lý do của người duyệt và {{statusText}}
  * ("chưa được duyệt" hoặc "đã được gỡ khỏi trang việc làm") - chỉ job_rejected.
+ * Xác minh doanh nghiệp (employer_verified, employer_needs_info, employer_rejected - gửi cho người đăng, xem
+ * src/server/employer/notify.ts): {{company}} tên công ty, {{link}} = trang hồ sơ xác minh, {{note}} lời nhắn của người
+ * duyệt (chỉ employer_needs_info và employer_rejected). Không mẫu nào chứa mã số thuế hay thông tin người liên hệ.
  * Hồ sơ ứng tuyển qua sharejob.vn (xem src/server/jobapply/notify.ts): application_received (báo người đăng có hồ sơ mới,
  * {{jobTitle}} {{link}}), application_status (báo ứng viên khi doanh nghiệp đổi trạng thái: {{jobTitle}} {{company}}
  * {{statusText}} {{link}}), application_withdrawn (báo người đăng khi ứng viên rút hồ sơ sau khi họ đã mở xem: {{jobTitle}} {{link}}).
@@ -102,6 +105,37 @@ ${button("Xem tin")}
 <p>Bạn sửa tin theo góp ý rồi gửi lại, tin sẽ được xem xét lại.</p>
 ${button("Sửa tin")}
 <p style="color:#6f6461;font-size:13px;">Nếu bạn thấy có nhầm lẫn, hãy trả lời email này để chúng tôi kiểm tra.</p>`,
+  },
+  {
+    key: "employer_verified",
+    name: "Doanh nghiệp đã được xác minh",
+    subject: "{{company}} đã được xác minh trên {{siteName}}",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Doanh nghiệp <strong>{{company}}</strong> của bạn đã được xác minh trên {{siteName}}.</p>
+<p>Các tin tuyển dụng của doanh nghiệp được duyệt như bình thường. Nếu bạn đổi mã số thuế hoặc tên pháp lý, doanh nghiệp sẽ cần được xác minh lại.</p>
+${button("Xem hồ sơ doanh nghiệp")}`,
+  },
+  {
+    key: "employer_needs_info",
+    name: "Hồ sơ doanh nghiệp cần bổ sung",
+    subject: "Hồ sơ xác minh {{company}} cần bổ sung",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Chúng tôi đã xem hồ sơ xác minh của <strong>{{company}}</strong> và cần bạn bổ sung.</p>
+<p><strong>Lời nhắn:</strong> {{note}}</p>
+<p>Bạn sửa hồ sơ rồi gửi lại, chúng tôi sẽ xem lại ngay.</p>
+${button("Sửa hồ sơ")}
+<p style="color:#6f6461;font-size:13px;">Nếu bạn thấy có nhầm lẫn, hãy trả lời email này để chúng tôi kiểm tra.</p>`,
+  },
+  {
+    key: "employer_rejected",
+    name: "Hồ sơ doanh nghiệp bị từ chối",
+    subject: "Hồ sơ xác minh {{company}} chưa được chấp nhận",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Hồ sơ xác minh của <strong>{{company}}</strong> chưa được chấp nhận.</p>
+<p><strong>Lý do:</strong> {{note}}</p>
+<p>Nếu bạn thấy có nhầm lẫn hoặc đã có thông tin đúng, bạn sửa hồ sơ rồi gửi lại.</p>
+${button("Xem hồ sơ")}
+<p style="color:#6f6461;font-size:13px;">Tin tuyển dụng của doanh nghiệp chưa được duyệt cho tới khi doanh nghiệp được xác minh.</p>`,
   },
   {
     key: "application_received",

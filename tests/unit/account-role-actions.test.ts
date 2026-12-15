@@ -24,6 +24,7 @@ const published = {
 };
 const getPublishedDoc = vi.fn(async (type: string) => (type === "TERMS" ? published.terms : published.privacy));
 const audit = vi.fn(async () => {});
+const surveyReminder = vi.fn(async () => "none" as "none" | "todo");
 let resumeCookie: string | undefined;
 
 vi.mock("next/headers", () => ({
@@ -38,6 +39,7 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/server/legal", () => ({ recordConsent, getPublishedDoc }));
 vi.mock("@/server/audit", () => ({ audit }));
+vi.mock("@/server/survey/repo", () => ({ surveyReminder }));
 vi.mock("@/server/auth/session", () => ({ assertUser: vi.fn(async () => viewer) }));
 
 const { chooseRoleAction, switchRoleAction } = await import("@/server/account/role-actions");
@@ -48,6 +50,7 @@ beforeEach(() => {
   viewer.admin = null;
   viewer.hasProfile = false;
   resumeCookie = undefined;
+  surveyReminder.mockResolvedValue("none");
   published.terms = { version: "1.5.0", contentHash: "h-terms" };
   published.privacy = { version: "1.5.0", contentHash: "h-privacy" };
 });
@@ -126,6 +129,27 @@ describe("chooseRoleAction", () => {
     expect(await chooseRoleAction({ role: "CANDIDATE" })).toMatchObject({
       data: { redirectTo: "/app/ho-so?lan-dau=1" },
     });
+  });
+
+  it("vai trò mới có khảo sát chưa trả lời thì mời trả lời trước, đúng khu của vai trò", async () => {
+    surveyReminder.mockResolvedValue("todo");
+    expect(await chooseRoleAction({ role: "EMPLOYER" })).toMatchObject({
+      data: { redirectTo: "/app/doanh-nghiep/khao-sat?lan-dau=1" },
+    });
+    expect(await chooseRoleAction({ role: "CANDIDATE" })).toMatchObject({
+      data: { redirectTo: "/app/khao-sat?lan-dau=1" },
+    });
+    expect(await chooseRoleAction({ role: "COLLABORATOR", confirmAdult: true })).toMatchObject({
+      data: { redirectTo: "/app/cong-tac-vien/khao-sat?lan-dau=1" },
+    });
+    expect(surveyReminder).toHaveBeenCalledWith("u1", "EMPLOYER");
+  });
+
+  it("đã có vai trò thì không mời khảo sát lại khi chuyển khu", async () => {
+    surveyReminder.mockResolvedValue("todo");
+    viewer.roles = ["EMPLOYER"];
+    expect(await chooseRoleAction({ role: "EMPLOYER" })).toMatchObject({ data: { redirectTo: "/app/doanh-nghiep" } });
+    expect(surveyReminder).not.toHaveBeenCalled();
   });
 
   it("vai trò không hợp lệ bị từ chối", async () => {

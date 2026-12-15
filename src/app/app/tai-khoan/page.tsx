@@ -50,6 +50,7 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   PRIVACY: "Chính sách bảo mật",
   AGE_16: "Xác nhận đủ 16 tuổi",
   AGE_18: "Xác nhận đủ 18 tuổi (cộng tác viên)",
+  SURVEY_RESPONSE: "Lưu câu trả lời khảo sát",
   MARKETING_EMAIL: "Nhận email giới thiệu",
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh số điện thoại",
@@ -57,6 +58,7 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
   APPLICATION_SHARE: "Chia sẻ CV khi ứng tuyển",
   APPLICATION_RECEIVER: "Cam kết xử lý hồ sơ ứng viên",
+  EMPLOYER_COMMITMENT: "Cam kết của doanh nghiệp khi xác minh",
 };
 
 function StatusBadge({ status }: { status: CvStatus }) {

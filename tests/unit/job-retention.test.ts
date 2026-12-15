@@ -38,10 +38,12 @@ describe("thời hạn lưu tin tuyển dụng (jobs.retentionDays)", () => {
     expect(JSON.stringify(where.OR)).toContain('"status":"PUBLISHED","deadline"');
   });
 
-  it("chỉ xoá công ty không còn tin và đã tạo trước hôm qua", () => {
-    expect(emptyEmployerWhere(NOW)).toEqual({
+  it("chỉ xoá công ty không còn tin và đã tạo trước hôm qua; hồ sơ xác minh đã lưu chỉ xoá khi quá hạn lưu", () => {
+    const cutoff = new Date(NOW.getTime() - 180 * DAY);
+    expect(emptyEmployerWhere(NOW, cutoff)).toEqual({
       createdAt: { lt: new Date(NOW.getTime() - DAY) },
       postings: { none: {} },
+      OR: [{ profileSavedAt: null }, { profileSavedAt: { lt: cutoff } }],
     });
   });
 });

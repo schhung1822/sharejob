@@ -277,7 +277,7 @@ export async function purgeOldJobPostings(
     (take) => db.jobPosting.findMany({ where, select: { id: true }, take }),
     (ids) => db.jobPosting.deleteMany({ where: { id: { in: ids } } }),
   );
-  const employers = await db.employer.deleteMany({ where: emptyEmployerWhere(now) });
+  const employers = await db.employer.deleteMany({ where: emptyEmployerWhere(now, cut) });
   return { postings, employers: employers.count };
 }
 

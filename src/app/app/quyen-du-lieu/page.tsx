@@ -4,11 +4,13 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/server/auth/session";
 import { getSetting } from "@/server/settings";
 import { PageHeader, Panel } from "@/components/page";
+import { ROLE_INFO } from "@/lib/account-role";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { DSR_LABELS, DSR_STATUS_LABELS, effectiveDue } from "@/server/privacy/dsr";
-import { PrivacyActions, RequestForm, DeleteAccount, InterestTracking } from "./privacy-client";
+import { SURVEY_PATH } from "@/lib/survey";
+import { PrivacyActions, RequestForm, DeleteAccount, DeleteSurveys, InterestTracking } from "./privacy-client";
 
 export const metadata = { title: "Quyền dữ liệu của tôi" };
 export const dynamic = "force-dynamic";
@@ -21,6 +23,7 @@ const CONSENT_LABELS: Record<string, string> = {
   PRIVACY: "Chính sách bảo mật",
   AGE_16: "Xác nhận đủ 16 tuổi",
   AGE_18: "Xác nhận đủ 18 tuổi (cộng tác viên)",
+  SURVEY_RESPONSE: "Lưu câu trả lời khảo sát",
   MARKETING_EMAIL: "Nhận email giới thiệu",
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh số điện thoại (Kết nối AI)",
@@ -55,6 +58,7 @@ export default async function PrivacyPage() {
     company,
     interestCount,
     mcp,
+    surveys,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: viewer.id },
@@ -78,6 +82,11 @@ export default async function PrivacyPage() {
     getSetting("company"),
     db.jobInterest.count({ where: { userId: viewer.id } }),
     getSetting("mcp"),
+    db.surveyResponse.findMany({
+      where: { userId: viewer.id, status: "COMPLETED" },
+      select: { role: true, updatedAt: true },
+      orderBy: { updatedAt: "desc" },
+    }),
   ]);
   if (!user) return null;
   const consents = [...otherConsents, ...applicationConsents].sort(
@@ -129,6 +138,29 @@ export default async function PrivacyPage() {
                 {cvCount}
               </Link>
             </li>
+            {surveys.map((s) => (
+              <li
+                key={s.role}
+                id={`khao-sat-${ROLE_INFO[s.role].slug}`}
+                className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3 py-2.5"
+              >
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span>Câu trả lời khảo sát ({ROLE_INFO[s.role].label.toLowerCase()})</span>
+                  <span className="text-xs text-muted-foreground">cập nhật {formatRelative(s.updatedAt)}</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <Link
+                    href={SURVEY_PATH[s.role]}
+                    prefetch={false}
+                    aria-label={`Sửa câu trả lời khảo sát ${ROLE_INFO[s.role].label.toLowerCase()}`}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    Sửa
+                  </Link>
+                  <DeleteSurveys role={s.role} label={ROLE_INFO[s.role].label.toLowerCase()} />
+                </span>
+              </li>
+            ))}
             {showInterest ? (
               <li id="nhu-cau" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3 py-2.5">
                 <span className="flex min-w-0 flex-col gap-0.5">

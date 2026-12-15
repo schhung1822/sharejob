@@ -27,16 +27,16 @@ enum AccountRole {
 }
 
 model User {
-  id                  String     @id @default(cuid())
-  googleSub           String?    @unique
-  emailHash           String     @unique
+  id                  String       @id @default(cuid())
+  googleSub           String?      @unique
+  emailHash           String       @unique
   emailEnc            String
   nameEnc             String?
   imageUrl            String?
-  status              UserStatus @default(ACTIVE)
-  marketingEmail      Boolean    @default(false)
-  marketingZns        Boolean    @default(false)
-  createdAt           DateTime   @default(now())
+  status              UserStatus   @default(ACTIVE)
+  marketingEmail      Boolean      @default(false)
+  marketingZns        Boolean      @default(false)
+  createdAt           DateTime     @default(now())
   lastLoginAt         DateTime?
   deletedAt           DateTime?
   needsReconsentAt    DateTime?
@@ -44,15 +44,15 @@ model User {
   emailVerifiedAt     DateTime?
   phoneVerifiedAt     DateTime?
   verifiedPhoneEnc    String?
-  verifiedPhoneHash   String?    @unique
+  verifiedPhoneHash   String?      @unique
   /// Tăng lên để thu hồi mọi phiên đăng nhập (JWT) hiện có: đổi mật khẩu, tắt 2FA, đổi quyền, khoá tài khoản
-  sessionVersion      Int        @default(0)
+  sessionVersion      Int          @default(0)
   /// Lần gần nhất người dùng tra cứu tiêu chí / bố cục / JD qua MCP → coi là "đang tìm việc"
   jobSeekingAt        DateTime?
   /// Người dùng đã bấm "Xoá và ngừng ghi nhận" nhu cầu tìm việc (quyền phản đối) - khác null thì không ghi nhận nữa
   jobInterestOptOutAt DateTime?
   /// Đồng ý riêng: chọn email/ZNS giới thiệu theo nhu cầu tìm việc (Luật 91/2025 Đ.28.8) - mặc định tắt
-  interestMarketing   Boolean    @default(false)
+  interestMarketing   Boolean      @default(false)
   /// Khu dùng gần nhất: quyết định nơi tới sau khi đăng nhập và menu ở các trang chung
   activeRole          AccountRole?
 
@@ -74,6 +74,7 @@ model User {
   applications      JobApplication[]
   employers         Employer[]
   roles             UserRole[]
+  surveyResponses   SurveyResponse[]
 
   @@index([createdAt])
   @@index([status])
@@ -88,6 +89,69 @@ model UserRole {
 
   @@id([userId, role])
   @@index([role])
+}
+
+enum SurveyQuestionKind {
+  SINGLE // chọn một đáp án
+  MULTI // chọn nhiều đáp án (có giới hạn)
+  URL // ô nhập đường dẫn (lưu mã hoá)
+}
+
+/// Nguồn đáp án của câu hỏi: tự nhập (CUSTOM) hoặc lấy từ danh mục sẵn có để luôn khớp với bộ lọc việc làm
+enum SurveyOptionSource {
+  CUSTOM
+  FIELDS // danh mục lĩnh vực (FieldCategory), giá trị = slug
+  PROVINCES // tỉnh/thành đang bật (Province), giá trị = slug
+  EXPERIENCE // các mức kinh nghiệm của bộ lọc việc làm
+  SALARY // các mức lương của bộ lọc việc làm
+}
+
+/// Câu hỏi khảo sát theo vai trò, sửa ở Admin › Khảo sát (bản mặc định chỉ là dữ liệu seed)
+model SurveyQuestion {
+  id        String             @id @default(cuid())
+  role      AccountRole
+  /// Khoá ổn định dùng làm tên trong câu trả lời, không đổi sau khi tạo
+  key       String
+  label     String
+  hint      String?
+  kind      SurveyQuestionKind
+  required  Boolean            @default(false)
+  /// Chỉ cho MULTI: số đáp án tối đa được chọn
+  maxSelect Int?
+  source    SurveyOptionSource @default(CUSTOM)
+  /// CUSTOM: [{ "value": "...", "label": "..." }]; nguồn khác: để trống
+  options   Json               @default("[]")
+  enabled   Boolean            @default(true)
+  sortOrder Int                @default(0)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@unique([role, key])
+  @@index([role, sortOrder])
+}
+
+enum SurveyStatus {
+  COMPLETED
+  SKIPPED
+}
+
+/// Câu trả lời khảo sát của một người cho một vai trò. Không có AI trong luồng này.
+model SurveyResponse {
+  id          String       @id @default(cuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        AccountRole
+  status      SurveyStatus
+  /// { "<key câu hỏi>": "<đáp án>" | ["<đáp án>", ...] } - chỉ các câu chọn đáp án, dùng để thống kê
+  answers     Json         @default("{}")
+  /// JSON { "<key>": "<url>" } cho câu kiểu URL, mã hoá vì là đường dẫn hồ sơ cá nhân; không đưa vào thống kê
+  linksEnc    String?
+  completedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([userId, role])
+  @@index([role, status])
 }
 
 model CandidateProfile {
@@ -579,6 +643,8 @@ enum ConsentType {
   APPLICATION_SHARE // đồng ý chia sẻ CV với nhà tuyển dụng của một tin khi ứng tuyển qua sharejob.vn
   APPLICATION_RECEIVER // người đăng tin cam kết xử lý hồ sơ ứng viên đúng quy định khi bật nhận hồ sơ qua sharejob.vn
   AGE_18 // cộng tác viên xác nhận đủ 18 tuổi
+  SURVEY_RESPONSE // đồng ý lưu và dùng câu trả lời khảo sát theo vai trò (gợi ý việc, thống kê)
+  EMPLOYER_COMMITMENT // doanh nghiệp gửi hồ sơ xác minh và cam kết (được giao đăng tin, không thu tiền ứng viên, bảo vệ dữ liệu)
 }
 
 model ConsentRecord {
@@ -1128,10 +1194,46 @@ model Employer {
   verifiedAt   DateTime?
   verifiedById String?
   createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+
+  /// Trạng thái hồ sơ xác minh doanh nghiệp. VERIFIED khi và chỉ khi `verifiedAt` có giá trị.
+  verifyStatus EmployerVerifyStatus @default(DRAFT)
+  /// Lời nhắn của quản trị viên gửi người đăng khi "Cần bổ sung" hoặc "Từ chối" (không chứa số giấy tờ)
+  verifyNote   String?
+  /// Cách quản trị viên đã dùng để chắc người đăng là người của doanh nghiệp (chỉ có khi VERIFIED)
+  verifyMethod EmployerVerifyMethod?
+  submittedAt  DateTime?
+  reviewedAt   DateTime?
+  /// Lần người đăng lưu hồ sơ ở trang "Xác minh doanh nghiệp": có giá trị thì công ty không bị dọn dù chưa có tin
+  profileSavedAt DateTime?
+  /// Thông tin hiển thị / đăng ký (tên pháp lý và mã số thuế ở trên)
+  website      String?
+  fieldSlug    String?
+  sizeBand     String?
+  provinceSlug String?
+  /// Địa chỉ trụ sở (hộ kinh doanh có thể là nhà riêng) và người liên hệ (họ tên, chức danh, email công việc, số điện
+  /// thoại): mã hoá cấp trường, chỉ quản trị viên có quyền xem tin tuyển dụng đọc được
+  hqAddressEnc String?
+  contactEnc   String?
 
   postings JobPosting[]
 
   @@unique([ownerId, name])
+  @@index([verifyStatus, submittedAt])
+}
+
+enum EmployerVerifyStatus {
+  DRAFT // chưa gửi xác minh
+  PENDING // chờ quản trị viên đối chiếu
+  NEEDS_INFO // cần bổ sung
+  VERIFIED
+  REJECTED
+}
+
+enum EmployerVerifyMethod {
+  EMAIL_DOMAIN // email công việc cùng tên miền với website
+  PHONE_CALL // quản trị viên gọi số điện thoại công khai của doanh nghiệp
+  LETTER // KHÔNG CÒN DÙNG (rà pháp lý 15/12/2026: giấy giới thiệu hay in số CCCD, nhận ngoài hệ thống thì không kiểm soát được); giữ giá trị để khỏi sửa kiểu cột
 }
 
 /// Tin tuyển dụng do doanh nghiệp đăng - chỉ hiển thị sau khi quản trị viên duyệt.

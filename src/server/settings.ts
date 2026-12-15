@@ -122,6 +122,11 @@ export const settingSchemas = {
      */
     sampleWhenEmpty: z.boolean().default(false),
     /**
+     * Tin chỉ được duyệt (hiển thị) khi doanh nghiệp của tin đã được xác minh ở Admin › Xác minh doanh nghiệp. Mặc định BẬT.
+     * Tắt chỉ khi cần duyệt tin trong lúc chưa kịp xác minh; tin đã hiển thị không bị ẩn khi đổi công tắc này.
+     */
+    requireVerifiedEmployer: z.boolean().default(true),
+    /**
      * Công tắc tổng của "Ứng tuyển qua sharejob.vn" (ứng viên nộp một CV đã tạo cho nhà tuyển dụng của tin).
      * Mặc định TẮT: khi tắt, nút ứng tuyển trên tin, ô "Nhận hồ sơ qua sharejob.vn" trong form đăng tin, trang nộp hồ sơ
      * và action nộp hồ sơ đều không hoạt động. Chỉ bật khi doanh nghiệp đã có chỗ xem và xử lý hồ sơ (hộp thư hồ sơ -
@@ -188,6 +193,19 @@ export const settingSchemas = {
       .default(
         "chịu trách nhiệm, phụ trách, tham gia, hỗ trợ, làm việc, thực hiện các công việc, được giao, responsible for, participated in, helped, worked on",
       ),
+  }),
+  /** Khảo sát theo vai trò - Admin › Cài đặt › Khảo sát (câu hỏi sửa ở Admin › Khảo sát). */
+  survey: z.object({
+    /**
+     * Số người trả lời tối thiểu để Admin thấy số liệu của một vai trò (và của từng đáp án): nhóm nhỏ hơn thì bị ẩn để không
+     * suy ra được câu trả lời của từng người. Chính sách bảo mật nêu đúng số này qua {{survey.minGroupSize}}.
+     */
+    minGroupSize: z
+      .number({ error: "Nhập một số từ 3 đến 100." })
+      .int("Nhập số nguyên.")
+      .min(3, "Từ 3 đến 100.")
+      .max(100, "Từ 3 đến 100.")
+      .default(5),
   }),
   /** Kết nối AI qua MCP - Admin › MCP › Cài đặt MCP. */
   mcp: z.object({

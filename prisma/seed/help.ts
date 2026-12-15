@@ -124,6 +124,17 @@ Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
 - **Thêm › Quản lý chủ đề** để thêm, đổi tên, sắp xếp chủ đề. Chỉ xoá được chủ đề chưa có bài.`,
   },
   {
+    routeKey: "admin.surveys",
+    title: "Khảo sát",
+    content: `- Mỗi vai trò (ứng viên, doanh nghiệp, cộng tác viên) có một bộ câu hỏi hiện cho người dùng ngay sau khi chọn vai trò. Chọn vai trò ở các nút phía trên danh sách.
+- **Thêm câu hỏi** để tạo câu chọn một, chọn nhiều hoặc ô nhập đường dẫn. Đáp án có thể tự nhập, hoặc lấy tự động từ danh mục ngành, tỉnh/thành, mức kinh nghiệm, mức lương để khớp với bộ lọc việc làm.
+- Câu **Bắt buộc** phải trả lời mới lưu được; người dùng vẫn bấm **Để sau** để bỏ qua cả khảo sát và được nhắc lại ở trang đầu khu.
+- **Tắt** câu hỏi thì ẩn khỏi người dùng nhưng giữ số liệu. **Xoá** câu hỏi sẽ xoá luôn câu trả lời của câu đó.
+- Kết quả chỉ là số tổng hợp theo đáp án, không có câu trả lời của từng người. Câu kiểu đường dẫn lưu mã hoá và không thống kê.
+- Không hỏi giới tính, hôn nhân, quê quán, sức khoẻ hay số giấy tờ tuỳ thân. Câu trả lời không gửi cho AI.
+- Ứng viên có câu hỏi nguồn ngành, nơi làm việc thì mục **Việc phù hợp** dùng chính các câu đó để gợi ý; đừng bỏ các câu này nếu muốn giữ gợi ý.`,
+  },
+  {
     routeKey: "admin.dsr",
     title: "Yêu cầu dữ liệu",
     content:

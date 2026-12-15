@@ -3,10 +3,11 @@ import { db } from "@/lib/db";
 import { ActionError } from "@/lib/action";
 import { encryptOptional } from "@/lib/crypto";
 import { slugify } from "@/lib/utils";
+import { statusAfterPostingIdentityChange, type EmployerStatus } from "@/lib/employer-verify";
 import { normalizeTaxCode, splitSkills, type JobPostingInput } from "@/lib/job-posting";
 import type { FieldOption, Job, ProvinceOption } from "@/lib/jobboard";
 import type { LogoChange } from "./logo";
-import { postingToJob, type PostingRow } from "./map";
+import { postingToJob, type OwnPostingRow } from "./map";
 
 /**
  * Đọc/ghi tin tuyển dụng. Mọi hàm nhận `userId` chỉ chạm tin của chính người đó.
@@ -14,7 +15,9 @@ import { postingToJob, type PostingRow } from "./map";
  */
 
 const WITH_EMPLOYER = {
-  employer: { select: { slug: true, name: true, taxCode: true, legalName: true, verifiedAt: true } },
+  employer: {
+    select: { id: true, slug: true, name: true, taxCode: true, legalName: true, verifiedAt: true, verifyStatus: true },
+  },
 } as const;
 
 /** Tin đang hiển thị trên trang việc làm: đã duyệt, còn hạn, tài khoản đăng tin đang hoạt động. Mới nhất trước. */
@@ -31,7 +34,7 @@ export async function loadPublishedJobs(catalog: {
   return rows.flatMap((r) => postingToJob(r, catalog) ?? []);
 }
 
-export function listOwnPostings(userId: string): Promise<PostingRow[]> {
+export function listOwnPostings(userId: string): Promise<OwnPostingRow[]> {
   return db.jobPosting.findMany({
     where: { employer: { ownerId: userId } },
     orderBy: { updatedAt: "desc" },
@@ -45,12 +48,19 @@ export function listOwnEmployers(userId: string) {
   return db.employer.findMany({
     where: { ownerId: userId },
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, taxCode: true, verifiedAt: true, _count: { select: { postings: true } } },
+    select: {
+      id: true,
+      name: true,
+      taxCode: true,
+      verifiedAt: true,
+      verifyStatus: true,
+      _count: { select: { postings: true } },
+    },
     take: 50,
   });
 }
 
-export function getOwnPosting(userId: string, id: string): Promise<PostingRow | null> {
+export function getOwnPosting(userId: string, id: string): Promise<OwnPostingRow | null> {
   return db.jobPosting.findFirst({ where: { id, employer: { ownerId: userId } }, include: WITH_EMPLOYER });
 }
 
@@ -62,7 +72,7 @@ const shortId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 8);
 /** Slug nằm trên địa chỉ trang (và số liệu truy cập) nên bỏ email, số điện thoại người đăng gõ vào tên. */
 const urlSafe = (text: string) => text.replace(/\S+@\S+/g, " ").replace(/\+?\d(?:[\s.()-]*\d){7,}/g, " ");
 
-async function ensureEmployer(ownerId: string, name: string) {
+export async function ensureEmployer(ownerId: string, name: string) {
   const found = await db.employer.findUnique({ where: { ownerId_name: { ownerId, name } } });
   if (found) return found;
   const base = slugify(urlSafe(name)) || "cong-ty";
@@ -76,7 +86,7 @@ async function ensureEmployer(ownerId: string, name: string) {
  * (tin không nhận hồ sơ qua sharejob.vn) thì giữ nguyên.
  */
 async function syncEmployerIdentity(
-  employer: { id: string; taxCode: string | null; legalName: string | null },
+  employer: { id: string; taxCode: string | null; legalName: string | null; verifyStatus: EmployerStatus },
   input: Pick<JobPostingInput, "taxCode" | "legalName">,
 ) {
   const taxCode = input.taxCode ? normalizeTaxCode(input.taxCode) : null;
@@ -87,12 +97,24 @@ async function syncEmployerIdentity(
   if (nextTax === employer.taxCode && nextLegal === employer.legalName) return;
   await db.employer.update({
     where: { id: employer.id },
-    data: { taxCode: nextTax, legalName: nextLegal, verifiedAt: null, verifiedById: null },
+    data: {
+      taxCode: nextTax,
+      legalName: nextLegal,
+      verifiedAt: null,
+      verifiedById: null,
+      verifyMethod: null,
+      // Đã xác minh mà đổi thông tin thì vào lại hàng chờ; trạng thái khác giữ nguyên
+      verifyStatus: statusAfterPostingIdentityChange(employer.verifyStatus),
+    },
   });
 }
 
-/** Công ty không còn tin nào thì xoá luôn - không giữ dữ liệu thừa. */
-const dropEmptyEmployers = (ownerId: string) => db.employer.deleteMany({ where: { ownerId, postings: { none: {} } } });
+/**
+ * Công ty không còn tin nào thì xoá luôn - không giữ dữ liệu thừa. Trừ công ty người đăng đã lưu ở trang "Xác minh doanh
+ * nghiệp" (`profileSavedAt`): hồ sơ đó có chủ đích và không gắn với tin (hết hạn lưu thì dọn theo `emptyEmployerWhere`).
+ */
+const dropEmptyEmployers = (ownerId: string) =>
+  db.employer.deleteMany({ where: { ownerId, postings: { none: {} }, profileSavedAt: null } });
 
 /**
  * Tạo tin mới hoặc sửa tin của mình. Mọi lần lưu đều đưa tin về "Chờ duyệt" (kể cả tin đang hiển thị),

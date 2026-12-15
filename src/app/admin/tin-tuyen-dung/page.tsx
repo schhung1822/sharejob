@@ -18,6 +18,7 @@ import {
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import { getJobCatalog } from "@/server/jobboard";
+import { getSetting } from "@/server/settings";
 import { Pagination, parsePage } from "../_components/ui";
 import { PostingList, type PostingItem } from "./posting-list";
 
@@ -61,6 +62,7 @@ export default async function AdminPostingsPage({
             taxCode: true,
             legalName: true,
             verifiedAt: true,
+            verifyStatus: true,
             owner: { select: { id: true, emailEnc: true } },
           },
         },
@@ -77,6 +79,7 @@ export default async function AdminPostingsPage({
   });
   const countOf = (s: PostingStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
   const canModerate = can(admin.admin.role, "jobs.moderate");
+  const { requireVerifiedEmployer } = await getSetting("jobs");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
   const email = (value: string | null) => (value ? (seesPii ? value : maskEmail(value)) : null);
   const free = (text: string) => (seesPii ? text : redactText(text));
@@ -113,7 +116,11 @@ export default async function AdminPostingsPage({
         },
         {
           label: "Nhận hồ sơ qua sharejob.vn",
-          text: r.acceptApplications ? (r.employer.verifiedAt ? "Có (doanh nghiệp đã xác minh)" : "Có (chưa xác minh)") : "Không",
+          text: r.acceptApplications
+            ? r.employer.verifiedAt
+              ? "Có (doanh nghiệp đã xác minh)"
+              : "Có (chưa xác minh)"
+            : "Không",
         },
         applyEmail ? { label: "Email nhận hồ sơ", text: applyEmail } : null,
         r.applyUrl ? { label: "Link nhận hồ sơ", text: r.applyUrl, href: r.applyUrl, external: true } : null,
@@ -153,7 +160,9 @@ export default async function AdminPostingsPage({
         taxCode: r.employer.taxCode ?? "",
         legalName: r.employer.legalName ?? "",
         verifiedAt: r.employer.verifiedAt ? formatDateTime(r.employer.verifiedAt) : null,
+        status: r.employer.verifyStatus,
       },
+      requireVerifiedEmployer,
     };
   });
 

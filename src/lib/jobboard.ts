@@ -211,6 +211,9 @@ export type ProvinceStat = ProvinceOption & {
   topFields: Array<{ slug: string; name: string; count: number }>;
 };
 
+/** Tiêu chí tìm việc suy ra từ khảo sát của ứng viên: chọn nhiều ngành và nơi làm, một mức kinh nghiệm và một mức lương. */
+export type JobPreferences = { fields: string[]; provinces: string[]; experience?: string; salary?: string };
+
 export type JobFilters = {
   q?: string;
   province?: string;

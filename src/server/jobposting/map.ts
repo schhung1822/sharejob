@@ -19,6 +19,11 @@ export type PostingRow = JobPosting & {
   employer: Pick<Employer, "slug" | "name" | "taxCode" | "legalName" | "verifiedAt">;
 };
 
+/** Tin của chính người đăng (trang quản lý tin): kèm mã và trạng thái xác minh của doanh nghiệp để dẫn tới đúng hồ sơ. */
+export type OwnPostingRow = PostingRow & {
+  employer: Pick<Employer, "id" | "verifyStatus">;
+};
+
 const asLevel = (v: string): JobLevel => ((JOB_LEVELS as readonly string[]).includes(v) ? (v as JobLevel) : "junior");
 const asType = (v: string): JobType => ((JOB_TYPES as readonly string[]).includes(v) ? (v as JobType) : "full-time");
 

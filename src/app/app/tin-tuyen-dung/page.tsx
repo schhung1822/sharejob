@@ -3,6 +3,7 @@ import { Briefcase01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { ToneBadge } from "@/app/admin/_components/ui";
+import { EMPLOYER_STATUS_LABELS, EMPLOYER_STATUS_TONES, type EmployerStatus } from "@/lib/employer-verify";
 import { formatDate } from "@/lib/format";
 import { POSTING_STATUS_LABELS, type PostingStatus } from "@/lib/job-posting";
 import { requireUser } from "@/server/auth/session";
@@ -19,6 +20,28 @@ const TONES: Record<PostingStatus, "warning" | "success" | "danger" | "neutral">
   REJECTED: "danger",
   CLOSED: "neutral",
 };
+
+const VERIFY_LINK_LABELS: Record<EmployerStatus, string> = {
+  DRAFT: "Gửi xác minh",
+  PENDING: "Xem hồ sơ",
+  NEEDS_INFO: "Bổ sung hồ sơ",
+  VERIFIED: "Xem hồ sơ",
+  REJECTED: "Xem lý do",
+};
+
+/** Link tới đúng hồ sơ xác minh của doanh nghiệp của tin (nhãn theo việc người đăng cần làm). */
+function VerifyLink({ employer }: { employer: { id: string; verifyStatus: string } }) {
+  const status = employer.verifyStatus as EmployerStatus;
+  return (
+    <Link
+      href={`/app/doanh-nghiep/xac-minh/${employer.id}`}
+      prefetch={false}
+      className="font-medium text-primary underline underline-offset-4"
+    >
+      {VERIFY_LINK_LABELS[status] ?? "Xem hồ sơ"}
+    </Link>
+  );
+}
 
 export default async function MyPostingsPage() {
   const viewer = await requireUser();
@@ -84,12 +107,36 @@ export default async function MyPostingsPage() {
                 </div>
                 {p.acceptApplications ? (
                   <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <ToneBadge tone={p.employer.verifiedAt ? "success" : "warning"}>
-                      {p.employer.verifiedAt ? "Doanh nghiệp đã xác minh" : "Chờ xác minh doanh nghiệp"}
+                    <ToneBadge
+                      tone={
+                        p.employer.verifiedAt
+                          ? "success"
+                          : (EMPLOYER_STATUS_TONES[p.employer.verifyStatus] ?? "warning")
+                      }
+                    >
+                      {p.employer.verifiedAt
+                        ? "Doanh nghiệp đã xác minh"
+                        : (EMPLOYER_STATUS_LABELS[p.employer.verifyStatus] ?? "Chờ xác minh")}
                     </ToneBadge>
-                    {p.employer.verifiedAt
-                      ? "Tin nhận hồ sơ ngay trên sharejob.vn."
-                      : "Tin chỉ nhận hồ sơ qua sharejob.vn sau khi quản trị viên xác minh mã số thuế và tên pháp lý bạn khai."}
+                    {p.employer.verifiedAt ? (
+                      "Tin nhận hồ sơ ngay trên sharejob.vn."
+                    ) : (
+                      <>
+                        Tin chỉ nhận hồ sơ qua sharejob.vn sau khi quản trị viên xác minh mã số thuế và tên pháp lý bạn
+                        khai. <VerifyLink employer={p.employer} />
+                      </>
+                    )}
+                  </p>
+                ) : null}
+                {cfg.requireVerifiedEmployer &&
+                p.status === "PENDING" &&
+                !p.employer.verifiedAt &&
+                !p.acceptApplications ? (
+                  <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <ToneBadge tone={EMPLOYER_STATUS_TONES[p.employer.verifyStatus] ?? "warning"}>
+                      {EMPLOYER_STATUS_LABELS[p.employer.verifyStatus] ?? "Chờ xác minh"}
+                    </ToneBadge>
+                    Tin được duyệt sau khi doanh nghiệp của bạn được xác minh. <VerifyLink employer={p.employer} />
                   </p>
                 ) : null}
                 {p.status === "REJECTED" && p.rejectReason ? (

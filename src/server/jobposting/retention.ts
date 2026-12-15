@@ -34,7 +34,14 @@ export function postingRetentionWhere(cutoff: Date): Prisma.JobPostingWhereInput
 /**
  * Công ty không còn tin nào. Chỉ lấy công ty tạo trước hôm qua: lúc lưu tin mới, công ty được tạo trước rồi tin mới
  * tạo sau, nên công ty vừa tạo có thể tạm thời chưa có tin - xoá lúc đó sẽ làm hỏng việc lưu tin.
+ * Công ty có hồ sơ xác minh do người đăng chủ động lưu (`profileSavedAt`) chỉ bị xoá khi lần LƯU cuối của người đăng
+ * đã quá mốc `cutoff` (cùng thời hạn lưu tin): hồ sơ xác minh không giữ mãi khi doanh nghiệp không còn dùng. Không dựa
+ * vào `updatedAt` vì quản trị viên xử lý hồ sơ cũng làm nó đổi, kéo dài thời hạn lưu ngoài ý người đăng.
  */
-export function emptyEmployerWhere(now: Date): Prisma.EmployerWhereInput {
-  return { createdAt: { lt: addDays(now, -1) }, postings: { none: {} } };
+export function emptyEmployerWhere(now: Date, cutoff: Date): Prisma.EmployerWhereInput {
+  return {
+    createdAt: { lt: addDays(now, -1) },
+    postings: { none: {} },
+    OR: [{ profileSavedAt: null }, { profileSavedAt: { lt: cutoff } }],
+  };
 }

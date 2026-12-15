@@ -48,6 +48,7 @@ export const CONSENT_LABELS: Record<string, string> = {
   PRIVACY: "Chính sách bảo mật",
   AGE_16: "Xác nhận đủ 16 tuổi",
   AGE_18: "Xác nhận đủ 18 tuổi (cộng tác viên)",
+  SURVEY_RESPONSE: "Lưu câu trả lời khảo sát",
   MARKETING_EMAIL: "Nhận email giới thiệu",
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh SĐT (Kết nối AI)",

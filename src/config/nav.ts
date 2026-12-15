@@ -20,6 +20,7 @@ import {
   SecurityCheckIcon,
   SentIcon,
   Settings01Icon,
+  CheckmarkBadge01Icon,
   ShieldUserIcon,
   SparklesIcon,
   Tag01Icon,
@@ -41,6 +42,8 @@ import {
   Settings02Icon,
   Activity03Icon,
   BookEditIcon,
+  Target02Icon,
+  ClipboardIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { Permission } from "@/server/auth/rbac";
@@ -93,6 +96,7 @@ export const CANDIDATE_NAV: NavGroup[] = [
       { title: "Trang chủ", href: "/app", icon: Home01Icon, exact: true, helpKey: "candidate.home" },
       { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon, helpKey: "candidate.create" },
       { title: "CV của tôi", href: "/app/cv", icon: File01Icon, helpKey: "candidate.cvs", badgeKey: "cvCount" },
+      { title: "Việc phù hợp", href: "/app/viec-phu-hop", icon: Target02Icon },
       { title: "Việc đã ứng tuyển", href: "/app/ung-tuyen", icon: SentIcon, feature: "applications" },
       { title: "Chấm CV", href: "/app/cham-cv", icon: TaskDone01Icon, feature: "cvReview" },
       { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon, helpKey: "candidate.profile" },
@@ -114,6 +118,7 @@ export const EMPLOYER_NAV: NavGroup[] = [
     items: [
       { title: "Tổng quan", href: "/app/doanh-nghiep", icon: Home01Icon, exact: true, helpKey: "employer.home" },
       { title: "Tin tuyển dụng", href: "/app/tin-tuyen-dung", icon: Briefcase01Icon, helpKey: "employer.postings" },
+      { title: "Xác minh doanh nghiệp", href: "/app/doanh-nghiep/xac-minh", icon: ShieldUserIcon },
     ],
   },
   accountGroup(false),
@@ -207,6 +212,13 @@ export const ADMIN_NAV: NavGroup[] = [
       },
       { title: "CV & JD", href: "/admin/cv", icon: Files01Icon, permission: "cv.view", helpKey: "admin.cvs" },
       {
+        title: "Khảo sát",
+        href: "/admin/khao-sat",
+        icon: ClipboardIcon,
+        permission: "surveys.view",
+        helpKey: "admin.surveys",
+      },
+      {
         title: "Yêu cầu dữ liệu",
         href: "/admin/yeu-cau-du-lieu",
         icon: ShieldUserIcon,
@@ -232,6 +244,13 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: Briefcase01Icon,
         permission: "jobs.view",
         badgeKey: "pendingJobs",
+      },
+      {
+        title: "Xác minh doanh nghiệp",
+        href: "/admin/doanh-nghiep",
+        icon: CheckmarkBadge01Icon,
+        permission: "jobs.view",
+        badgeKey: "pendingEmployers",
       },
     ],
   },

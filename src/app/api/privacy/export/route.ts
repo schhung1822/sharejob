@@ -3,8 +3,10 @@ import { db } from "@/lib/db";
 import { decrypt, decryptJson, decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { getViewer } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
+import { readContact } from "@/server/employer/repo";
 import { audit } from "@/server/audit";
 import { createDsr } from "@/server/privacy/dsr";
+import { exportSurveys } from "@/server/survey/repo";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,7 @@ export async function GET() {
     jobInterests,
     employers,
     applications,
+    surveys,
   ] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } }, roles: true } }),
     getProfile(viewer.id),
@@ -146,6 +149,8 @@ export async function GET() {
         posting: { select: { slug: true, title: true, employer: { select: { name: true } } } },
       },
     }),
+    // Câu trả lời khảo sát theo vai trò
+    exportSurveys(viewer.id),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
 
@@ -163,6 +168,10 @@ export async function GET() {
       tags: user.tags.map((t) => t.tag.name),
       roles: user.roles.map((r) => ({ role: r.role, since: r.createdAt })),
       activeRole: user.activeRole,
+    },
+    surveys: {
+      note: "Câu trả lời khảo sát theo vai trò (câu hỏi và đáp án bằng chữ). Đường dẫn hồ sơ nghề nghiệp được giải mã cho bạn.",
+      responses: surveys,
     },
     verification: {
       emailVerifiedAt: user.emailVerifiedAt,
@@ -236,6 +245,9 @@ export async function GET() {
       type: c.type,
       granted: c.granted,
       documentVersion: c.documentVersion,
+      // Đồng ý cho việc gì (mã hồ sơ, tin, doanh nghiệp...) và mã băm nội dung đã hiển thị
+      refId: c.refId,
+      contentHash: c.contentHash,
       at: c.createdAt,
       ip: c.ip,
       userAgent: c.userAgent,
@@ -268,6 +280,28 @@ export async function GET() {
         }
       : null,
     analyticsEvents: analytics,
+    // Hồ sơ xác minh doanh nghiệp bạn đã gửi (người liên hệ và địa chỉ trụ sở đã giải mã). Không có bản ghi quản trị viên
+    // nội bộ nào ngoài trạng thái, cách xác minh và lời nhắn gửi bạn.
+    employerVerification: employers.map((e) => {
+      const contact = readContact(e.contactEnc);
+      return {
+        company: e.name,
+        status: e.verifyStatus,
+        submittedAt: e.submittedAt,
+        reviewedAt: e.reviewedAt,
+        verifiedAt: e.verifiedAt,
+        verifyMethod: e.verifyMethod,
+        noteFromSharejob: e.verifyNote,
+        taxCode: e.taxCode,
+        legalName: e.legalName,
+        headquartersAddress: decryptOptional(e.hqAddressEnc),
+        website: e.website,
+        field: e.fieldSlug,
+        size: e.sizeBand,
+        province: e.provinceSlug,
+        contactPerson: contact,
+      };
+    }),
     jobPostings: employers.flatMap((e) =>
       e.postings.map(({ applyEmailEnc, employerId: _e, reviewedById: _r, ...p }) => ({
         company: e.name,

@@ -139,17 +139,31 @@ describe("savePosting - mã số thuế và tên pháp lý của doanh nghiệp 
     taxCode: null,
     legalName: null,
     verifiedAt: null,
+    verifyStatus: "DRAFT",
     ...patch,
   });
   const verified = (patch: Record<string, unknown> = {}) =>
-    employerRow({ taxCode: "0312345678", legalName: "CÔNG TY TNHH VÍ DỤ", verifiedAt: new Date(), ...patch });
+    employerRow({
+      taxCode: "0312345678",
+      legalName: "CÔNG TY TNHH VÍ DỤ",
+      verifiedAt: new Date(),
+      verifyStatus: "VERIFIED",
+      ...patch,
+    });
+  // Dữ liệu ghi khi danh tính đổi: mất xác minh; đã xác minh thì vào lại hàng chờ, trạng thái khác giữ nguyên
+  const reset = (status: string) => ({
+    verifiedAt: null,
+    verifiedById: null,
+    verifyMethod: null,
+    verifyStatus: status,
+  });
 
   it("khai lần đầu: lưu mã số thuế (đã chuẩn hoá) và tên pháp lý, doanh nghiệp chờ xác minh", async () => {
     mocks.employerFindUnique.mockResolvedValue(employerRow());
     await savePosting("u1", accepting(), "post1", 5);
     expect(mocks.employerUpdate).toHaveBeenCalledWith({
       where: { id: "emp1" },
-      data: { taxCode: "0312345678", legalName: "CÔNG TY TNHH VÍ DỤ", verifiedAt: null, verifiedById: null },
+      data: { taxCode: "0312345678", legalName: "CÔNG TY TNHH VÍ DỤ", ...reset("DRAFT") },
     });
   });
 
@@ -164,12 +178,12 @@ describe("savePosting - mã số thuế và tên pháp lý của doanh nghiệp 
     await savePosting("u1", accepting({ taxCode: "0100109106" }), "post1", 5);
     expect(mocks.employerUpdate).toHaveBeenLastCalledWith({
       where: { id: "emp1" },
-      data: { taxCode: "0100109106", legalName: "CÔNG TY TNHH VÍ DỤ", verifiedAt: null, verifiedById: null },
+      data: { taxCode: "0100109106", legalName: "CÔNG TY TNHH VÍ DỤ", ...reset("PENDING") },
     });
     await savePosting("u1", accepting({ legalName: "CÔNG TY CỔ PHẦN VÍ DỤ" }), "post1", 5);
     expect(mocks.employerUpdate).toHaveBeenLastCalledWith({
       where: { id: "emp1" },
-      data: { taxCode: "0312345678", legalName: "CÔNG TY CỔ PHẦN VÍ DỤ", verifiedAt: null, verifiedById: null },
+      data: { taxCode: "0312345678", legalName: "CÔNG TY CỔ PHẦN VÍ DỤ", ...reset("PENDING") },
     });
   });
 
@@ -190,8 +204,17 @@ describe("savePosting - mã số thuế và tên pháp lý của doanh nghiệp 
     await savePosting("u1", input({ legalName: "CÔNG TY TNHH VÍ DỤ" }), "post1", 5);
     expect(mocks.employerUpdate).toHaveBeenCalledWith({
       where: { id: "emp1" },
-      data: { taxCode: "0312345678", legalName: "CÔNG TY TNHH VÍ DỤ", verifiedAt: null, verifiedById: null },
+      data: { taxCode: "0312345678", legalName: "CÔNG TY TNHH VÍ DỤ", ...reset("PENDING") },
     });
+  });
+
+  it("đang chờ xác minh hoặc cần bổ sung: đổi thông tin thì giữ nguyên trạng thái", async () => {
+    for (const status of ["PENDING", "NEEDS_INFO", "REJECTED"]) {
+      mocks.employerUpdate.mockClear();
+      mocks.employerFindUnique.mockResolvedValue(employerRow({ verifyStatus: status }));
+      await savePosting("u1", accepting(), "post1", 5);
+      expect(mocks.employerUpdate.mock.calls[0]![0].data.verifyStatus).toBe(status);
+    }
   });
 
   it("công ty mới tạo cùng lúc: cũng lưu được danh tính", async () => {

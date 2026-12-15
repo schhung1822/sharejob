@@ -153,12 +153,18 @@ const GROUPS: GroupDef[] = [
         key: "retentionDays",
         label: "Tự xoá tin cũ sau (ngày)",
         type: "number",
-        hint: "Mỗi đêm hệ thống xoá hẳn tin đã đóng hoặc bị từ chối sau số ngày này kể từ lúc đóng hoặc từ chối, tin hết hạn hiển thị sau số ngày này kể từ hạn, tin chờ duyệt bị bỏ quên sau số ngày này kể từ lần gửi hoặc sửa cuối, kèm logo, hồ sơ ứng tuyển và công ty không còn tin. Từ 1 đến 3650. Chính sách bảo mật mục 7 tự lấy đúng số này qua {{jobs.retentionDays}}.",
+        hint: "Mỗi đêm hệ thống xoá hẳn tin đã đóng hoặc bị từ chối sau số ngày này kể từ lúc đóng hoặc từ chối, tin hết hạn hiển thị sau số ngày này kể từ hạn, tin chờ duyệt bị bỏ quên sau số ngày này kể từ lần gửi hoặc sửa cuối, kèm logo, hồ sơ ứng tuyển và công ty không còn tin (hồ sơ xác minh doanh nghiệp không còn tin cũng xoá sau số ngày này kể từ lần cập nhật cuối). Từ 1 đến 3650. Chính sách bảo mật mục 7 tự lấy đúng số này qua {{jobs.retentionDays}}.",
       },
       {
         key: "sampleWhenEmpty",
         label: "Hiện tin minh hoạ khi chưa có tin thật",
         hint: "Tin minh hoạ là tin tự sinh, có tên một số thương hiệu thật. Nên TẮT trước khi mở trang cho người dùng. Mục này tự tắt khi bạn duyệt tin thật đầu tiên.",
+        type: "bool",
+      },
+      {
+        key: "requireVerifiedEmployer",
+        label: "Chỉ duyệt tin của doanh nghiệp đã xác minh",
+        hint: "Bật: tin chỉ hiển thị khi doanh nghiệp đã được xác minh ở Admin › Xác minh doanh nghiệp. Tin đã hiển thị không bị ẩn khi bạn đổi mục này.",
         type: "bool",
       },
       {
@@ -248,6 +254,19 @@ const GROUPS: GroupDef[] = [
         label: "Cụm mở đầu chung chung",
         type: "textarea",
         hint: "Cách nhau bằng dấu phẩy.",
+      },
+    ],
+  },
+  {
+    id: "survey",
+    title: "Khảo sát",
+    description: "Khảo sát theo vai trò của người dùng. Câu hỏi sửa tại mục Khảo sát.",
+    fields: [
+      {
+        key: "minGroupSize",
+        label: "Số người trả lời tối thiểu để hiện số liệu",
+        type: "number",
+        hint: "Từ 3 đến 100. Nhóm ít người hơn số này bị ẩn khỏi thống kê. Chính sách bảo mật lấy đúng số này.",
       },
     ],
   },

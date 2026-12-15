@@ -12,6 +12,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Icon } from "@/components/icon";
 import { ConfirmDialog, toastResult } from "@/components/dialogs";
+import type { AccountRole } from "@/lib/account-role";
+import { deleteMySurveysAction } from "@/server/survey/actions";
 import {
   deleteMyAccount,
   setJobInterestTracking,
@@ -94,6 +96,41 @@ export function InterestTracking({ stopped, count }: { stopped: boolean; count: 
         description={`Xoá ${count} mục ngành, vị trí, công ty, khu vực, cấp bậc đã ghi nhận từ Kết nối AI và ngừng ghi nhận từ nay. Kết nối AI vẫn dùng bình thường. Bạn bật lại lúc nào cũng được.`}
         confirmLabel="Xoá và ngừng ghi nhận"
         onConfirm={() => set(false)}
+      />
+    </>
+  );
+}
+
+/** Nút xoá mọi câu trả lời khảo sát (rút đồng ý lưu và dùng câu trả lời). */
+export function DeleteSurveys({ role, label }: { role: AccountRole; label: string }) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState(false);
+  const [pending, setPending] = React.useState(false);
+  const run = async () => {
+    setPending(true);
+    const r = await deleteMySurveysAction({ role }).catch(() => NET_ERROR);
+    setPending(false);
+    if (toastResult(r, "Đã xoá câu trả lời khảo sát.")) router.refresh();
+    return r.ok;
+  };
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        aria-label={`Xoá câu trả lời khảo sát ${label}`}
+        onClick={() => setOpen(true)}
+      >
+        Xoá câu trả lời
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Xoá câu trả lời khảo sát?"
+        description={`Xoá câu trả lời khảo sát vai trò ${label} và ghi nhận việc bạn rút đồng ý. Khảo sát của vai trò khác và các dữ liệu khác của tài khoản không đổi.`}
+        confirmLabel="Xoá câu trả lời"
+        onConfirm={run}
       />
     </>
   );

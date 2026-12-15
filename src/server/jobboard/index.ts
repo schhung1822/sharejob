@@ -8,6 +8,7 @@ import type {
   Job,
   JobCompany,
   JobFilters,
+  JobPreferences,
   JobSummary,
   MapJobsResult,
   MarketToday,
@@ -22,6 +23,7 @@ import {
   mapJobsIn,
   marketToday,
   provinceStats,
+  recommendIn,
   relatedTo,
   searchIn,
   topCompanies,
@@ -116,6 +118,14 @@ export async function getJobBySlug(slug: string): Promise<Job | null> {
 
 export async function getRelatedJobs(job: Job, limit = 4): Promise<JobSummary[]> {
   return relatedTo(await loadJobs(), job, limit);
+}
+
+/** Việc phù hợp với khảo sát của ứng viên (xem recommendIn). */
+export async function getRecommendedJobs(
+  prefs: JobPreferences,
+  limit = 12,
+): Promise<{ items: JobSummary[]; total: number }> {
+  return recommendIn(await loadJobs(), prefs, limit);
 }
 
 export async function getProvinceStats(): Promise<ProvinceStat[]> {

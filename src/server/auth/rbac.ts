@@ -27,6 +27,8 @@ export const PERMISSIONS = [
   "mcp.manage",
   "jobs.view",
   "jobs.moderate",
+  "surveys.view",
+  "surveys.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -49,8 +51,9 @@ export const ROLE_PERMISSIONS: Record<AdminRole, Set<Permission>> = {
     "mcp.view",
     "jobs.view",
     "jobs.moderate",
+    "surveys.view",
   ]),
-  VIEWER: new Set<Permission>(["dashboard.view", "candidates.view", "cv.view", "jobs.view"]),
+  VIEWER: new Set<Permission>(["dashboard.view", "candidates.view", "cv.view", "jobs.view", "surveys.view"]),
 };
 
 export const ROLE_LABELS: Record<AdminRole, string> = {

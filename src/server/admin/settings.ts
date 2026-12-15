@@ -26,6 +26,7 @@ const EDITABLE_GROUPS = [
   "jobs",
   "partner",
   "cvReview",
+  "survey",
 ] as const;
 const EXTRA_PERMISSION: Partial<Record<(typeof EDITABLE_GROUPS)[number], Permission>> = {
   messaging: "messaging.config",

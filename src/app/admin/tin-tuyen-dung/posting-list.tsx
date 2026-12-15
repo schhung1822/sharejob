@@ -15,12 +15,8 @@ import { Icon } from "@/components/icon";
 import { ResponsiveDialog } from "@/components/dialogs";
 import { CompanyAvatar } from "@/components/jobs/job-card";
 import { cn } from "@/lib/utils";
-import {
-  approveJobPostingAction,
-  rejectJobPostingAction,
-  unverifyEmployerAction,
-  verifyEmployerAction,
-} from "@/server/jobposting/admin";
+import { EMPLOYER_STATUS_LABELS, EMPLOYER_STATUS_TONES, type EmployerStatus } from "@/lib/employer-verify";
+import { approveJobPostingAction, rejectJobPostingAction } from "@/server/jobposting/admin";
 import { TextAreaField, TextField, useAction } from "../_components/client";
 import { ToneBadge, type Tone } from "../_components/ui";
 
@@ -50,31 +46,54 @@ export type PostingItem = {
   /** Số hồ sơ ứng tuyển còn hiệu lực của tin (người duyệt chỉ thấy số, không xem được hồ sơ) */
   applications: number;
   /** Doanh nghiệp đăng tin: thông tin người đăng khai để đối chiếu và tình trạng xác minh */
-  employer: { id: string; taxCode: string; legalName: string; verifiedAt: string | null };
+  employer: { id: string; taxCode: string; legalName: string; verifiedAt: string | null; status: EmployerStatus };
+  /** Tin chỉ được duyệt khi doanh nghiệp đã xác minh (Admin › Cài đặt › Tin tuyển dụng) */
+  requireVerifiedEmployer: boolean;
 };
 
-/** Khối xác minh doanh nghiệp trong cột thông tin: hiện khi tin nhận hồ sơ qua sharejob.vn hoặc doanh nghiệp đã khai mã số thuế. */
-function EmployerVerification({
-  item,
-  canModerate,
-  onVerify,
-  onUnverify,
-}: {
-  item: PostingItem;
-  canModerate: boolean;
-  onVerify: () => void;
-  onUnverify: () => void;
-}) {
+/** Lý do chưa duyệt được, theo trạng thái hồ sơ doanh nghiệp (người đăng hay quản trị viên phải làm gì tiếp). */
+const BLOCKED_REASONS: Record<EmployerStatus, string> = {
+  DRAFT: "người đăng chưa gửi hồ sơ xác minh doanh nghiệp, bạn chờ họ gửi",
+  PENDING: "hồ sơ doanh nghiệp đang chờ quản trị viên xác minh",
+  NEEDS_INFO: "doanh nghiệp đang được yêu cầu bổ sung hồ sơ",
+  REJECTED: "hồ sơ xác minh của doanh nghiệp đã bị từ chối",
+  VERIFIED: "",
+};
+
+const BLOCKED_ID = "posting-blocked-reason";
+
+/** Dòng báo trên đầu hộp khi tin chưa duyệt được vì doanh nghiệp chưa xác minh (nút Duyệt tin bị khoá). */
+function BlockedNotice({ item }: { item: PostingItem }) {
   const e = item.employer;
-  if (!item.acceptApplications && !e.taxCode) return null;
-  const ready = e.taxCode !== "" && e.legalName !== "";
+  return (
+    <p id={BLOCKED_ID} role="note" className="rounded-xl bg-warning/15 px-3 py-2.5 text-sm lg:col-span-2">
+      <strong className="font-semibold">Chưa duyệt được tin này:</strong> {BLOCKED_REASONS[e.status]}.{" "}
+      {e.status === "DRAFT" ? null : (
+        <Link
+          href={`/admin/doanh-nghiep?mo=${e.id}`}
+          prefetch={false}
+          className="font-medium text-primary underline underline-offset-4"
+        >
+          Mở hồ sơ doanh nghiệp
+        </Link>
+      )}
+    </p>
+  );
+}
+
+/**
+ * Khối doanh nghiệp trong cột thông tin: trạng thái xác minh và link sang hàng chờ Admin › Xác minh doanh nghiệp
+ * (đối chiếu, xác minh, yêu cầu bổ sung đều làm ở đó, không làm ở đây).
+ */
+function EmployerVerification({ item }: { item: PostingItem }) {
+  const e = item.employer;
   return (
     <div className="flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm">
       <div className="flex items-center justify-between gap-2">
         <h4 className="flex items-center gap-1.5 font-semibold">
           <Icon icon={ShieldUserIcon} size={16} /> Xác minh doanh nghiệp
         </h4>
-        <ToneBadge tone={e.verifiedAt ? "success" : "warning"}>{e.verifiedAt ? "Đã xác minh" : "Chưa xác minh"}</ToneBadge>
+        <ToneBadge tone={EMPLOYER_STATUS_TONES[e.status]}>{EMPLOYER_STATUS_LABELS[e.status]}</ToneBadge>
       </div>
       <dl className="flex flex-col gap-1.5">
         <div>
@@ -96,34 +115,26 @@ function EmployerVerification({
           <dd>{item.applications}</dd>
         </div>
       </dl>
-      {canModerate ? (
-        e.verifiedAt ? (
-          <Button type="button" variant="outline" size="sm" onClick={onUnverify}>
-            Huỷ xác minh
-          </Button>
-        ) : ready ? (
-          <Button type="button" variant="brand" size="sm" onClick={onVerify}>
-            Xác minh doanh nghiệp
-          </Button>
-        ) : (
-          <p className="text-xs text-muted-foreground">Người đăng chưa khai đủ mã số thuế và tên pháp lý.</p>
-        )
-      ) : null}
+      {e.status === "DRAFT" ? (
+        <p className="text-xs text-muted-foreground">Người đăng chưa gửi hồ sơ xác minh nên chưa có gì để mở.</p>
+      ) : (
+        <Link
+          href={`/admin/doanh-nghiep?mo=${e.id}`}
+          prefetch={false}
+          className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+        >
+          Mở hồ sơ doanh nghiệp <Icon icon={ArrowRight01Icon} size={16} />
+        </Link>
+      )}
     </div>
   );
 }
 
-function PostingDetail({
-  item,
-  canModerate,
-  onMode,
-}: {
-  item: PostingItem;
-  canModerate: boolean;
-  onMode: (mode: Mode) => void;
-}) {
+function PostingDetail({ item }: { item: PostingItem }) {
+  const blocked = item.requireVerifiedEmployer && !item.employer.verifiedAt && item.status === "PENDING";
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      {blocked ? <BlockedNotice item={item} /> : null}
       {/* Trái: nội dung tin và các cảnh báo; trên điện thoại nằm dưới khối thông tin */}
       <div className="flex min-w-0 flex-col gap-4 max-lg:order-2">
         {item.warnings.length ? (
@@ -189,12 +200,7 @@ function PostingDetail({
             </div>
           ))}
         </dl>
-        <EmployerVerification
-          item={item}
-          canModerate={canModerate}
-          onVerify={() => onMode("verify")}
-          onUnverify={() => onMode("unverify")}
-        />
+        <EmployerVerification item={item} />
         {item.publicHref ? (
           <a
             href={item.publicHref}
@@ -210,7 +216,7 @@ function PostingDetail({
   );
 }
 
-type Mode = "view" | "approve" | "reject" | "verify" | "unverify";
+type Mode = "view" | "approve" | "reject";
 
 /** Danh sách tin gọn; bấm một tin mở hộp chi tiết, duyệt / từ chối ngay trong hộp. */
 export function PostingList({ items, canModerate }: { items: PostingItem[]; canModerate: boolean }) {
@@ -253,24 +259,6 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
     } else setErrors(r.fieldErrors ?? {});
   }
 
-  /** Xác minh hoặc huỷ xác minh doanh nghiệp của tin đang xem; xong thì quay lại màn chi tiết với số liệu mới. */
-  async function submitEmployer(kind: "verify" | "unverify") {
-    if (!item) return;
-    const r = await run(() =>
-      kind === "verify"
-        ? verifyEmployerAction({
-            employerId: item.employer.id,
-            taxCode: item.employer.taxCode,
-            legalName: item.employer.legalName,
-          })
-        : unverifyEmployerAction({ employerId: item.employer.id, reason }),
-    );
-    if (r.ok) {
-      setMode("view");
-      setReason("");
-    } else setErrors(r.fieldErrors ?? {});
-  }
-
   const published = item?.status === "PUBLISHED";
   const canAct = canModerate && item !== null && (item.status === "PENDING" || item.status === "PUBLISHED");
   const rejectLabel = published ? "Gỡ tin" : "Từ chối";
@@ -287,23 +275,6 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
         </Button>
       </>
     );
-  } else if (mode === "verify" || mode === "unverify") {
-    footer = (
-      <>
-        <Button variant="outline" size="lg" onClick={() => setMode("view")} disabled={pending}>
-          <Icon icon={ArrowLeft01Icon} /> Quay lại
-        </Button>
-        <Button
-          variant={mode === "verify" ? "brand" : "destructive"}
-          size="lg"
-          className={mode === "unverify" ? "bg-destructive text-white hover:bg-destructive/90" : undefined}
-          onClick={() => submitEmployer(mode)}
-          disabled={pending}
-        >
-          {pending ? "Đang xử lý..." : mode === "verify" ? "Xác minh doanh nghiệp" : "Huỷ xác minh"}
-        </Button>
-      </>
-    );
   } else if (mode === "reject") {
     footer = (
       <>
@@ -313,7 +284,7 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
         <Button
           variant="destructive"
           size="lg"
-          className="bg-destructive text-white hover:bg-destructive/90"
+          className="bg-destructive text-white hover:bg-destructive/90 dark:text-neutral-950"
           onClick={() => submit("reject")}
           disabled={pending}
         >
@@ -333,7 +304,13 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
           </Button>
         ) : null}
         {canAct && !published ? (
-          <Button variant="brand" size="lg" onClick={() => setMode("approve")}>
+          <Button
+            variant="brand"
+            size="lg"
+            onClick={() => setMode("approve")}
+            disabled={item.requireVerifiedEmployer && !item.employer.verifiedAt}
+            aria-describedby={item.requireVerifiedEmployer && !item.employer.verifiedAt ? BLOCKED_ID : undefined}
+          >
             <Icon icon={CheckmarkCircle02Icon} /> Duyệt tin
           </Button>
         ) : null}
@@ -382,11 +359,7 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
               <span className="min-w-0 break-words">
                 {mode === "approve"
                   ? "Duyệt và hiển thị tin này?"
-                  : mode === "verify"
-                    ? "Xác minh doanh nghiệp này?"
-                    : mode === "unverify"
-                      ? "Huỷ xác minh doanh nghiệp?"
-                      : mode === "reject"
+                  : mode === "reject"
                     ? published
                       ? "Gỡ tin đang hiển thị?"
                       : "Từ chối tin này?"
@@ -413,70 +386,7 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
         }
         footer={footer}
       >
-        {item && mode === "view" ? (
-          <PostingDetail
-            item={item}
-            canModerate={canModerate}
-            onMode={(m) => {
-              setReason("");
-              setErrors({});
-              setMode(m);
-            }}
-          />
-        ) : null}
-
-        {item && mode === "verify" ? (
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              Chỉ doanh nghiệp đã xác minh mới nhận và xem được hồ sơ ứng viên (CV chứa dữ liệu cá nhân). Bạn đối chiếu hai
-              thông tin dưới đây với đăng ký kinh doanh trên{" "}
-              <a
-                href="https://dangkykinhdoanh.gov.vn"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-primary hover:underline"
-              >
-                Cổng thông tin quốc gia về đăng ký doanh nghiệp
-              </a>
-              , và xem website công ty có khớp tên không.
-            </p>
-            <dl className="flex flex-col gap-2 rounded-xl bg-muted px-3 py-2.5 text-sm">
-              <div>
-                <dt className="text-xs text-muted-foreground">Mã số thuế</dt>
-                <dd className="font-mono">{item.employer.taxCode}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Tên pháp lý</dt>
-                <dd className="break-words">{item.employer.legalName}</dd>
-              </div>
-            </dl>
-            <p className="text-sm text-muted-foreground">
-              Người đăng đổi mã số thuế hoặc tên pháp lý sau này thì xác minh tự mất hiệu lực và phải làm lại.
-            </p>
-          </div>
-        ) : null}
-
-        {item && mode === "unverify" ? (
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              Doanh nghiệp sẽ không còn mở được hồ sơ ứng viên và tin không nhận hồ sơ mới qua sharejob.vn. Hiện có{" "}
-              {item.applications} hồ sơ còn hiệu lực. Lý do được ghi vào nhật ký kiểm toán.
-            </p>
-            <TextAreaField
-              id={`unverify-${item.id}`}
-              label="Lý do"
-              rows={3}
-              maxLength={300}
-              placeholder="Ví dụ: Mã số thuế không khớp tên công ty."
-              value={reason}
-              error={errors.reason}
-              onChange={(e) => {
-                setReason(e.target.value);
-                setErrors({});
-              }}
-            />
-          </div>
-        ) : null}
+        {item && mode === "view" ? <PostingDetail item={item} /> : null}
 
         {item && mode === "approve" ? (
           <div className="flex flex-col gap-4">

@@ -15,6 +15,8 @@ const ALLOWED = [
   /^\/app\/ung-tuyen$/,
   // Nút đăng ký ở hai trang giới thiệu doanh nghiệp và cộng tác viên
   /^\/app\/(doanh-nghiep|cong-tac-vien)$/,
+  // Link trong email báo kết quả xác minh doanh nghiệp (src/server/employer/notify.ts)
+  /^\/app\/doanh-nghiep\/xac-minh\/[a-z0-9]{10,40}$/,
 ];
 
 export function safeResumePath(path: string | null | undefined): string | null {

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   ArrowRight01Icon,
@@ -16,6 +17,7 @@ import { redirect } from "next/navigation";
 import { preferredHome } from "@/lib/account-role";
 import { requireUser } from "@/server/auth/session";
 import { getSetting } from "@/server/settings";
+import { SurveyReminder } from "@/components/survey/survey-reminder";
 import { JdForm } from "./_components/jd-form";
 import { CvStatusBadge, cvHref } from "./_components/cv-status";
 
@@ -80,6 +82,9 @@ export default async function CandidateHome() {
           </PrimaryLink>
         }
       />
+      <Suspense fallback={null}>
+        <SurveyReminder userId={viewer.id} role="CANDIDATE" hasRole={viewer.roles.includes("CANDIDATE")} />
+      </Suspense>
       {doneCount < steps.length ? (
         <section
           aria-labelledby="getting-started"
