@@ -10,6 +10,8 @@ export type AudienceLink = {
   label: string;
   /** Mục chỉ có khi Admin bật hiển thị phí và hoa hồng */
   needsFees?: boolean;
+  /** Mục chỉ có khi Admin bật map.showInNav (ẩn tạm cho tới khi có nhiều việc) */
+  needsMap?: boolean;
 };
 
 export const AUDIENCES: ReadonlyArray<{
@@ -17,23 +19,27 @@ export const AUDIENCES: ReadonlyArray<{
   label: string;
   /** Trang đầu của khu */
   href: string;
+  /** false = không có tab ở nút chuyển khu trên đầu trang (khu vẫn có trang riêng và link ở chân trang) */
+  inSwitch: boolean;
   nav: readonly AudienceLink[];
 }> = [
   {
     key: "candidate",
     label: "Ứng viên",
     href: "/",
+    inSwitch: true,
     nav: [
       { href: "/viec-lam", label: "Việc làm" },
-      { href: "/ban-do-viec-lam", label: "Bản đồ việc làm" },
+      { href: "/ban-do-viec-lam", label: "Bản đồ việc làm", needsMap: true },
       { href: "/cv-ai", label: "Tạo CV AI" },
       { href: "/cam-nang", label: "Cẩm nang" },
     ],
   },
   {
     key: "employer",
-    label: "Doanh nghiệp",
+    label: "Nhà tuyển dụng",
     href: "/nha-tuyen-dung",
+    inSwitch: true,
     nav: [
       { href: "/nha-tuyen-dung#cach-hoat-dong", label: "Cách hoạt động" },
       { href: "/nha-tuyen-dung#bang-phi", label: "Dịch vụ và phí", needsFees: true },
@@ -44,6 +50,7 @@ export const AUDIENCES: ReadonlyArray<{
     key: "recruiter",
     label: "Cộng tác viên",
     href: "/cong-tac-vien",
+    inSwitch: false,
     nav: [
       { href: "/cong-tac-vien#cach-lam", label: "Cách làm" },
       { href: "/cong-tac-vien#hoa-hong", label: "Hoa hồng", needsFees: true },

@@ -4,6 +4,7 @@
  * Khi có bảng tin tuyển dụng thật (Prisma + màn hình Admin/nhà tuyển dụng), thay phần đọc dữ liệu trong
  * `src/server/jobboard/index.ts` và xoá file này. Tỉnh/thành và ngành vẫn lấy từ danh mục thật trong DB.
  */
+import { linesToBlocks } from "@/lib/rich-text";
 import { slugify } from "@/lib/utils";
 import type { FieldOption, Job, JobCompany, JobLevel, JobType, ProvinceOption } from "@/lib/jobboard";
 import { PROVINCE_GEO } from "@/lib/vn-geo";
@@ -1054,9 +1055,9 @@ export function buildSampleJobs(catalog: { provinces: ProvinceOption[]; fields: 
       deadline: deadline.toISOString(),
       featured: random() < 0.1,
       urgent: random() < 0.08,
-      description,
-      requirements,
-      benefits: sample(BENEFITS, 4 + Math.floor(random() * 2)),
+      description: linesToBlocks(description),
+      requirements: linesToBlocks(requirements),
+      benefits: linesToBlocks(sample(BENEFITS, 4 + Math.floor(random() * 2))),
       workingTime: type === "part-time" ? "Linh hoạt, tối thiểu 20 giờ mỗi tuần" : pick(WORKING_TIMES),
       acceptApplications: false,
     });

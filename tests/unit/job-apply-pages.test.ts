@@ -39,7 +39,7 @@ import { APPLICATION_DOCS_OUTDATED_MESSAGE, APPLICATION_WITHDRAW_NOTE } from "@/
 
 const html = async (page: Promise<ReactElement>) => renderToStaticMarkup(await page);
 const FUTURE = new Date(Date.now() + 10 * 86_400_000);
-const jobs = (applicationsEnabled: boolean) => ({ applicationsEnabled, retentionDays: 180 });
+const jobs = () => ({ retentionDays: 180 });
 const target = (patch: Record<string, unknown> = {}) => ({
   id: "post1",
   slug: "ke-toan-abc12345",
@@ -71,7 +71,7 @@ const application = (patch: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireUser.mockResolvedValue({ id: "u1" });
-  mocks.getSetting.mockResolvedValue(jobs(true));
+  mocks.getSetting.mockResolvedValue(jobs());
   mocks.redirect.mockImplementation((to: string) => {
     throw new Error(`REDIRECT ${to}`);
   });
@@ -93,22 +93,15 @@ beforeEach(() => {
 });
 
 describe("trang Việc đã ứng tuyển", () => {
-  it("chưa mở tính năng và chưa có hồ sơ: về trang chủ ứng viên", async () => {
-    mocks.getSetting.mockResolvedValue(jobs(false));
-    await expect(html(MyApplicationsPage())).rejects.toThrow("REDIRECT /app");
-  });
-
-  it("đang mở và chưa có hồ sơ: trạng thái trống có nút xem việc làm", async () => {
+  it("chưa có hồ sơ: trạng thái trống có nút xem việc làm", async () => {
     const out = await html(MyApplicationsPage());
     expect(out).toContain("Bạn chưa nộp hồ sơ nào");
     expect(out).toContain('href="/viec-lam"');
   });
 
-  it("công tắc đã tắt nhưng còn hồ sơ: vẫn xem và rút được, có ghi chú", async () => {
-    mocks.getSetting.mockResolvedValue(jobs(false));
+  it("hồ sơ đã nộp còn hiệu lực: rút được, không có nút Nộp lại", async () => {
     mocks.listOwnApplications.mockResolvedValue([application()]);
     const out = await html(MyApplicationsPage());
-    expect(out).toContain("tạm ngừng nhận hồ sơ mới");
     expect(out).toContain("Rút hồ sơ");
     expect(out).not.toContain("Nộp lại");
   });
@@ -207,17 +200,14 @@ describe("trang nộp hồ sơ", () => {
   });
 
   it.each([
-    ["công tắc tổng tắt", jobs(false), target(), "chưa nhận hồ sơ trực tuyến"],
     [
-      "doanh nghiệp không nhận hồ sơ qua sharejob.vn",
-      jobs(true),
+      "tin chưa nhận hồ sơ qua sharejob.vn (tin cũ)",
       target({ acceptApplications: false }),
-      "không nhận hồ sơ qua sharejob.vn",
+      "chưa nhận hồ sơ trên sharejob.vn",
     ],
-    ["tin của chính mình", jobs(true), target({ ownerId: "u1" }), "do chính bạn đăng"],
-    ["tin hết hạn", jobs(true), target({ deadline: new Date(Date.now() - 1000) }), "hết hạn nộp hồ sơ"],
-  ])("%s: báo lý do, không hiện form", async (_name, cfg, t, message) => {
-    mocks.getSetting.mockResolvedValue(cfg);
+    ["tin của chính mình", target({ ownerId: "u1" }), "do chính bạn đăng"],
+    ["tin hết hạn", target({ deadline: new Date(Date.now() - 1000) }), "hết hạn nộp hồ sơ"],
+  ])("%s: báo lý do, không hiện form", async (_name, t, message) => {
     mocks.getApplyTarget.mockResolvedValue(t);
     const out = await render();
     expect(out).toContain("Chưa nộp hồ sơ được");

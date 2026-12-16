@@ -1,8 +1,8 @@
 /** Chuyển bản ghi JobPosting sang kiểu dữ liệu mà trang việc làm và form sử dụng. Không chạm DB. */
 import type { Employer, JobPosting } from "@prisma/client";
-import { decryptOptional } from "@/lib/crypto";
 import { jobLogoUrl } from "@/lib/job-logo";
-import { splitLines, type JobPostingForm } from "@/lib/job-posting";
+import type { JobPostingForm } from "@/lib/job-posting";
+import { parseRichText } from "@/lib/rich-text";
 import {
   JOB_LEVELS,
   JOB_TYPES,
@@ -16,7 +16,9 @@ import {
 import { importedLogo } from "@/server/jobboard/imported";
 
 export type PostingRow = JobPosting & {
-  employer: Pick<Employer, "slug" | "name" | "taxCode" | "legalName" | "verifiedAt">;
+  // businessType chỉ cần ở form sửa tin; nơi chỉ đọc để hiển thị không phải lấy
+  employer: Pick<Employer, "slug" | "name" | "taxCode" | "legalName" | "verifiedAt"> &
+    Partial<Pick<Employer, "businessType">>;
 };
 
 /** Tin của chính người đăng (trang quản lý tin): kèm mã và trạng thái xác minh của doanh nghiệp để dẫn tới đúng hồ sơ. */
@@ -66,12 +68,11 @@ export function postingToJob(
     deadline: p.deadline.toISOString(),
     featured: false,
     urgent: false,
-    description: splitLines(p.description),
-    requirements: splitLines(p.requirements),
-    benefits: splitLines(p.benefits),
+    description: parseRichText(p.description),
+    requirements: parseRichText(p.requirements),
+    benefits: parseRichText(p.benefits),
     workingTime: p.workingTime,
     address: p.address,
-    apply: { email: decryptOptional(p.applyEmailEnc), url: p.applyUrl },
     // Chỉ doanh nghiệp đã được xác minh mới nhận hồ sơ qua sharejob.vn (cùng điều kiện với `canApply`)
     acceptApplications: p.acceptApplications && p.employer.verifiedAt !== null,
   };
@@ -100,13 +101,11 @@ export function postingToForm(p: PostingRow): JobPostingForm {
     workingTime: p.workingTime,
     skills: p.skills.join(", "),
     sourceUrl: p.sourceUrl,
-    applyEmail: decryptOptional(p.applyEmailEnc) ?? "",
-    applyUrl: p.applyUrl ?? "",
-    acceptApplications: p.acceptApplications,
     // Mỗi lần gửi tin phải xác nhận lại cam kết (như ô xác nhận quyền đăng tin)
     receiverDuty: false,
     taxCode: p.employer.taxCode ?? "",
     legalName: p.employer.legalName ?? "",
+    businessType: p.employer.businessType ?? "COMPANY",
     confirmed: false,
     publicConsent: false,
   };

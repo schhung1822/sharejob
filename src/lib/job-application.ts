@@ -157,33 +157,26 @@ export const APPLICATION_AI_NOTE =
 export const APPLICATION_WITHDRAW_NOTE =
   "Bản CV đã gửi bị xoá khỏi sharejob.vn ngay, nhưng không thu hồi được bản nhà tuyển dụng đã tải về hoặc lưu riêng. Bản sao lưu của chúng tôi hết hạn theo Chính sách bảo mật mục 7.";
 
-/** Câu trả lời FAQ ở /cv-ai: phụ thuộc công tắc jobs.applicationsEnabled. */
-export function cvSharingFaqAnswer(applicationsEnabled: boolean): string {
-  return applicationsEnabled
-    ? "Không tự động. CV nằm trong tài khoản của bạn. Chỉ khi bạn bấm nộp hồ sơ ở một tin cho phép ứng tuyển trên sharejob.vn, bản PDF của CV bạn chọn mới được cho nhà tuyển dụng của tin đó xem và tải về. Bạn rút hồ sơ khỏi sharejob.vn được bất cứ lúc nào; bản nhà tuyển dụng đã tải về hoặc lưu riêng thì chúng tôi không thu hồi được. Bạn cũng có thể tải PDF và tự gửi cho nơi bạn muốn."
-    : "Không. CV chỉ nằm trong tài khoản của bạn. Bạn tải PDF và tự gửi cho nơi bạn muốn ứng tuyển.";
-}
+/** Câu trả lời FAQ ở /cv-ai: CV chỉ được chuyển khi chính ứng viên bấm nộp. */
+export const CV_SHARING_FAQ_ANSWER =
+  "Không tự động. CV nằm trong tài khoản của bạn. Chỉ khi bạn bấm nộp hồ sơ ở một tin trên sharejob.vn, bản PDF của CV bạn chọn mới được cho nhà tuyển dụng của tin đó xem và tải về. Bạn rút hồ sơ khỏi sharejob.vn được bất cứ lúc nào; bản nhà tuyển dụng đã tải về hoặc lưu riêng thì chúng tôi không thu hồi được. Bạn cũng có thể tải PDF về máy.";
 
-/** Câu trả lời FAQ "Tôi ứng tuyển bằng cách nào?" ở trang chủ: phụ thuộc công tắc jobs.applicationsEnabled. */
-export function applyFaqAnswer(applicationsEnabled: boolean): string {
-  return applicationsEnabled
-    ? 'Mở tin bạn quan tâm. Tin cho phép ứng tuyển trên sharejob.vn có nút "Ứng tuyển qua sharejob.vn", bên cạnh email hoặc đường dẫn nhà tuyển dụng công bố. CV chỉ được chuyển khi chính bạn bấm nộp.'
-    : "Mở tin bạn quan tâm, xem phần cách ứng tuyển rồi gửi CV tới email hoặc đường dẫn nhà tuyển dụng công bố. Chúng tôi không tự gửi hồ sơ của bạn cho ai.";
-}
+/** Câu trả lời FAQ "Tôi ứng tuyển bằng cách nào?" ở trang chủ. */
+export const APPLY_FAQ_ANSWER =
+  'Mở tin bạn quan tâm, bấm "Ứng tuyển qua sharejob.vn", chọn một CV bạn đã tạo rồi nộp. sharejob.vn chuyển hồ sơ tới nhà tuyển dụng của tin; bạn theo dõi trạng thái và rút hồ sơ ở mục Việc đã ứng tuyển. CV chỉ được chuyển khi chính bạn bấm nộp.';
 
 /** Trạng thái các ô trên form nộp hồ sơ. */
 export type ApplyForm = { cvId: string; message: string; consentShare: boolean };
 
 export type ApplyBlockReason =
-  "disabled" | "not-published" | "expired" | "not-accepting" | "employer-unverified" | "owner-inactive" | "own-posting";
+  "not-published" | "expired" | "not-accepting" | "employer-unverified" | "owner-inactive" | "own-posting";
 
 export const APPLY_BLOCK_MESSAGES: Record<ApplyBlockReason, string> = {
-  disabled: "Hiện sharejob.vn chưa nhận hồ sơ trực tuyến. Bạn xem cách ứng tuyển ngay trên tin nhé.",
   "not-published": "Tin này không còn hiển thị nên không nhận hồ sơ.",
   expired: "Tin này đã hết hạn nộp hồ sơ.",
-  "not-accepting": "Tin này không nhận hồ sơ qua sharejob.vn. Bạn xem cách ứng tuyển ngay trên tin nhé.",
+  "not-accepting": "Tin này chưa nhận hồ sơ trên sharejob.vn. Bạn xem thêm các việc khác nhé.",
   "employer-unverified":
-    "Doanh nghiệp này chưa được sharejob.vn xác minh nên tin chưa nhận hồ sơ qua sharejob.vn. Bạn xem cách ứng tuyển ngay trên tin nhé.",
+    "Doanh nghiệp này chưa được sharejob.vn xác minh nên tin chưa nhận hồ sơ. Bạn xem thêm các việc khác nhé.",
   "owner-inactive": "Tin này tạm thời không nhận hồ sơ.",
   "own-posting": "Đây là tin do chính bạn đăng nên bạn không nộp hồ sơ cho tin này được.",
 };
@@ -192,12 +185,10 @@ export type ApplyCheck = { ok: true } | { ok: false; reason: ApplyBlockReason; m
 
 /**
  * Tin này có nhận hồ sơ của người này lúc này không? Mọi nơi (trang nộp, action, nút trên tin) dùng chung một luật.
- * Thứ tự kiểm tra: công tắc tổng → tin đang hiển thị → còn hạn → doanh nghiệp bật nhận hồ sơ → doanh nghiệp đã được
+ * Thứ tự kiểm tra: tin đang hiển thị → còn hạn → tin nhận hồ sơ qua sharejob.vn → doanh nghiệp đã được
  * quản trị viên xác minh → tài khoản đăng tin còn hoạt động → không phải tin của chính mình.
  */
 export function canApply(input: {
-  /** Cài đặt jobs.applicationsEnabled */
-  enabled: boolean;
   posting: { status: string; deadline: Date | null; acceptApplications: boolean };
   /** Doanh nghiệp đăng tin đã được quản trị viên xác minh (Employer.verifiedAt khác null) */
   employerVerified: boolean;
@@ -213,7 +204,6 @@ export function canApply(input: {
   });
   const now = input.now ?? new Date();
   const { posting } = input;
-  if (!input.enabled) return block("disabled");
   if (posting.status !== "PUBLISHED" || !posting.deadline) return block("not-published");
   if (posting.deadline.getTime() <= now.getTime()) return block("expired");
   if (!posting.acceptApplications) return block("not-accepting");
@@ -331,7 +321,7 @@ const NOTE_FORBIDDEN_RULES = new Set([
 export function checkStatusNote(text: string): string | null {
   if (containsIdNumber(text)) return ID_NUMBER_MESSAGE;
   if (LINK.test(text.replace(EMAIL, " "))) return STATUS_NOTE_LINK_MESSAGE;
-  const hit = findPostingWarnings({ title: "", requirements: text, description: "", benefits: "" }).find((w) =>
+  const hit = findPostingWarnings({ title: text, requirements: "", description: "", benefits: "" }).find((w) =>
     NOTE_FORBIDDEN_RULES.has(w.key),
   );
   return hit

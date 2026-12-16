@@ -3,12 +3,19 @@ import { db } from "@/lib/db";
 import { decrypt, decryptJson, decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { getViewer } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
+import { maskIdNumber } from "@/lib/identity-id";
 import { readContact } from "@/server/employer/repo";
 import { audit } from "@/server/audit";
 import { createDsr } from "@/server/privacy/dsr";
 import { exportSurveys } from "@/server/survey/repo";
 
 export const dynamic = "force-dynamic";
+
+/** Số CCCD đã che (3 chữ số cuối): bản tải về không nên chứa số đầy đủ, vì tệp dễ bị sao chép hay lộ qua phiên bị chiếm. */
+function maskedId(enc: string | null): string | null {
+  const digits = decryptOptional(enc);
+  return digits ? maskIdNumber(digits) : null;
+}
 
 /** Tải toàn bộ dữ liệu cá nhân (JSON) - quyền được cung cấp dữ liệu. */
 export async function GET() {
@@ -33,6 +40,7 @@ export async function GET() {
     employers,
     applications,
     surveys,
+    collaboratorIdentity,
   ] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } }, roles: true } }),
     getProfile(viewer.id),
@@ -151,6 +159,7 @@ export async function GET() {
     }),
     // Câu trả lời khảo sát theo vai trò
     exportSurveys(viewer.id),
+    db.collaboratorIdentity.findUnique({ where: { userId: viewer.id } }),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
 
@@ -169,6 +178,16 @@ export async function GET() {
       roles: user.roles.map((r) => ({ role: r.role, since: r.createdAt })),
       activeRole: user.activeRole,
     },
+    collaboratorIdentity: collaboratorIdentity
+      ? {
+          note: "Họ tên và số CCCD bạn nhập ở bước xác minh danh tính cộng tác viên. Số CCCD chỉ hiện 3 chữ số cuối trong tệp này (tệp tải về dễ bị sao chép); bạn xem số đầy đủ ngay trên trang xác minh danh tính. Hệ thống còn giữ một mã băm một chiều của số này để phát hiện một số dùng cho nhiều tài khoản; mã này mất khi bạn xoá thông tin.",
+          fullName: decryptOptional(collaboratorIdentity.fullNameEnc),
+          idNumberMasked: maskedId(collaboratorIdentity.idNumberEnc),
+          status: collaboratorIdentity.status,
+          submittedAt: collaboratorIdentity.submittedAt,
+          checkedAt: collaboratorIdentity.checkedAt,
+        }
+      : null,
     surveys: {
       note: "Câu trả lời khảo sát theo vai trò (câu hỏi và đáp án bằng chữ). Đường dẫn hồ sơ nghề nghiệp được giải mã cho bạn.",
       responses: surveys,
@@ -292,8 +311,16 @@ export async function GET() {
         verifiedAt: e.verifiedAt,
         verifyMethod: e.verifyMethod,
         noteFromSharejob: e.verifyNote,
+        businessType: e.businessType,
         taxCode: e.taxCode,
         legalName: e.legalName,
+        // Hộ kinh doanh: số CCCD của chủ hộ nếu còn đang lưu chờ đối chiếu (chỉ 3 chữ số cuối); sau khi xử lý chỉ còn dấu vết
+        // đối chiếu và mã băm một chiều (không đọc ngược được số) dùng để phát hiện một số dùng cho nhiều hồ sơ
+        householdIdNumberMasked: maskedId(e.idNumberEnc),
+        householdIdHashHeld: e.idHash !== null,
+        householdIdExpiresAt: e.idExpiresAt,
+        householdIdSubmittedAt: e.idSubmittedAt,
+        householdIdCheckedAt: e.idCheckedAt,
         headquartersAddress: decryptOptional(e.hqAddressEnc),
         website: e.website,
         field: e.fieldSlug,

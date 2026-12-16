@@ -1,9 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { IDENTITY_MIN_DOC_VERSION } from "@/lib/identity-id";
+import { PHONE_VERIFY_MIN_DOC_VERSION } from "@/lib/phone-verify";
 import { cn } from "@/lib/utils";
 import { saveSettings } from "@/server/admin/settings";
 import { TextAreaField, TextField, useAction } from "../_components/client";
@@ -16,6 +19,35 @@ type FieldDef = {
   hint?: string;
 };
 type GroupDef = { id: string; title: string; description: string; fields: FieldDef[] };
+
+/** Điều kiện để bước xác minh số điện thoại mở thật với người dùng (tính ở máy chủ, xem trang Cài đặt). */
+export type PhoneChecks = {
+  /** problem = lý do tiếng Việt khi chưa gửi được mã, null = dùng được */
+  template: { id: string | null; problem: string | null };
+  /** Phiên bản Chính sách bảo mật đang công bố (null = chưa công bố bản nào) và đã đủ mới chưa */
+  privacyVersion: string | null;
+  privacyOk: boolean;
+  /** Tên pháp nhân đã điền thật (câu đồng ý nêu tên này, mã băm của câu được lưu làm bằng chứng) */
+  companyOk: boolean;
+  /** Kết quả của cổng thật ở máy chủ (công tắc + chính sách + mẫu ZNS), để huy hiệu không nói khác thực tế */
+  open: boolean;
+  /** Môi trường thử nghiệm: thiếu mẫu ZNS hay tên pháp nhân nhưng cổng vẫn mở (mã in ra console máy chủ) */
+  devFallback: boolean;
+};
+
+/** Điều kiện để hai bước nhập số CCCD (hộ kinh doanh, cộng tác viên) mở thật với người dùng (tính ở máy chủ). */
+export type IdentityChecks = {
+  privacyVersion: string | null;
+  privacyOk: boolean;
+  termsVersion: string | null;
+  termsOk: boolean;
+  companyOk: boolean;
+  /** Môi trường thử nghiệm: chưa điền tên pháp nhân nhưng cổng vẫn mở (dùng tên bản thử) */
+  devFallback: boolean;
+  /** Kết quả của cổng thật ở máy chủ (công tắc + văn bản + tên pháp nhân) */
+  householdOpen: boolean;
+  collaboratorOpen: boolean;
+};
 
 const GROUPS: GroupDef[] = [
   {
@@ -123,6 +155,12 @@ const GROUPS: GroupDef[] = [
         hint: "Bắt buộc. Các phần cách nhau bằng dấu · ; muốn có liên kết thì viết [© Tên](https://...).",
       },
       {
+        key: "showInNav",
+        label: "Hiện mục Bản đồ việc làm trên menu",
+        hint: "Tắt = mục này ẩn khỏi menu đầu trang và chân trang (trang bản đồ vẫn mở được bằng đường dẫn). Bật khi đã có nhiều việc.",
+        type: "bool",
+      },
+      {
         key: "askBeforeLoad",
         label: "Hỏi trước khi tải bản đồ đường phố",
         hint: "Khi bật, trang chủ mở bản đồ Cả nước; bản đồ đường phố chỉ tải sau khi người xem bấm nút. Nên bật nếu ảnh nền tải thẳng từ nhà cung cấp ở nước ngoài.",
@@ -168,12 +206,6 @@ const GROUPS: GroupDef[] = [
         type: "bool",
       },
       {
-        key: "applicationsEnabled",
-        label: "Cho ứng viên ứng tuyển qua sharejob.vn",
-        hint: 'Công tắc tổng: khi bật, tin đăng có ô "Nhận hồ sơ qua sharejob.vn" và ứng viên nộp CV ngay trên tin. Phải để TẮT cho tới khi doanh nghiệp có chỗ xem hồ sơ trên sharejob.vn (giai đoạn 2) và Điều khoản, Chính sách bảo mật đã nêu việc chia sẻ CV cho nhà tuyển dụng. Ứng viên đã nộp vẫn xem và rút được hồ sơ khi công tắc tắt.',
-        type: "bool",
-      },
-      {
         key: "applicationMaxPerDay",
         label: "Số hồ sơ ứng viên được nộp mỗi ngày",
         type: "number",
@@ -212,6 +244,11 @@ const GROUPS: GroupDef[] = [
       "Số liệu trên trang Dành cho doanh nghiệp và Dành cho cộng tác viên. Đây là mức dự kiến để hiển thị, hệ thống chưa tính tiền.",
     fields: [
       { key: "showFees", label: "Hiện bảng phí và tỷ lệ hoa hồng", type: "bool" },
+      {
+        key: "trialUrl",
+        label: 'Nút "Đăng ký dùng thử tuyển hộ": link Zalo',
+        hint: "Đường dẫn bắt đầu bằng https://, VD https://zalo.me/... Để trống = nút mở email gửi tới email công ty với nội dung điền sẵn. Trang web không lưu thông tin người bấm.",
+      },
       { key: "proFeeMonthsMin", label: "Chuyên viên, quản lý: phí thấp nhất (tháng lương)", type: "number" },
       { key: "proFeeMonthsMax", label: "Chuyên viên, quản lý: phí cao nhất (tháng lương)", type: "number" },
       { key: "proFeeMinMillion", label: "Chuyên viên, quản lý: phí tối thiểu (triệu)", type: "number" },
@@ -271,6 +308,58 @@ const GROUPS: GroupDef[] = [
     ],
   },
   {
+    id: "accountVerification",
+    title: "Xác minh số điện thoại",
+    description:
+      "Mã gửi qua Zalo, cho ứng viên và cộng tác viên. Kết nối AI có luồng xác minh riêng ở mục MCP; xác minh doanh nghiệp là mục riêng ở menu Tuyển dụng.",
+    fields: [
+      {
+        key: "phoneEnabled",
+        label: "Mở xác minh số điện thoại",
+        type: "bool",
+        hint: "Mặc định tắt. Chỉ mở thật khi mẫu ZNS phone_otp đã được Zalo duyệt và Chính sách bảo mật đã công bố đủ mới (xem danh sách kiểm tra bên dưới).",
+      },
+      {
+        key: "dailyOtpBudget",
+        label: "Trần số mã gửi trong 24 giờ (toàn hệ thống)",
+        type: "number",
+        hint: "Từ 10 đến 100.000. Đủ trần thì ngừng gửi mã xác minh tài khoản tới hết 24 giờ, để không bị lợi dụng đốt phí ZNS.",
+      },
+    ],
+  },
+  {
+    id: "identity",
+    title: "Xác minh danh tính",
+    description:
+      "Hai bước nhập số CCCD (căn cước công dân), mặc định đóng: xác minh hộ kinh doanh và danh tính cộng tác viên. Số được mã hoá, chỉ Chủ sở hữu xem được và mỗi lần xem ghi nhật ký.",
+    fields: [
+      {
+        key: "householdEnabled",
+        label: "Mở xác minh hộ kinh doanh bằng CCCD",
+        type: "bool",
+        hint: "Mặc định tắt. Chỉ mở thật khi Điều khoản và Chính sách bảo mật đã công bố từ bản nêu việc này (xem danh sách kiểm tra bên dưới).",
+      },
+      {
+        key: "householdMaxDays",
+        label: "Số ngày tối đa lưu số CCCD chờ xử lý",
+        type: "number",
+        hint: "Từ 1 đến 90. Số bị xoá ngay khi Chủ sở hữu xử lý hồ sơ, hoặc sau số ngày này nếu chưa xử lý. Câu đồng ý và Chính sách bảo mật lấy đúng số này.",
+      },
+      {
+        key: "collaboratorEnabled",
+        label: "Mở bước nhập danh tính cộng tác viên",
+        type: "bool",
+        hint: "Mặc định tắt. Chỉ bật khi chương trình cộng tác viên đã có chi trả và cần đối chiếu danh tính trước khi trả.",
+      },
+      {
+        key: "collaboratorMaxMonths",
+        label: "Số tháng tối đa lưu danh tính cộng tác viên",
+        type: "number",
+        hint: "Từ 1 đến 60. Quá hạn kể từ lúc cộng tác viên nhập thì họ tên và số CCCD tự xoá. Câu đồng ý và Chính sách bảo mật lấy đúng số này.",
+      },
+    ],
+  },
+  {
     id: "features",
     title: "Tính năng",
     description: "Bật tắt nhanh khi bảo trì.",
@@ -283,7 +372,17 @@ const GROUPS: GroupDef[] = [
 
 type Values = Record<string, Record<string, unknown>>;
 
-export function SettingsForm({ initial, queue }: { initial: Values; queue: Record<string, unknown> }) {
+export function SettingsForm({
+  initial,
+  queue,
+  phoneChecks,
+  identityChecks,
+}: {
+  initial: Values;
+  queue: Record<string, unknown>;
+  phoneChecks: PhoneChecks;
+  identityChecks: IdentityChecks;
+}) {
   const [active, setActive] = React.useState(GROUPS[0].id);
   const group = GROUPS.find((g) => g.id === active)!;
   return (
@@ -306,6 +405,12 @@ export function SettingsForm({ initial, queue }: { initial: Values; queue: Recor
       </nav>
       <div className="flex flex-col gap-6">
         <GroupForm key={group.id} group={group} initial={initial[group.id] ?? {}} />
+        {group.id === "accountVerification" ? (
+          <PhoneChecklist checks={phoneChecks} onOpenCompany={() => setActive("company")} />
+        ) : null}
+        {group.id === "identity" ? (
+          <IdentityChecklist checks={identityChecks} onOpenCompany={() => setActive("company")} />
+        ) : null}
         {group.id === "features" ? (
           <section className="rounded-2xl border bg-card p-5 text-sm">
             <p className="font-semibold">Hàng đợi xử lý</p>
@@ -420,5 +525,157 @@ function GroupForm({ group, initial }: { group: GroupDef; initial: Record<string
         ) : null}
       </div>
     </form>
+  );
+}
+
+/** Danh sách kiểm tra cho hai công tắc nhập số CCCD: công tắc bật mà thiếu điều kiện thì bước đó vẫn đóng. */
+function IdentityChecklist({ checks, onOpenCompany }: { checks: IdentityChecks; onOpenCompany: () => void }) {
+  const docRow = (title: string, ok: boolean, version: string | null) => (
+    <li className="flex flex-wrap items-center justify-between gap-2">
+      <span className="flex min-w-0 flex-1 basis-64 flex-col">
+        <span className="font-medium">
+          {title} đã công bố từ {IDENTITY_MIN_DOC_VERSION}
+        </span>
+        <span className="text-muted-foreground">
+          {version ? `Bản đang công bố: ${version}.` : `Chưa công bố bản ${title} nào.`} Bản này nêu việc thu số CCCD
+          (mục đích, căn cứ đồng ý, người xem, thời hạn lưu); chưa có thì không nhận số.
+        </span>
+      </span>
+      <span className="flex items-center gap-2">
+        <ToneBadge tone={ok ? "success" : "danger"}>
+          {ok ? "Đã công bố" : version ? "Chưa đủ mới" : "Chưa công bố"}
+        </ToneBadge>
+        {ok ? null : (
+          <Button asChild variant="outline" size="sm">
+            <Link href="/admin/chinh-sach">Mở Chính sách</Link>
+          </Button>
+        )}
+      </span>
+    </li>
+  );
+  return (
+    <section className="rounded-2xl border bg-card p-5 text-sm" aria-labelledby="identity-checks-title">
+      <h2 id="identity-checks-title" className="font-semibold">
+        Điều kiện để mở
+      </h2>
+      <ul className="mt-3 flex flex-col gap-3">
+        <li className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex min-w-0 flex-1 basis-64 flex-col">
+            <span className="font-medium">Tên pháp nhân đã điền</span>
+            <span className="text-muted-foreground">
+              Câu đồng ý nêu tên bên xử lý số CCCD, và mã băm của đúng câu đó được lưu làm bằng chứng nên không được để
+              chữ giữ chỗ.
+            </span>
+          </span>
+          <span className="flex items-center gap-2">
+            <ToneBadge tone={checks.companyOk ? "success" : checks.devFallback ? "warning" : "danger"}>
+              {checks.companyOk ? "Đã điền" : checks.devFallback ? "Dùng bản thử" : "Chưa điền"}
+            </ToneBadge>
+            {checks.companyOk ? null : (
+              <Button type="button" variant="outline" size="sm" onClick={onOpenCompany}>
+                Mở Thông tin pháp nhân
+              </Button>
+            )}
+          </span>
+        </li>
+        {docRow("Điều khoản dịch vụ", checks.termsOk, checks.termsVersion)}
+        {docRow("Chính sách bảo mật", checks.privacyOk, checks.privacyVersion)}
+        <li className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium">Hộ kinh doanh (số CCCD của chủ hộ)</span>
+          <ToneBadge tone={checks.householdOpen ? "success" : "warning"}>
+            {checks.householdOpen ? "Đang mở với người dùng" : "Đang đóng với người dùng"}
+          </ToneBadge>
+        </li>
+        <li className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium">Danh tính cộng tác viên</span>
+          <ToneBadge tone={checks.collaboratorOpen ? "success" : "warning"}>
+            {checks.collaboratorOpen ? "Đang mở với người dùng" : "Đang đóng với người dùng"}
+          </ToneBadge>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+/** Danh sách kiểm tra cho công tắc xác minh số điện thoại: công tắc bật mà thiếu điều kiện thì bước này vẫn đóng. */
+function PhoneChecklist({ checks, onOpenCompany }: { checks: PhoneChecks; onOpenCompany: () => void }) {
+  const templateReady = checks.template.problem === null;
+  const open = checks.open;
+  return (
+    <section className="rounded-2xl border bg-card p-5 text-sm" aria-labelledby="phone-checks-title">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="phone-checks-title" className="font-semibold">
+          Điều kiện để mở
+        </h2>
+        <ToneBadge tone={open ? "success" : "warning"}>
+          {open ? "Đang mở với người dùng" : "Đang đóng với người dùng"}
+        </ToneBadge>
+      </div>
+      <ul className="mt-3 flex flex-col gap-3">
+        <li className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex min-w-0 flex-1 basis-64 flex-col">
+            <span className="font-medium">Tên pháp nhân đã điền</span>
+            <span className="text-muted-foreground">
+              Câu đồng ý nêu tên bên xử lý số điện thoại, và mã băm của đúng câu đó được lưu làm bằng chứng nên không
+              được để chữ giữ chỗ.
+            </span>
+          </span>
+          <span className="flex items-center gap-2">
+            <ToneBadge tone={checks.companyOk ? "success" : checks.devFallback ? "warning" : "danger"}>
+              {checks.companyOk ? "Đã điền" : checks.devFallback ? "Dùng bản thử" : "Chưa điền"}
+            </ToneBadge>
+            {checks.companyOk ? null : (
+              <Button type="button" variant="outline" size="sm" onClick={onOpenCompany}>
+                Mở Thông tin pháp nhân
+              </Button>
+            )}
+          </span>
+        </li>
+        <li className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex min-w-0 flex-1 basis-64 flex-col">
+            <span className="font-medium">Mẫu ZNS phone_otp dùng được</span>
+            {templateReady ? null : (
+              <span className="text-muted-foreground">
+                {checks.template.problem}
+                {checks.devFallback ? " Môi trường thử nghiệm: mã được in ra console máy chủ, không gửi thật." : ""}
+              </span>
+            )}
+          </span>
+          <span className="flex items-center gap-2">
+            <ToneBadge tone={templateReady ? "success" : checks.devFallback ? "warning" : "danger"}>
+              {templateReady ? "Đã sẵn sàng" : checks.devFallback ? "Dùng bản thử" : "Chưa sẵn sàng"}
+            </ToneBadge>
+            {templateReady ? null : (
+              <Button asChild variant="outline" size="sm">
+                <Link href={checks.template.id ? `/admin/mau-tin/${checks.template.id}` : "/admin/mau-tin"}>
+                  Mở Mẫu tin
+                </Link>
+              </Button>
+            )}
+          </span>
+        </li>
+        <li className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex min-w-0 flex-1 basis-64 flex-col">
+            <span className="font-medium">Chính sách bảo mật đã công bố từ {PHONE_VERIFY_MIN_DOC_VERSION}</span>
+            <span className="text-muted-foreground">
+              {checks.privacyVersion
+                ? `Bản đang công bố: ${checks.privacyVersion}.`
+                : "Chưa công bố bản Chính sách bảo mật nào."}{" "}
+              Bản này nêu mục đích xác minh tài khoản; chưa có thì không gửi mã và không nhắc xác minh.
+            </span>
+          </span>
+          <span className="flex items-center gap-2">
+            <ToneBadge tone={checks.privacyOk ? "success" : "danger"}>
+              {checks.privacyOk ? "Đã công bố" : checks.privacyVersion ? "Chưa đủ mới" : "Chưa công bố"}
+            </ToneBadge>
+            {checks.privacyOk ? null : (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/admin/chinh-sach">Mở Chính sách</Link>
+              </Button>
+            )}
+          </span>
+        </li>
+      </ul>
+    </section>
   );
 }

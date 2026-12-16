@@ -11,14 +11,31 @@ import { clientIp } from "@/lib/client-ip";
 import { assertUser } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { invalidateKeyCache } from "@/server/mcp/keys";
-import { getPublishedDoc, recordConsent } from "@/server/legal";
+import { getPublishedDoc, hashContent, recordConsent } from "@/server/legal";
 import { getSetting } from "@/server/settings";
+import {
+  PHONE_CONSENT_STALE_MESSAGE,
+  PHONE_VERIFY_CLOSED_MESSAGE,
+  PHONE_VERIFY_PATH,
+  accountPhoneConsentText,
+  phoneVerifyAppliesTo,
+} from "@/lib/phone-verify";
 import { checkOtp, discardOtp, isVietnamMobile, issueOtp } from "./otp";
 import { deliverOtp } from "./deliver";
+import { loadPhoneAccountGate } from "./account";
 
-/** Xác minh email + SĐT cho tính năng Kết nối AI (MCP). Mọi action tự kiểm tra đăng nhập. */
+/**
+ * Xác minh email + SĐT. Email chỉ phục vụ Kết nối AI (MCP). SĐT có hai mục đích: Kết nối AI ("mcp", luồng gốc) và xác
+ * minh tài khoản ứng viên / cộng tác viên ("account", đợt 4, chỉ mở khi qua `loadPhoneAccountGate`). Số đã xác minh là của
+ * tài khoản nên dùng chung cho cả hai. Mọi action tự kiểm tra đăng nhập.
+ */
 
 const PAGE = "/app/ket-noi-ai";
+
+/** Số đã xác minh hiện ở cả trang Kết nối AI, trang xác minh số điện thoại và trang Tài khoản. */
+function revalidatePhonePages() {
+  for (const p of [PAGE, PHONE_VERIFY_PATH, "/app/tai-khoan"]) revalidatePath(p);
+}
 
 export type OtpSent = { target: string; resendInSec: number; ttlMinutes: number };
 
@@ -30,10 +47,13 @@ async function requestIp(): Promise<string | null> {
   }
 }
 
-async function sendOtp(userId: string, channel: "EMAIL" | "ZNS", target: string): Promise<OtpSent> {
-  // Xác minh chỉ phục vụ Kết nối AI - tắt tính năng thì không gửi tin (tránh tốn phí ZNS).
-  if (!(await getSetting("mcp")).enabled) throw new ActionError("Tính năng Kết nối AI đang tạm tắt.");
-  const issued = await issueOtp({ userId, channel, target, ip: await requestIp() });
+async function sendOtp(
+  userId: string,
+  channel: "EMAIL" | "ZNS",
+  target: string,
+  opts: { dailyBudget?: number } = {},
+): Promise<OtpSent> {
+  const issued = await issueOtp({ userId, channel, target, ip: await requestIp(), dailyBudget: opts.dailyBudget });
   try {
     await deliverOtp({ userId, channel, target, code: issued.code, ttlMinutes: issued.ttlMinutes });
   } catch (e) {
@@ -64,17 +84,35 @@ const phoneSchema = z.object({
     .refine(isVietnamMobile, "Số điện thoại cần 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09."),
   /** Đồng ý riêng cho việc xử lý SĐT để xác minh (Luật BVDLCN 91/2025) - ô không tích sẵn. */
   consent: z.literal(true, { error: "Bạn cần đồng ý để chúng tôi xử lý số điện thoại cho việc xác minh." }),
+  /** Mục đích: Kết nối AI (mặc định, luồng gốc) hoặc xác minh tài khoản ứng viên / cộng tác viên. */
+  purpose: z.enum(["mcp", "account"]).default("mcp"),
+  /** Mã băm của câu đồng ý người dùng đã đọc (bắt buộc với "account"): máy chủ dựng lại câu và từ chối nếu khác. */
+  consentHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
 });
 
-/** Ghi đồng ý xử lý SĐT (gắn phiên bản Chính sách bảo mật đang công bố, có IP/UA). Không ghi trùng khi đang còn hiệu lực. */
-async function ensurePhoneConsent(userId: string) {
+/**
+ * Ghi đồng ý xử lý SĐT (có IP/UA). Luồng Kết nối AI gắn phiên bản Chính sách bảo mật đang công bố; luồng xác minh tài khoản
+ * ("account") gắn mã băm của đúng câu đồng ý đã hiển thị và `refId` = "account". Không ghi trùng khi đồng ý gần nhất còn
+ * hiệu lực và cùng nội dung.
+ */
+async function ensurePhoneConsent(userId: string, account?: { version: string; contentHash: string }) {
   const last = await db.consentRecord.findFirst({
     where: { userId, type: "PHONE_VERIFICATION" },
     orderBy: { createdAt: "desc" },
-    select: { granted: true },
+    select: { granted: true, contentHash: true },
   });
-  if (last?.granted) return;
-  await recordConsent(userId, "PHONE_VERIFICATION", true, await getPublishedDoc("PRIVACY"));
+  if (last?.granted && (!account || last.contentHash === account.contentHash)) return;
+  await recordConsent(
+    userId,
+    "PHONE_VERIFICATION",
+    true,
+    account ?? (await getPublishedDoc("PRIVACY")),
+    db,
+    account ? "account" : undefined,
+  );
 }
 
 /* ---------------- Email ---------------- */
@@ -84,6 +122,8 @@ export async function sendEmailOtp() {
     const viewer = await assertUser();
     const user = await db.user.findUniqueOrThrow({ where: { id: viewer.id }, select: { emailVerifiedAt: true } });
     if (user.emailVerifiedAt) throw new ActionError("Email của bạn đã được xác minh.");
+    // Email chỉ phục vụ Kết nối AI - tắt tính năng thì không gửi tin (tránh tốn phí).
+    if (!(await getSetting("mcp")).enabled) throw new ActionError("Tính năng Kết nối AI đang tạm tắt.");
     return sendOtp(viewer.id, "EMAIL", viewer.email);
   }, "Đã gửi mã xác minh tới email của bạn.");
 }
@@ -109,7 +149,23 @@ export async function verifyEmailOtp(input: z.input<typeof codeSchema>) {
 export async function sendPhoneOtp(input: z.input<typeof phoneSchema>) {
   return runAction(async () => {
     const viewer = await assertUser();
-    const { phone } = phoneSchema.parse(input);
+    const { phone, purpose, consentHash } = phoneSchema.parse(input);
+    // Mỗi mục đích có cổng riêng: Kết nối AI phải đang bật; xác minh tài khoản phải qua công tắc Admin + phiên bản chính sách.
+    let account: { version: string; contentHash: string } | undefined;
+    let dailyBudget: number | undefined;
+    if (purpose === "account") {
+      const gate = await loadPhoneAccountGate();
+      if (!gate.open) throw new ActionError(PHONE_VERIFY_CLOSED_MESSAGE);
+      if (!viewer.admin && !viewer.roles.some(phoneVerifyAppliesTo))
+        throw new ActionError("Xác minh số điện thoại dành cho ứng viên và cộng tác viên.");
+      const [company, cfg] = await Promise.all([getSetting("company"), getSetting("accountVerification")]);
+      const expected = hashContent(accountPhoneConsentText(company.name));
+      if (consentHash !== expected) throw new ActionError(PHONE_CONSENT_STALE_MESSAGE);
+      account = { version: gate.privacyVersion, contentHash: expected };
+      dailyBudget = cfg.dailyOtpBudget;
+    } else if (!(await getSetting("mcp")).enabled) {
+      throw new ActionError("Tính năng Kết nối AI đang tạm tắt.");
+    }
     // Chỉ báo khi là SĐT của chính tài khoản này. KHÔNG báo "đã xác minh ở tài khoản khác" ở bước gửi:
     // bước này chưa chứng minh người dùng giữ số, nên sẽ thành công cụ dò SĐT nào đã đăng ký dịch vụ.
     // Số trùng bị chặn ở bước nhập mã (ràng buộc unique → thông báo sau khi đã chứng minh giữ số).
@@ -118,8 +174,8 @@ export async function sendPhoneOtp(input: z.input<typeof phoneSchema>) {
       select: { id: true },
     });
     if (mine) throw new ActionError("Số điện thoại này đã được xác minh cho tài khoản của bạn.");
-    await ensurePhoneConsent(viewer.id);
-    return sendOtp(viewer.id, "ZNS", phone);
+    await ensurePhoneConsent(viewer.id, account);
+    return sendOtp(viewer.id, "ZNS", phone, { dailyBudget });
   }, "Đã gửi mã xác minh qua Zalo.");
 }
 
@@ -142,7 +198,7 @@ export async function verifyPhoneOtp(input: z.input<typeof codeSchema>) {
     }
     await invalidateKeyCache({ userId: viewer.id });
     await audit({ actorId: viewer.id, action: "verification.phone", targetType: "user", targetId: viewer.id });
-    revalidatePath(PAGE);
+    revalidatePhonePages();
     return { verified: true };
   }, "Đã xác minh số điện thoại.");
 }
@@ -152,21 +208,33 @@ export async function removeVerifiedPhone() {
   return runAction(async () => {
     const viewer = await assertUser();
     const now = new Date();
-    const [r] = await db.$transaction([
-      db.user.updateMany({
+    const privacy = await getPublishedDoc("PRIVACY");
+    // Số đã xoá thì bản ghi rút đồng ý phải có: cùng một giao dịch, không để mất bằng chứng nếu ghi lỗi giữa chừng.
+    await db.$transaction(async (tx) => {
+      const r = await tx.user.updateMany({
         where: { id: viewer.id, verifiedPhoneHash: { not: null } },
         data: { phoneVerifiedAt: null, verifiedPhoneEnc: null, verifiedPhoneHash: null },
-      }),
-      db.verificationCode.updateMany({
+      });
+      if (r.count === 0) throw new ActionError("Tài khoản chưa có số điện thoại đã xác minh.");
+      await tx.verificationCode.updateMany({
         where: { userId: viewer.id, channel: "ZNS", consumedAt: null },
         data: { consumedAt: now },
-      }),
-    ]);
-    if (r.count === 0) throw new ActionError("Tài khoản chưa có số điện thoại đã xác minh.");
-    await recordConsent(viewer.id, "PHONE_VERIFICATION", false, await getPublishedDoc("PRIVACY"));
+      });
+      // Bản rút nối với đúng bản đồng ý gần nhất (cùng mã băm câu đã đọc, cùng refId); chưa có thì dùng Chính sách hiện hành.
+      const last = await tx.consentRecord.findFirst({
+        where: { userId: viewer.id, type: "PHONE_VERIFICATION", granted: true },
+        orderBy: { createdAt: "desc" },
+        select: { documentVersion: true, contentHash: true, refId: true },
+      });
+      const doc =
+        last?.contentHash && last.documentVersion
+          ? { version: last.documentVersion, contentHash: last.contentHash }
+          : privacy;
+      await recordConsent(viewer.id, "PHONE_VERIFICATION", false, doc, tx, last?.refId ?? undefined);
+    });
     await invalidateKeyCache({ userId: viewer.id });
     await audit({ actorId: viewer.id, action: "verification.phone.remove", targetType: "user", targetId: viewer.id });
-    revalidatePath(PAGE);
+    revalidatePhonePages();
     return { removed: true };
   }, "Đã gỡ số điện thoại đã xác minh.");
 }

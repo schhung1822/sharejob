@@ -11,6 +11,7 @@ import { CtaBand, Eyebrow, Faq, Section, SectionHeading, Steps, type FaqItem } f
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
 import { resumeHref } from "@/lib/resume-path";
+import { trialLink } from "@/lib/trial-link";
 import { cn } from "@/lib/utils";
 import { getSetting } from "@/server/settings";
 
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Dành cho doanh nghiệp",
   description:
-    "Đăng tin tuyển dụng miễn phí trên sharejob.vn. Tin được kiểm tra trước khi hiển thị, ứng viên gửi hồ sơ thẳng cho bạn.",
+    "Đăng tin tuyển dụng miễn phí trên sharejob.vn. Tin được kiểm tra trước khi hiển thị, ứng viên nộp hồ sơ qua sharejob.vn và bạn nhận trong hộp thư hồ sơ.",
 };
 
 const n = (value: number) => formatNumber(value, 1);
@@ -43,31 +44,32 @@ function CheckList({ items }: { items: readonly string[] }) {
 
 /** Khu doanh nghiệp: đăng tin miễn phí (đang có) và dịch vụ tuyển hộ (sắp ra mắt, phí dự kiến). */
 export default async function ForEmployersPage() {
-  const [jobs, fee] = await Promise.all([getSetting("jobs"), getSetting("partner")]);
+  const [jobs, fee, company] = await Promise.all([getSetting("jobs"), getSetting("partner"), getSetting("company")]);
   const open = jobs.postingEnabled;
+  const trial = trialLink(fee.trialUrl, company.email);
 
   const facts = [
     { label: "Phí đăng tin", value: "0 đồng" },
     { label: "Thời gian hiển thị", value: `${jobs.postingDays} ngày` },
     { label: "Duyệt tin", value: "Trước khi hiển thị" },
-    { label: "Nhận hồ sơ", value: "Email hoặc link của bạn" },
+    { label: "Nhận hồ sơ", value: "Hộp thư hồ sơ" },
   ];
 
   const steps = [
     {
       icon: SentIcon,
       title: "Điền tin trong vài phút",
-      text: "Cần tên và website công ty, vị trí, ngành, mức lương, nơi làm việc và email hoặc link nhận hồ sơ. Mô tả chi tiết không bắt buộc.",
+      text: "Cần tên và website công ty, vị trí, ngành, mức lương, nơi làm việc, mã số thuế và tên pháp lý của doanh nghiệp. Mô tả chi tiết không bắt buộc.",
     },
     {
       icon: SecurityCheckIcon,
       title: "Chúng tôi kiểm tra",
-      text: "Xem website công ty và nội dung tin. Tin phân biệt đối xử hoặc thu tiền người tìm việc sẽ bị từ chối.",
+      text: "Xem website công ty, đối chiếu mã số thuế và tên pháp lý, rồi duyệt nội dung tin. Tin phân biệt đối xử hoặc thu tiền người tìm việc sẽ bị từ chối.",
     },
     {
       icon: Mail01Icon,
-      title: "Nhận hồ sơ trực tiếp",
-      text: `Tin hiển thị ${jobs.postingDays} ngày trên trang việc làm. Ứng viên gửi CV tới email hoặc đường dẫn bạn công bố.`,
+      title: "Nhận hồ sơ trên sharejob.vn",
+      text: `Tin hiển thị ${jobs.postingDays} ngày trên trang việc làm. Ứng viên nộp CV ngay trên tin, bạn xem hồ sơ trong hộp thư và nhận email báo.`,
     },
   ];
 
@@ -86,19 +88,31 @@ export default async function ForEmployersPage() {
       name: "Thực tập và mới tốt nghiệp",
       price: `${range(fee.earlyFeeMinMillion, fee.earlyFeeMaxMillion)} triệu`,
       unit: "mỗi người tuyển được",
-      lines: [`Bảo hành ${fee.earlyGuaranteeDays} ngày`, "Thực tập sinh không áp dụng bảo hành"],
+      lines: [
+        `Mới tốt nghiệp: bảo hành ${fee.earlyGuaranteeDays} ngày`,
+        "Thực tập sinh: không bảo hành",
+        "Hai nhóm cùng mức phí",
+      ],
     },
     {
       name: "Lao động phổ thông khu công nghiệp",
       price: `${range(fee.workerFeeMinMillion, fee.workerFeeMaxMillion)} triệu`,
       unit: "mỗi người",
-      lines: [`Thanh toán: ${fee.workerPaymentNote}`, `Đơn từ ${formatNumber(fee.workerMinHeads)} người`],
+      lines: [
+        `Thanh toán: ${fee.workerPaymentNote}`,
+        "Không có bảo hành riêng: phí tính theo mốc ngày công, chỉ thu khi người lao động đã làm đủ ngày ở từng mốc",
+        `Đơn từ ${formatNumber(fee.workerMinHeads)} người`,
+      ],
     },
     {
       name: "Kỹ thuật viên khu công nghiệp",
       price: `${range(fee.technicianFeeMonthsMin, fee.technicianFeeMonthsMax)} tháng lương`,
       unit: "mỗi người",
-      lines: [`Thanh toán: ${fee.technicianPaymentNote}`, `Đơn từ ${formatNumber(fee.technicianMinHeads)} người`],
+      lines: [
+        `Thanh toán: ${fee.technicianPaymentNote}`,
+        "Không có bảo hành riêng: đợt cuối chỉ thu khi kỹ thuật viên đã làm đến ngày thứ 60",
+        `Đơn từ ${formatNumber(fee.technicianMinHeads)} người`,
+      ],
     },
   ];
 
@@ -109,11 +123,11 @@ export default async function ForEmployersPage() {
     },
     {
       q: "Tôi cần chuẩn bị gì để đăng tin?",
-      a: "Một tài khoản Google để đăng nhập, tên và website (hoặc fanpage) công ty, vị trí cần tuyển, ngành, mức lương, nơi làm việc và email hoặc đường dẫn nhận hồ sơ.",
+      a: "Một tài khoản Google để đăng nhập, tên và website (hoặc fanpage) công ty, vị trí cần tuyển, ngành, mức lương, nơi làm việc, mã số thuế và tên pháp lý của doanh nghiệp để chúng tôi xác minh.",
     },
     {
       q: "Bao lâu thì tin được hiển thị?",
-      a: "Tin hiển thị sau khi chúng tôi kiểm tra website công ty và nội dung tin. Bạn xem trạng thái ở trang Tin tuyển dụng trong tài khoản.",
+      a: "Tin hiển thị sau khi chúng tôi xác minh doanh nghiệp (website, mã số thuế, tên pháp lý) và duyệt nội dung tin. Bạn xem trạng thái ở trang Tin tuyển dụng trong tài khoản.",
     },
     {
       q: "Tin như thế nào sẽ bị từ chối?",
@@ -125,13 +139,28 @@ export default async function ForEmployersPage() {
     },
     {
       q: "Hồ sơ ứng viên gửi về đâu?",
-      a: "Gửi thẳng tới email hoặc đường dẫn bạn công bố trên tin. sharejob.vn không nhận hồ sơ thay bạn.",
+      a: "Ứng viên nộp CV ngay trên tin, sharejob.vn chuyển hồ sơ vào hộp thư hồ sơ của bạn và báo qua email (email không kèm CV). Doanh nghiệp được xác minh thì mới nhận và xem được hồ sơ.",
     },
     {
       q: "Tôi sửa hoặc đóng tin được không?",
       a: `Được. Bạn đóng tin bất cứ lúc nào. Tin đã sửa sẽ được kiểm tra lại trước khi hiển thị. Mỗi tin hiển thị ${jobs.postingDays} ngày.`,
     },
   ];
+
+  const trialButton = (className: string) =>
+    trial ? (
+      <div className="flex flex-col items-start gap-2">
+        <Button asChild size="lg" variant="default" className={className}>
+          <a href={trial.href} {...(trial.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+            <Icon icon={SentIcon} /> Đăng ký dùng thử tuyển hộ
+          </a>
+        </Button>
+        <p className="text-sm text-muted-foreground">
+          {trial.external ? "Mở Zalo" : "Mở email"} với nội dung điền sẵn: bạn gửi tên, số điện thoại / Zalo và vị trí
+          cần tuyển, chúng tôi liên hệ lại. Trang web không lưu thông tin này.
+        </p>
+      </div>
+    ) : null;
 
   const postButton = (className: string, variant: "default" | "brand" = "default") =>
     open ? (
@@ -164,13 +193,13 @@ export default async function ForEmployersPage() {
                   <span className="block">
                     <span className="text-brand-gradient">
                       nhận <span className="whitespace-nowrap">hồ sơ</span>{" "}
-                      <span className="whitespace-nowrap">trực tiếp.</span>
+                      <span className="whitespace-nowrap">ngay trên web.</span>
                     </span>
                   </span>
                 </h1>
                 <p className="rise max-w-xl text-base text-pretty text-muted-foreground md:text-lg" style={order(2)}>
-                  Tin của bạn xuất hiện trên trang việc làm và bản đồ việc làm theo tỉnh/thành. Ứng viên gửi hồ sơ thẳng
-                  cho bạn.
+                  Tin của bạn xuất hiện trên trang việc làm và bản đồ việc làm theo tỉnh/thành. Ứng viên nộp hồ sơ ngay
+                  trên tin, bạn nhận trong hộp thư hồ sơ.
                 </p>
                 {open ? (
                   <div className="rise flex flex-wrap justify-center gap-3" style={order(3)}>
@@ -255,7 +284,7 @@ export default async function ForEmployersPage() {
               items={[
                 `Tin hiển thị ${jobs.postingDays} ngày`,
                 "Có trên trang việc làm và bản đồ việc làm",
-                "Hồ sơ gửi thẳng tới bạn",
+                "Hồ sơ về hộp thư hồ sơ của bạn",
                 "Đóng tin bất cứ lúc nào",
               ]}
             />
@@ -277,11 +306,14 @@ export default async function ForEmployersPage() {
                 "Một số gói có phí kích hoạt trả trước, trừ vào phí dịch vụ",
               ]}
             />
-            {fee.showFees ? (
-              <Button asChild size="lg" variant="outline" className="mt-auto w-fit">
-                <a href="#bang-phi">Xem phí dự kiến</a>
-              </Button>
-            ) : null}
+            <div className="mt-auto flex flex-wrap gap-2">
+              {trialButton("w-fit")}
+              {fee.showFees ? (
+                <Button asChild size="lg" variant="outline" className="w-fit">
+                  <a href="#bang-phi">Xem phí dự kiến</a>
+                </Button>
+              ) : null}
+            </div>
           </div>
         </div>
       </Section>
@@ -317,6 +349,7 @@ export default async function ForEmployersPage() {
               </li>
             ))}
           </ul>
+          {trialButton("w-fit")}
         </Section>
       ) : null}
 

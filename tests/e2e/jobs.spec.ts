@@ -16,23 +16,51 @@ test.describe("Trang việc làm", () => {
     await expect(page.getByRole("button", { name: "Ứng tuyển ngay" })).toBeVisible();
   });
 
-  test("ba khu: chuyển khu thì đổi trang, menu và nút chính", async ({ page }) => {
+  test("ba khu: chuyển khu thì đổi trang, menu và nút chính; cộng tác viên chỉ có link ở chân trang", async ({
+    page,
+  }) => {
     await page.goto("/");
     const header = page.getByRole("banner");
-    // Màn hình hẹp có nút chuyển khu ở hàng riêng: bản nào đang hiện thì dùng bản đó
+    // Từ 1024px nút chuyển khu nằm trên thanh; hẹp hơn thì gom vào nút mở rộng (hai bản không cùng hiện)
     const switcher = page.getByRole("navigation", { name: "Bạn là" });
-    await expect(switcher.getByRole("link", { name: "Ứng viên" })).toHaveAttribute("aria-current", "true");
+    const wide = await switcher.isVisible();
+    const goTo = async (name: string) => {
+      if (wide) {
+        await switcher.getByRole("link", { name }).click();
+      } else {
+        await header.getByRole("button", { name: "Mở menu" }).click();
+        await page.getByRole("menuitem", { name }).click();
+      }
+    };
+
+    if (wide) {
+      await expect(switcher.getByRole("link", { name: "Ứng viên" })).toHaveAttribute("aria-current", "true");
+      // Khu cộng tác viên không có tab ở đầu trang
+      await expect(switcher.getByRole("link", { name: "Cộng tác viên" })).toHaveCount(0);
+    } else {
+      await expect(switcher).toBeHidden();
+    }
+    // Một nút chính duy nhất trên thanh
     await expect(header.getByRole("link", { name: "Tạo CV miễn phí" })).toHaveAttribute("href", /\/tiep-tuc\?den=/);
 
-    await switcher.getByRole("link", { name: "Doanh nghiệp" }).click();
+    await goTo("Nhà tuyển dụng");
     await expect(page).toHaveURL(/\/nha-tuyen-dung$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Đăng tin tuyển dụng miễn phí");
-    await expect(switcher.getByRole("link", { name: "Doanh nghiệp" })).toHaveAttribute("aria-current", "true");
     await expect(header.getByRole("link", { name: "Đăng tin miễn phí" })).toHaveAttribute("href", /\/tiep-tuc\?den=/);
 
-    await switcher.getByRole("link", { name: "Cộng tác viên" }).click();
+    // Link tới khu cộng tác viên còn ở chân trang; trang đó vẫn có nút chính riêng
+    await page.getByRole("contentinfo").getByRole("link", { name: "Chương trình cộng tác viên" }).click();
     await expect(page).toHaveURL(/\/cong-tac-vien$/);
     await expect(header.getByRole("link", { name: "Đăng ký trước" })).toHaveAttribute("href", /\/tiep-tuc\?den=/);
+  });
+
+  test("mục Bản đồ việc làm ẩn khỏi menu đầu trang và chân trang khi chưa bật trong Admin", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("banner").getByRole("link", { name: "Bản đồ việc làm" })).toHaveCount(0);
+    await expect(page.getByRole("contentinfo").getByRole("link", { name: "Bản đồ việc làm" })).toHaveCount(0);
+    // Trang bản đồ vẫn mở được bằng đường dẫn
+    await page.goto("/ban-do-viec-lam");
+    await expect(page.getByRole("heading", { level: 1, name: "Bản đồ việc làm" })).toBeVisible();
   });
 
   test("cộng tác viên: ước tính hoa hồng đổi theo hạng và mức phí", async ({ page }) => {

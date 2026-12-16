@@ -175,7 +175,9 @@ export function ConfirmDialog({
             variant={destructive ? "destructive" : "brand"}
             size="lg"
             disabled={!ready || pending}
-            className={destructive ? "bg-destructive text-white hover:bg-destructive/90" : undefined}
+            className={
+              destructive ? "bg-destructive text-white hover:bg-destructive/90 dark:text-neutral-950" : undefined
+            }
             onClick={async () => {
               if (running.current) return;
               running.current = true;

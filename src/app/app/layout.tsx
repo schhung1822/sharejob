@@ -6,23 +6,27 @@ import { getSetting } from "@/server/settings";
 import { CookieBanner } from "@/components/cookie-banner";
 import { ACCOUNT_ROLES } from "@/lib/account-role";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
+import { loadIdentityGate } from "@/server/identity/gate";
 
 export const dynamic = "force-dynamic";
 
 export default async function UserAreaLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireUser();
-  const [announcements, cvCount, mcp, cvReview, jobs] = await Promise.all([
+  const [announcements, cvCount, mcp, cvReview] = await Promise.all([
     // Thông báo dành riêng cho ứng viên chỉ hiện với người có vai trò ứng viên (và quản trị viên)
     activeAnnouncements(viewer.admin || viewer.roles.includes("CANDIDATE") ? "CANDIDATE" : "ALL"),
     db.cvDocument.count({ where: { userId: viewer.id } }),
     getSetting("mcp"),
     getSetting("cvReview"),
-    getSetting("jobs"),
   ]);
-  // Mục "Việc đã ứng tuyển": hiện khi cho ứng tuyển qua sharejob.vn, hoặc khi công tắc đã tắt mà ứng viên còn hồ sơ đã nộp
-  const applications =
-    jobs.applicationsEnabled ||
-    (await db.jobApplication.findFirst({ where: { applicantId: viewer.id }, select: { id: true } })) !== null;
+  // Mục "Xác minh danh tính" của cộng tác viên: hiện khi bước nhập CCCD đang mở, hoặc người này đã nhập (để còn xoá được)
+  const [identityGate, identityRow] = await Promise.all([
+    viewer.roles.includes("COLLABORATOR") ? loadIdentityGate("collaborator") : null,
+    viewer.roles.includes("COLLABORATOR")
+      ? db.collaboratorIdentity.findUnique({ where: { userId: viewer.id }, select: { userId: true } })
+      : null,
+  ]);
+  const identity = viewer.roles.includes("COLLABORATOR") && (identityGate?.open === true || identityRow !== null);
   return (
     <AppShell
       area="app"
@@ -36,7 +40,8 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
       features={[
         ...(mcp.enabled ? ["mcp"] : []),
         ...(cvReview.enabled ? ["cvReview"] : []),
-        ...(applications ? ["applications"] : []),
+        "applications",
+        ...(identity ? ["identity"] : []),
       ]}
     >
       <MaintenanceBanner />

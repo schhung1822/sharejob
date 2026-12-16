@@ -1,6 +1,9 @@
 /** Tin tuyển dụng do doanh nghiệp đăng: kiểm tra dữ liệu và cảnh báo nội dung - dùng chung cho server và client. */
 import { z } from "zod";
+import { formatNumber } from "@/lib/format";
+import { BUSINESS_TYPES } from "@/lib/identity-id";
 import { JOB_LEVELS, JOB_TYPES, type JobLevel } from "@/lib/jobboard";
+import { richTextToPlain } from "@/lib/rich-text";
 
 export const POSTING_STATUSES = ["PENDING", "PUBLISHED", "REJECTED", "CLOSED"] as const;
 export type PostingStatus = (typeof POSTING_STATUSES)[number];
@@ -43,7 +46,12 @@ export function normalizeTaxCode(raw: string): string | null {
 }
 
 const slug = z.string().regex(/^[a-z0-9-]{1,60}$/, "Giá trị chưa hợp lệ.");
-const longText = (max: number) => z.string().trim().max(max, `Tối đa ${max} ký tự.`).default("");
+const longText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Tối đa ${formatNumber(max)} ký tự.`)
+    .default("");
 
 export const jobPostingInputSchema = z
   .object({
@@ -66,44 +74,42 @@ export const jobPostingInputSchema = z
     workingTime: longText(160),
     skills: longText(300),
     sourceUrl: optionalUrl("Đường dẫn tin cũ phải bắt đầu bằng https://."),
-    applyEmail: z.union([z.literal(""), z.string().trim().pipe(z.email("Email chưa đúng."))]).default(""),
-    applyUrl: optionalUrl("Đường dẫn nhận hồ sơ phải bắt đầu bằng https://."),
-    /** Nhận hồ sơ ngay trên sharejob.vn (chỉ có hiệu lực khi công tắc jobs.applicationsEnabled bật - máy chủ quyết định). */
-    acceptApplications: z.boolean().default(false),
-    /** Người đăng cam kết xử lý hồ sơ ứng viên đúng quy định - bắt buộc khi acceptApplications = true (xem superRefine). */
+    /**
+     * Mọi tin nhận hồ sơ qua sharejob.vn (cách ứng tuyển duy nhất từ 16/12/2026, không còn email hay đường dẫn nhận hồ sơ riêng):
+     * người đăng cam kết xử lý hồ sơ ứng viên đúng quy định, khai mã số thuế và tên pháp lý để quản trị viên xác minh.
+     */
     receiverDuty: z.boolean().default(false),
-    /** Mã số thuế và tên pháp lý của doanh nghiệp: bắt buộc khi nhận hồ sơ qua sharejob.vn để quản trị viên xác minh. */
+    /** Mã số thuế và tên pháp lý của doanh nghiệp (hoặc số CCCD của chủ hộ kinh doanh ở trang xác minh): bắt buộc. */
     taxCode: z.string().trim().max(20, TAX_CODE_MESSAGE).default(""),
     legalName: z.string().trim().max(160, "Tối đa 160 ký tự.").default(""),
+    /** Hộ kinh doanh không có mã số thuế doanh nghiệp: xác minh bằng số CCCD của chủ hộ ở trang Xác minh doanh nghiệp. */
+    businessType: z.enum(BUSINESS_TYPES).default("COMPANY"),
     confirmed: z.literal(true, "Bạn cần xác nhận trước khi gửi tin."),
     publicConsent: z.literal(true, "Bạn cần đồng ý hiển thị công khai thì tin mới đăng được."),
   })
   .superRefine((v, ctx) => {
-    if (v.taxCode && normalizeTaxCode(v.taxCode) === null)
+    const household = v.businessType === "HOUSEHOLD";
+    if (!household && v.taxCode && normalizeTaxCode(v.taxCode) === null)
       ctx.addIssue({ code: "custom", path: ["taxCode"], message: TAX_CODE_MESSAGE });
-    if (v.acceptApplications && !v.taxCode)
+    if (!household && !v.taxCode)
       ctx.addIssue({
         code: "custom",
         path: ["taxCode"],
-        message: "Nhập mã số thuế để sharejob.vn xác minh doanh nghiệp trước khi nhận hồ sơ.",
+        message: "Nhập mã số thuế để sharejob.vn xác minh doanh nghiệp.",
       });
-    if (v.acceptApplications && v.legalName.length < 5)
+    if (v.legalName.length < 5)
       ctx.addIssue({
         code: "custom",
         path: ["legalName"],
-        message: "Nhập tên pháp lý của doanh nghiệp theo giấy đăng ký kinh doanh.",
+        message: household
+          ? "Nhập tên hộ kinh doanh theo giấy chứng nhận đăng ký."
+          : "Nhập tên pháp lý của doanh nghiệp theo giấy đăng ký kinh doanh.",
       });
-    if (v.acceptApplications && !v.receiverDuty)
+    if (!v.receiverDuty)
       ctx.addIssue({
         code: "custom",
         path: ["receiverDuty"],
-        message: "Bạn cần xác nhận cam kết xử lý hồ sơ ứng viên thì mới nhận hồ sơ qua sharejob.vn được.",
-      });
-    if (!v.applyEmail && !v.applyUrl && !v.acceptApplications)
-      ctx.addIssue({
-        code: "custom",
-        path: ["applyEmail"],
-        message: "Cho ứng viên biết cách nộp hồ sơ: nhập email hoặc đường dẫn nhận hồ sơ.",
+        message: "Bạn cần xác nhận cam kết xử lý hồ sơ ứng viên thì mới đăng tin được.",
       });
     if (v.negotiable) return;
     if (v.salaryMin === null && v.salaryMax === null)
@@ -146,12 +152,10 @@ export const EMPTY_POSTING_FORM: JobPostingForm = {
   workingTime: "",
   skills: "",
   sourceUrl: "",
-  applyEmail: "",
-  applyUrl: "",
-  acceptApplications: false,
   receiverDuty: false,
   taxCode: "",
   legalName: "",
+  businessType: "COMPANY",
   confirmed: false,
   publicConsent: false,
 };
@@ -236,7 +240,7 @@ const RULES: Array<PostingWarning & { patterns: RegExp[] }> = [
     key: "contact",
     label: "Thông tin liên hệ",
     message:
-      "Nội dung tin có email, số điện thoại hoặc người liên hệ. Cách nộp hồ sơ nên ghi ở mục riêng, không viết trong mô tả.",
+      "Nội dung tin có email, số điện thoại hoặc người liên hệ. Ứng viên nộp hồ sơ ngay trên sharejob.vn nên không cần ghi liên hệ trong mô tả, và đừng đưa thông tin cá nhân của người khác vào tin.",
     patterns: [
       re(`[a-z0-9._%+-]+\\s*(?:@|\\(at\\)|\\[at\\])\\s*[a-z0-9.-]+\\.[a-z]{2,}`),
       re(`(?<!\\d)(?:\\+?84|0)(?:[\\s.-]?\\d){8,10}(?!\\d)`),
@@ -276,7 +280,13 @@ export function findPostingWarnings(posting: {
   salaryMin?: number | null;
   salaryMax?: number | null;
 }): PostingWarning[] {
-  const text = [posting.title, posting.requirements, posting.description, posting.benefits]
+  // Dò trên chữ trơn: dấu **đậm** chen giữa các từ không được làm hụt cụm từ cần bắt
+  const text = [
+    posting.title,
+    richTextToPlain(posting.requirements),
+    richTextToPlain(posting.description),
+    richTextToPlain(posting.benefits),
+  ]
     .join("\n")
     .normalize("NFC")
     .toLowerCase();

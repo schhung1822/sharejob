@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page";
 import { employerCommitmentText } from "@/lib/employer-verify";
 import { requireUser } from "@/server/auth/session";
 import { loadEmployerDocs } from "@/server/employer/docs";
+import { loadHouseholdFormGate } from "@/server/identity/gate";
 import { getOwnEmployerForm } from "@/server/employer/repo";
 import { getJobCatalog } from "@/server/jobboard";
 import { hashContent } from "@/server/legal";
@@ -17,10 +18,11 @@ export default async function EmployerProfilePage({ params }: { params: Promise<
   const viewer = await requireUser();
   const { id } = await params;
   if (!/^[a-z0-9]{10,40}$/.test(id)) notFound();
-  const [employer, docs, catalog] = await Promise.all([
+  const [employer, docs, catalog, household] = await Promise.all([
     getOwnEmployerForm(viewer.id, id),
     loadEmployerDocs(),
     getJobCatalog(),
+    loadHouseholdFormGate(),
   ]);
   if (!employer) notFound();
   return (
@@ -40,6 +42,10 @@ export default async function EmployerProfilePage({ params }: { params: Promise<
           fields={catalog.fields}
           provinces={catalog.provinces.filter((p) => !p.isRemote)}
           commitHash={hashContent(employerCommitmentText())}
+          household={household}
+          idStored={employer.idStored}
+          idChecked={employer.idChecked}
+          idHeld={employer.idHeld}
         />
       ) : (
         <EmployerClosedNotice />

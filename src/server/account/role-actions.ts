@@ -3,11 +3,10 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { ACCOUNT_ROLES, destinationForRole } from "@/lib/account-role";
-import { SURVEY_PATH } from "@/lib/survey";
 import { ActionError, runAction } from "@/lib/action";
 import { RESUME_COOKIE, safeResumePath } from "@/lib/resume-path";
 import { assertUser } from "@/server/auth/session";
-import { surveyReminder } from "@/server/survey/repo";
+import { nextStepAfterNewRole } from "./next-step";
 import { addRole, setActiveRole } from "./roles";
 
 const roleSchema = z.enum(ACCOUNT_ROLES, { error: "Vai trò không hợp lệ." });
@@ -24,9 +23,8 @@ export async function chooseRoleAction(input: z.input<typeof chooseSchema>) {
     } else {
       await setActiveRole(viewer.id, role);
     }
-    // Vai trò mới: mời trả lời khảo sát trước (bỏ qua được); xong thì đi tiếp đúng như bên dưới
-    if (isNewRole && (await surveyReminder(viewer.id, role)) === "todo")
-      return { redirectTo: `${SURVEY_PATH[role]}?lan-dau=1` };
+    // Vai trò mới: mời xác minh số điện thoại (khi đã mở) rồi trả lời khảo sát - cả hai bỏ qua được
+    if (isNewRole) return { redirectTo: await nextStepAfterNewRole(viewer, role) };
     const resume = safeResumePath((await cookies()).get(RESUME_COOKIE)?.value);
     return { redirectTo: destinationForRole(role, { resume, isNewRole, hasProfile: viewer.hasProfile }) };
   });

@@ -46,6 +46,86 @@ if is_aicv "$WEB"; then ok "Web AI-CV đang chạy ở 127.0.0.1:$WEB_PORT"; els
   exit 1
 fi
 
+# ---- 1b. Web AI-CV có mang tên DNS "web" trên mạng Docker của dự án khác không
+# Docker gắn tên service (web) làm tên DNS trên MỌI mạng container tham gia. Proxy của dự án khác hay gọi "web:<cổng>",
+# nên DNS xoay vòng giữa hai container: domain của dự án đó thi thoảng hiện AI-CV.
+LINK_IMAGE="alpine/socat:1.8.1.3" # giữ trùng với deploy/install.sh (có test)
+
+# $1 = compose.proxy.yml cũ (web nối thẳng vào mạng proxy), $2 = bản mới: service web đổi thành ai-cv-link
+# (container chuyển tiếp TCP riêng; nhãn Traefik / biến nginx-proxy của bản cũ giữ nguyên, chuyển theo)
+migrate_overlay() {
+  awk -v img="$LINK_IMAGE" '
+    NR == 1 && /^# Tạo bởi deploy\/install\.sh/ {
+      print "# Tạo bởi deploy/install.sh - nối AI-CV vào mạng của proxy (chuyển từ bản cũ bởi deploy/doctor.sh)"
+      print "# Chỉ container ai-cv-link (tên riêng) vào mạng đó, web thì KHÔNG: Docker gắn tên service (web) làm tên DNS"
+      print "# trên mọi mạng container tham gia, trùng với service web của dự án khác thì proxy của họ lúc gọi nhầm sang AI-CV."
+      next }
+    $0 == "  web:" && !done {
+      print "  ai-cv-link:"
+      print "    image: " img
+      print "    container_name: ai-cv-link"
+      print "    restart: unless-stopped"
+      print "    # Chuyển tiếp TCP thuần (giữ nguyên mọi header) sang web ở mạng riêng của AI-CV, gọi bằng tên container"
+      print "    command: [\"TCP-LISTEN:3000,fork,reuseaddr\", \"TCP:ai-cv-web-1:3000\"]"
+      print "    depends_on: [web]"
+      print "    read_only: true"
+      print "    cap_drop: [ALL]"
+      print "    security_opt: [\"no-new-privileges:true\"]"
+      done = 1; next }
+    { print }' "$1" > "$2"
+}
+
+# Các dòng "mạng|alias" của web ở mạng KHÁC mạng riêng của AI-CV mà web đang mang tên "web"
+alias_leaks() {
+  docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}|{{range $v.Aliases}}{{.}} {{end}}{{"\n"}}{{end}}' ai-cv-web-1 2>/dev/null |
+    awk -F'|' '$1 != "" && $1 != "ai-cv_default" && (" " $2) ~ / web /'
+}
+
+fix_alias_leak() {
+  local lines net c als clash ov="deploy/generated/compose.proxy.yml" ts
+  lines=$(alias_leaks || true)
+  if [[ -z "$lines" ]]; then ok "Web AI-CV không mang tên DNS 'web' trên mạng của dự án khác"; return 0; fi
+  while IFS='|' read -r net _; do
+    [[ -n "$net" ]] || continue
+    clash=""
+    for c in $(docker ps --filter "network=$net" --format '{{.Names}}' 2>/dev/null | grep -v '^ai-cv-' || true); do
+      als=$(docker inspect -f "{{range (index .NetworkSettings.Networks \"$net\").Aliases}}{{.}} {{end}}" "$c" 2>/dev/null || true)
+      [[ " $als " == *" web "* ]] && clash+="$c "
+    done
+    if [[ -n "$clash" ]]; then
+      bad "Web AI-CV đang mang tên DNS ${c_b}web${c_0} trên mạng ${c_b}$net${c_0}, trùng với ${c_b}${clash% }${c_0}."
+      say "  Proxy gọi ${c_b}web:<cổng>${c_0} sẽ lúc vào dự án đó, lúc vào AI-CV - đúng triệu chứng domain của dự án kia thi thoảng hiện AI-CV."
+    else
+      warn "Web AI-CV mang tên DNS 'web' trên mạng $net của dự án khác. Chưa trùng, nhưng dự án đó thêm service tên web là sẽ trùng."
+    fi
+    if [[ -f "$ov" && "$(grep -c '^  web:$' "$ov")" == 1 ]] && ! grep -q 'ai-cv-link' "$ov"; then
+      say "  Cách sửa: chỉ cho container chuyển tiếp ${c_b}ai-cv-link${c_0} (tên riêng) vào mạng $net, web ở lại mạng riêng. Web khởi động lại vài giây."
+      if ask_yn "Sửa ngay (có sao lưu, lỗi thì tự khôi phục)?" y; then
+        ts=$(date +%s)
+        if ! docker pull -q "$LINK_IMAGE" >/dev/null 2>&1; then
+          bad "Không tải được ảnh $LINK_IMAGE (kiểm tra mạng của VPS). Chưa sửa gì."; continue; fi
+        cp "$ov" "backups/compose.proxy-$ts.yml.bak"
+        migrate_overlay "backups/compose.proxy-$ts.yml.bak" "$ov"
+        if docker compose config -q >/dev/null 2>&1 && docker compose up -d >/dev/null 2>&1; then
+          ok "Đã chuyển. Web AI-CV không còn tên 'web' trên mạng $net (bản cũ: backups/compose.proxy-$ts.yml.bak)"; FIXED=1
+        else
+          cp "backups/compose.proxy-$ts.yml.bak" "$ov"; docker compose up -d >/dev/null 2>&1 || true
+          bad "Không áp dụng được - đã khôi phục cấu hình cũ. Xem: cd $APP_DIR && docker compose config"
+        fi
+      fi
+    else
+      say "  Không tự chuyển cấu hình được (không phải bản do install.sh tạo). Tạm thời gỡ tên 'web' khỏi mạng đó:"
+      say "    docker network disconnect $net ai-cv-web-1 && docker network connect --alias ai-cv-web $net ai-cv-web-1"
+      say "  Việc này mất khi container web được tạo lại; chạy lại install.sh (chọn 2 hoặc 3) để cấu hình bền vững."
+      if ask_yn "Gỡ tạm ngay?" y; then
+        if docker network disconnect "$net" ai-cv-web-1 && docker network connect --alias ai-cv-web "$net" ai-cv-web-1; then
+          ok "Đã gỡ tên 'web' khỏi mạng $net"; FIXED=1; else bad "Không gỡ được. Chạy tay hai lệnh trên."; fi
+      fi
+    fi
+  done <<<"$lines"
+}
+fix_alias_leak
+
 # ---- 2. Ai đang giữ cổng 80/443
 for p in 80 443; do
   line=$(ss -ltnpH "sport = :$p" 2>/dev/null | head -n1)
@@ -264,9 +344,10 @@ fix_docker_proxy() {
   done
   if [[ "$(env_get COMPOSE_FILE)" != *compose.proxy.yml* ]]; then
     warn "COMPOSE_FILE trong .env không có deploy/generated/compose.proxy.yml - chạy lại install.sh."; fi
-  if ! docker inspect -f '{{json .Config.Labels}}' ai-cv-web-1 2>/dev/null | grep -q "$DOMAIN"; then
-    warn "Container web chưa có label cho $DOMAIN. Chạy: cd $APP_DIR && docker compose up -d web"
-    if ask_yn "Chạy ngay?" y; then docker compose up -d web && FIXED=1; fi
+  # Nhãn nằm ở ai-cv-link (bản mới) hoặc ai-cv-web-1 (bản cũ)
+  if ! docker inspect -f '{{json .Config.Labels}}' ai-cv-link ai-cv-web-1 2>/dev/null | grep -q "$DOMAIN"; then
+    warn "Container AI-CV chưa có label cho $DOMAIN. Chạy: cd $APP_DIR && docker compose up -d"
+    if ask_yn "Chạy ngay?" y; then docker compose up -d && FIXED=1; fi
   fi
 }
 

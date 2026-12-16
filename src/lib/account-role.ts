@@ -1,5 +1,7 @@
 /**
- * Vai trò tài khoản: mỗi vai trò có một khu quản trị riêng, một tài khoản có thể có nhiều vai trò.
+ * Vai trò tài khoản: mỗi vai trò có một khu quản trị riêng. Mỗi tài khoản chỉ có MỘT vai trò; muốn đổi thì liên hệ quản
+ * trị viên (quản trị viên gỡ vai trò cũ, người dùng chọn lại). Tài khoản cũ đã có nhiều vai trò từ trước giữ nguyên các
+ * vai trò đó nhưng không thêm được nữa.
  * Module thường (không "use client") vì dùng ở cả máy chủ lẫn thanh điều hướng.
  */
 /**
@@ -54,6 +56,22 @@ export const ROLE_INFO: Record<
   },
 };
 
+export const ROLE_RESET_METHODS = ["EMAIL", "PHONE", "OTHER"] as const;
+export type RoleResetMethod = (typeof ROLE_RESET_METHODS)[number];
+
+/** Cách quản trị viên chắc yêu cầu đổi vai trò đến từ chủ tài khoản. Chỉ ghi lựa chọn, không có ô chữ tự do. */
+export const ROLE_RESET_METHOD_LABELS: Record<RoleResetMethod, string> = {
+  EMAIL: "Yêu cầu gửi từ email của tài khoản",
+  PHONE: "Đã gọi lại số điện thoại của chủ tài khoản",
+  OTHER: "Cách khác đủ tin cậy",
+};
+
+/** Báo lỗi khi tài khoản đã có vai trò khác mà vẫn xin thêm vai trò mới. */
+export function roleLockedMessage(current: readonly AccountRole[]): string {
+  const names = current.map((r) => ROLE_INFO[r].label.toLowerCase()).join(", ");
+  return `Tài khoản của bạn đang là ${names}. Muốn đổi vai trò, bạn liên hệ quản trị viên.`;
+}
+
 export function isAccountRole(v: unknown): v is AccountRole {
   return typeof v === "string" && (ACCOUNT_ROLES as readonly string[]).includes(v);
 }
@@ -70,6 +88,7 @@ const PREFIXES: ReadonlyArray<readonly [string, AccountRole | null]> = [
   ["/app/tai-khoan", null],
   ["/app/thong-bao", null],
   ["/app/quyen-du-lieu", null],
+  ["/app/xac-minh-sdt", null],
 ];
 
 export function roleForPath(path: string): AccountRole | null {

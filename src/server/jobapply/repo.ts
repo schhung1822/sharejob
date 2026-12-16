@@ -8,7 +8,7 @@ import { getPublishedDoc, recordConsent } from "@/server/legal";
 
 /**
  * Đọc/ghi hồ sơ ứng tuyển. Mọi hàm nhận `userId` chỉ chạm hồ sơ của chính người đó.
- * Người gọi (action, trang, route) chịu trách nhiệm kiểm tra đăng nhập, công tắc `jobs.applicationsEnabled` và validate.
+ * Người gọi (action, trang, route) chịu trách nhiệm kiểm tra đăng nhập và validate.
  * Không có AI trong luồng này.
  */
 

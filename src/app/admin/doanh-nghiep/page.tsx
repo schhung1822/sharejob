@@ -95,6 +95,12 @@ export default async function AdminEmployersPage({
     ? await db.employer.groupBy({ by: ["taxCode"], where: { taxCode: { in: codes } }, _count: { _all: true } })
     : [];
 
+  // Số CCCD (đã băm) cũng gặp ở hồ sơ hộ kinh doanh khác: gợi ý đối chiếu, chỉ có số lượng
+  const idHashes = [...new Set(all.map((r) => r.idHash).filter((h): h is string => Boolean(h)))];
+  const idCounts = idHashes.length
+    ? await db.employer.groupBy({ by: ["idHash"], where: { idHash: { in: idHashes } }, _count: { _all: true } })
+    : [];
+
   const [pendingPostings, commitments] = await Promise.all([
     db.jobPosting.groupBy({
       by: ["employerId"],
@@ -111,6 +117,7 @@ export default async function AdminEmployersPage({
 
   const canModerate = can(admin.admin.role, "jobs.moderate");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
+  const canViewId = can(admin.admin.role, "identity.view");
   const countOf = (s: Tab) => counts.find((c) => c.verifyStatus === s)?._count._all ?? 0;
 
   const items: EmployerItem[] = all.map((r) => {
@@ -128,8 +135,13 @@ export default async function AdminEmployersPage({
       statusLabel: EMPLOYER_STATUS_LABELS[r.verifyStatus],
       tone: EMPLOYER_STATUS_TONES[r.verifyStatus],
       name: r.name,
+      businessType: r.businessType,
       taxCode: r.taxCode ?? "",
       legalName: r.legalName ?? "",
+      // Chỉ cờ và dấu vết: số CCCD (kể cả dạng mã hoá) không đi vào dữ liệu trang
+      idStored: r.idNumberEnc !== null,
+      idCheckedAt: r.idCheckedAt ? formatDateTime(r.idCheckedAt) : null,
+      sameId: Math.max(0, (idCounts.find((c) => c.idHash === r.idHash)?._count._all ?? 1) - 1),
       submittedAt: r.submittedAt ? formatDateTime(r.submittedAt) : null,
       reviewedAt: r.reviewedAt ? formatDateTime(r.reviewedAt) : null,
       // LETTER (giấy giới thiệu) không còn là cách xác nhận hợp lệ; bản ghi cũ nếu có thì không hiện cách nào
@@ -194,7 +206,7 @@ export default async function AdminEmployersPage({
       </nav>
 
       {items.length ? (
-        <EmployerQueue items={items} canModerate={canModerate} openId={open} />
+        <EmployerQueue items={items} canModerate={canModerate} canViewId={canViewId} openId={open} />
       ) : (
         <section className="rounded-2xl border bg-card">
           <EmptyState

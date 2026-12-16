@@ -1,7 +1,8 @@
 /**
  * Phát hiện số giấy tờ tuỳ thân (CCCD/CMND/hộ chiếu) trong văn bản người dùng nhập.
- * Hệ thống KHÔNG thu thập số CCCD (dữ liệu nhạy cảm theo NĐ 356/2025) - mọi ô văn bản tự do
- * phải chạy qua đây trước khi lưu.
+ * Ô văn bản tự do KHÔNG nhận số CCCD (dữ liệu nhạy cảm theo NĐ 356/2025) - mọi ô tự do phải chạy qua đây trước khi lưu.
+ * Chỉ có hai ô riêng, đóng sẵn và có đồng ý riêng được nhận số CCCD (hộ kinh doanh ở trang xác minh doanh nghiệp,
+ * cộng tác viên ở trang xác minh danh tính); các ô đó không đi qua hàm này.
  *
  * - CCCD 12 số luôn bắt đầu bằng mã tỉnh 0xx → chỉ bắt dãy 12 số bắt đầu bằng 0 (có thể có dấu cách/chấm/gạch),
  *   để không nhầm với số tiền như 100.000.000.000.
@@ -12,7 +13,7 @@ const KEYWORD_ID =
   /(?:cccd|cmnd|cmtnd|căn\s*cước|can\s*cuoc|chứng\s*minh\s*(?:nhân\s*dân|thư)|chung\s*minh\s*nhan\s*dan|định\s*danh\s*cá\s*nhân|dinh\s*danh|hộ\s*chiếu|ho\s*chieu|passport|id\s*card|national\s*id)\s*(?:số|so|no\.?|number|#)?\s*[:\-–]?\s*[A-Z]?\d{6,}/i;
 
 export const ID_NUMBER_MESSAGE =
-  "Không nhập số CCCD/CMND, hộ chiếu hay số giấy tờ tuỳ thân. Hệ thống không thu thập thông tin này và nhà tuyển dụng cũng không cần trên CV.";
+  "Không nhập số CCCD/CMND, hộ chiếu hay số giấy tờ tuỳ thân vào ô này. Nhà tuyển dụng cũng không cần các số đó trên CV.";
 
 export function containsIdNumber(text: string): boolean {
   return CCCD.test(text) || KEYWORD_ID.test(text);

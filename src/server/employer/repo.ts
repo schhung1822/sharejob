@@ -11,7 +11,9 @@ import {
   type EmployerProfile,
   type EmployerStatus,
 } from "@/lib/employer-verify";
+import { normalizeIdNumber, type BusinessType } from "@/lib/identity-id";
 import { normalizeTaxCode } from "@/lib/job-posting";
+import { idNumberHash } from "@/server/identity/hash";
 import { hashContent, recordConsent } from "@/server/legal";
 import { ensureEmployer } from "@/server/jobposting/repo";
 
@@ -27,6 +29,7 @@ export const MAX_EMPLOYERS_PER_OWNER = 10;
 export type OwnEmployerCard = {
   id: string;
   name: string;
+  businessType: BusinessType;
   taxCode: string | null;
   status: EmployerStatus;
   verifyNote: string | null;
@@ -42,6 +45,7 @@ export async function listOwnEmployerCards(userId: string): Promise<OwnEmployerC
     select: {
       id: true,
       name: true,
+      businessType: true,
       taxCode: true,
       verifyStatus: true,
       verifyNote: true,
@@ -54,6 +58,7 @@ export async function listOwnEmployerCards(userId: string): Promise<OwnEmployerC
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
+    businessType: r.businessType,
     taxCode: r.taxCode,
     status: r.verifyStatus,
     verifyNote: r.verifyNote,
@@ -70,7 +75,16 @@ export type OwnEmployerForm = {
   verifiedAt: Date | null;
   submittedAt: Date | null;
   postings: number;
+  /** Số CCCD của chủ hộ đang được lưu chờ xử lý (chỉ cờ, KHÔNG BAO GIỜ trả số về trình duyệt) */
+  idStored: boolean;
+  /** Số CCCD đã được đối chiếu và xoá (còn dấu vết "đã đối chiếu") */
+  idChecked: boolean;
+  /** Hồ sơ còn giữ dữ liệu CCCD nào (số hoặc mã băm): còn thì người đăng rút đồng ý và xoá được */
+  idHeld: boolean;
   values: {
+    businessType: BusinessType;
+    /** Luôn rỗng: số CCCD không bao giờ được gửi lại cho người nhập */
+    idNumber: string;
     companyName: string;
     legalName: string;
     taxCode: string;
@@ -117,7 +131,12 @@ export async function getOwnEmployerForm(userId: string, id: string): Promise<Ow
     verifiedAt: e.verifiedAt,
     submittedAt: e.submittedAt,
     postings: e._count.postings,
+    idStored: e.idNumberEnc !== null,
+    idChecked: e.idCheckedAt !== null,
+    idHeld: e.idNumberEnc !== null || e.idHash !== null || e.idSubmittedAt !== null,
     values: {
+      businessType: e.businessType,
+      idNumber: "",
       companyName: e.name,
       legalName: e.legalName ?? "",
       taxCode: e.taxCode ?? "",
@@ -144,8 +163,19 @@ export async function saveOwnEmployer(
   input: EmployerProfile,
   id: string | undefined,
   privacyVersion: string,
+  /** Mã băm câu đồng ý lưu số CCCD (chỉ có khi bước hộ kinh doanh đang mở); nơi gọi đã đối chiếu với bản hiện hành */
+  householdConsentHash: string | null = null,
+  /** Số ngày tối đa lưu số CCCD người dùng đã đọc trong câu đồng ý: ghi thành hạn xoá của số (idExpiresAt) */
+  idMaxDays = 30,
 ): Promise<{ id: string; status: EmployerStatus }> {
-  const taxCode = input.taxCode ? normalizeTaxCode(input.taxCode) : null;
+  const household = input.businessType === "HOUSEHOLD";
+  if (household && !householdConsentHash)
+    throw new ActionError("Xác minh hộ kinh doanh chưa mở. Bạn quay lại sau nhé.");
+  // Hộ kinh doanh không có mã số thuế doanh nghiệp: số CCCD không bao giờ vào cột taxCode
+  const taxCode = household ? null : input.taxCode ? normalizeTaxCode(input.taxCode) : null;
+  // Chỉ lấy số khi gửi xác minh (đã tích đồng ý): bản nháp bỏ qua ô số, không chuẩn hoá, không băm
+  const enteredId = household && input.submit && input.idNumber ? normalizeIdNumber(input.idNumber) : null;
+  const enteredHash = enteredId ? idNumberHash(enteredId) : null;
   const legalName = input.legalName || null;
   const hasContact = Boolean(input.contactName || input.contactTitle || input.contactEmail || input.contactPhone);
   const contact: EmployerContact | null = hasContact
@@ -164,6 +194,12 @@ export async function saveOwnEmployer(
     taxCode: string | null;
     legalName: string | null;
     verifyStatus: EmployerStatus;
+    businessType: BusinessType;
+    idNumberEnc: string | null;
+    idHash: string | null;
+    idSubmittedAt: Date | null;
+    idCheckedAt: Date | null;
+    idExpiresAt: Date | null;
   };
   if (id) {
     const found = await db.employer.findFirst({ where: { id, ownerId: userId } });
@@ -188,16 +224,47 @@ export async function saveOwnEmployer(
     employer = await ensureEmployer(userId, input.companyName);
   }
 
-  const identityChanged = employer.taxCode !== taxCode || employer.legalName !== legalName;
+  // Xác minh gắn với đúng thông tin đã đối chiếu: doanh nghiệp = mã số thuế + tên pháp lý; hộ kinh doanh = tên hộ + số
+  // CCCD của chủ hộ (so bằng mã băm - số đã xoá sau khi xử lý). Đổi loại hình cũng là đổi danh tính.
+  const typeChanged = employer.businessType !== input.businessType;
+  const idChanged = enteredHash !== null && enteredHash !== employer.idHash;
+  const identityChanged =
+    typeChanged || employer.legalName !== legalName || (household ? idChanged : employer.taxCode !== taxCode);
   const next = statusAfterEdit(employer.verifyStatus, { identityChanged, submit: input.submit });
   if (!next.ok) throw new ActionError(EMPLOYER_RESUBMIT_MESSAGE);
+  // Gửi xác minh hộ kinh doanh cần có số CCCD để đối chiếu: vừa nhập, hoặc còn đang lưu từ lần gửi trước (chưa xử lý, chưa
+  // hết hạn). Số chỉ được lưu khi gửi, không lưu ở bản nháp.
+  const keepsNumber = household && !typeChanged && employer.idNumberEnc !== null;
+  if (household && next.submitted && !enteredId && !keepsNumber)
+    throw new ActionError(
+      employer.idCheckedAt || employer.idSubmittedAt
+        ? "Số CCCD không còn được lưu (đã xoá sau khi xử lý hoặc quá hạn lưu). Bạn nhập lại số khi gửi xác minh."
+        : "Nhập số CCCD của chủ hộ để quản trị viên đối chiếu.",
+      { idNumber: "Nhập số CCCD của chủ hộ." },
+    );
+  const storeNumber = household && next.submitted && enteredId !== null;
+  // Rời khỏi "hộ kinh doanh": xoá mọi dữ liệu CCCD (số, mã băm, dấu vết) và ghi rút đồng ý
+  const dropsHousehold = employer.businessType === "HOUSEHOLD" && !household;
+  const hadIdData = employer.idSubmittedAt !== null || employer.idCheckedAt !== null || employer.idHash !== null;
 
   await db.$transaction(async (tx) => {
     await tx.employer.update({
       where: { id: employer.id },
       data: {
+        businessType: input.businessType,
         taxCode,
         legalName,
+        ...(storeNumber
+          ? {
+              idNumberEnc: encryptOptional(enteredId),
+              idHash: enteredHash,
+              idSubmittedAt: now,
+              idCheckedAt: null,
+              idExpiresAt: new Date(now.getTime() + idMaxDays * 86_400_000),
+            }
+          : dropsHousehold
+            ? { idNumberEnc: null, idHash: null, idSubmittedAt: null, idCheckedAt: null, idExpiresAt: null }
+            : {}),
         website: input.website || null,
         fieldSlug: input.fieldSlug || null,
         sizeBand: input.sizeBand || null,
@@ -222,6 +289,17 @@ export async function saveOwnEmployer(
         tx,
         employer.id,
       );
+    // Đồng ý riêng cho việc lưu số CCCD của chủ hộ: mỗi lần gửi xác minh là một lần đồng ý mới
+    if (input.submit && household && next.submitted && householdConsentHash)
+      await recordConsent(
+        userId,
+        "HOUSEHOLD_ID",
+        true,
+        { version: privacyVersion, contentHash: householdConsentHash },
+        tx,
+        employer.id,
+      );
+    if (dropsHousehold && hadIdData) await recordConsent(userId, "HOUSEHOLD_ID", false, null, tx, employer.id);
   });
   return { id: employer.id, status: next.status };
 }
@@ -231,16 +309,59 @@ export async function saveOwnEmployer(
  * thêm một bản ghi rút cam kết (`granted = false`, cùng `refId`) để bằng chứng cam kết không dừng ở "đã đồng ý".
  */
 export async function deleteOwnEmployer(userId: string, id: string): Promise<void> {
-  const before = await db.employer.findFirst({ where: { id, ownerId: userId }, select: { submittedAt: true } });
-  const res = await db.employer.deleteMany({ where: { id, ownerId: userId, postings: { none: {} } } });
-  if (res.count) {
-    if (before?.submittedAt) await recordConsent(userId, "EMPLOYER_COMMITMENT", false, null, db, id);
-    return;
-  }
+  // Xoá và ghi bản rút trong cùng một giao dịch: không có trường hợp dữ liệu đã xoá mà bằng chứng rút đồng ý chưa ghi
+  const deleted = await db.$transaction(async (tx) => {
+    const before = await tx.employer.findFirst({
+      where: { id, ownerId: userId },
+      select: { submittedAt: true, idSubmittedAt: true, idCheckedAt: true, idHash: true },
+    });
+    const res = await tx.employer.deleteMany({ where: { id, ownerId: userId, postings: { none: {} } } });
+    if (!res.count) return false;
+    if (before?.submittedAt) await recordConsent(userId, "EMPLOYER_COMMITMENT", false, null, tx, id);
+    // Số CCCD của chủ hộ (nếu có) đã xoá cùng hồ sơ: ghi rút đồng ý để bằng chứng không dừng ở "đã đồng ý"
+    if (before?.idSubmittedAt || before?.idCheckedAt || before?.idHash)
+      await recordConsent(userId, "HOUSEHOLD_ID", false, null, tx, id);
+    return true;
+  });
+  if (deleted) return;
   const exists = await db.employer.count({ where: { id, ownerId: userId } });
   throw new ActionError(
     exists
       ? "Doanh nghiệp này còn tin tuyển dụng. Bạn xoá các tin trước rồi xoá doanh nghiệp."
       : "Không tìm thấy doanh nghiệp này.",
   );
+}
+
+/**
+ * Người đăng rút đồng ý xử lý số CCCD của chủ hộ: xoá số, mã băm và mọi mốc thời gian liên quan, ghi bản rút đồng ý,
+ * và đưa hồ sơ về bản nháp (xác minh dựa trên số đã xoá nên không còn giá trị). Luôn làm được, kể cả khi bước nhập
+ * số CCCD đã đóng, vì rút đồng ý không được phụ thuộc công tắc của quản trị viên.
+ */
+export async function withdrawOwnHouseholdId(userId: string, id: string): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const e = await tx.employer.findFirst({
+      where: { id, ownerId: userId },
+      select: { businessType: true, idNumberEnc: true, idHash: true, idSubmittedAt: true, idCheckedAt: true },
+    });
+    if (!e) throw new ActionError("Không tìm thấy doanh nghiệp này.");
+    const held = e.idNumberEnc !== null || e.idHash !== null || e.idSubmittedAt !== null || e.idCheckedAt !== null;
+    if (!held) throw new ActionError("Hồ sơ này không còn lưu số CCCD nào.");
+    await tx.employer.update({
+      where: { id },
+      data: {
+        idNumberEnc: null,
+        idHash: null,
+        idSubmittedAt: null,
+        idCheckedAt: null,
+        idExpiresAt: null,
+        // Xác minh hộ kinh doanh dựa vào số vừa xoá: thu hồi và quay về nháp để nhập lại nếu muốn xác minh tiếp
+        verifiedAt: null,
+        verifiedById: null,
+        verifyMethod: null,
+        reviewedAt: null,
+        verifyStatus: "DRAFT",
+      },
+    });
+    await recordConsent(userId, "HOUSEHOLD_ID", false, null, tx, id);
+  });
 }

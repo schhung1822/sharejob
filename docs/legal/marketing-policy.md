@@ -1,7 +1,7 @@
 ---
 type: marketing
-version: 1.3.0
-summary: Liệt kê thêm tin giao dịch về kết quả xác minh doanh nghiệp (gửi email tài khoản của người đăng, kèm lời nhắn của quản trị viên, không có mã số thuế hay thông tin người liên hệ). Trước đó đã liệt kê thêm các tin giao dịch về tin tuyển dụng và hồ sơ ứng tuyển (kết quả duyệt tin, có hồ sơ mới, đổi trạng thái hồ sơ, ứng viên rút hồ sơ) - chỉ có tên vị trí, công ty và trạng thái, không kèm nội dung CV hay ghi chú. Không đổi cách gửi tin giới thiệu, quảng cáo.
+version: 1.4.0
+summary: Liệt kê thêm mã xác minh (OTP) vào tin giao dịch. Còn lại như bản 1.3.0: Liệt kê thêm tin giao dịch về kết quả xác minh doanh nghiệp (gửi email tài khoản của người đăng, kèm lời nhắn của quản trị viên, không có mã số thuế hay thông tin người liên hệ). Trước đó đã liệt kê thêm các tin giao dịch về tin tuyển dụng và hồ sơ ứng tuyển (kết quả duyệt tin, có hồ sơ mới, đổi trạng thái hồ sơ, ứng viên rút hồ sơ) - chỉ có tên vị trí, công ty và trạng thái, không kèm nội dung CV hay ghi chú. Không đổi cách gửi tin giới thiệu, quảng cáo.
 material: false
 ---
 
@@ -12,7 +12,7 @@ Phiên bản {{doc.version}} · Hiệu lực từ {{doc.effectiveAt}}
 Chính sách này áp dụng cho email và tin nhắn Zalo (ZNS) do {{company.name}} gửi, theo Nghị định 91/2020/NĐ-CP về chống tin nhắn rác, thư điện tử rác.
 
 ## 1. Tin giao dịch
-Thông báo cần thiết cho việc sử dụng dịch vụ: CV đã sẵn sàng, xác nhận yêu cầu về dữ liệu, cảnh báo bảo mật, thay đổi điều khoản; kết quả duyệt tin tuyển dụng bạn đăng; kết quả xác minh doanh nghiệp (đã xác minh, cần bổ sung hoặc bị từ chối, kèm lời nhắn của quản trị viên, gửi tới email tài khoản của người đăng, không có mã số thuế hay thông tin người liên hệ); và về hồ sơ ứng tuyển qua {{site.name}}: có hồ sơ mới (gửi người đăng tin, tối đa một email mỗi giờ cho mỗi tin), hồ sơ đổi trạng thái (gửi ứng viên), ứng viên rút hồ sơ hoặc xoá tài khoản sau khi hồ sơ đã được mở xem hay tải (gửi người đăng tin). Tin về hồ sơ ứng tuyển chỉ có tên vị trí, tên công ty và trạng thái, không kèm họ tên, nội dung CV hay ghi chú. Các tin giao dịch không cần bạn đồng ý riêng.
+Thông báo cần thiết cho việc sử dụng dịch vụ: CV đã sẵn sàng, xác nhận yêu cầu về dữ liệu, mã xác minh (OTP, chỉ có mã, tên dịch vụ và thời hạn mã), cảnh báo bảo mật, thay đổi điều khoản; kết quả duyệt tin tuyển dụng bạn đăng; kết quả xác minh doanh nghiệp (đã xác minh, cần bổ sung hoặc bị từ chối, kèm lời nhắn của quản trị viên, gửi tới email tài khoản của người đăng, không có mã số thuế hay thông tin người liên hệ); và về hồ sơ ứng tuyển qua {{site.name}}: có hồ sơ mới (gửi người đăng tin, tối đa một email mỗi giờ cho mỗi tin), hồ sơ đổi trạng thái (gửi ứng viên), ứng viên rút hồ sơ hoặc xoá tài khoản sau khi hồ sơ đã được mở xem hay tải (gửi người đăng tin). Tin về hồ sơ ứng tuyển chỉ có tên vị trí, tên công ty và trạng thái, không kèm họ tên, nội dung CV hay ghi chú. Các tin giao dịch không cần bạn đồng ý riêng.
 
 ## 2. Tin giới thiệu, quảng cáo
 - Gửi cho người dùng đã đồng ý nhận tin khi chấp nhận Điều khoản dịch vụ lúc đăng ký (mục 7.2). Người dùng đã huỷ nhận ở kênh nào thì không gửi kênh đó.

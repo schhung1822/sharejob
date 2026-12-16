@@ -1,5 +1,6 @@
 /** Chuyển một tin tuyển dụng sang dạng khác: văn bản JD để tạo CV, và dữ liệu có cấu trúc cho công cụ tìm kiếm. */
 import { formatSalaryRange } from "@/lib/format";
+import { blocksToHtml, blocksToLines, type RichBlock } from "@/lib/rich-text";
 import {
   ABROAD,
   JOB_LEVEL_LABELS,
@@ -10,8 +11,10 @@ import {
   type JobType,
 } from "@/lib/jobboard";
 
-const bullets = (title: string, items: string[]) =>
-  items.length ? [`${title}:`, ...items.map((i) => `- ${i}`), ""] : [];
+const bullets = (title: string, blocks: RichBlock[]) => {
+  const items = blocksToLines(blocks);
+  return items.length ? [`${title}:`, ...items.map((i) => `- ${i}`), ""] : [];
+};
 
 /** Văn bản mô tả công việc để điền sẵn vào ô tạo CV. Không kèm thông tin liên hệ nhận hồ sơ. */
 export function jobToJdText(job: Job): string {
@@ -44,8 +47,8 @@ const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 
 /** schema.org JobPosting. CHỈ dùng cho tin thật - không gắn cho dữ liệu minh hoạ. */
 export function jobPostingJsonLd(job: Job): Record<string, unknown> {
-  const section = (title: string, items: string[]) =>
-    items.length ? `<p>${title}</p><ul>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>` : "";
+  const section = (title: string, blocks: RichBlock[]) =>
+    blocks.length ? `<p>${title}</p>${blocksToHtml(blocks)}` : "";
   const body =
     section("Mô tả công việc", job.description) +
     section("Yêu cầu ứng viên", job.requirements) +

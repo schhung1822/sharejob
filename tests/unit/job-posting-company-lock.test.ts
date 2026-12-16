@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
   employerCreate: vi.fn(),
   employerUpdate: vi.fn(),
   employerDeleteMany: vi.fn(),
+  recordConsent: vi.fn(),
 }));
+
+vi.mock("@/server/legal", () => ({ recordConsent: mocks.recordConsent }));
 
 vi.mock("@/lib/db", () => ({
   db: {
@@ -45,7 +48,10 @@ const input = (patch: Record<string, unknown> = {}) =>
     salaryMax: "18",
     fieldSlug: "sales",
     provinceSlugs: ["ha-noi"],
-    applyEmail: "tuyendung@vidu.vn",
+    // Mọi tin nhận hồ sơ qua sharejob.vn nên luôn khai danh tính doanh nghiệp và cam kết xử lý hồ sơ
+    receiverDuty: true,
+    taxCode: "0312345678",
+    legalName: "CÔNG TY TNHH VÍ DỤ",
     confirmed: true,
     publicConsent: true,
     ...patch,
@@ -120,18 +126,26 @@ describe("savePosting - tên công ty (người nhận hồ sơ) không đổi k
     await expect(savePosting("u1", input(), undefined, 5)).resolves.toEqual({ id: "post-new" });
     expect(mocks.applicationCount).not.toHaveBeenCalled();
   });
+
+  it("mọi tin lưu với cờ nhận hồ sơ qua sharejob.vn bật; email và đường dẫn nhận hồ sơ cũ bị xoá", async () => {
+    await savePosting("u1", input(), undefined, 5);
+    expect(mocks.postingCreate.mock.calls[0]![0].data).toMatchObject({
+      acceptApplications: true,
+      applyEmailEnc: null,
+      applyUrl: null,
+    });
+    await savePosting("u1", input(), "post1", 5);
+    expect(mocks.postingUpdate.mock.calls[0]![0].data).toMatchObject({
+      acceptApplications: true,
+      applyEmailEnc: null,
+      applyUrl: null,
+    });
+  });
 });
 
 describe("savePosting - mã số thuế và tên pháp lý của doanh nghiệp (xác minh gắn với đúng thông tin đã đối chiếu)", () => {
   const accepting = (patch: Record<string, unknown> = {}) =>
-    input({
-      applyEmail: "",
-      acceptApplications: true,
-      receiverDuty: true,
-      taxCode: "0312345678",
-      legalName: "CÔNG TY TNHH VÍ DỤ",
-      ...patch,
-    });
+    input({ taxCode: "0312345678", legalName: "CÔNG TY TNHH VÍ DỤ", ...patch });
   const employerRow = (patch: Record<string, unknown> = {}) => ({
     id: "emp1",
     name: "Công ty Ví Dụ",
@@ -140,6 +154,10 @@ describe("savePosting - mã số thuế và tên pháp lý của doanh nghiệp 
     legalName: null,
     verifiedAt: null,
     verifyStatus: "DRAFT",
+    businessType: "COMPANY",
+    idSubmittedAt: null,
+    idCheckedAt: null,
+    idHash: null,
     ...patch,
   });
   const verified = (patch: Record<string, unknown> = {}) =>
@@ -152,6 +170,7 @@ describe("savePosting - mã số thuế và tên pháp lý của doanh nghiệp 
     });
   // Dữ liệu ghi khi danh tính đổi: mất xác minh; đã xác minh thì vào lại hàng chờ, trạng thái khác giữ nguyên
   const reset = (status: string) => ({
+    businessType: "COMPANY",
     verifiedAt: null,
     verifiedById: null,
     verifyMethod: null,
@@ -193,12 +212,6 @@ describe("savePosting - mã số thuế và tên pháp lý của doanh nghiệp 
     expect(mocks.employerUpdate).not.toHaveBeenCalled();
   });
 
-  it("tin không nhận hồ sơ qua sharejob.vn và không khai gì: không đụng tới xác minh đã có", async () => {
-    mocks.employerFindUnique.mockResolvedValue(verified());
-    await savePosting("u1", input(), "post1", 5);
-    expect(mocks.employerUpdate).not.toHaveBeenCalled();
-  });
-
   it("chỉ khai thêm tên pháp lý khác: giữ mã số thuế cũ nhưng phải xác minh lại vì thông tin đã đổi", async () => {
     mocks.employerFindUnique.mockResolvedValue(verified({ legalName: "CÔNG TY TNHH A" }));
     await savePosting("u1", input({ legalName: "CÔNG TY TNHH VÍ DỤ" }), "post1", 5);
@@ -224,5 +237,70 @@ describe("savePosting - mã số thuế và tên pháp lý của doanh nghiệp 
       where: { id: "emp-new" },
       data: expect.objectContaining({ taxCode: "0312345678", verifiedAt: null }),
     });
+  });
+});
+
+describe("savePosting - hộ kinh doanh (số CCCD không bao giờ đi qua form đăng tin)", () => {
+  const household = (patch: Record<string, unknown> = {}) =>
+    input({
+      businessType: "HOUSEHOLD",
+      legalName: "NGUYỄN VĂN A",
+      taxCode: "",
+      ...patch,
+    });
+  const row = (patch: Record<string, unknown> = {}) => ({
+    id: "emp1",
+    name: "Công ty Ví Dụ",
+    slug: "cong-ty-vi-du",
+    taxCode: null,
+    legalName: null,
+    verifiedAt: null,
+    verifyStatus: "DRAFT",
+    businessType: "COMPANY",
+    idSubmittedAt: null,
+    idCheckedAt: null,
+    idHash: null,
+    ...patch,
+  });
+
+  it("chuyển sang hộ kinh doanh: không mã số thuế, mất xác minh cũ, không đụng tới cột CCCD", async () => {
+    mocks.employerFindUnique.mockResolvedValue(
+      row({ taxCode: "0312345678", legalName: "CÔNG TY TNHH VÍ DỤ", verifiedAt: new Date(), verifyStatus: "VERIFIED" }),
+    );
+    await savePosting("u1", household(), "post1", 5);
+    const data = mocks.employerUpdate.mock.calls[0]![0].data;
+    expect(data).toMatchObject({
+      businessType: "HOUSEHOLD",
+      taxCode: null,
+      legalName: "NGUYỄN VĂN A",
+      verifiedAt: null,
+      verifyStatus: "PENDING",
+    });
+    expect(data).not.toHaveProperty("idNumberEnc");
+    expect(data).not.toHaveProperty("idHash");
+    expect(mocks.recordConsent).not.toHaveBeenCalled();
+  });
+
+  it("rời khỏi hộ kinh doanh: xoá mọi dữ liệu CCCD và ghi bản rút đồng ý", async () => {
+    mocks.employerFindUnique.mockResolvedValue(
+      row({ businessType: "HOUSEHOLD", legalName: "NGUYỄN VĂN A", idSubmittedAt: new Date(), idHash: "h" }),
+    );
+    await savePosting("u1", input(), "post1", 5);
+    expect(mocks.employerUpdate.mock.calls[0]![0].data).toMatchObject({
+      businessType: "COMPANY",
+      taxCode: "0312345678",
+      idNumberEnc: null,
+      idHash: null,
+      idSubmittedAt: null,
+      idCheckedAt: null,
+    });
+    expect(mocks.recordConsent).toHaveBeenCalledWith("u1", "HOUSEHOLD_ID", false, null, expect.anything(), "emp1");
+  });
+
+  it("rời khỏi hộ kinh doanh khi chưa từng nhập CCCD: không ghi bản rút thừa", async () => {
+    mocks.employerFindUnique.mockResolvedValue(row({ businessType: "HOUSEHOLD", legalName: "NGUYỄN VĂN A" }));
+    await savePosting("u1", input(), "post1", 5);
+    expect(mocks.employerUpdate).toHaveBeenCalled();
+    expect(mocks.recordConsent).not.toHaveBeenCalled();
   });
 });

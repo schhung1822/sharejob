@@ -27,10 +27,14 @@ const EDITABLE_GROUPS = [
   "partner",
   "cvReview",
   "survey",
+  "accountVerification",
+  "identity",
 ] as const;
 const EXTRA_PERMISSION: Partial<Record<(typeof EDITABLE_GROUPS)[number], Permission>> = {
   messaging: "messaging.config",
   ai: "ai.config",
+  // Công tắc và thời hạn lưu số CCCD: chỉ Chủ sở hữu (người duy nhất xem được số) đổi được
+  identity: "identity.view",
 };
 
 const httpUrl = z

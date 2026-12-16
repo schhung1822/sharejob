@@ -25,6 +25,7 @@ import { EmptyState, KpiCard, PageHeader, Panel, PrimaryLink } from "@/component
 import { Icon } from "@/components/icon";
 import { SignOutButton } from "./sign-out-button";
 import { BasicAccount } from "./basic-account";
+import { PhonePanel } from "./phone-panel";
 import { RolesPanel } from "./roles-panel";
 import { requireUser } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
@@ -59,6 +60,8 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   APPLICATION_SHARE: "Chia sẻ CV khi ứng tuyển",
   APPLICATION_RECEIVER: "Cam kết xử lý hồ sơ ứng viên",
   EMPLOYER_COMMITMENT: "Cam kết của doanh nghiệp khi xác minh",
+  HOUSEHOLD_ID: "Lưu số CCCD của chủ hộ kinh doanh",
+  COLLABORATOR_ID: "Lưu họ tên và số CCCD của cộng tác viên",
 };
 
 function StatusBadge({ status }: { status: CvStatus }) {
@@ -399,6 +402,8 @@ export default async function AccountPage() {
           </Panel>
 
           <RolesPanel roles={viewer.roles} isAdmin={Boolean(viewer.admin)} />
+
+          <PhonePanel viewer={viewer} />
 
           {mcp.enabled ? (
             <Panel

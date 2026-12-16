@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page";
 import { ClearResume } from "@/components/clear-resume";
 import { EMPTY_POSTING_FORM } from "@/lib/job-posting";
 import { requireUser } from "@/server/auth/session";
+import { loadIdentityGate } from "@/server/identity/gate";
 import { getJobCatalog } from "@/server/jobboard";
 import { getSetting } from "@/server/settings";
 import { PostingForm } from "../posting-form";
@@ -12,12 +13,19 @@ export const metadata = { title: "Đăng tin tuyển dụng" };
 
 export default async function NewPostingPage() {
   await requireUser();
-  const [catalog, cfg] = await Promise.all([getJobCatalog(), getSetting("jobs")]);
+  const [catalog, cfg, household] = await Promise.all([
+    getJobCatalog(),
+    getSetting("jobs"),
+    loadIdentityGate("household"),
+  ]);
   if (!cfg.postingEnabled) redirect("/app/tin-tuyen-dung");
   return (
     <>
       <ClearResume />
-      <PageHeader title="Đăng tin tuyển dụng" description="Miễn phí. Điền xong khoảng 3 phút." />
+      <PageHeader
+        title="Đăng tin tuyển dụng"
+        description="Miễn phí. Cần mã số thuế và tên pháp lý của doanh nghiệp để xác minh."
+      />
       {cfg.requireVerifiedEmployer ? (
         <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
           Tin được duyệt sau khi doanh nghiệp của bạn được xác minh. Bạn gửi hồ sơ xác minh trước hoặc sau khi đăng tin
@@ -32,7 +40,7 @@ export default async function NewPostingPage() {
         fields={catalog.fields}
         provinces={catalog.provinces}
         postingDays={cfg.postingDays}
-        applicationsEnabled={cfg.applicationsEnabled}
+        householdOpen={household.open}
       />
     </>
   );

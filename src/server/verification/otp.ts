@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { emailHash, encrypt, hmac, normalizePhone, phoneHash } from "@/lib/crypto";
 import { ActionError } from "@/lib/action";
 import { formatNumber } from "@/lib/format";
+import { PHONE_VERIFY_BUDGET_MESSAGE } from "@/lib/phone-verify";
 import { getSetting } from "@/server/settings";
 
 /**
@@ -100,12 +101,15 @@ export type IssuedOtp = { id: string; code: string; expiresAt: Date; ttlMinutes:
  * Chạy trong transaction có advisory lock theo (user, kênh) và theo địa chỉ nhận, nên các yêu cầu
  * gửi song song được xếp hàng và kiểm tra lại cooldown / số lần gửi - không thể có 2 mã sống cùng lúc.
  * Ném ActionError (tiếng Việt) khi vượt giới hạn.
+ * `dailyBudget` (tuỳ chọn): trần số mã của cả kênh này trên TOÀN hệ thống trong 24 giờ - chỉ luồng xác minh tài khoản đặt,
+ * để nhiều tài khoản cùng nhau không bắt hệ thống gửi tin tới số lạ và đốt phí ZNS.
  */
 export async function issueOtp(input: {
   userId: string;
   channel: VerificationChannel;
   target: string;
   ip?: string | null;
+  dailyBudget?: number;
 }): Promise<IssuedOtp> {
   const cfg = await getSetting("verification");
   const { value, hash } = otpTarget(input.channel, input.target);
@@ -121,7 +125,7 @@ export async function issueOtp(input: {
 
     const now = new Date();
     const since = new Date(now.getTime() - DAY_MS);
-    const [last, sentByUser, sentToTarget] = await Promise.all([
+    const [last, sentByUser, sentToTarget, sentAll] = await Promise.all([
       tx.verificationCode.findFirst({
         where: { userId: input.userId, channel: input.channel },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -131,12 +135,17 @@ export async function issueOtp(input: {
         where: { userId: input.userId, channel: input.channel, createdAt: { gte: since } },
       }),
       tx.verificationCode.count({ where: { targetHash: hash, createdAt: { gte: since } } }),
+      input.dailyBudget === undefined
+        ? Promise.resolve(0)
+        : tx.verificationCode.count({ where: { channel: input.channel, createdAt: { gte: since } } }),
     ]);
 
     const wait = cooldownRemainingSec(last?.createdAt, cfg.resendCooldownSec, now);
     if (wait > 0) throw new ActionError(`Bạn chờ ${formatNumber(wait)} giây rồi gửi lại mã nhé.`);
     if (sentByUser >= cfg.maxSendsPerDay || sentToTarget >= cfg.maxSendsPerDay)
       throw new ActionError("Bạn đã yêu cầu quá nhiều mã trong 24 giờ. Bạn thử lại vào ngày mai nhé.");
+    if (input.dailyBudget !== undefined && sentAll >= input.dailyBudget)
+      throw new ActionError(PHONE_VERIFY_BUDGET_MESSAGE);
 
     const exp = new Date(now.getTime() + cfg.otpTtlMinutes * 60_000);
     await tx.verificationCode.updateMany({

@@ -616,6 +616,10 @@ body:has([data-hide-footer]) footer {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Bấm mục menu / mục lục dạng #neo thì cuộn mượt tới phần đó (người chọn giảm chuyển động vẫn nhảy thẳng) */
+  html {
+    scroll-behavior: smooth;
+  }
   .toc-flash {
     border-radius: 0.5rem;
     animation: toc-flash 1.6s ease-out;

@@ -1,12 +1,13 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { ActionError } from "@/lib/action";
-import { encryptOptional } from "@/lib/crypto";
 import { slugify } from "@/lib/utils";
 import { statusAfterPostingIdentityChange, type EmployerStatus } from "@/lib/employer-verify";
+import type { BusinessType } from "@/lib/identity-id";
 import { normalizeTaxCode, splitSkills, type JobPostingInput } from "@/lib/job-posting";
 import type { FieldOption, Job, ProvinceOption } from "@/lib/jobboard";
 import type { LogoChange } from "./logo";
+import { recordConsent } from "@/server/legal";
 import { postingToJob, type OwnPostingRow } from "./map";
 
 /**
@@ -16,7 +17,16 @@ import { postingToJob, type OwnPostingRow } from "./map";
 
 const WITH_EMPLOYER = {
   employer: {
-    select: { id: true, slug: true, name: true, taxCode: true, legalName: true, verifiedAt: true, verifyStatus: true },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      taxCode: true,
+      legalName: true,
+      verifiedAt: true,
+      verifyStatus: true,
+      businessType: true,
+    },
   },
 } as const;
 
@@ -86,20 +96,38 @@ export async function ensureEmployer(ownerId: string, name: string) {
  * (tin không nhận hồ sơ qua sharejob.vn) thì giữ nguyên.
  */
 async function syncEmployerIdentity(
-  employer: { id: string; taxCode: string | null; legalName: string | null; verifyStatus: EmployerStatus },
-  input: Pick<JobPostingInput, "taxCode" | "legalName">,
+  userId: string,
+  employer: {
+    id: string;
+    taxCode: string | null;
+    legalName: string | null;
+    verifyStatus: EmployerStatus;
+    businessType: BusinessType;
+    idSubmittedAt: Date | null;
+    idCheckedAt: Date | null;
+    idHash: string | null;
+  },
+  input: Pick<JobPostingInput, "taxCode" | "legalName" | "businessType">,
 ) {
-  const taxCode = input.taxCode ? normalizeTaxCode(input.taxCode) : null;
+  const household = input.businessType === "HOUSEHOLD";
+  const taxCode = household ? null : input.taxCode ? normalizeTaxCode(input.taxCode) : null;
   const legalName = input.legalName.trim();
   if (!taxCode && !legalName) return;
-  const nextTax = taxCode ?? employer.taxCode;
+  // Hộ kinh doanh không có mã số thuế: số CCCD của chủ hộ chỉ nhập ở trang Xác minh doanh nghiệp, không bao giờ ở form này
+  const nextTax = household ? null : (taxCode ?? employer.taxCode);
   const nextLegal = legalName || employer.legalName;
-  if (nextTax === employer.taxCode && nextLegal === employer.legalName) return;
+  const nextType = input.businessType;
+  if (nextTax === employer.taxCode && nextLegal === employer.legalName && nextType === employer.businessType) return;
+  const dropsHousehold = employer.businessType === "HOUSEHOLD" && !household;
+  const hadIdData = employer.idSubmittedAt !== null || employer.idCheckedAt !== null || employer.idHash !== null;
   await db.employer.update({
     where: { id: employer.id },
     data: {
+      businessType: nextType,
       taxCode: nextTax,
       legalName: nextLegal,
+      // Rời khỏi "hộ kinh doanh": xoá mọi dữ liệu CCCD
+      ...(dropsHousehold ? { idNumberEnc: null, idHash: null, idSubmittedAt: null, idCheckedAt: null } : {}),
       verifiedAt: null,
       verifiedById: null,
       verifyMethod: null,
@@ -107,6 +135,7 @@ async function syncEmployerIdentity(
       verifyStatus: statusAfterPostingIdentityChange(employer.verifyStatus),
     },
   });
+  if (dropsHousehold && hadIdData) await recordConsent(userId, "HOUSEHOLD_ID", false, null, db, employer.id);
 }
 
 /**
@@ -143,7 +172,7 @@ export async function savePosting(
     if (live > 0) throw new ActionError(COMPANY_LOCKED_MESSAGE, { companyName: COMPANY_LOCKED_MESSAGE });
   }
   const employer = await ensureEmployer(userId, input.companyName);
-  await syncEmployerIdentity(employer, input);
+  await syncEmployerIdentity(userId, employer, input);
   // Đổi nơi làm việc thì toạ độ admin đã nhập không còn đúng
   const samePlace =
     existing && existing.address === input.address && existing.provinceSlugs.join() === input.provinceSlugs.join();
@@ -167,9 +196,10 @@ export async function savePosting(
     workingTime: input.workingTime,
     skills: splitSkills(input.skills),
     sourceUrl: input.sourceUrl,
-    applyEmailEnc: encryptOptional(input.applyEmail || null),
-    applyUrl: input.applyUrl || null,
-    acceptApplications: input.acceptApplications,
+    // Mọi tin nhận hồ sơ qua sharejob.vn. Email và đường dẫn nhận hồ sơ riêng (tin gửi trước 16/12/2026) bị xoá khi người đăng sửa tin
+    applyEmailEnc: null,
+    applyUrl: null,
+    acceptApplications: true,
     lat: samePlace ? existing.lat : null,
     lng: samePlace ? existing.lng : null,
     confirmedAt: now,

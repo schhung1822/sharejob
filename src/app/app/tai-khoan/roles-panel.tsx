@@ -1,29 +1,17 @@
 import Link from "next/link";
-import { ArrowRight01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/icon";
 import { Panel } from "@/components/page";
+import { RoleChangeNote } from "@/components/role-change-note";
 import { Button } from "@/components/ui/button";
 import { ACCOUNT_ROLES, ROLE_INFO, type AccountRole } from "@/lib/account-role";
 import { SURVEY_PATH } from "@/lib/survey";
 
-/** Vai trò của tài khoản, kèm lối vào từng khu và nút thêm vai trò. */
+/** Vai trò của tài khoản và lối vào từng khu. Mỗi tài khoản một vai trò: không có nút thêm, muốn đổi thì liên hệ quản trị viên. */
 export function RolesPanel({ roles, isAdmin }: { roles: AccountRole[]; isAdmin: boolean }) {
   const shown = isAdmin ? ACCOUNT_ROLES : roles;
-  const canAdd = !isAdmin && roles.length < ACCOUNT_ROLES.length;
   return (
-    <Panel
-      title="Vai trò"
-      description={isAdmin ? "Quản trị viên xem được mọi khu." : undefined}
-      actions={
-        canAdd ? (
-          <Button asChild variant="ghost" size="sm" className="max-md:h-10">
-            <Link href="/chon-vai-tro">
-              <Icon icon={PlusSignIcon} /> Thêm vai trò
-            </Link>
-          </Button>
-        ) : null
-      }
-    >
+    <Panel title="Vai trò" description={isAdmin ? "Quản trị viên xem được mọi khu." : undefined}>
       {shown.length ? (
         <ul className="flex flex-col divide-y">
           {shown.map((r) => (
@@ -55,6 +43,7 @@ export function RolesPanel({ roles, isAdmin }: { roles: AccountRole[]; isAdmin: 
       ) : (
         <p className="text-sm text-muted-foreground">Bạn chưa chọn vai trò nào.</p>
       )}
+      {isAdmin ? null : <RoleChangeNote className="mt-3 border-t pt-3 text-xs text-pretty text-muted-foreground" />}
     </Panel>
   );
 }

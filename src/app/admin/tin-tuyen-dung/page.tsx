@@ -2,11 +2,12 @@ import Link from "next/link";
 import { Briefcase01Icon } from "@hugeicons/core-free-icons";
 import { EmptyState, PageHeader } from "@/components/page";
 import { db } from "@/lib/db";
-import { decrypt, decryptOptional, maskEmail } from "@/lib/crypto";
+import { decrypt, maskEmail } from "@/lib/crypto";
 import { formatDate, formatDateTime, formatSalaryRange } from "@/lib/format";
 import { jobLogoUrl } from "@/lib/job-logo";
 import { redactText } from "@/lib/redact";
 import { POSTING_STATUSES, POSTING_STATUS_LABELS, findPostingWarnings, type PostingStatus } from "@/lib/job-posting";
+import { richTextToPlain } from "@/lib/rich-text";
 import {
   JOB_LEVEL_LABELS,
   JOB_TYPE_LABELS,
@@ -18,7 +19,6 @@ import {
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import { getJobCatalog } from "@/server/jobboard";
-import { getSetting } from "@/server/settings";
 import { Pagination, parsePage } from "../_components/ui";
 import { PostingList, type PostingItem } from "./posting-list";
 
@@ -79,7 +79,6 @@ export default async function AdminPostingsPage({
   });
   const countOf = (s: PostingStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
   const canModerate = can(admin.admin.role, "jobs.moderate");
-  const { requireVerifiedEmployer } = await getSetting("jobs");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
   const email = (value: string | null) => (value ? (seesPii ? value : maskEmail(value)) : null);
   const free = (text: string) => (seesPii ? text : redactText(text));
@@ -87,7 +86,6 @@ export default async function AdminPostingsPage({
   const items: PostingItem[] = rows.map((r) => {
     const places = r.provinceSlugs.map((s) => resolveProvinces([s], catalog.provinces)[0]?.name ?? s);
     const field = catalog.fields.find((f) => f.slug === r.fieldSlug)?.name ?? r.fieldSlug;
-    const applyEmail = email(decryptOptional(r.applyEmailEnc));
     const salary = formatSalaryRange(r.salaryMin, r.salaryMax);
     const title = free(r.title);
     const fields = (
@@ -120,18 +118,19 @@ export default async function AdminPostingsPage({
             ? r.employer.verifiedAt
               ? "Có (doanh nghiệp đã xác minh)"
               : "Có (chưa xác minh)"
-            : "Không",
+            : r.status === "PENDING"
+              ? "Không (tin cũ chưa cập nhật). Từ chối kèm lý do để doanh nghiệp sửa và gửi lại"
+              : "Không (tin cũ chưa cập nhật)",
         },
-        applyEmail ? { label: "Email nhận hồ sơ", text: applyEmail } : null,
-        r.applyUrl ? { label: "Link nhận hồ sơ", text: r.applyUrl, href: r.applyUrl, external: true } : null,
         r.sourceUrl ? { label: "Tin cũ để đối chiếu", text: r.sourceUrl, href: r.sourceUrl, external: true } : null,
         r.status === "PUBLISHED" && r.deadline ? { label: "Hiển thị đến", text: formatDate(r.deadline) } : null,
       ] as Array<PostingItem["fields"][number] | null>
     ).filter((x) => x !== null);
     const blocks = [
-      { title: "Yêu cầu", text: free(r.requirements) },
-      { title: "Mô tả công việc", text: free(r.description) },
-      { title: "Quyền lợi", text: free(r.benefits) },
+      // Nội dung lưu dạng markdown rút gọn: người duyệt đọc chữ trơn (ý trong danh sách có ký hiệu đầu dòng)
+      { title: "Yêu cầu", text: free(richTextToPlain(r.requirements)) },
+      { title: "Mô tả công việc", text: free(richTextToPlain(r.description)) },
+      { title: "Quyền lợi", text: free(richTextToPlain(r.benefits)) },
       { title: "Thời gian làm việc", text: free(r.workingTime) },
       { title: "Kỹ năng", text: free(r.skills.join(", ")) },
     ].filter((b) => b.text);
@@ -162,7 +161,6 @@ export default async function AdminPostingsPage({
         verifiedAt: r.employer.verifiedAt ? formatDateTime(r.employer.verifiedAt) : null,
         status: r.employer.verifyStatus,
       },
-      requireVerifiedEmployer,
     };
   });
 

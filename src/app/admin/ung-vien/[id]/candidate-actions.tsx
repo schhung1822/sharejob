@@ -2,13 +2,22 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Delete02Icon, LockIcon, SquareLock02Icon, Tag01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  Delete02Icon,
+  LockIcon,
+  RotateClockwiseIcon,
+  SquareLock02Icon,
+  Tag01Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 import { ConfirmDialog, MoreMenu, ResponsiveDialog } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
+import type { AccountRole } from "@/lib/account-role";
 import { deleteCandidates, setCandidatesLocked, tagCandidates } from "@/server/admin/candidates";
 import { useAction } from "../../_components/client";
 import { TagChip } from "../../_components/ui";
+import { RoleResetDialog } from "./role-reset-dialog";
 
 export function CandidateActions({
   userId,
@@ -17,6 +26,7 @@ export function CandidateActions({
   tags,
   current,
   perms,
+  roleReset,
 }: {
   userId: string;
   name: string;
@@ -24,11 +34,14 @@ export function CandidateActions({
   tags: Array<{ id: string; name: string; color: string }>;
   current: string[];
   perms: { edit: boolean; del: boolean };
+  /** Vai trò hiện có và lý do chưa gỡ được (rỗng = gỡ được) */
+  roleReset: { roles: AccountRole[]; blockers: string[] };
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
   const [tagOpen, setTagOpen] = React.useState(false);
   const [delOpen, setDelOpen] = React.useState(false);
+  const [rolesOpen, setRolesOpen] = React.useState(false);
   const has = new Set(current);
 
   const items = [
@@ -40,6 +53,9 @@ export function CandidateActions({
             icon: locked ? SquareLock02Icon : LockIcon,
             onSelect: () => run(() => setCandidatesLocked({ userIds: [userId], locked: !locked })),
           },
+          ...(roleReset.roles.length
+            ? [{ label: "Cho phép đổi vai trò", icon: RotateClockwiseIcon, onSelect: () => setRolesOpen(true) }]
+            : []),
         ]
       : []),
     ...(perms.del ? (["separator"] as const) : []),
@@ -52,6 +68,13 @@ export function CandidateActions({
   return (
     <>
       <MoreMenu label="Thao tác" items={items} />
+      <RoleResetDialog
+        userId={userId}
+        roles={roleReset.roles}
+        blockers={roleReset.blockers}
+        open={rolesOpen}
+        onOpenChange={setRolesOpen}
+      />
       <ResponsiveDialog
         open={tagOpen}
         onOpenChange={setTagOpen}

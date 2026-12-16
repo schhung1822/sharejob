@@ -36,10 +36,10 @@ Quy tắc:
 
 ### Trang công khai
 
-Chia ba khu theo người xem, khai báo ở `src/lib/audience.ts`: **Ứng viên** `/` · **Doanh nghiệp** `/nha-tuyen-dung` · **Cộng tác viên** `/cong-tac-vien`. Trang nội dung khác (việc làm, bản đồ, cẩm nang...) thuộc khu ứng viên.
+Chia ba khu theo người xem, khai báo ở `src/lib/audience.ts`: **Ứng viên** `/` · **Nhà tuyển dụng** `/nha-tuyen-dung` · **Cộng tác viên** `/cong-tac-vien`. Trang nội dung khác (việc làm, bản đồ, cẩm nang...) thuộc khu ứng viên.
 
-- Thanh đầu trang (`PublicHeader`): thanh nổi `glass` bo `rounded-3xl`, cao 56px (64px từ 768px), cách mép 8-16px, dính trên cùng. Thứ tự: logo (dưới 400px chỉ biểu tượng) · nút chuyển khu · menu của khu (từ 1280px, hẹp hơn thì vào menu ☰) · Đăng nhập · một nút `brand` riêng của khu.
-- Nút chuyển khu: `nav` tên "Bạn là", khu đang xem nền `--primary` và có `aria-current`. Dưới 1024px nó xuống hàng riêng ngay dưới thanh; dưới 375px chữ và đệm thu nhỏ để ba mục không tràn.
+- Thanh đầu trang (`PublicHeader`): thanh nổi `glass` bo `rounded-3xl`, cao 56px (64px từ 768px), cách mép 8-16px, dính trên cùng. Thứ tự: logo (dưới 400px chỉ biểu tượng) · nút chuyển khu (từ 1024px) · menu của khu (từ 1280px, hẹp hơn thì vào menu ☰) · Đăng nhập (từ 768px) · một nút `brand` riêng của khu. Dưới 1024px nút chuyển khu không còn hàng riêng: nằm trong menu ☰ cùng menu của khu và tài khoản, trên thanh chỉ còn logo, nút `brand` và ☰.
+- Nút chuyển khu: `nav` tên "Bạn là", khu đang xem nền `--primary` và có `aria-current`. Chỉ có hai khu Ứng viên và Nhà tuyển dụng (`inSwitch` trong `audience.ts`); khu Cộng tác viên chỉ có trang riêng và link ở chân trang. Mục "Bản đồ việc làm" ở menu và chân trang ẩn tới khi Admin bật `map.showInNav`.
 - Nội dung tối đa 1440px: class `max-w-page` (`--container-page: 90rem`), lề `px-3 md:px-4`.
 - Trang bản đồ việc làm là ngoại lệ: từ 1024px tràn hết bề ngang và chiều cao màn hình, thanh đầu trang nổi kính ngay trên bản đồ, không chân trang. Trang nào cần ẩn chân trang thì đặt `data-hide-footer` ở phần tử gốc của trang.
 - Khối dựng trang giới thiệu nằm ở `components/landing/`: `Section`, `SectionHeading` (nhãn `Eyebrow` + h2), `Steps`, `Faq` (`<details>`), `CtaBand`.

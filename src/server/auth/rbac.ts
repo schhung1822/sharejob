@@ -29,6 +29,8 @@ export const PERMISSIONS = [
   "jobs.moderate",
   "surveys.view",
   "surveys.manage",
+  /** Xem số CCCD (hộ kinh doanh, cộng tác viên) và xử lý hồ sơ hộ kinh doanh: chỉ chủ sở hữu, mỗi lần xem ghi nhật ký và cần mã 2FA */
+  "identity.view",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -37,7 +39,11 @@ const ALL = new Set<Permission>(PERMISSIONS);
 
 export const ROLE_PERMISSIONS: Record<AdminRole, Set<Permission>> = {
   OWNER: ALL,
-  ADMIN: new Set(PERMISSIONS.filter((p) => p !== "admins.manage" && p !== "legal.manage" && p !== "system.update")),
+  ADMIN: new Set(
+    PERMISSIONS.filter(
+      (p) => p !== "admins.manage" && p !== "legal.manage" && p !== "system.update" && p !== "identity.view",
+    ),
+  ),
   SUPPORT: new Set<Permission>([
     "dashboard.view",
     "candidates.view",
@@ -77,4 +83,5 @@ export const SENSITIVE_ACTIONS = [
   "messaging.config",
   "admins.manage",
   "system.update",
+  "identity.view",
 ] as const;

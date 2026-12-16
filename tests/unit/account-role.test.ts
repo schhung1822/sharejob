@@ -7,6 +7,7 @@ import {
   ROLE_INFO,
   roleForPath,
   roleFromSlug,
+  roleLockedMessage,
 } from "@/lib/account-role";
 import { summarizePostings } from "@/lib/job-posting";
 import { safeResumePath } from "@/lib/resume-path";
@@ -40,6 +41,16 @@ describe("khu theo đường dẫn", () => {
     expect(roleFromSlug("admin")).toBeNull();
     expect(roleFromSlug(undefined)).toBeNull();
     expect(chooseRoleHref("EMPLOYER")).toBe("/chon-vai-tro?vai-tro=doanh-nghiep");
+  });
+});
+
+describe("mỗi tài khoản một vai trò", () => {
+  it("lời báo nêu vai trò hiện có và dẫn tới quản trị viên", () => {
+    expect(roleLockedMessage(["CANDIDATE"])).toBe(
+      "Tài khoản của bạn đang là ứng viên. Muốn đổi vai trò, bạn liên hệ quản trị viên.",
+    );
+    // tài khoản cũ có nhiều vai trò: liệt kê đủ
+    expect(roleLockedMessage(["CANDIDATE", "EMPLOYER"])).toContain("ứng viên, doanh nghiệp");
   });
 });
 

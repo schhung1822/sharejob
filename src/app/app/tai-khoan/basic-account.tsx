@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
 import { formatDate } from "@/lib/format";
 import type { Viewer } from "@/server/auth/session";
+import { PhonePanel } from "./phone-panel";
 import { RolesPanel } from "./roles-panel";
 import { SignOutButton } from "./sign-out-button";
 
@@ -38,6 +39,7 @@ export async function BasicAccount({ viewer }: { viewer: Viewer }) {
           </div>
         </Panel>
         <RolesPanel roles={viewer.roles} isAdmin={Boolean(viewer.admin)} />
+        <PhonePanel viewer={viewer} />
         {links.map((l) => (
           <Panel
             key={l.href}

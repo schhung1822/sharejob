@@ -59,7 +59,7 @@ export type NavItem = {
   exact?: boolean;
   badgeKey?: string;
   /** Chỉ hiện khi tính năng này đang bật (AppShell `features`) */
-  feature?: "mcp" | "cvReview" | "applications";
+  feature?: "mcp" | "cvReview" | "applications" | "identity";
 };
 
 export type NavGroup = { label?: string; items: NavItem[] };
@@ -130,6 +130,8 @@ export const COLLABORATOR_NAV: NavGroup[] = [
     items: [
       { title: "Tổng quan", href: "/app/cong-tac-vien", icon: Home01Icon, exact: true, helpKey: "collaborator.home" },
       { title: "Việc đang tuyển", href: "/app/cong-tac-vien/viec-lam", icon: Briefcase01Icon },
+      // Chỉ hiện khi bước nhập CCCD đang mở (hoặc người dùng đã nhập, để còn xoá được)
+      { title: "Xác minh danh tính", href: "/app/cong-tac-vien/danh-tinh", icon: ShieldUserIcon, feature: "identity" },
     ],
   },
   accountGroup(false),

@@ -28,7 +28,6 @@ export default async function EmployerHome() {
     getSetting("jobs"),
   ]);
   const s = summarizePostings(postings, appCounts, new Date());
-  const showApplications = cfg.applicationsEnabled || s.applications > 0;
 
   return (
     <>
@@ -64,15 +63,11 @@ export default async function EmployerHome() {
           hint={s.rejected ? "Sửa rồi gửi lại được" : undefined}
           tone={s.rejected ? "warning" : "default"}
         />
-        {showApplications ? (
-          <KpiCard
-            label="Hồ sơ nhận được"
-            value={formatNumber(s.applications)}
-            hint={s.fresh ? `${formatNumber(s.fresh)} hồ sơ mới` : undefined}
-          />
-        ) : (
-          <KpiCard label="Đã đóng hoặc hết hạn" value={formatNumber(s.ended)} />
-        )}
+        <KpiCard
+          label="Hồ sơ nhận được"
+          value={formatNumber(s.applications)}
+          hint={s.fresh ? `${formatNumber(s.fresh)} hồ sơ mới` : undefined}
+        />
       </div>
 
       <Panel

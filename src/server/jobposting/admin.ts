@@ -45,23 +45,22 @@ export async function approveJobPostingAction(input: { id: string; version: stri
     const { postingDays, requireVerifiedEmployer } = await getSetting("jobs");
     const before = await db.jobPosting.findUnique({
       where: { id },
-      select: {
-        acceptApplications: true,
-        applyEmailEnc: true,
-        applyUrl: true,
-        employer: { select: { verifiedAt: true } },
-      },
+      select: { acceptApplications: true, employer: { select: { verifiedAt: true } } },
     });
     // Tin chỉ hiển thị sau khi doanh nghiệp được xác minh (Admin › Cài đặt › Tin tuyển dụng; mặc định bật)
     if (requireVerifiedEmployer && before && !before.employer.verifiedAt)
       throw new ActionError(
         "Doanh nghiệp này chưa được xác minh nên chưa duyệt được tin. Bạn xử lý hồ sơ ở Admin › Xác minh doanh nghiệp rồi duyệt lại.",
       );
-    // Tin chỉ nhận hồ sơ qua sharejob.vn (không email, không đường dẫn) mà doanh nghiệp chưa xác minh thì không ai nộp được
-    // hồ sơ: phải xác minh doanh nghiệp trước khi duyệt (kể cả khi công tắc trên đang tắt)
-    if (before?.acceptApplications && !before.applyEmailEnc && !before.applyUrl && !before.employer.verifiedAt)
+    // sharejob.vn là cách ứng tuyển duy nhất: tin gửi từ trước 16/12/2026 (chưa bật nhận hồ sơ) không có đường nào để nộp hồ sơ
+    if (before && !before.acceptApplications)
       throw new ActionError(
-        "Tin này chỉ nhận hồ sơ qua sharejob.vn nên cần xác minh doanh nghiệp trước khi duyệt. Bạn xử lý hồ sơ ở Admin › Xác minh doanh nghiệp.",
+        "Tin này chưa nhận hồ sơ qua sharejob.vn (gửi trước khi sharejob.vn thành cách ứng tuyển duy nhất). Bạn từ chối kèm lý do để doanh nghiệp cập nhật rồi gửi lại.",
+      );
+    // Chưa xác minh doanh nghiệp thì không ai nộp được hồ sơ: phải xác minh trước khi duyệt (kể cả khi công tắc trên đang tắt)
+    if (before && !before.employer.verifiedAt)
+      throw new ActionError(
+        "Tin nhận hồ sơ qua sharejob.vn nên cần xác minh doanh nghiệp trước khi duyệt. Bạn xử lý hồ sơ ở Admin › Xác minh doanh nghiệp.",
       );
     const now = new Date();
     const res = await db.jobPosting.updateMany({

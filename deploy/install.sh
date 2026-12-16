@@ -342,6 +342,8 @@ EOF
 }
 
 # ---- Proxy có sẵn chạy trong Docker (Traefik, nginx-proxy, ...) ----
+# Container chuyển tiếp TCP: chỉ nó nối vào mạng của proxy, tên riêng "ai-cv-web" (xem ghi chú trong file sinh ra)
+LINK_IMAGE="alpine/socat:1.8.1.3"
 setup_docker_proxy() {
   local ctr="$1" image nets net args entry resolver
   image=$(docker inspect -f '{{.Config.Image}}' "$ctr")
@@ -351,10 +353,24 @@ setup_docker_proxy() {
   ok "Proxy: $ctr ($image) · mạng Docker: $net"
   args=$(docker inspect -f '{{join .Args " "}} {{join .Config.Cmd " "}}' "$ctr" 2>/dev/null || true)
   {
-    echo "# Tạo bởi deploy/install.sh - nối web AI-CV vào mạng của proxy $ctr"
+    echo "# Tạo bởi deploy/install.sh - nối AI-CV vào mạng của proxy $ctr"
+    echo "# Chỉ container ai-cv-link (tên riêng) vào mạng đó, web thì KHÔNG: Docker gắn tên service (web) làm tên DNS"
+    echo "# trên mọi mạng container tham gia, trùng với service web của dự án khác thì proxy của họ lúc gọi nhầm sang AI-CV."
     echo "services:"
-    echo "  web:"
-    echo "    networks: [default, edge]"
+    echo "  ai-cv-link:"
+    echo "    image: $LINK_IMAGE"
+    echo "    container_name: ai-cv-link"
+    echo "    restart: unless-stopped"
+    echo "    # Chuyển tiếp TCP thuần (giữ nguyên mọi header) sang web ở mạng riêng của AI-CV, gọi bằng tên container"
+    echo "    command: [\"TCP-LISTEN:3000,fork,reuseaddr\", \"TCP:ai-cv-web-1:3000\"]"
+    echo "    depends_on: [web]"
+    echo "    read_only: true"
+    echo "    cap_drop: [ALL]"
+    echo "    security_opt: [\"no-new-privileges:true\"]"
+    echo "    networks:"
+    echo "      default: {}"
+    echo "      edge:"
+    echo "        aliases: [ai-cv-web]"
     case "$image" in
       *traefik*)
         entry=$(grep -oE 'entrypoints\.[A-Za-z0-9_-]+\.address=:443' <<<"$args" | head -n1 | cut -d. -f2 || true)
@@ -386,8 +402,6 @@ setup_docker_proxy() {
     echo "    external: true"
     echo "    name: $net"
   } > deploy/generated/compose.proxy.yml
-  # alias cố định để proxy gọi theo tên
-  sed -i 's/    networks: \[default, edge\]/    networks:\n      default: {}\n      edge:\n        aliases: [ai-cv-web]/' deploy/generated/compose.proxy.yml
   COMPOSE_FILES="docker-compose.yml:deploy/generated/compose.proxy.yml"
   if [[ "$MODE" == "2" ]]; then warn "Với proxy trong Docker, Origin Certificate cần được cài vào chính proxy đó."; fi
   return 0

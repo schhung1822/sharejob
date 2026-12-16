@@ -33,7 +33,6 @@ export function toSummary(job: Job): JobSummary {
     workingTime: _w,
     headcount: _h,
     address: _a,
-    apply: _p,
     acceptApplications: _ac,
     ...summary
   } = job;

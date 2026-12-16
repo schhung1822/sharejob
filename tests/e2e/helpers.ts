@@ -18,11 +18,20 @@ export async function submitSignup(page: Page) {
   await page.waitForURL(/\/chon-vai-tro/, { timeout: 60_000, waitUntil: "commit" });
 }
 
+/**
+ * Chọn vai trò ở trang chọn vai trò: bấm thẻ rồi xác nhận (mỗi tài khoản một vai trò nên có bước xác nhận).
+ * Cộng tác viên cần tích ô xác nhận đủ 18 tuổi trước khi gọi hàm này.
+ */
+export async function chooseRole(page: Page, label: "Ứng viên" | "Doanh nghiệp" | "Cộng tác viên") {
+  await page.getByRole("button", { name: `Chọn ${label}` }).click();
+  await page.getByRole("button", { name: "Xác nhận chọn" }).click();
+  await page.waitForURL(/\/app/, { timeout: 60_000, waitUntil: "commit" });
+}
+
 /** Hoàn tất đăng ký rồi chọn vai trò ứng viên. */
 export async function completeSignup(page: Page) {
   await submitSignup(page);
-  await page.getByRole("button", { name: "Chọn Ứng viên" }).click();
-  await page.waitForURL(/\/app/, { timeout: 60_000, waitUntil: "commit" });
+  await chooseRole(page, "Ứng viên");
 }
 
 /** Đóng banner cookie (cố định ở đáy màn hình, che các nút phía dưới). Không có banner thì bỏ qua. */

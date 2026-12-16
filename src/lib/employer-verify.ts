@@ -3,6 +3,7 @@
  * và client (form ở khu doanh nghiệp, hàng chờ ở Admin). Không chứa logic đọc/ghi dữ liệu.
  */
 import { z } from "zod";
+import { BUSINESS_TYPES, idNumberField, type BusinessType } from "@/lib/identity-id";
 import { TAX_CODE_MESSAGE, normalizeTaxCode } from "@/lib/job-posting";
 import { ID_NUMBER_MESSAGE, containsIdNumber } from "@/lib/sensitive-id";
 
@@ -50,10 +51,13 @@ export const EMPLOYER_STATUS_HINTS: Record<EmployerStatus, string> = {
  * số CCCD của người được giới thiệu và nhận ngoài hệ thống thì không kiểm soát được nơi lưu (rà pháp lý 15/12/2026).
  */
 export const EMPLOYER_METHODS = ["EMAIL_DOMAIN", "PHONE_CALL"] as const;
-export type EmployerMethod = (typeof EMPLOYER_METHODS)[number];
+/** Cách xác minh riêng của hộ kinh doanh: chủ sở hữu đối chiếu số CCCD với đăng ký hộ kinh doanh (đợt 5). */
+export const HOUSEHOLD_METHOD = "ID_LOOKUP" as const;
+export type EmployerMethod = (typeof EMPLOYER_METHODS)[number] | typeof HOUSEHOLD_METHOD;
 export const EMPLOYER_METHOD_LABELS: Record<EmployerMethod, string> = {
   EMAIL_DOMAIN: "Email công việc cùng tên miền với website (đối chiếu thông tin người đăng khai)",
   PHONE_CALL: "Đã gọi số điện thoại công khai của doanh nghiệp (không phải số người đăng khai)",
+  ID_LOOKUP: "Đã đối chiếu số CCCD của chủ hộ với đăng ký hộ kinh doanh",
 };
 
 export const EMPLOYER_SIZES = [
@@ -133,8 +137,12 @@ export const employerProfileSchema = z
       .min(2, "Nhập tên công ty.")
       .max(120, "Tối đa 120 ký tự.")
       .refine((v) => !containsIdNumber(v), ID_NUMBER_MESSAGE),
+    /** Hộ kinh doanh: tên hộ theo giấy đăng ký, thay mã số thuế bằng số CCCD của chủ hộ (ô `idNumber`) */
+    businessType: z.enum(BUSINESS_TYPES).default("COMPANY"),
     legalName: text("Tên pháp lý", 5, 160),
     taxCode: z.string().trim().max(20, "Tối đa 20 ký tự.").default(""),
+    /** Số CCCD của chủ hộ: chỉ nhận khi `businessType` = HOUSEHOLD, để trống = giữ số đã nhập trước đó (nếu còn). */
+    idNumber: idNumberField,
     hqAddress: text("Địa chỉ", 8, 200),
     website: z
       .string()
@@ -178,16 +186,24 @@ export const employerProfileSchema = z
     commitNoFee: z.boolean().default(false),
     commitDataProtection: z.boolean().default(false),
     commitContact: z.boolean().default(false),
+    /** Đồng ý riêng cho việc lưu số CCCD của chủ hộ (chỉ hộ kinh doanh) */
+    commitHouseholdId: z.boolean().default(false),
     /** true = gửi xác minh; false = lưu nháp */
     submit: z.boolean().default(false),
   })
   .superRefine((v, ctx) => {
     const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
-    if (v.taxCode && normalizeTaxCode(v.taxCode) === null) issue("taxCode", TAX_CODE_MESSAGE);
+    const household = v.businessType === "HOUSEHOLD";
+    // Hộ kinh doanh không có mã số thuế doanh nghiệp: ô này bị bỏ qua (máy chủ không lưu), không kiểm tra định dạng
+    if (!household && v.taxCode && normalizeTaxCode(v.taxCode) === null) issue("taxCode", TAX_CODE_MESSAGE);
     if (!v.submit) return;
     const required: Array<[keyof typeof v, string, string]> = [
-      ["legalName", "Nhập tên pháp lý theo giấy đăng ký kinh doanh.", v.legalName],
-      ["taxCode", "Nhập mã số thuế của doanh nghiệp.", v.taxCode],
+      [
+        "legalName",
+        household ? "Nhập tên hộ kinh doanh theo giấy đăng ký." : "Nhập tên pháp lý theo giấy đăng ký kinh doanh.",
+        v.legalName,
+      ],
+      ...(household ? [] : ([["taxCode", "Nhập mã số thuế của doanh nghiệp.", v.taxCode]] as typeof required)),
       ["hqAddress", "Nhập địa chỉ trụ sở.", v.hqAddress],
       ["website", WEBSITE_MESSAGE, v.website],
       ["fieldSlug", "Chọn ngành.", v.fieldSlug],
@@ -198,6 +214,9 @@ export const employerProfileSchema = z
       ["contactEmail", "Nhập email công việc của người liên hệ.", v.contactEmail],
     ];
     for (const [key, message, value] of required) if (!value) issue(key, message);
+    // Số CCCD đã lưu từ lần trước (nếu còn) cũng tính là đã nhập: máy chủ kiểm tra bước đó, ô này chỉ bắt buộc tích đồng ý
+    if (household && !v.commitHouseholdId)
+      issue("commitHouseholdId", "Bạn cần đồng ý việc lưu số CCCD của chủ hộ thì mới gửi xác minh được.");
     if (!v.commitAuthorized || !v.commitNoFee || !v.commitDataProtection || !v.commitContact)
       issue("commitments", "Bạn cần tích cả bốn cam kết thì mới gửi xác minh được.");
   });
@@ -319,10 +338,14 @@ export const employerNoteSchema = z
 // ---- Tiến độ hồ sơ (cho người đăng) ----------------------------------------------------------------------------------
 
 /** Các trường còn thiếu để gửi xác minh, theo thứ tự trên form. */
-export function missingForSubmit(p: Partial<Record<string, string | null | undefined>>): string[] {
+export function missingForSubmit(
+  p: Partial<Record<string, string | null | undefined>>,
+  businessType: BusinessType = "COMPANY",
+): string[] {
+  const household = businessType === "HOUSEHOLD";
   const labels: Array<[string, string]> = [
-    ["legalName", "Tên pháp lý"],
-    ["taxCode", "Mã số thuế"],
+    ["legalName", household ? "Tên hộ kinh doanh" : "Tên pháp lý"],
+    ...(household ? [] : ([["taxCode", "Mã số thuế"]] as Array<[string, string]>)),
     ["hqAddress", "Địa chỉ trụ sở"],
     ["website", "Website hoặc fanpage"],
     ["fieldSlug", "Ngành"],

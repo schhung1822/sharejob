@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/page";
 import { jobLogoUrl } from "@/lib/job-logo";
 import { requireUser } from "@/server/auth/session";
+import { loadIdentityGate } from "@/server/identity/gate";
 import { getJobCatalog } from "@/server/jobboard";
 import { postingToForm } from "@/server/jobposting/map";
 import { getOwnPosting } from "@/server/jobposting/repo";
@@ -13,10 +14,11 @@ export const metadata = { title: "Sửa tin tuyển dụng" };
 export default async function EditPostingPage({ params }: { params: Promise<{ id: string }> }) {
   const viewer = await requireUser();
   const { id } = await params;
-  const [posting, catalog, cfg] = await Promise.all([
+  const [posting, catalog, cfg, household] = await Promise.all([
     getOwnPosting(viewer.id, id),
     getJobCatalog(),
     getSetting("jobs"),
+    loadIdentityGate("household"),
   ]);
   if (!posting) notFound();
   if (!cfg.postingEnabled) redirect("/app/tin-tuyen-dung");
@@ -36,7 +38,7 @@ export default async function EditPostingPage({ params }: { params: Promise<{ id
         fields={catalog.fields}
         provinces={catalog.provinces}
         postingDays={cfg.postingDays}
-        applicationsEnabled={cfg.applicationsEnabled}
+        householdOpen={household.open}
         currentLogo={posting.logoAt ? jobLogoUrl(posting.slug, posting.logoAt) : null}
       />
     </>

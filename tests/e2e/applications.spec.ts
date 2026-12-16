@@ -1,18 +1,23 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * Ứng tuyển qua sharejob.vn - phần không cần đăng nhập.
- * Công tắc tổng `jobs.applicationsEnabled` mặc định TẮT nên luồng nộp hồ sơ đầy đủ (đăng nhập, chọn CV, đồng ý, nộp,
- * xem lại, rút) chưa có e2e: cần bật công tắc, một tin có nhận hồ sơ và một CV đã tạo xong - xem tests/unit/job-apply-*.test.ts
+ * Ứng tuyển qua sharejob.vn (cách ứng tuyển duy nhất) - phần không cần đăng nhập.
+ * Luồng nộp hồ sơ đầy đủ (đăng nhập, chọn CV, đồng ý, nộp, xem lại, rút) chưa có e2e: cần một tin đã duyệt của doanh nghiệp
+ * đã xác minh, Điều khoản và Chính sách bảo mật đã công bố từ 1.4.0 và một CV đã tạo xong - xem tests/unit/job-apply-*.test.ts
  * cho phần logic. Khi bật tính năng cho người dùng thật thì bổ sung e2e có đăng nhập bằng devLogin.
  */
-test.describe("Ứng tuyển qua sharejob.vn (mặc định tắt)", () => {
-  test("trang việc làm không có nút Ứng tuyển qua sharejob.vn", async ({ page }) => {
+test.describe("Ứng tuyển qua sharejob.vn", () => {
+  test("tin nhập sẵn chưa nhận hồ sơ: không có nút Ứng tuyển, có ghi chú nói rõ, không còn email hay đường dẫn riêng", async ({
+    page,
+  }) => {
     await page.goto("/viec-lam");
     await page.getByRole("article").first().getByRole("link").first().click();
     await expect(page).toHaveURL(/\/viec-lam\/[a-z0-9-]+$/);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: "Ứng tuyển qua sharejob.vn" })).toHaveCount(0);
+    await expect(page.getByText("Tin này chưa nhận hồ sơ trên sharejob.vn.").first()).toBeVisible();
+    // Chỉ còn email của sharejob.vn (hỗ trợ, báo cáo tin), không có email của doanh nghiệp
+    await expect(page.locator('a[href^="mailto:"]:not([href*="sharejob.vn"])')).toHaveCount(0);
   });
 
   test("trang nộp hồ sơ và trang Việc đã ứng tuyển yêu cầu đăng nhập", async ({ page }) => {

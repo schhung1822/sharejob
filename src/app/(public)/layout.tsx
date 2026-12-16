@@ -7,11 +7,12 @@ import { getSetting } from "@/server/settings";
 import { getAuthState } from "@/server/auth/session";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  const [company, site, jobs, partner, st] = await Promise.all([
+  const [company, site, jobs, partner, map, st] = await Promise.all([
     getSetting("company"),
     getSetting("site"),
     getSetting("jobs"),
     getSetting("partner"),
+    getSetting("map"),
     getAuthState(),
   ]);
   const loggedIn = st.state === "user";
@@ -22,6 +23,7 @@ export default async function PublicLayout({ children }: { children: React.React
         loggedIn={loggedIn}
         postingEnabled={jobs.postingEnabled}
         showFees={partner.showFees}
+        showMap={map.showInNav}
       />
       {/* overflow-x-clip: khối trượt ngang không làm trang bị kéo qua lại */}
       <main className="flex-1 overflow-x-clip">
@@ -36,6 +38,7 @@ export default async function PublicLayout({ children }: { children: React.React
         loggedIn={loggedIn}
         postingEnabled={jobs.postingEnabled}
         showFees={partner.showFees}
+        showMap={map.showInNav}
       />
       <CookieBanner />
       <AnimatedContent />

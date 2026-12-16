@@ -114,7 +114,7 @@ const input = (patch: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.assertUser.mockResolvedValue({ id: "u1" });
-  mocks.getSetting.mockResolvedValue({ applicationsEnabled: true, applicationMaxPerDay: 20, retentionDays: 180 });
+  mocks.getSetting.mockResolvedValue({ applicationMaxPerDay: 20, retentionDays: 180 });
   mocks.getApplyTarget.mockResolvedValue(target());
   mocks.getOwnApplicationFor.mockResolvedValue(null);
   mocks.countApplicationsToday.mockResolvedValue(0);
@@ -205,15 +205,6 @@ describe("applyToJobAction - nộp hồ sơ", () => {
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining("đăng nhập") });
     expect(mocks.getSetting).not.toHaveBeenCalled();
     expect(mocks.cvFindFirst).not.toHaveBeenCalled();
-    nothingSaved();
-  });
-
-  it("công tắc tổng tắt: từ chối ngay, không tra tin, không dựng PDF", async () => {
-    mocks.getSetting.mockResolvedValue({ applicationsEnabled: false, applicationMaxPerDay: 20, retentionDays: 180 });
-    const r = await applyToJobAction(input());
-    expect(r).toEqual({ ok: false, error: APPLY_BLOCK_MESSAGES.disabled, fieldErrors: undefined });
-    expect(mocks.getApplyTarget).not.toHaveBeenCalled();
-    expect(mocks.renderCvDocument).not.toHaveBeenCalled();
     nothingSaved();
   });
 
@@ -321,7 +312,7 @@ describe("applyToJobAction - nộp hồ sơ", () => {
   });
 
   it("hạn mức lấy từ cài đặt (applicationMaxPerDay)", async () => {
-    mocks.getSetting.mockResolvedValue({ applicationsEnabled: true, applicationMaxPerDay: 3, retentionDays: 180 });
+    mocks.getSetting.mockResolvedValue({ applicationMaxPerDay: 3, retentionDays: 180 });
     mocks.countApplicationsToday.mockResolvedValue(3);
     expect(await applyToJobAction(input())).toMatchObject({
       ok: false,
@@ -434,7 +425,7 @@ describe("applyToJobAction - bằng chứng đồng ý và điều kiện văn b
   });
 
   it("câu đồng ý do máy chủ dựng lại từ DB: lưu mã băm của câu ĐÓ, không phải thứ máy khách tự khai", async () => {
-    mocks.getSetting.mockResolvedValue({ applicationsEnabled: true, applicationMaxPerDay: 20, retentionDays: 90 });
+    mocks.getSetting.mockResolvedValue({ applicationMaxPerDay: 20, retentionDays: 90 });
     mocks.getApplyTarget.mockResolvedValue(target({ title: "Kế toán trưởng", companyName: "Công ty Khác" }));
     mocks.cvFindFirst.mockResolvedValue(cv({ title: "CV Kế toán trưởng" }));
     const shown = buildApplicationConsent({
@@ -460,11 +451,7 @@ describe("applyToJobAction - bằng chứng đồng ý và điều kiện văn b
     ],
     ["tên tin đổi", () => mocks.getApplyTarget.mockResolvedValue(target({ title: "Vị trí khác" }))],
     ["CV bị đổi tên", () => mocks.cvFindFirst.mockResolvedValue(cv({ title: "CV đã đổi tên" }))],
-    [
-      "thời hạn lưu đổi",
-      () =>
-        mocks.getSetting.mockResolvedValue({ applicationsEnabled: true, applicationMaxPerDay: 20, retentionDays: 60 }),
-    ],
+    ["thời hạn lưu đổi", () => mocks.getSetting.mockResolvedValue({ applicationMaxPerDay: 20, retentionDays: 60 })],
   ])("%s: câu đã hiển thị không còn khớp → báo tải lại, không dựng PDF, không ghi", async (_name, change) => {
     change();
     const r = await applyToJobAction(input());
@@ -483,8 +470,7 @@ describe("applyToJobAction - bằng chứng đồng ý và điều kiện văn b
 });
 
 describe("withdrawApplicationAction - rút hồ sơ", () => {
-  it("rút hồ sơ của chính mình, ghi nhật ký chỉ có mã; không phụ thuộc công tắc tổng", async () => {
-    mocks.getSetting.mockResolvedValue({ applicationsEnabled: false });
+  it("rút hồ sơ của chính mình, ghi nhật ký chỉ có mã", async () => {
     mocks.withdrawApplication.mockResolvedValue({ postingId: "post1", employerOpened: false });
     const r = await withdrawApplicationAction("app1");
     expect(r.ok).toBe(true);

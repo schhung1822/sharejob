@@ -9,6 +9,7 @@ import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { DSR_LABELS, DSR_STATUS_LABELS, effectiveDue } from "@/server/privacy/dsr";
+import { PHONE_VERIFY_PATH } from "@/lib/phone-verify";
 import { SURVEY_PATH } from "@/lib/survey";
 import { PrivacyActions, RequestForm, DeleteAccount, DeleteSurveys, InterestTracking } from "./privacy-client";
 
@@ -26,10 +27,13 @@ const CONSENT_LABELS: Record<string, string> = {
   SURVEY_RESPONSE: "Lưu câu trả lời khảo sát",
   MARKETING_EMAIL: "Nhận email giới thiệu",
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
-  PHONE_VERIFICATION: "Xác minh số điện thoại (Kết nối AI)",
+  PHONE_VERIFICATION: "Xác minh số điện thoại",
   JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
   APPLICATION_SHARE: "Chia sẻ CV khi ứng tuyển",
   APPLICATION_RECEIVER: "Cam kết xử lý hồ sơ ứng viên",
+  EMPLOYER_COMMITMENT: "Cam kết khi xác minh doanh nghiệp",
+  HOUSEHOLD_ID: "Lưu số CCCD chủ hộ kinh doanh (để xác minh)",
+  COLLABORATOR_ID: "Lưu họ tên và số CCCD cộng tác viên",
   MARKETING_PERSONALIZED: "Gợi ý tin theo nhu cầu tìm việc",
 };
 
@@ -138,6 +142,21 @@ export default async function PrivacyPage() {
                 {cvCount}
               </Link>
             </li>
+            {user.phoneVerifiedAt && user.verifiedPhoneHash ? (
+              <li id="so-dien-thoai" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3 py-2.5">
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span>Số điện thoại đã xác minh</span>
+                  <span className="text-xs text-muted-foreground">xác minh {formatRelative(user.phoneVerifiedAt)}</span>
+                </span>
+                <Link
+                  href={PHONE_VERIFY_PATH}
+                  prefetch={false}
+                  className="text-sm font-medium text-primary hover:underline"
+                >
+                  Xem / gỡ số
+                </Link>
+              </li>
+            ) : null}
             {surveys.map((s) => (
               <li
                 key={s.role}

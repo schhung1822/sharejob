@@ -11,6 +11,7 @@ import { OPEN_DSR } from "@/server/privacy/dsr";
 import { appBaseUrl } from "@/server/mcp/url";
 import { addDays, formatDate } from "@/lib/format";
 import { errorSummary } from "@/lib/utils";
+import { subjectRef } from "@/lib/crypto";
 import { emptyEmployerWhere, jobRetentionCutoff, postingRetentionWhere } from "@/server/jobposting/retention";
 
 const SLA_PREFIX = "[SLA] ";
@@ -64,6 +65,8 @@ export function warnedBeforeDeletion(
  * 9. Tin tuyển dụng: xoá hẳn tin đã đóng / bị từ chối quá `jobs.retentionDays` (tính từ lúc đóng / từ chối) và tin
  *    hết hạn hiển thị quá số ngày đó (logo, hồ sơ ứng tuyển và bản PDF xoá theo), rồi xoá công ty không còn tin. Tin chờ
  *    duyệt cũng bị xoá khi lần gửi hoặc sửa cuối đã quá số ngày đó; `retentionDays` ≤ 0 thì bỏ qua bước này.
+ * 10. Số CCCD của chủ hộ kinh doanh chưa được xử lý quá `identity.householdMaxDays` ngày kể từ lúc gửi: xoá số (giữ mã
+ *    băm một chiều và hồ sơ; người đăng nhập lại số khi gửi xác minh lại).
  *
  * Mỗi bước độc lập: lỗi một bước không chặn các bước còn lại; cuối cùng ghi AuditLog rồi mới ném lỗi
  * (job hiện "failed" trong hàng đợi). Job lập lịch không retry nên không gửi cảnh báo trùng.
@@ -189,6 +192,14 @@ export async function dailyMaintenance(): Promise<void> {
   const jobPostings = await step("job-postings", { postings: 0, employers: 0 }, async () =>
     purgeOldJobPostings(now, (await getSetting("jobs")).retentionDays),
   );
+  // Số CCCD của chủ hộ kinh doanh chờ xử lý quá hạn: xoá số, giữ hồ sơ
+  const idNumbersExpired = await step("identity-expiry", 0, async () => {
+    const cfg = await getSetting("identity");
+    return (
+      (await purgeExpiredIdNumbers(now, cfg.householdMaxDays)) +
+      (await purgeExpiredCollaboratorIdentities(now, cfg.collaboratorMaxMonths))
+    );
+  });
   // Tin "đang gửi" bị kẹt quá lâu (worker chết giữa chừng) → đánh dấu lỗi, không tự gửi lại (tránh gửi trùng)
   const stuckSendingFailed = await step("stuck-sending", 0, async () => {
     const { failStuckSending } = await import("@/server/messaging/send");
@@ -254,12 +265,62 @@ export async function dailyMaintenance(): Promise<void> {
       stuckSendingFailed,
       jobPostingsDeleted: jobPostings.postings,
       jobEmployersDeleted: jobPostings.employers,
+      idNumbersExpired,
       dsrOverdue: dsr.overdue,
       dsrDueSoon: dsr.dueSoon,
       ...(failures.length ? { failedSteps: failures } : {}),
     },
   });
   if (failures.length) throw new Error(`Bảo trì lỗi ở bước: ${failures.join(", ")}`);
+}
+
+/**
+ * Xoá số CCCD của chủ hộ kinh doanh chưa được xử lý khi quá hạn (quản trị viên xử lý thì số đã bị xoá ngay lúc đó). Hạn là
+ * `idExpiresAt` = lúc gửi + số ngày người dùng đã đọc trong câu đồng ý - đổi cài đặt về sau không kéo dài hạn đã hứa. Hồ sơ cũ
+ * chưa có `idExpiresAt` thì tính theo `idSubmittedAt` và `maxDays` hiện hành. Xoá cả số lẫn mã băm và dấu vết gửi (hồ sơ
+ * không còn gì để đối chiếu); hồ sơ, trạng thái giữ nguyên - người đăng nhập lại số khi gửi xác minh lại.
+ */
+export async function purgeExpiredIdNumbers(now: Date, maxDays: number): Promise<number> {
+  const cut = addDays(now, -maxDays);
+  const res = await db.employer.updateMany({
+    where: {
+      idNumberEnc: { not: null },
+      OR: [
+        { idExpiresAt: { lt: now } },
+        { idExpiresAt: null, OR: [{ idSubmittedAt: { lt: cut } }, { idSubmittedAt: null }] },
+      ],
+    },
+    data: { idNumberEnc: null, idHash: null, idSubmittedAt: null, idExpiresAt: null },
+  });
+  return res.count;
+}
+
+/**
+ * Xoá họ tên và số CCCD của cộng tác viên đã lưu quá `maxMonths` tháng (thời hạn nêu trong câu đồng ý). Mỗi người bị xoá có
+ * một bản ghi rút đồng ý kênh "system" để bằng chứng không dừng ở "đã đồng ý".
+ */
+export async function purgeExpiredCollaboratorIdentities(now: Date, maxMonths: number): Promise<number> {
+  const cut = subMonths(now, maxMonths);
+  const expired = await db.collaboratorIdentity.findMany({
+    where: { submittedAt: { lt: cut } },
+    select: { userId: true },
+  });
+  if (expired.length === 0) return 0;
+  const ids = expired.map((e) => e.userId);
+  await db.$transaction([
+    db.collaboratorIdentity.deleteMany({ where: { userId: { in: ids } } }),
+    db.consentRecord.createMany({
+      data: ids.map((userId) => ({
+        userId,
+        subjectRef: subjectRef(userId),
+        type: "COLLABORATOR_ID" as const,
+        granted: false,
+        refId: "collaborator",
+        channel: "system",
+      })),
+    }),
+  ]);
+  return ids.length;
 }
 
 /**

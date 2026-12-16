@@ -52,6 +52,26 @@ export async function scheduleErase(
     }
   }
   const now = new Date();
+  // Dữ liệu CCCD (số, mã băm của chủ hộ; họ tên và số của cộng tác viên) xoá NGAY khi lên lịch xoá, không chờ job xoá
+  // cứng: tài khoản đã khoá nhưng job có thể chậm hoặc lỗi, mà số giấy tờ không được nằm lại chờ hàng đợi. Mỗi loại có dữ
+  // liệu được ghi một bản rút đồng ý kênh "system" (bằng chứng không dừng ở "đã đồng ý").
+  const heldHouseholds = await db.employer.findMany({
+    where: {
+      ownerId: userId,
+      OR: [
+        { idNumberEnc: { not: null } },
+        { idHash: { not: null } },
+        { idSubmittedAt: { not: null } },
+        { idCheckedAt: { not: null } },
+      ],
+    },
+    select: { id: true },
+  });
+  const heldCollaborator = await db.collaboratorIdentity.findUnique({ where: { userId }, select: { userId: true } });
+  const withdrawals = [
+    ...heldHouseholds.map((e) => ({ type: "HOUSEHOLD_ID" as const, refId: e.id })),
+    ...(heldCollaborator ? [{ type: "COLLABORATOR_ID" as const, refId: "collaborator" }] : []),
+  ];
   // Khoá MCP ngừng hoạt động ngay (không chờ job xoá cứng); bỏ SĐT đã xác minh để số được dùng lại.
   // Nhu cầu tìm việc (JobInterest) xoá ngay - job xoá cứng còn cascade theo User.
   await db.$transaction([
@@ -60,6 +80,21 @@ export async function scheduleErase(
       data: { status: "REVOKED", statusChangedBy: "system", statusReason: "Tài khoản bị xoá", statusChangedAt: now },
     }),
     db.jobInterest.deleteMany({ where: { userId } }),
+    db.employer.updateMany({
+      where: { ownerId: userId },
+      data: { idNumberEnc: null, idHash: null, idSubmittedAt: null, idCheckedAt: null, idExpiresAt: null },
+    }),
+    db.collaboratorIdentity.deleteMany({ where: { userId } }),
+    db.consentRecord.createMany({
+      data: withdrawals.map((w) => ({
+        userId,
+        subjectRef: subjectRef(userId),
+        type: w.type,
+        granted: false,
+        refId: w.refId,
+        channel: "system",
+      })),
+    }),
     db.user.update({
       where: { id: userId },
       data: {

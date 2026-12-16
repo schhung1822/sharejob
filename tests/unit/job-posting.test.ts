@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { encrypt } from "@/lib/crypto";
 import { jobPostingJsonLd, jobToJdText, jsonForScript } from "@/lib/job-export";
 import { safeResumePath } from "@/lib/resume-path";
+import { blocksToLines } from "@/lib/rich-text";
 import {
   EMPTY_POSTING_FORM,
   findPostingWarnings,
@@ -24,17 +25,12 @@ const valid = {
   salaryMax: "18",
   fieldSlug: "sales",
   provinceSlugs: ["ha-noi"],
-  applyEmail: "tuyendung@vidu.vn",
-  confirmed: true,
-  publicConsent: true,
-};
-
-/** Tin nhận hồ sơ qua sharejob.vn: đủ cam kết, mã số thuế và tên pháp lý */
-const accepting = {
-  acceptApplications: true,
+  // Mọi tin nhận hồ sơ qua sharejob.vn: đủ cam kết, mã số thuế và tên pháp lý
   receiverDuty: true,
   taxCode: "0101234567",
   legalName: "Công ty TNHH Ví Dụ",
+  confirmed: true,
+  publicConsent: true,
 };
 
 const errorsOf = (input: unknown) => {
@@ -54,36 +50,33 @@ describe("form đăng tin", () => {
     expect(jobPostingInputSchema.parse({ ...valid, salaryMin: "7,5" }).salaryMin).toBe(7.5);
   });
 
-  it("bắt buộc có cách nộp hồ sơ", () => {
-    expect(errorsOf({ ...valid, applyEmail: "", applyUrl: "" })).toContain("applyEmail");
-    expect(errorsOf({ ...valid, applyEmail: "", applyUrl: "https://vidu.vn/nop" })).toEqual([]);
+  it("không còn email hay đường dẫn nhận hồ sơ riêng: dữ liệu gửi lên có các trường đó cũng bị bỏ qua", () => {
+    const parsed = jobPostingInputSchema.parse({
+      ...valid,
+      applyEmail: "ai-do@vidu.vn",
+      applyUrl: "https://vidu.vn/nop",
+    });
+    expect(parsed).not.toHaveProperty("applyEmail");
+    expect(parsed).not.toHaveProperty("applyUrl");
+    expect(parsed).not.toHaveProperty("acceptApplications");
+    expect(errorsOf(valid)).toEqual([]);
   });
 
-  it("nhận hồ sơ qua sharejob.vn thì không cần email hay đường dẫn; mặc định là không nhận", () => {
-    expect(jobPostingInputSchema.parse(valid).acceptApplications).toBe(false);
-    expect(errorsOf({ ...valid, ...accepting, applyEmail: "", applyUrl: "" })).toEqual([]);
-    expect(errorsOf({ ...valid, applyEmail: "", applyUrl: "", acceptApplications: false })).toContain("applyEmail");
+  it("bắt buộc cam kết xử lý hồ sơ ứng viên (mọi tin đều nhận hồ sơ qua sharejob.vn)", () => {
+    expect(EMPTY_POSTING_FORM.receiverDuty).toBe(false);
+    expect(errorsOf({ ...valid, receiverDuty: false })).toContain("receiverDuty");
+    expect(errorsOf({ ...valid, receiverDuty: undefined })).toContain("receiverDuty");
+    expect(errorsOf(valid)).toEqual([]);
   });
 
-  it("nhận hồ sơ qua sharejob.vn thì bắt buộc cam kết xử lý hồ sơ ứng viên; không nhận thì không cần", () => {
-    expect(jobPostingInputSchema.parse(valid).receiverDuty).toBe(false);
-    expect(errorsOf({ ...valid, ...accepting, receiverDuty: false })).toContain("receiverDuty");
-    expect(errorsOf({ ...valid, ...accepting, receiverDuty: undefined })).toContain("receiverDuty");
-    expect(errorsOf({ ...valid, ...accepting })).toEqual([]);
-    expect(errorsOf({ ...valid, acceptApplications: false, receiverDuty: false })).toEqual([]);
-  });
-
-  it("nhận hồ sơ qua sharejob.vn thì phải khai mã số thuế doanh nghiệp (10 hoặc 13 số) và tên pháp lý", () => {
-    expect(errorsOf({ ...valid, ...accepting, taxCode: "", legalName: "" })).toEqual(["taxCode", "legalName"]);
-    expect(errorsOf({ ...valid, ...accepting, taxCode: "0101234567", legalName: "Cty" })).toContain("legalName");
+  it("bắt buộc khai mã số thuế doanh nghiệp (10 hoặc 13 số) và tên pháp lý", () => {
+    expect(errorsOf({ ...valid, taxCode: "", legalName: "" })).toEqual(["taxCode", "legalName"]);
+    expect(errorsOf({ ...valid, taxCode: "0101234567", legalName: "Cty" })).toContain("legalName");
     for (const ok of ["0101234567", "0101234567-001", "0101 234 567", "0101234567 001"])
-      expect(errorsOf({ ...valid, ...accepting, taxCode: ok })).toEqual([]);
+      expect(errorsOf({ ...valid, taxCode: ok })).toEqual([]);
     // Mã số thuế cá nhân trùng số CCCD (12 số) và các giá trị lạ đều bị từ chối
     for (const bad of ["012345678901", "123", "abc0101234567", "0101234567-0011", "01012345678"])
-      expect(errorsOf({ ...valid, ...accepting, taxCode: bad })).toContain("taxCode");
-    // Không nhận hồ sơ qua sharejob.vn thì có thể bỏ trống, nhưng đã khai thì phải đúng dạng
-    expect(errorsOf({ ...valid, taxCode: "", legalName: "" })).toEqual([]);
-    expect(errorsOf({ ...valid, taxCode: "012345678901" })).toContain("taxCode");
+      expect(errorsOf({ ...valid, taxCode: bad })).toContain("taxCode");
   });
 
   it("normalizeTaxCode chuẩn hoá về 10 số hoặc 10 số-3 số", () => {
@@ -130,7 +123,6 @@ describe("form đăng tin", () => {
 
   it("chỉ nhận đường dẫn http(s) - chặn javascript:", () => {
     expect(errorsOf({ ...valid, companyWebsite: "javascript:alert(1)" })).toContain("companyWebsite");
-    expect(errorsOf({ ...valid, applyUrl: "javascript:alert(1)" })).toContain("applyUrl");
     expect(errorsOf({ ...valid, sourceUrl: "data:text/html,x" })).toContain("sourceUrl");
   });
 
@@ -179,6 +171,15 @@ describe("cảnh báo nội dung tin", () => {
     "Email: lan (at) vidu.com",
   ])("nhắc khi nội dung tin có thông tin liên hệ: %s", (text) => {
     expect(keys(text)).toContain("contact");
+  });
+
+  it.each([
+    ["Chỉ tuyển **nam**, chịu được áp lực", "gender"],
+    ["Độ tuổi từ **22** đến 30", "age"],
+    ["- Ngoại hình *ưa nhìn*", "appearance"],
+    ["### Lưu ý\n\n- Ứng viên đặt **cọc** 500.000đ khi nhận việc", "fee"],
+  ])("cảnh báo kể cả khi chữ được in đậm hay nghiêng: %s", (text, key) => {
+    expect(keys(text)).toContain(key);
   });
 
   it("nhắc khi lương lệch với cấp bậc", () => {
@@ -252,12 +253,40 @@ const row = (patch: Partial<PostingRow> = {}): PostingRow => ({
 });
 
 describe("tin đã duyệt hiển thị trên trang việc làm", () => {
-  it("chuyển thành tin hiển thị, giải mã email nhận hồ sơ", () => {
+  it("chuyển thành tin hiển thị, không mang email nhận hồ sơ cũ của tin gửi trước 16/12/2026", () => {
     const job = postingToJob(row(), catalog)!;
     expect(job.company.name).toBe("Công ty Ví Dụ");
-    expect(job.requirements).toEqual(["Giao tiếp tốt", "Biết dùng Excel"]);
-    expect(job.apply).toEqual({ email: "tuyendung@vidu.vn", url: null });
+    // Tin cũ viết "mỗi ý một dòng" vẫn hiện thành một danh sách như trước
+    expect(job.requirements).toHaveLength(1);
+    expect(job.requirements[0]?.type).toBe("ul");
+    expect(blocksToLines(job.requirements)).toEqual(["Giao tiếp tốt", "Biết dùng Excel"]);
+    expect(job).not.toHaveProperty("apply");
+    expect(JSON.stringify(job)).not.toContain("tuyendung@vidu.vn");
     expect(job.location).toBeNull();
+  });
+
+  it("nội dung soạn bằng ô định dạng thành đoạn, tiêu đề, danh sách và chữ đậm", () => {
+    const job = postingToJob(
+      row({
+        description: "Phụ trách **khách hàng lớn**.\n\n### Nhiệm vụ\n\n- Chào hàng\n- Chăm sóc sau bán",
+        requirements: "1. Tốt nghiệp đại học\n2. Biết dùng *Excel*",
+      }),
+      catalog,
+    )!;
+    expect(job.description.map((b) => b.type)).toEqual(["p", "h", "ul"]);
+    expect(job.description[0]).toMatchObject({
+      type: "p",
+      inline: [{ text: "Phụ trách " }, { text: "khách hàng lớn", bold: true }, { text: "." }],
+    });
+    expect(job.requirements.map((b) => b.type)).toEqual(["ol"]);
+    // Mã HTML hay đường dẫn gõ vào ô chỉ là chữ thường, không bao giờ thành thẻ
+    const raw = postingToJob(row({ benefits: "<script>alert(1)</script> [x](https://x.vn)" }), catalog)!;
+    expect(blocksToLines(raw.benefits).join(" ")).toBe("<script>alert(1)</script> [x](https://x.vn)");
+  });
+
+  it("form sửa tin nhận lại đúng văn bản đã lưu, không biến đổi", () => {
+    const text = "### Nhiệm vụ\n\n- **Chào hàng**\n- Chăm sóc";
+    expect(postingToForm(row({ description: text })).description).toBe(text);
   });
 
   it("tin không tải logo thì không có logo (chỉ tin nhập sẵn mới có logo mặc định)", () => {
@@ -289,7 +318,7 @@ describe("tin đã duyệt hiển thị trên trang việc làm", () => {
     const verified = { slug: "x", name: "X", taxCode: "0101234567", legalName: "Công ty X", verifiedAt: new Date() };
     const job = postingToJob(row({ acceptApplications: true, employer: verified }), catalog)!;
     expect(job.acceptApplications).toBe(true);
-    expect(postingToForm(row({ acceptApplications: true })).acceptApplications).toBe(true);
+    expect(postingToForm(row({ acceptApplications: true }))).not.toHaveProperty("acceptApplications");
     expect("acceptApplications" in toSummary(job)).toBe(false);
   });
 
@@ -315,8 +344,19 @@ describe("tin đã duyệt hiển thị trên trang việc làm", () => {
   it("form sửa tin không tích sẵn ô xác nhận", () => {
     const form = postingToForm(row());
     expect(form.confirmed).toBe(false);
-    expect(form.applyEmail).toBe("tuyendung@vidu.vn");
-    expect(jobPostingInputSchema.safeParse({ ...form, confirmed: true, publicConsent: true }).success).toBe(true);
+    expect(form).not.toHaveProperty("applyEmail");
+    // Mỗi lần gửi lại phải xác nhận lại cam kết xử lý hồ sơ; mã số thuế và tên pháp lý chưa khai thì phải khai
+    expect(jobPostingInputSchema.safeParse({ ...form, confirmed: true, publicConsent: true }).success).toBe(false);
+    expect(
+      jobPostingInputSchema.safeParse({
+        ...form,
+        confirmed: true,
+        publicConsent: true,
+        receiverDuty: true,
+        taxCode: "0101234567",
+        legalName: "Công ty TNHH Ví Dụ",
+      }).success,
+    ).toBe(true);
   });
 });
 

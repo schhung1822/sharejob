@@ -56,25 +56,26 @@ model User {
   /// Khu dùng gần nhất: quyết định nơi tới sau khi đăng nhập và menu ở các trang chung
   activeRole          AccountRole?
 
-  profile           CandidateProfile?
-  admin             AdminMember?
-  tags              CandidateTag[]
-  jobs              JobDescription[]
-  cvs               CvDocument[]
-  consents          ConsentRecord[]
-  requests          DataSubjectRequest[] @relation("RequestSubject")
-  handled           DataSubjectRequest[] @relation("RequestHandler")
-  messageLogs       MessageLog[]
-  feedbacks         ContentFeedback[]
-  auditLogs         AuditLog[]
-  acquisition       Acquisition?
-  mcpKeys           McpKey[]
-  jobInterests      JobInterest[]
-  verificationCodes VerificationCode[]
-  applications      JobApplication[]
-  employers         Employer[]
-  roles             UserRole[]
-  surveyResponses   SurveyResponse[]
+  profile              CandidateProfile?
+  admin                AdminMember?
+  tags                 CandidateTag[]
+  jobs                 JobDescription[]
+  cvs                  CvDocument[]
+  consents             ConsentRecord[]
+  requests             DataSubjectRequest[]  @relation("RequestSubject")
+  handled              DataSubjectRequest[]  @relation("RequestHandler")
+  messageLogs          MessageLog[]
+  feedbacks            ContentFeedback[]
+  auditLogs            AuditLog[]
+  acquisition          Acquisition?
+  mcpKeys              McpKey[]
+  jobInterests         JobInterest[]
+  verificationCodes    VerificationCode[]
+  applications         JobApplication[]
+  collaboratorIdentity CollaboratorIdentity?
+  employers            Employer[]
+  roles                UserRole[]
+  surveyResponses      SurveyResponse[]
 
   @@index([createdAt])
   @@index([status])
@@ -645,6 +646,8 @@ enum ConsentType {
   AGE_18 // cộng tác viên xác nhận đủ 18 tuổi
   SURVEY_RESPONSE // đồng ý lưu và dùng câu trả lời khảo sát theo vai trò (gợi ý việc, thống kê)
   EMPLOYER_COMMITMENT // doanh nghiệp gửi hồ sơ xác minh và cam kết (được giao đăng tin, không thu tiền ứng viên, bảo vệ dữ liệu)
+  HOUSEHOLD_ID // chủ hộ kinh doanh đồng ý để sharejob.vn lưu tạm số CCCD nhằm đối chiếu đăng ký hộ kinh doanh (xoá sau khi xử lý)
+  COLLABORATOR_ID // cộng tác viên đồng ý để sharejob.vn lưu họ tên và số CCCD nhằm đối chiếu danh tính trước khi chi trả
 }
 
 model ConsentRecord {
@@ -1197,29 +1200,64 @@ model Employer {
   updatedAt    DateTime  @default(now()) @updatedAt
 
   /// Trạng thái hồ sơ xác minh doanh nghiệp. VERIFIED khi và chỉ khi `verifiedAt` có giá trị.
-  verifyStatus EmployerVerifyStatus @default(DRAFT)
+  verifyStatus   EmployerVerifyStatus  @default(DRAFT)
   /// Lời nhắn của quản trị viên gửi người đăng khi "Cần bổ sung" hoặc "Từ chối" (không chứa số giấy tờ)
-  verifyNote   String?
+  verifyNote     String?
   /// Cách quản trị viên đã dùng để chắc người đăng là người của doanh nghiệp (chỉ có khi VERIFIED)
-  verifyMethod EmployerVerifyMethod?
-  submittedAt  DateTime?
-  reviewedAt   DateTime?
+  verifyMethod   EmployerVerifyMethod?
+  submittedAt    DateTime?
+  reviewedAt     DateTime?
   /// Lần người đăng lưu hồ sơ ở trang "Xác minh doanh nghiệp": có giá trị thì công ty không bị dọn dù chưa có tin
   profileSavedAt DateTime?
   /// Thông tin hiển thị / đăng ký (tên pháp lý và mã số thuế ở trên)
-  website      String?
-  fieldSlug    String?
-  sizeBand     String?
-  provinceSlug String?
+  website        String?
+  fieldSlug      String?
+  sizeBand       String?
+  provinceSlug   String?
   /// Địa chỉ trụ sở (hộ kinh doanh có thể là nhà riêng) và người liên hệ (họ tên, chức danh, email công việc, số điện
   /// thoại): mã hoá cấp trường, chỉ quản trị viên có quyền xem tin tuyển dụng đọc được
-  hqAddressEnc String?
-  contactEnc   String?
+  hqAddressEnc   String?
+  contactEnc     String?
+
+  /// Hộ kinh doanh: KHÔNG lưu số CCCD ở `taxCode` (cột rõ, hiển thị ở nhiều nơi). Số CCCD của chủ hộ lưu mã hoá ở
+  /// `idNumberEnc` chỉ tới khi chủ sở hữu xử lý hồ sơ (hoặc hết `identity.householdIdMaxDays`) rồi xoá; còn lại dấu vết
+  /// "đã đối chiếu CCCD" (`idCheckedAt`) và mã băm có khoá (`idHash`, HMAC) để phát hiện một số dùng cho nhiều hồ sơ.
+  businessType  EmployerBusinessType @default(COMPANY)
+  idNumberEnc   String?
+  idHash        String?
+  idSubmittedAt DateTime?
+  idCheckedAt   DateTime?
+  /// Hạn xoá số CCCD đang lưu: lúc gửi + số ngày tối đa người dùng đã đọc trong câu đồng ý (đổi cài đặt sau đó không kéo dài hạn đã hứa).
+  idExpiresAt   DateTime?
 
   postings JobPosting[]
 
   @@unique([ownerId, name])
   @@index([verifyStatus, submittedAt])
+  @@index([idHash])
+}
+
+enum CollaboratorIdentityStatus {
+  SUBMITTED // đã nhập, chưa đối chiếu
+  VERIFIED // chủ sở hữu đã đối chiếu
+}
+
+/// Danh tính cộng tác viên (họ tên trên giấy tờ và số CCCD), thu trước khi có chi trả. Công tắc tắt mặc định
+/// (`identity.collaboratorEnabled`), chỉ bật khi chương trình có chi trả. Mã hoá cấp trường; chỉ chủ sở hữu xem được và mỗi lần
+/// xem ghi nhật ký; xoá khi người dùng gỡ, khi đổi vai trò hoặc xoá tài khoản.
+model CollaboratorIdentity {
+  userId      String                     @id
+  user        User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullNameEnc String
+  idNumberEnc String
+  /// HMAC có khoá của số CCCD - phát hiện một số dùng cho nhiều tài khoản
+  idHash      String
+  status      CollaboratorIdentityStatus @default(SUBMITTED)
+  submittedAt DateTime                   @default(now())
+  checkedAt   DateTime?
+  checkedById String?
+
+  @@index([idHash])
 }
 
 enum EmployerVerifyStatus {
@@ -1234,6 +1272,14 @@ enum EmployerVerifyMethod {
   EMAIL_DOMAIN // email công việc cùng tên miền với website
   PHONE_CALL // quản trị viên gọi số điện thoại công khai của doanh nghiệp
   LETTER // KHÔNG CÒN DÙNG (rà pháp lý 15/12/2026: giấy giới thiệu hay in số CCCD, nhận ngoài hệ thống thì không kiểm soát được); giữ giá trị để khỏi sửa kiểu cột
+  ID_LOOKUP // hộ kinh doanh: chủ sở hữu đối chiếu số CCCD của chủ hộ và tên hộ với đăng ký hộ kinh doanh / cơ quan thuế
+}
+
+/// Loại hình của hồ sơ doanh nghiệp. Hộ kinh doanh không có mã số thuế doanh nghiệp (mã số thuế của chủ hộ trùng số CCCD)
+/// nên được xác minh bằng số CCCD của chủ hộ.
+enum EmployerBusinessType {
+  COMPANY
+  HOUSEHOLD
 }
 
 /// Tin tuyển dụng do doanh nghiệp đăng - chỉ hiển thị sau khi quản trị viên duyệt.

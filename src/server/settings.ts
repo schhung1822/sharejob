@@ -102,6 +102,11 @@ export const settingSchemas = {
     proxyTiles: z.boolean().default(false),
     /** Slug tỉnh/thành mở sẵn trên bản đồ; rỗng = tỉnh đang có nhiều việc nhất. */
     defaultProvince: z.string().default(""),
+    /**
+     * Hiện mục "Bản đồ việc làm" ở menu đầu trang và chân trang. Mặc định tắt (chủ dịch vụ yêu cầu 16/12/2026):
+     * bật khi đã có nhiều việc. Trang /ban-do-viec-lam và các link khác trong nội dung không bị ảnh hưởng.
+     */
+    showInNav: z.boolean().default(false),
   }),
   /** Tin tuyển dụng do doanh nghiệp đăng - Admin › Cài đặt › Tin tuyển dụng. */
   jobs: z.object({
@@ -126,14 +131,6 @@ export const settingSchemas = {
      * Tắt chỉ khi cần duyệt tin trong lúc chưa kịp xác minh; tin đã hiển thị không bị ẩn khi đổi công tắc này.
      */
     requireVerifiedEmployer: z.boolean().default(true),
-    /**
-     * Công tắc tổng của "Ứng tuyển qua sharejob.vn" (ứng viên nộp một CV đã tạo cho nhà tuyển dụng của tin).
-     * Mặc định TẮT: khi tắt, nút ứng tuyển trên tin, ô "Nhận hồ sơ qua sharejob.vn" trong form đăng tin, trang nộp hồ sơ
-     * và action nộp hồ sơ đều không hoạt động. Chỉ bật khi doanh nghiệp đã có chỗ xem và xử lý hồ sơ (hộp thư hồ sơ -
-     * giai đoạn 2) và Điều khoản, Chính sách bảo mật đã nêu việc chia sẻ CV cho nhà tuyển dụng. Ứng viên đã nộp vẫn xem
-     * và rút được hồ sơ của mình kể cả khi công tắc tắt.
-     */
-    applicationsEnabled: z.boolean().default(false),
     /** Số hồ sơ một ứng viên được nộp mỗi ngày (giờ Việt Nam) - chặn spam và render PDF dồn dập. */
     applicationMaxPerDay: z.number().int().min(1).max(200).default(20),
     /**
@@ -154,6 +151,12 @@ export const settingSchemas = {
    */
   partner: z.object({
     showFees: z.boolean().default(true),
+    /**
+     * Đường dẫn https cho nút "Đăng ký dùng thử tuyển hộ" (vd link Zalo OA hoặc Zalo cá nhân). Để trống = nút mở thư
+     * gửi tới email công ty với nội dung điền sẵn. Trang web KHÔNG thu và KHÔNG lưu thông tin của người bấm (chủ dịch
+     * vụ chốt 16/12/2026: chỉ dẫn sang Zalo / email, chưa làm form thu lead).
+     */
+    trialUrl: z.string().default(""),
     proFeeMonthsMin: z.number().min(0).max(12).default(1.5),
     proFeeMonthsMax: z.number().min(0).max(12).default(2),
     proFeeMinMillion: z.number().min(0).default(15),
@@ -267,6 +270,49 @@ export const settingSchemas = {
     maxAttempts: z.number().int().min(1).max(5).default(5),
     resendCooldownSec: z.number().int().min(10).max(600).default(60),
     maxSendsPerDay: z.number().int().min(1).max(10).default(5),
+  }),
+  /**
+   * Xác minh số điện thoại cho ứng viên và cộng tác viên (ngoài Kết nối AI) - Admin › Cài đặt › Xác minh tài khoản.
+   * Mặc định TẮT cho tới khi Zalo OA và mẫu ZNS phone_otp được duyệt. Chỉ mở thật khi Chính sách bảo mật đã công bố từ 1.6.0
+   * (xem PHONE_VERIFY_MIN_DOC_VERSION).
+   */
+  accountVerification: z.object({
+    phoneEnabled: z.boolean().default(false),
+    /**
+     * Trần số mã Zalo gửi đi trong 24 giờ trên toàn hệ thống (mọi người dùng) cho luồng xác minh tài khoản. Mỗi người và mỗi
+     * số đã bị giới hạn ở nhóm "verification", nhưng nhiều tài khoản vẫn có thể bắt hệ thống gửi tin tới số lạ và đốt phí
+     * ZNS; đủ trần thì ngừng gửi tới hết 24 giờ.
+     */
+    dailyOtpBudget: z
+      .number({ error: "Nhập một số từ 10 đến 100.000." })
+      .int("Nhập số nguyên.")
+      .min(10, "Từ 10 đến 100.000.")
+      .max(100_000, "Từ 10 đến 100.000.")
+      .default(300),
+  }),
+  /**
+   * Xác minh danh tính bằng số CCCD - Admin › Cài đặt › Xác minh danh tính. Hai công tắc đều TẮT mặc định và chỉ mở thật khi
+   * Điều khoản và Chính sách bảo mật đã công bố từ IDENTITY_MIN_DOC_VERSION (1.6.0).
+   * - householdEnabled: chủ hộ kinh doanh nhập số CCCD để xác minh hộ kinh doanh (số xoá sau khi chủ sở hữu xử lý).
+   * - collaboratorEnabled: cộng tác viên nhập họ tên và số CCCD trước khi chi trả; chỉ bật khi chương trình có chi trả.
+   */
+  identity: z.object({
+    householdEnabled: z.boolean().default(false),
+    /** Số ngày tối đa giữ số CCCD của hồ sơ hộ kinh doanh chưa được xử lý; quá hạn thì xoá số và người đăng nhập lại. */
+    householdMaxDays: z
+      .number({ error: "Nhập một số từ 1 đến 90." })
+      .int("Nhập số nguyên.")
+      .min(1, "Từ 1 đến 90.")
+      .max(90, "Từ 1 đến 90.")
+      .default(30),
+    collaboratorEnabled: z.boolean().default(false),
+    /** Số tháng tối đa giữ họ tên và số CCCD của cộng tác viên kể từ lúc nhập; quá hạn thì xoá và người dùng nhập lại. */
+    collaboratorMaxMonths: z
+      .number({ error: "Nhập một số từ 1 đến 60." })
+      .int("Nhập số nguyên.")
+      .min(1, "Từ 1 đến 60.")
+      .max(60, "Từ 1 đến 60.")
+      .default(12),
   }),
   /** Kho tri thức & nhập liệu bằng AI - Admin › Tri thức. */
   knowledge: z.object({

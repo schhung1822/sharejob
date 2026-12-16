@@ -41,13 +41,11 @@ describe("approveJobPostingAction - duyệt tin nhận hồ sơ qua sharejob.vn"
   const approve = () => approveJobPostingAction({ id: "post1", version: VERSION });
   const before = (patch: Record<string, unknown> = {}, verifiedAt: Date | null = null) => ({
     acceptApplications: true,
-    applyEmailEnc: null,
-    applyUrl: null,
     employer: { verifiedAt },
     ...patch,
   });
 
-  it("tin chỉ nhận hồ sơ qua sharejob.vn mà doanh nghiệp chưa xác minh: không duyệt (không ai nộp được hồ sơ)", async () => {
+  it("doanh nghiệp chưa xác minh: không duyệt (không ai nộp được hồ sơ), kể cả khi công tắc xác minh đang tắt", async () => {
     mocks.postingFindUnique.mockResolvedValue(before());
     const r = await approve();
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining("xác minh doanh nghiệp") });
@@ -61,30 +59,25 @@ describe("approveJobPostingAction - duyệt tin nhận hồ sơ qua sharejob.vn"
     expect(mocks.postingUpdateMany).toHaveBeenCalledTimes(1);
   });
 
-  it("tin còn cách nhận hồ sơ khác (email hoặc đường dẫn): duyệt được dù chưa xác minh khi công tắc tắt", async () => {
-    mocks.postingFindUnique.mockResolvedValue(before({ applyEmailEnc: "enc" }));
-    expect(await approve()).toMatchObject({ ok: true });
-    mocks.postingFindUnique.mockResolvedValue(before({ applyUrl: "https://vidu.vn/tuyen-dung" }));
-    expect(await approve()).toMatchObject({ ok: true });
-  });
-
-  it("tin không nhận hồ sơ qua sharejob.vn: không bị ràng buộc xác minh khi công tắc tắt", async () => {
-    mocks.postingFindUnique.mockResolvedValue(before({ acceptApplications: false, applyEmailEnc: "enc" }));
-    expect(await approve()).toMatchObject({ ok: true });
+  it("tin gửi trước 16/12/2026 (chưa nhận hồ sơ qua sharejob.vn): không duyệt dù đã xác minh, báo cần từ chối để doanh nghiệp cập nhật", async () => {
+    mocks.postingFindUnique.mockResolvedValue(before({ acceptApplications: false }, new Date()));
+    const r = await approve();
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("chưa nhận hồ sơ qua sharejob.vn") });
+    expect(mocks.postingUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.audit).not.toHaveBeenCalled();
+    expect(mocks.notifyPoster).not.toHaveBeenCalled();
   });
 });
 
 describe("approveJobPostingAction - công tắc jobs.requireVerifiedEmployer", () => {
   const approve = () => approveJobPostingAction({ id: "post1", version: VERSION });
   const posting = (verifiedAt: Date | null, patch: Record<string, unknown> = {}) => ({
-    acceptApplications: false,
-    applyEmailEnc: "enc",
-    applyUrl: null,
+    acceptApplications: true,
     employer: { verifiedAt },
     ...patch,
   });
 
-  it("bật: doanh nghiệp chưa xác minh thì không duyệt, kể cả tin có email nhận hồ sơ riêng", async () => {
+  it("bật: doanh nghiệp chưa xác minh thì không duyệt", async () => {
     settings(true);
     mocks.postingFindUnique.mockResolvedValue(posting(null));
     const r = await approve();
@@ -101,15 +94,9 @@ describe("approveJobPostingAction - công tắc jobs.requireVerifiedEmployer", (
     expect(mocks.postingUpdateMany).toHaveBeenCalledTimes(1);
   });
 
-  it("tắt: duyệt được tin của doanh nghiệp chưa xác minh (cách nhận hồ sơ khác vẫn còn)", async () => {
+  it("tắt công tắc cũng không mở được tin của doanh nghiệp chưa xác minh (mọi tin đều nhận hồ sơ qua sharejob.vn)", async () => {
     settings(false);
     mocks.postingFindUnique.mockResolvedValue(posting(null));
-    expect(await approve()).toMatchObject({ ok: true });
-  });
-
-  it("tắt công tắc không mở được tin chỉ nhận hồ sơ qua sharejob.vn khi chưa xác minh", async () => {
-    settings(false);
-    mocks.postingFindUnique.mockResolvedValue(posting(null, { acceptApplications: true, applyEmailEnc: null }));
     expect(await approve()).toMatchObject({ ok: false });
     expect(mocks.postingUpdateMany).not.toHaveBeenCalled();
   });

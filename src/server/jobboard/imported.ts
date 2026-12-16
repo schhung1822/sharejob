@@ -1,5 +1,6 @@
 /** Bộ tin nhập sẵn (prisma/seed/iconnex-jobs.ts) ở dạng hiển thị - dùng khi chưa cấu hình cơ sở dữ liệu. */
 import { resolveProvinces, type FieldOption, type Job, type ProvinceOption } from "@/lib/jobboard";
+import { linesToBlocks } from "@/lib/rich-text";
 import { slugify } from "@/lib/utils";
 import { IMPORTED_JOBS, type ImportedJob } from "../../../prisma/seed/iconnex-jobs";
 
@@ -63,12 +64,11 @@ export function importedJobs(catalog: { provinces: ProvinceOption[]; fields: Fie
         deadline: new Date(j.deadline).toISOString(),
         featured: false,
         urgent: false,
-        description: j.description,
-        requirements: j.requirements,
-        benefits: j.benefits,
+        description: linesToBlocks(j.description),
+        requirements: linesToBlocks(j.requirements),
+        benefits: linesToBlocks(j.benefits),
         workingTime: j.workingTime,
         address: j.address,
-        apply: { email: j.applyEmail || null, url: j.applyUrl || null },
         acceptApplications: false,
       };
     });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { devLogin, dismissCookieBanner, submitSignup, uniqueEmail } from "./helpers";
+import { chooseRole, devLogin, dismissCookieBanner, submitSignup, uniqueEmail } from "./helpers";
 
 /**
  * Khảo sát theo vai trò. Khảo sát chỉ mở khi Chính sách bảo mật đã công bố từ 1.5.0 (SURVEY_MIN_DOC_VERSION), nên hai nhóm
@@ -10,8 +10,7 @@ import { devLogin, dismissCookieBanner, submitSignup, uniqueEmail } from "./help
 async function signUpAsCandidate(page: Page) {
   await devLogin(page, uniqueEmail());
   await submitSignup(page);
-  await page.getByRole("button", { name: "Chọn Ứng viên" }).click();
-  await page.waitForURL(/\/app/, { timeout: 60_000, waitUntil: "commit" });
+  await chooseRole(page, "Ứng viên");
 }
 
 /** Khảo sát đang đóng (Chính sách bảo mật chưa đủ mới)? Xem ở trang khảo sát của khu ứng viên. */

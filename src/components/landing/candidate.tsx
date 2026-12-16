@@ -114,8 +114,8 @@ export function CandidateJourney({ cvReview }: { cvReview: boolean }) {
     },
     {
       icon: SentIcon,
-      title: "Gửi cho nhà tuyển dụng",
-      text: "Tải CV dạng PDF rồi gửi tới email hoặc đường dẫn ghi trên tin. Bạn quyết định gửi cho ai.",
+      title: "Ứng tuyển qua sharejob.vn",
+      text: "Chọn CV đã tạo và nộp ngay trên tin. Bạn theo dõi trạng thái ở “Việc đã ứng tuyển”.",
       action: <StepLink href="/cam-nang">Xem mẹo xin việc</StepLink>,
     },
   ];

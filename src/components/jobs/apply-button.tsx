@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 
 /**
- * Nút ứng tuyển. Luồng nộp hồ sơ cho nhà tuyển dụng CHƯA được xây (cần mô hình dữ liệu, đồng ý chia sẻ hồ sơ
- * và cập nhật Chính sách bảo mật trước) nên hiện tại nút chỉ thông báo trung thực cho người dùng.
+ * Nút ứng tuyển của tin MINH HOẠ: tin minh hoạ không có nhà tuyển dụng thật nên nút chỉ thông báo trung thực.
+ * Tin thật dùng nút "Ứng tuyển qua sharejob.vn" (liên kết sang trang nộp hồ sơ), không dùng nút này.
  */
-export function ApplyButton({ sample, className }: { sample: boolean; className?: string }) {
+export function ApplyButton({ className }: { className?: string }) {
   return (
     <Button
       type="button"
@@ -17,8 +17,8 @@ export function ApplyButton({ sample, className }: { sample: boolean; className?
       size="lg"
       className={className}
       onClick={() =>
-        toast.info(sample ? "Đây là tin minh hoạ nên chưa nhận hồ sơ" : "Ứng tuyển trực tuyến sắp ra mắt", {
-          description: "Trong lúc chờ, bạn có thể tạo CV khớp với vị trí này.",
+        toast.info("Đây là tin minh hoạ nên chưa nhận hồ sơ", {
+          description: "Bạn có thể tạo CV khớp với vị trí này để xem thử.",
         })
       }
     >

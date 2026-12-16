@@ -32,10 +32,27 @@ describe("bộ tin nhập từ iconnex.vn", () => {
       headcount: j.headcount || 1,
       negotiable: j.salaryMin === null && j.salaryMax === null,
       skills: j.skills.join(", "),
+      // Danh tính doanh nghiệp và cam kết xử lý hồ sơ là bắt buộc với mọi tin đăng qua form (giá trị giả cho phép thử)
+      receiverDuty: true,
+      taxCode: "0101234567",
+      legalName: "Công ty TNHH Ví Dụ",
       confirmed: true,
       publicConsent: true,
     });
     expect(result.error?.issues).toBeUndefined();
+  });
+
+  it("tin nhập sẵn không mang email hay đường dẫn nhận hồ sơ và không nhận hồ sơ qua sharejob.vn", () => {
+    const jobs = importedJobs(catalog, NOW);
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const job of jobs) {
+      expect(job).not.toHaveProperty("apply");
+      expect(job.acceptApplications).toBe(false);
+    }
+    for (const j of IMPORTED_JOBS) {
+      expect(j).not.toHaveProperty("applyEmail");
+      expect(j).not.toHaveProperty("applyUrl");
+    }
   });
 
   it.each(IMPORTED_JOBS)("tin $sourceId không phân biệt đối xử, không thu phí, không kèm liên hệ riêng", (j) => {

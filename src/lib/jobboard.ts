@@ -1,5 +1,6 @@
 /** Kiểu dữ liệu, danh mục bộ lọc và URL của trang việc làm - dùng chung cho server và client. */
 import { z } from "zod";
+import type { RichBlock } from "@/lib/rich-text";
 
 export const JOB_LEVELS = ["intern", "fresher", "junior", "middle", "senior", "lead", "manager"] as const;
 export type JobLevel = (typeof JOB_LEVELS)[number];
@@ -124,22 +125,24 @@ export type Job = {
   deadline: string;
   featured: boolean;
   urgent: boolean;
-  description: string[];
-  requirements: string[];
-  benefits: string[];
+  /** Nội dung có định dạng (đoạn, danh sách, đậm nghiêng) - xem `@/lib/rich-text` */
+  description: RichBlock[];
+  requirements: RichBlock[];
+  benefits: RichBlock[];
   workingTime: string;
   /** Địa chỉ nơi làm việc nếu nhà tuyển dụng có ghi */
   address?: string;
-  /** Cách nộp hồ sơ do nhà tuyển dụng công bố; không có ở tin minh hoạ */
-  apply?: { email: string | null; url: string | null };
-  /** Doanh nghiệp bật "Nhận hồ sơ qua sharejob.vn" cho tin này (còn phải bật công tắc tổng jobs.applicationsEnabled). Tin minh hoạ và tin nhập sẵn luôn false. */
+  /**
+   * Tin nhận hồ sơ qua sharejob.vn (cách ứng tuyển duy nhất): tin do doanh nghiệp đã xác minh đăng từ 16/12/2026.
+   * Tin minh hoạ, tin nhập sẵn và tin đăng trước đó luôn false - các tin này hiện ghi chưa nhận hồ sơ.
+   */
   acceptApplications: boolean;
 };
 
 /** Bản rút gọn cho thẻ việc làm - không mang nội dung mô tả. */
 export type JobSummary = Omit<
   Job,
-  "description" | "requirements" | "benefits" | "workingTime" | "headcount" | "address" | "apply" | "acceptApplications"
+  "description" | "requirements" | "benefits" | "workingTime" | "headcount" | "address" | "acceptApplications"
 >;
 
 /** Một dòng trong bảng "nhu cầu tuyển dụng": ngành hoặc tỉnh/thành kèm số việc đang tuyển. */

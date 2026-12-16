@@ -4,6 +4,7 @@ import { JobDetailView } from "@/components/jobs/job-detail-view";
 import { formatSalaryRange } from "@/lib/format";
 import { jobLocationLabel } from "@/lib/jobboard";
 import { jobPostingJsonLd, jsonForScript } from "@/lib/job-export";
+import { loadApplicationDocs } from "@/server/jobapply/docs";
 import { getJobBySlug, getRelatedJobs, jobsAreSample } from "@/server/jobboard";
 import { getSetting } from "@/server/settings";
 
@@ -25,12 +26,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function JobDetailPage({ params }: { params: Params }) {
   const job = await getJobBySlug((await params).slug);
   if (!job) notFound();
-  const [related, sample, site, jobsCfg] = await Promise.all([
-    getRelatedJobs(job, 4),
-    jobsAreSample(),
-    getSetting("site"),
-    getSetting("jobs"),
-  ]);
+  const [related, sample, site] = await Promise.all([getRelatedJobs(job, 4), jobsAreSample(), getSetting("site")]);
+  // Chỉ tin nhận hồ sơ mới cần tra văn bản pháp lý; chưa công bố đủ phiên bản thì ẩn nút (trang nộp hồ sơ cũng chặn)
+  const applyOnline = job.acceptApplications && (await loadApplicationDocs()).ok;
   return (
     <>
       {sample ? null : (
@@ -41,7 +39,7 @@ export default async function JobDetailPage({ params }: { params: Params }) {
         related={related}
         sample={sample}
         reportEmail={site.supportEmail.trim() || null}
-        applyOnline={jobsCfg.applicationsEnabled && job.acceptApplications}
+        applyOnline={applyOnline}
       />
     </>
   );

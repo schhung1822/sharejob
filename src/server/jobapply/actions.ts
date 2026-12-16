@@ -10,7 +10,6 @@ import {
   APPLICATION_CONSENT_CHANGED_MESSAGE,
   APPLICATION_DOCS_OUTDATED_MESSAGE,
   APPLICATION_PDF_MAX_BYTES,
-  APPLY_BLOCK_MESSAGES,
   applyInputSchema,
   buildApplicationConsent,
   canApply,
@@ -44,7 +43,7 @@ const DAILY_LIMIT_MESSAGE = (max: number) =>
 
 /**
  * Nộp một CV đã tạo cho nhà tuyển dụng của một tin. Nhận đối tượng `{ slug, cvId, message, consentShare }`.
- * Thứ tự: đăng nhập → công tắc tổng → dữ liệu hợp lệ + đã đồng ý → tin còn nhận hồ sơ → Điều khoản và Chính sách bảo
+ * Thứ tự: đăng nhập → dữ liệu hợp lệ + đã đồng ý → tin còn nhận hồ sơ → Điều khoản và Chính sách bảo
  * mật đã công bố đủ mới → CV là của mình và đã xong → câu đồng ý khớp với bản máy chủ dựng lại → hạn mức ngày →
  * dựng PDF (TRƯỚC khi ghi DB, lỗi thì chưa lưu gì) → một giao dịch lưu hồ sơ + PDF + đồng ý (kèm mã băm câu đồng ý).
  */
@@ -52,13 +51,11 @@ export async function applyToJobAction(input: unknown) {
   return runAction(async () => {
     const viewer = await assertUser();
     const cfg = await getSetting("jobs");
-    if (!cfg.applicationsEnabled) throw new ActionError(APPLY_BLOCK_MESSAGES.disabled);
     const value = applyInputSchema.parse(input);
 
     const target = await getApplyTarget(value.slug);
     if (!target) throw new ActionError("Không tìm thấy tin tuyển dụng này.");
     const check = canApply({
-      enabled: cfg.applicationsEnabled,
       posting: target,
       employerVerified: target.employerVerified,
       ownerStatus: target.ownerStatus,

@@ -185,8 +185,6 @@ describe("cài đặt hộp thư hồ sơ", () => {
     expect(jobs.applicationViewMaxPerDay).toBe(200);
     expect(jobs.applicationNotifyCandidate).toBe(true);
     expect(jobs.applicationNotifyEmployer).toBe(true);
-    // Công tắc nhận hồ sơ mới vẫn TẮT mặc định
-    expect(jobs.applicationsEnabled).toBe(false);
   });
 
   it("hạn mức xem/tải từ 10 đến 5000 mỗi ngày", () => {

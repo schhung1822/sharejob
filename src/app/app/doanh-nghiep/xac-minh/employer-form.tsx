@@ -11,6 +11,7 @@ import { Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   EMPLOYER_COMMITMENTS,
@@ -18,10 +19,22 @@ import {
   EMPLOYER_SIZES,
   type EmployerStatus,
 } from "@/lib/employer-verify";
+import {
+  BUSINESS_TYPE_LABELS,
+  BUSINESS_TYPES,
+  HOUSEHOLD_ID_DELETED_NOTE,
+  HOUSEHOLD_ID_GONE_NOTE,
+  HOUSEHOLD_ID_HINT,
+  type BusinessType,
+  type HouseholdGateView,
+} from "@/lib/identity-id";
 import type { FieldOption, ProvinceOption } from "@/lib/jobboard";
-import { deleteEmployerAction, saveEmployerAction } from "@/server/employer/actions";
+import { deleteEmployerAction, saveEmployerAction, withdrawEmployerIdAction } from "@/server/employer/actions";
 
 export type EmployerFormValues = {
+  businessType: BusinessType;
+  /** Luôn rỗng khi mở form: số CCCD không bao giờ được gửi lại cho người nhập */
+  idNumber: string;
   companyName: string;
   legalName: string;
   taxCode: string;
@@ -37,6 +50,8 @@ export type EmployerFormValues = {
 };
 
 export const EMPTY_EMPLOYER_VALUES: EmployerFormValues = {
+  businessType: "COMPANY",
+  idNumber: "",
   companyName: "",
   legalName: "",
   taxCode: "",
@@ -59,13 +74,17 @@ const COMMIT_KEYS = {
 } as const;
 
 /** Thứ tự các ô trên form: lỗi thì đưa con trỏ tới ô lỗi đầu tiên người dùng nhìn thấy, không theo thứ tự của máy chủ. */
+type TextKey = Exclude<keyof EmployerFormValues, "businessType">;
+
 const FIELD_ORDER = [
+  "businessType",
   "companyName",
   "website",
   "fieldSlug",
   "sizeBand",
   "provinceSlug",
   "taxCode",
+  "idNumber",
   "legalName",
   "hqAddress",
   "contactName",
@@ -73,6 +92,7 @@ const FIELD_ORDER = [
   "contactEmail",
   "contactPhone",
   "commitAuthorized",
+  "commitHouseholdId",
 ];
 
 function SelectField({
@@ -128,6 +148,10 @@ export function EmployerForm({
   fields,
   provinces,
   commitHash,
+  household,
+  idStored = false,
+  idChecked = false,
+  idHeld = false,
 }: {
   initial: EmployerFormValues;
   id?: string;
@@ -137,6 +161,14 @@ export function EmployerForm({
   provinces: ProvinceOption[];
   /** Mã băm của nội dung cam kết đang hiển thị: máy chủ từ chối gửi nếu trang này đã cũ so với văn bản hiện hành */
   commitHash: string;
+  /** Bước hộ kinh doanh (số CCCD của chủ hộ) đang mở không, kèm câu đồng ý hiện hành */
+  household: HouseholdGateView;
+  /** Hồ sơ đang lưu số CCCD của chủ hộ chờ đối chiếu (chỉ cờ) */
+  idStored?: boolean;
+  /** Số CCCD đã được đối chiếu và xoá */
+  idChecked?: boolean;
+  /** Hồ sơ còn giữ dữ liệu CCCD nào (số hoặc mã băm): còn thì người đăng rút đồng ý và xoá được, kể cả khi bước đã đóng */
+  idHeld?: boolean;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
@@ -147,16 +179,22 @@ export function EmployerForm({
     commitDataProtection: false,
     commitContact: false,
   });
+  const [commitHouseholdId, setCommitHouseholdId] = React.useState(false);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const [confirmWithdraw, setConfirmWithdraw] = React.useState(false);
   // Nút nào đang chạy thì chỉ nút đó đổi nhãn
   const [saving, setSaving] = React.useState<"draft" | "submit" | null>(null);
 
-  function set<K extends keyof EmployerFormValues>(key: K, value: string) {
+  function set<K extends TextKey>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
     setErrors(({ [key]: _fixed, ...rest }) => rest);
   }
-  const text = (key: keyof EmployerFormValues) => ({
+  function setType(value: BusinessType) {
+    setForm((f) => ({ ...f, businessType: value, idNumber: value === "HOUSEHOLD" ? f.idNumber : "" }));
+    setErrors({});
+  }
+  const text = (key: TextKey) => ({
     id: key,
     value: form[key],
     error: errors[key],
@@ -166,9 +204,21 @@ export function EmployerForm({
   async function save(submit: boolean) {
     setSaving(submit ? "submit" : "draft");
     try {
-      const r = await run(() => saveEmployerAction({ ...form, ...commit, submit, id, commitHash }), {
-        refresh: false,
-      });
+      const r = await run(
+        () =>
+          saveEmployerAction({
+            ...form,
+            ...commit,
+            // Bản nháp không lưu số CCCD (máy chủ cũng bỏ qua): chỉ gửi số khi gửi xác minh
+            idNumber: submit ? form.idNumber : "",
+            commitHouseholdId,
+            submit,
+            id,
+            commitHash,
+            idConsentHash: household.open ? household.consentHash : undefined,
+          }),
+        { refresh: false },
+      );
       if (r.ok) {
         router.push("/app/doanh-nghiep/xac-minh");
         router.refresh();
@@ -185,8 +235,14 @@ export function EmployerForm({
   }
 
   const verified = status === "VERIFIED";
+  const isHousehold = form.businessType === "HOUSEHOLD";
+  // Bước hộ kinh doanh đóng mà hồ sơ đang là hộ kinh doanh: chưa lưu được gì cho tới khi mở lại (hoặc chuyển về doanh nghiệp)
+  const householdBlocked = isHousehold && !household.open;
+  const showTypeChoice = household.open || initial.businessType === "HOUSEHOLD";
   const identityChanged =
-    form.taxCode.trim() !== initial.taxCode.trim() || form.legalName.trim() !== initial.legalName.trim();
+    form.businessType !== initial.businessType ||
+    form.legalName.trim() !== initial.legalName.trim() ||
+    (isHousehold ? form.idNumber.trim() !== "" : form.taxCode.trim() !== initial.taxCode.trim());
   // Đã xác minh và không đổi mã số thuế, tên pháp lý: lưu thẳng, không cần cam kết lại
   const quickSave = verified && !identityChanged;
   const canDelete = Boolean(id) && postings === 0;
@@ -200,6 +256,39 @@ export function EmployerForm({
       }}
       className="flex flex-col gap-5"
     >
+      {showTypeChoice ? (
+        <Panel
+          title="Loại hình"
+          description="Doanh nghiệp xác minh bằng mã số thuế, hộ kinh doanh bằng số CCCD của chủ hộ."
+        >
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">Loại hình</legend>
+            <RadioGroup
+              value={form.businessType}
+              onValueChange={(v) => setType(v as BusinessType)}
+              className="grid gap-2 sm:grid-cols-2"
+            >
+              {BUSINESS_TYPES.map((t) => (
+                <Label
+                  key={t}
+                  htmlFor={`businessType-${t}`}
+                  className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 font-normal"
+                >
+                  <RadioGroupItem id={`businessType-${t}`} value={t} />
+                  {BUSINESS_TYPE_LABELS[t]}
+                </Label>
+              ))}
+            </RadioGroup>
+          </fieldset>
+          {householdBlocked ? (
+            <p role="alert" className="mt-3 rounded-xl bg-warning/15 px-3 py-2.5 text-sm">
+              Xác minh hộ kinh doanh chưa mở nên bạn chưa lưu được hồ sơ này. Bạn quay lại sau, hoặc chọn Doanh nghiệp /
+              công ty nếu có mã số thuế doanh nghiệp.
+            </p>
+          ) : null}
+        </Panel>
+      ) : null}
+
       <Panel title="Thông tin hiển thị" description="Tên và giới thiệu ngắn về doanh nghiệp.">
         <div className="grid gap-4 md:grid-cols-2">
           <TextField
@@ -255,27 +344,77 @@ export function EmployerForm({
       >
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 md:grid-cols-2">
+            {isHousehold ? (
+              <TextField
+                label="Số CCCD của chủ hộ"
+                placeholder="012345678901"
+                inputMode="numeric"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={20}
+                hint={
+                  idChecked
+                    ? HOUSEHOLD_ID_DELETED_NOTE
+                    : idStored
+                      ? "Số đang được lưu (mã hoá) chờ đối chiếu. Bạn để trống ô này nếu không đổi số."
+                      : status !== "DRAFT"
+                        ? HOUSEHOLD_ID_GONE_NOTE
+                        : HOUSEHOLD_ID_HINT
+                }
+                {...text("idNumber")}
+              />
+            ) : (
+              <TextField
+                label="Mã số thuế doanh nghiệp"
+                placeholder="0101234567"
+                inputMode="numeric"
+                maxLength={20}
+                hint="10 số (hoặc 13 số nếu là đơn vị phụ thuộc). Không nhập mã số thuế cá nhân vì trùng số CCCD."
+                {...text("taxCode")}
+              />
+            )}
             <TextField
-              label="Mã số thuế doanh nghiệp"
-              placeholder="0101234567"
-              inputMode="numeric"
-              maxLength={20}
-              hint="10 số (hoặc 13 số nếu là đơn vị phụ thuộc). Không nhập mã số thuế cá nhân vì trùng số CCCD."
-              {...text("taxCode")}
-            />
-            <TextField
-              label="Tên pháp lý"
-              placeholder="Công ty TNHH Ví Dụ"
+              label={isHousehold ? "Tên hộ kinh doanh" : "Tên pháp lý"}
+              placeholder={isHousehold ? "Hộ kinh doanh Nguyễn Văn A" : "Công ty TNHH Ví Dụ"}
               maxLength={160}
-              hint="Đúng như giấy đăng ký kinh doanh."
+              hint={
+                isHousehold ? "Đúng như giấy chứng nhận đăng ký hộ kinh doanh." : "Đúng như giấy đăng ký kinh doanh."
+              }
               {...text("legalName")}
             />
           </div>
+          {isHousehold ? (
+            <p className="text-xs text-muted-foreground">
+              Số CCCD chỉ được lưu khi bạn bấm Gửi xác minh (bản nháp không lưu số). Bạn không phải nhập CCCD ở bất kỳ ô
+              nào khác trên trang.
+              {form.idNumber.trim() ? (
+                <strong className="font-medium text-foreground"> Bấm Lưu nháp sẽ không giữ số bạn vừa nhập.</strong>
+              ) : null}
+            </p>
+          ) : null}
+          {isHousehold && idHeld && id ? (
+            <div className="flex flex-col gap-2 rounded-xl border bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-muted-foreground">
+                Hồ sơ còn lưu dữ liệu số CCCD (số mã hoá hoặc mã băm một chiều). Bạn xoá và rút đồng ý bất cứ lúc nào,
+                kể cả khi bước nhập số đã đóng.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                onClick={() => setConfirmWithdraw(true)}
+                disabled={pending}
+              >
+                <Icon icon={Delete02Icon} /> Xoá số CCCD và rút đồng ý
+              </Button>
+            </div>
+          ) : null}
           <TextField label="Địa chỉ trụ sở" maxLength={200} autoComplete="street-address" {...text("hqAddress")} />
           {verified ? (
             <p className="text-xs text-muted-foreground">
-              Doanh nghiệp đã được xác minh. Đổi mã số thuế hoặc tên pháp lý thì phải xác minh lại: trong lúc chờ, doanh
-              nghiệp tạm không nhận và không xem được hồ sơ ứng viên qua sharejob.vn.
+              Doanh nghiệp đã được xác minh. Đổi{" "}
+              {isHousehold ? "số CCCD, tên hộ kinh doanh hoặc loại hình" : "mã số thuế hoặc tên pháp lý"} thì phải xác
+              minh lại: trong lúc chờ, doanh nghiệp tạm không nhận và không xem được hồ sơ ứng viên qua sharejob.vn.
             </p>
           ) : null}
         </div>
@@ -353,15 +492,63 @@ export function EmployerForm({
         </div>
       )}
 
+      {quickSave || !isHousehold || !household.open ? null : (
+        <div
+          role="group"
+          aria-labelledby="household-consent-heading"
+          className="flex flex-col gap-3 rounded-2xl border bg-card p-5 md:p-6"
+        >
+          <h2 id="household-consent-heading" className="text-base font-semibold">
+            Đồng ý lưu số CCCD của chủ hộ
+          </h2>
+          <div className="flex items-start gap-2.5">
+            <Checkbox
+              id="commitHouseholdId"
+              checked={commitHouseholdId}
+              onCheckedChange={(v) => {
+                setCommitHouseholdId(v === true);
+                setErrors(({ commitHouseholdId: _fixed, ...rest }) => rest);
+              }}
+              aria-invalid={errors.commitHouseholdId ? true : undefined}
+              aria-describedby={errors.commitHouseholdId ? "commitHouseholdId-error" : undefined}
+              className="mt-0.5"
+            />
+            <Label htmlFor="commitHouseholdId" className="block text-sm leading-relaxed font-normal">
+              {household.consentText}
+            </Label>
+          </div>
+          {errors.commitHouseholdId ? (
+            <p id="commitHouseholdId-error" role="alert" className="text-xs text-destructive">
+              {errors.commitHouseholdId}
+            </p>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            Số được xoá tối đa sau {household.maxDays} ngày nếu chưa xử lý. Bạn rút đồng ý bất cứ lúc nào bằng nút
+            &ldquo;Xoá số CCCD và rút đồng ý&rdquo; ở mục Thông tin pháp lý (sau khi đã lưu số), hoặc bằng cách xoá
+            doanh nghiệp này. Xem thêm{" "}
+            <Link href="/bao-mat" target="_blank" className="font-medium text-primary underline underline-offset-4">
+              Chính sách bảo mật
+            </Link>
+            .
+          </p>
+        </div>
+      )}
+
       {/* Thứ tự trong DOM = thứ tự Tab: nút gửi trước, nút xoá sau (trên màn rộng nút xoá nằm bên trái) */}
       <div className="flex flex-col gap-3 sm:flex-row-reverse sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row">
           {verified ? null : (
-            <Button type="button" variant="outline" size="lg" onClick={() => void save(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={() => void save(false)}
+              disabled={pending || householdBlocked}
+            >
               {saving === "draft" ? "Đang lưu..." : "Lưu nháp"}
             </Button>
           )}
-          <Button type="submit" variant="brand" size="lg" disabled={pending}>
+          <Button type="submit" variant="brand" size="lg" disabled={pending || householdBlocked}>
             {quickSave ? null : <Icon icon={SentIcon} />}
             {quickSave
               ? saving
@@ -386,6 +573,20 @@ export function EmployerForm({
           </p>
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={confirmWithdraw}
+        onOpenChange={setConfirmWithdraw}
+        title="Xoá số CCCD và rút đồng ý?"
+        description="Số CCCD và mã băm của nó bị xoá khỏi hệ thống. Hồ sơ quay về bản nháp và mất xác minh: trong lúc chưa xác minh lại, doanh nghiệp không nhận và không xem được hồ sơ ứng viên qua sharejob.vn. Bạn nhập lại số khi muốn xác minh tiếp."
+        confirmLabel="Xoá số và rút đồng ý"
+        onConfirm={async () => {
+          if (!id) return false;
+          const r = await run(() => withdrawEmployerIdAction({ id }), { refresh: false });
+          if (!r.ok) return false;
+          router.refresh();
+        }}
+      />
 
       <ConfirmDialog
         open={confirmDelete}

@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/page";
 import { employerCommitmentText } from "@/lib/employer-verify";
 import { requireUser } from "@/server/auth/session";
 import { loadEmployerDocs } from "@/server/employer/docs";
+import { loadHouseholdFormGate } from "@/server/identity/gate";
 import { listOwnEmployerCards, MAX_EMPLOYERS_PER_OWNER } from "@/server/employer/repo";
 import { getJobCatalog } from "@/server/jobboard";
 import { hashContent } from "@/server/legal";
@@ -14,10 +15,11 @@ export const dynamic = "force-dynamic";
 
 export default async function NewEmployerPage() {
   const viewer = await requireUser();
-  const [docs, cards, catalog] = await Promise.all([
+  const [docs, cards, catalog, household] = await Promise.all([
     loadEmployerDocs(),
     listOwnEmployerCards(viewer.id),
     getJobCatalog(),
+    loadHouseholdFormGate(),
   ]);
   if (cards.length >= MAX_EMPLOYERS_PER_OWNER) redirect("/app/doanh-nghiep/xac-minh");
   return (
@@ -38,6 +40,7 @@ export default async function NewEmployerPage() {
           fields={catalog.fields}
           provinces={catalog.provinces.filter((p) => !p.isRemote)}
           commitHash={hashContent(employerCommitmentText())}
+          household={household}
         />
       ) : (
         <EmployerClosedNotice />

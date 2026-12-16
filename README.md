@@ -86,18 +86,20 @@ Script hỏi lần lượt: GitHub username + token (lưu vào `.env` để cậ
 |---|---|
 | Nginx cài trên máy | Tạo site riêng `ai-cv-<domain>.conf` (chuyển tới `127.0.0.1:<WEB_PORT>`, upload 10MB), SSL bằng Origin Certificate hoặc certbot. Lỗi thì tự gỡ, Nginx giữ nguyên |
 | Caddy cài trên máy | Thêm khối `<domain>` vào `/etc/caddy/Caddyfile` (có đánh dấu, chạy lại không trùng), lỗi thì khôi phục bản cũ |
-| Traefik trong Docker (bộ cài n8n chính thức) | Nối web vào mạng Docker của Traefik + gắn label `Host(<domain>)`, tự đọc entrypoint và certresolver đang dùng |
+| Traefik trong Docker (bộ cài n8n chính thức) | Nối vào mạng Docker của Traefik + gắn label `Host(<domain>)`, tự đọc entrypoint và certresolver đang dùng |
 | nginx-proxy trong Docker | Nối mạng + `VIRTUAL_HOST`/`LETSENCRYPT_HOST` |
 | Caddy trong Docker (của dự án khác) | Bộ cài chỉ nối mạng. Chạy thêm trên VPS: `sudo bash deploy/caddy-domain.sh` - thêm một khối `<domain>` vào Caddyfile của Caddy đó (sao lưu, `caddy validate`, lỗi thì khôi phục; `--remove` để gỡ). Domain để bản ghi A, DNS only |
 | Khác | In hướng dẫn: chuyển `<domain>` → `http://127.0.0.1:<WEB_PORT>` |
 
 Web luôn mở thêm cổng `127.0.0.1:<WEB_PORT>` (mặc định 3100, chỉ trong máy) để các proxy/tunnel có sẵn chuyển vào.
 
+**Với proxy trong Docker, chỉ container `ai-cv-link` vào mạng của proxy** (chuyển tiếp TCP sang web, tên DNS `ai-cv-web`); web thì không. Lý do: Docker gắn tên service làm tên DNS trên mọi mạng container tham gia, nên web mang tên `web` ở mạng của dự án khác. Proxy kia gọi `web:<cổng>` (rất phổ biến) thì DNS xoay vòng giữa hai container, domain của dự án đó thi thoảng hiện AI-CV. Đừng nối thẳng service tên chung chung (`web`, `app`, `db`...) vào mạng của dự án khác.
+
 **Đăng nhập lần đầu:** cuối quá trình cài, script in **link đăng nhập dùng một lần** (15 phút) cho email chủ sở hữu - chưa cần Google. Sau đó vào **Admin › Đăng nhập Google** để nhập Client ID/Secret cho ứng viên đăng nhập. Tạo link mới bất cứ lúc nào: `cd /opt/ai-cv && docker compose exec web pnpm -s admin:login-link`.
 
 **Đăng nhập quản trị bằng email + mật khẩu:** vào Admin › **Tài khoản của tôi** › *Mật khẩu đăng nhập* để đặt, sau đó đăng nhập tại `/dang-nhap/quan-tri` (kèm mã 2FA nếu đã bật; sai 5 lần khoá 15 phút). Đặt nhanh hoặc quên mật khẩu: `cd /opt/ai-cv && docker compose exec web pnpm -s admin:set-password [email]` - in ra mật khẩu ngẫu nhiên và mở khoá.
 
-**Mở domain mà ra dự án khác (VD n8n)?** Chạy `sudo bash /opt/ai-cv/deploy/doctor.sh`: script kiểm tra web, proxy trên máy, DNS/Cloudflare, tìm site Nginx cũ đang giữ domain (hỏi trước rồi gỡ, có sao lưu và tự khôi phục nếu lỗi), cấp SSL nếu còn thiếu, chỉ chỗ cần sửa trong Cloudflare Tunnel hoặc label Traefik.
+**Mở domain mà ra dự án khác (VD n8n)?** Chạy `sudo bash /opt/ai-cv/deploy/doctor.sh`: script kiểm tra web, proxy trên máy, DNS/Cloudflare, tìm site Nginx cũ đang giữ domain (hỏi trước rồi gỡ, có sao lưu và tự khôi phục nếu lỗi), cấp SSL nếu còn thiếu, chỉ chỗ cần sửa trong Cloudflare Tunnel hoặc label Traefik. Domain của dự án kia thi thoảng hiện AI-CV: doctor.sh phát hiện web AI-CV đang mang tên DNS `web` trên mạng Docker của dự án đó và chuyển cấu hình sang `ai-cv-link` (hỏi trước, có sao lưu, lỗi thì khôi phục).
 
 Chạy lại script bất cứ lúc nào để đổi domain/chế độ - **khoá mã hoá dữ liệu trong `.env` được giữ nguyên**.
 

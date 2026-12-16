@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Briefcase01Icon, FileViewIcon, SentIcon } from "@hugeicons/core-free-icons";
 import { ToneBadge } from "@/app/admin/_components/ui";
 import { Icon } from "@/components/icon";
@@ -24,8 +23,6 @@ export default async function MyApplicationsPage() {
     listOwnApplications(viewer.id),
   ]);
   const reportEmail = site.supportEmail.trim() || null;
-  // Chưa mở tính năng và chưa có hồ sơ nào thì không có gì để xem
-  if (!cfg.applicationsEnabled && applications.length === 0) redirect("/app");
   return (
     <>
       <PageHeader
@@ -37,11 +34,6 @@ export default async function MyApplicationsPage() {
           </PrimaryLink>
         }
       />
-      {!cfg.applicationsEnabled ? (
-        <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
-          Hiện sharejob.vn tạm ngừng nhận hồ sơ mới. Bạn vẫn xem và rút được các hồ sơ đã nộp.
-        </p>
-      ) : null}
       {applications.length === 0 ? (
         <section className="rounded-2xl border bg-card">
           <EmptyState
@@ -121,7 +113,7 @@ export default async function MyApplicationsPage() {
                 ) : null}
                 {a.status !== "WITHDRAWN" ? (
                   <WithdrawButton id={a.id} title={a.posting.title} company={a.posting.company} />
-                ) : a.posting.visible && cfg.applicationsEnabled ? (
+                ) : a.posting.visible ? (
                   <Button asChild variant="outline" size="sm">
                     <Link href={`/app/ung-tuyen/${a.posting.slug}`} prefetch={false}>
                       Nộp lại

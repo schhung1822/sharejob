@@ -3,7 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { revealMyKey } from "@/server/mcp/self-service";
-import { safeCall } from "./safe-call";
+import { safeCall } from "@/lib/safe-call";
 
 /**
  * Trạng thái dùng chung của trang Kết nối AI:

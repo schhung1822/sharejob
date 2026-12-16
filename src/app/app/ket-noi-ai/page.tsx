@@ -21,7 +21,7 @@ import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { loadConnectPage } from "./data";
 import { ConnectProvider } from "./connect-client";
-import { EmailStep, PhoneStep } from "./verify-client";
+import { EmailStep, PhoneStep } from "@/components/verification/verify-client";
 import { HeaderAction, KeyStep } from "./key-client";
 import { ConnectGuide } from "./guide-client";
 

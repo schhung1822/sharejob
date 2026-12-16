@@ -387,3 +387,157 @@ describe("scripts/install-vps.cmd", () => {
     expect(cmd).toContain(":\\=/");
   });
 });
+
+/**
+ * Nối AI-CV vào proxy chạy trong Docker của dự án khác (VD Caddy của ads-mcp).
+ * Lỗi đã gặp: web AI-CV mang tên DNS "web" trên mạng của proxy; proxy kia gọi "web:3000" nên DNS xoay vòng
+ * giữa hai container, domain của dự án kia thi thoảng hiện AI-CV. Giờ chỉ container ai-cv-link (tên riêng) vào mạng đó.
+ */
+describe("deploy: nối vào proxy Docker của dự án khác", () => {
+  /** Từ `marker` tới dòng "}" đóng đầu tiên sau `fnStart` (hoặc sau chính marker). */
+  function slice(src: string, marker: string, fnStart = marker): string {
+    const from = src.indexOf(marker);
+    expect(from, `không thấy ${marker}`).toBeGreaterThanOrEqual(0);
+    const end = src.indexOf("\n}\n", src.indexOf(fnStart, from));
+    expect(end).toBeGreaterThan(from);
+    return src.slice(from, end + 3);
+  }
+  const installSrc = lf("deploy/install.sh");
+  const doctorSrc = lf("deploy/doctor.sh");
+  const generator = slice(installSrc, 'LINK_IMAGE="', "setup_docker_proxy() {");
+  const migrate = slice(doctorSrc, "migrate_overlay() {");
+  const leaks = slice(doctorSrc, "alias_leaks() {");
+  const linkImage = (src: string) => /^LINK_IMAGE="([^"]+)"/m.exec(src)?.[1];
+
+  /** Chạy hàm thật trong `script` (đã gắn docker giả); trả stdout. */
+  function run(script: string, dockerBody: string, env: Record<string, string> = {}): string {
+    const dir = tmp();
+    const bin = join(dir, "bin");
+    stub(bin, "docker", dockerBody);
+    const file = join(dir, "run.sh");
+    writeFileSync(file, script);
+    const r = spawnSync(BASH!, ["-c", WITH_STUBS, posix(file)], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, STUB_BIN: posix(bin), ...env },
+    });
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+    return r.stdout;
+  }
+
+  const FAKE_PROXY = `[ "$1" = inspect ] || exit 1
+case "$3" in
+  *Config.Image*) echo "$FAKE_PROXY_IMAGE" ;;
+  *NetworkSettings*) echo "edge-net " ;;
+  *) echo "--entrypoints.websecure.address=:443 --certificatesresolvers.le.acme.tlschallenge=true" ;;
+esac`;
+  const STUBS =
+    'say(){ :; }; ok(){ :; }; warn(){ :; }; die(){ echo "DIE: $*" >&2; exit 1; }\n' +
+    'DOMAIN=sharejob.example.vn; MODE=3; LE_EMAIL=admin@example.vn; PROXY_NOTE=""; COMPOSE_FILES=""\n';
+  /** compose.proxy.yml do setup_docker_proxy sinh ra cho proxy dùng ảnh `image`. */
+  function overlayFor(image: string): string {
+    return run(
+      `set -Eeuo pipefail\n${STUBS}${generator}\nmkdir -p deploy/generated\nsetup_docker_proxy proxy-ctr\ncat deploy/generated/compose.proxy.yml`,
+      FAKE_PROXY,
+      { FAKE_PROXY_IMAGE: image },
+    );
+  }
+  /** Từ dòng "services:" (bỏ phần chú thích đầu file). */
+  const fromServices = (yml: string) => yml.slice(yml.indexOf("\nservices:") + 1);
+
+  // Bản cũ trên VPS (trước khi sửa): web nối thẳng vào mạng của proxy
+  const OLD_CADDY = [
+    "# Tạo bởi deploy/install.sh - nối web AI-CV vào mạng của proxy ads-mcp-caddy-1",
+    "services:",
+    "  web:",
+    "    networks:",
+    "      default: {}",
+    "      edge:",
+    "        aliases: [ai-cv-web]",
+    "networks:",
+    "  edge:",
+    "    external: true",
+    "    name: edge-net",
+    "",
+  ].join("\n");
+
+  it.skipIf(!hasBash)("Caddy: chỉ ai-cv-link vào mạng proxy, web không được nối và không mang tên 'web' ở đó", () => {
+    const yml = overlayFor("caddy:2.11-alpine");
+    expect(yml).toMatch(/^ {2}ai-cv-link:$/m);
+    expect(yml).not.toMatch(/^ {2}web:$/m);
+    expect(yml).toContain("aliases: [ai-cv-web]");
+    expect(yml).not.toMatch(/aliases: \[[^\]]*(?<![\w-])web(?![\w-])[^\]]*\]/);
+    expect(yml).toContain('"TCP:ai-cv-web-1:3000"');
+    expect(yml).toContain("name: edge-net");
+    expect(yml).toContain("depends_on: [web]");
+    // Chuyển tiếp TCP thuần, không cần quyền gì
+    expect(yml).toContain("read_only: true");
+    expect(yml).toContain("cap_drop: [ALL]");
+  });
+
+  it.skipIf(!hasBash)("Traefik: nhãn nằm ở ai-cv-link (cổng 3000), không còn gắn vào web", () => {
+    const yml = overlayFor("traefik:v3.1");
+    expect(yml.indexOf("ai-cv-link:")).toBeGreaterThan(-1);
+    expect(yml.indexOf("labels:")).toBeGreaterThan(yml.indexOf("ai-cv-link:"));
+    expect(yml).not.toMatch(/^ {2}web:$/m);
+    expect(yml).toContain('traefik.http.services.ai-cv.loadbalancer.server.port: "3000"');
+    expect(yml).toContain('traefik.docker.network: "edge-net"');
+  });
+
+  it.skipIf(!hasBash)("nginx-proxy: VIRTUAL_HOST đặt ở ai-cv-link", () => {
+    const yml = overlayFor("nginxproxy/nginx-proxy:1.6");
+    expect(yml.indexOf("VIRTUAL_HOST")).toBeGreaterThan(yml.indexOf("ai-cv-link:"));
+    expect(yml).not.toMatch(/^ {2}web:$/m);
+  });
+
+  it.skipIf(!hasBash)("doctor.sh chuyển đúng bản cũ trên VPS thành bản install.sh sinh ra", () => {
+    const migrated = run(
+      `set -Eeuo pipefail\n${migrate}\nLINK_IMAGE="${linkImage(installSrc)}"\nprintf '%s' "$OLD" > old.yml\nmigrate_overlay old.yml new.yml\ncat new.yml`,
+      "exit 1",
+      { OLD: OLD_CADDY },
+    );
+    expect(migrated).not.toMatch(/^ {2}web:$/m);
+    expect(fromServices(migrated)).toBe(fromServices(overlayFor("caddy:2.11-alpine")));
+  });
+
+  it.skipIf(!hasBash)("doctor.sh giữ nhãn Traefik của bản cũ khi chuyển", () => {
+    const old = OLD_CADDY.replace(
+      "        aliases: [ai-cv-web]\n",
+      '        aliases: [ai-cv-web]\n    labels:\n      traefik.enable: "true"\n      traefik.http.routers.ai-cv.rule: "Host(`a.example.vn`)"\n',
+    );
+    const migrated = run(
+      `set -Eeuo pipefail\n${migrate}\nLINK_IMAGE="${linkImage(installSrc)}"\nprintf '%s' "$OLD" > old.yml\nmigrate_overlay old.yml new.yml\ncat new.yml`,
+      "exit 1",
+      { OLD: old },
+    );
+    expect(migrated).not.toMatch(/^ {2}web:$/m);
+    expect(migrated.indexOf("labels:")).toBeGreaterThan(migrated.indexOf("ai-cv-link:"));
+    expect(migrated).toContain("traefik.http.routers.ai-cv.rule");
+  });
+
+  it.skipIf(!hasBash)("alias_leaks chỉ báo mạng ngoài mạng riêng của AI-CV mà web mang tên 'web'", () => {
+    const out = run(
+      `set -Eeuo pipefail\n${leaks}\nalias_leaks`,
+      `printf 'ai-cv_default|ai-cv-web-1 web \\nads-mcp_edge|ai-cv-web-1 web ai-cv-web \\nsafe_edge|ai-cv-link ai-cv-web \\n'`,
+    );
+    expect(out.trim()).toBe("ads-mcp_edge|ai-cv-web-1 web ai-cv-web");
+    // Sau khi chuyển: web chỉ còn ở mạng riêng, không còn gì để báo
+    const clean = run(
+      `set -Eeuo pipefail\n${leaks}\nalias_leaks || true`,
+      `printf 'ai-cv_default|ai-cv-web-1 web \\n'`,
+    );
+    expect(clean.trim()).toBe("");
+  });
+
+  it("install.sh và doctor.sh dùng cùng một ảnh chuyển tiếp, ghim phiên bản (không dùng latest)", () => {
+    expect(linkImage(installSrc)).toBeTruthy();
+    expect(linkImage(doctorSrc)).toBe(linkImage(installSrc));
+    expect(linkImage(installSrc)).toMatch(/:\d+\.\d+/);
+  });
+
+  it("caddy-domain.sh khởi động cả ai-cv-link khi nối lại, không chỉ web", () => {
+    const src = lf("deploy/caddy-domain.sh");
+    expect(src).toMatch(/docker compose up -d\)/);
+    expect(src).not.toMatch(/docker compose up -d web\)/);
+  });
+});

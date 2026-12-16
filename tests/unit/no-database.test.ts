@@ -85,8 +85,7 @@ describe("chế độ xem giao diện khi chưa cấu hình cơ sở dữ liệu
 
   it("trang cho doanh nghiệp và cộng tác viên có đủ số liệu mặc định", async () => {
     await expect(getSetting("jobs")).resolves.toEqual(settingSchemas.jobs.parse({}));
-    // Ứng tuyển qua sharejob.vn mặc định tắt, và tin nhập sẵn không bao giờ nhận hồ sơ qua sharejob.vn
-    expect(settingSchemas.jobs.parse({}).applicationsEnabled).toBe(false);
+    // Tin nhập sẵn (iconnex) không bao giờ nhận hồ sơ qua sharejob.vn và không còn email hay đường dẫn nhận hồ sơ riêng
     const first = (await searchJobs({})).items[0]!;
     await expect(getJobBySlug(first.slug)).resolves.toMatchObject({ acceptApplications: false });
     await expect(getSetting("partner")).resolves.toEqual(settingSchemas.partner.parse({}));

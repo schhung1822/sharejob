@@ -94,83 +94,73 @@ describe("form nộp hồ sơ", () => {
   });
 });
 
-describe("trang chi tiết việc làm - nút ứng tuyển qua sharejob.vn", () => {
+describe("trang chi tiết việc làm - ứng tuyển qua sharejob.vn là cách duy nhất", () => {
   const base = importedJobs(catalog, new Date("2026-12-11T05:00:00Z"))[0]!;
   const render = (job: Job, props: { applyOnline?: boolean; sample?: boolean } = {}) =>
     renderToStaticMarkup(createElement(JobDetailView, { job, related: [], sample: props.sample ?? false, ...props }));
   const deadline = new Date(Date.now() + 10 * 86_400_000).toISOString();
   const job = (patch: Partial<Job> = {}): Job => ({ ...base, deadline, acceptApplications: true, ...patch });
 
-  it("tin nhận hồ sơ + công tắc bật: có nút chính dẫn qua đăng nhập rồi về trang nộp hồ sơ, vẫn giữ cách ứng tuyển của doanh nghiệp", () => {
-    const j = job({ apply: { email: "tuyendung@vidu.vn", url: null } });
+  it("tin nhận hồ sơ: nút chính dẫn qua đăng nhập rồi về trang nộp hồ sơ, khối cách ứng tuyển chỉ nói về sharejob.vn", () => {
+    const j = job();
     const html = render(j, { applyOnline: true });
     expect(html).toContain("Ứng tuyển qua sharejob.vn");
     expect(html).toContain(`/tiep-tuc?den=${encodeURIComponent(`/app/ung-tuyen/${j.slug}`)}`);
-    expect(html).toContain("Cách ứng tuyển khác");
-    expect(html).toContain("tuyendung@vidu.vn");
-  });
-
-  it("tin nhận hồ sơ nhưng không ghi email, đường dẫn: vẫn có khối cách ứng tuyển nói về sharejob.vn", () => {
-    const html = render(job({ apply: { email: null, url: null } }), { applyOnline: true });
-    expect(html).toContain("Ứng tuyển qua sharejob.vn");
-    expect(html).toContain("Bạn nộp hồ sơ ngay trên sharejob.vn");
+    expect(html).toContain(`Bạn nộp hồ sơ ngay trên sharejob.vn, ${j.company.name} sẽ nhận hồ sơ của bạn.`);
+    expect(html).toContain("Việc đã ứng tuyển");
     expect(html).not.toContain("Cách ứng tuyển khác");
+    expect(html).not.toContain("Xem cách ứng tuyển");
+    expect(html).not.toContain("mailto:");
   });
 
-  it("công tắc tổng tắt (mặc định): không có nút dù tin đã bật, tin giữ cách ứng tuyển cũ", () => {
-    const html = render(job({ apply: { email: "tuyendung@vidu.vn", url: null } }), { applyOnline: false });
-    expect(html).not.toContain("Ứng tuyển qua sharejob.vn");
-    expect(html).toContain("Xem cách ứng tuyển");
-    expect(html).toContain("tuyendung@vidu.vn");
-  });
-
-  it("tin không bật nhận hồ sơ qua sharejob.vn: không có nút", () => {
+  it("tin chưa nhận hồ sơ (tin cũ, tin nhập sẵn): không có nút, có ghi chú nói rõ", () => {
     const html = render(job({ acceptApplications: false }), { applyOnline: false });
     expect(html).not.toContain("Ứng tuyển qua sharejob.vn");
+    expect(html).not.toContain("Xem cách ứng tuyển");
+    expect(html).not.toContain("Ứng tuyển ngay");
+    expect(html).toContain("Tin này chưa nhận hồ sơ trên sharejob.vn.");
   });
 
-  it("tin hết hạn hoặc tin minh hoạ: không có nút dù được yêu cầu", () => {
-    expect(render(job({ deadline: "2026-01-01T00:00:00.000Z" }), { applyOnline: true })).not.toContain(
-      "Ứng tuyển qua sharejob.vn",
-    );
-    expect(render(job(), { applyOnline: true, sample: true })).not.toContain("Ứng tuyển qua sharejob.vn");
+  it("tin hết hạn: không có nút dù được yêu cầu, ghi chú nói hết hạn", () => {
+    const html = render(job({ deadline: "2026-01-01T00:00:00.000Z" }), { applyOnline: true });
+    expect(html).not.toContain("Ứng tuyển qua sharejob.vn");
+    expect(html).toContain("Tin đã hết hạn nộp hồ sơ.");
+  });
+
+  it("tin minh hoạ: chỉ có nút Ứng tuyển ngay báo tin minh hoạ, không có khối cách ứng tuyển", () => {
+    const html = render(job(), { applyOnline: true, sample: true });
+    expect(html).not.toContain("Ứng tuyển qua sharejob.vn");
+    expect(html).toContain("Ứng tuyển ngay");
+    expect(html).not.toContain('id="ung-tuyen"');
   });
 });
 
-describe("form đăng tin - ô Nhận hồ sơ qua sharejob.vn", () => {
-  const render = (applicationsEnabled?: boolean, acceptApplications = false) =>
+describe("form đăng tin - hồ sơ ứng viên gửi về sharejob.vn", () => {
+  const render = () =>
     renderToStaticMarkup(
       createElement(PostingForm, {
-        initial: { ...EMPTY_POSTING_FORM, acceptApplications },
+        initial: EMPTY_POSTING_FORM,
         fields: catalog.fields,
         provinces: catalog.provinces,
         postingDays: 30,
-        ...(applicationsEnabled === undefined ? {} : { applicationsEnabled }),
       }),
     );
 
-  it("công tắc tổng tắt (mặc định): ẩn hẳn ô, kể cả khi tin đã từng bật", () => {
-    for (const html of [render(), render(false), render(false, true)]) {
-      expect(html).not.toContain("Nhận hồ sơ qua sharejob.vn");
-      expect(html).not.toContain("acceptApplications");
-      expect(html).not.toContain("receiverDuty");
-      expect(html).toContain("Email nhận hồ sơ");
-    }
+  it("không còn ô email, đường dẫn nhận hồ sơ hay ô bật tắt nhận hồ sơ", () => {
+    const html = render();
+    expect(html).toContain("Hồ sơ ứng viên gửi về sharejob.vn");
+    expect(html).not.toContain("Email nhận hồ sơ");
+    expect(html).not.toContain("đường dẫn nộp hồ sơ");
+    expect(html).not.toContain("acceptApplications");
+    expect(html).not.toContain('id="applyEmail"');
+    expect(html).not.toContain('id="applyUrl"');
+    expect(html).not.toContain("Nhận hồ sơ qua sharejob.vn");
   });
 
-  it("công tắc tổng bật: có ô chọn, không tích sẵn, kèm lời nhắc về dữ liệu cá nhân của ứng viên", () => {
-    const html = render(true);
-    expect(html).toContain("Nhận hồ sơ qua sharejob.vn");
-    expect(html).toMatch(/<button[^>]*role="checkbox"[^>]*aria-checked="false"[^>]*id="acceptApplications"/);
-    expect(html).toContain("dữ liệu cá nhân của ứng viên");
-    expect(render(true, true)).toMatch(
-      /<button[^>]*role="checkbox"[^>]*aria-checked="true"[^>]*id="acceptApplications"/,
-    );
-  });
-
-  it("chưa tích nhận hồ sơ thì chưa có ô cam kết; tích rồi thì có ô cam kết bắt buộc, không tích sẵn, kèm link tới mục 4b", () => {
-    expect(render(true, false)).not.toContain("receiverDuty");
-    const html = render(true, true);
+  it("luôn có mã số thuế, tên pháp lý và ô cam kết bắt buộc, không tích sẵn, kèm link tới mục 4b", () => {
+    const html = render();
+    expect(html).toContain("Mã số thuế doanh nghiệp");
+    expect(html).toContain("Tên pháp lý của doanh nghiệp");
     expect(html).toMatch(/<button[^>]*role="checkbox"[^>]*aria-checked="false"[^>]*id="receiverDuty"/);
     expect(html).toContain(
       "Tôi hiểu hồ sơ ứng viên là dữ liệu cá nhân. Tôi chỉ dùng để xét tuyển cho đúng tin này, giữ bảo mật, không chuyển cho bên khác, không dùng để quảng cáo hay bán lại, xoá khi hết nhu cầu hoặc khi ứng viên rút hồ sơ, và báo ngay cho sharejob.vn khi để lộ dữ liệu. Tôi đã đọc mục 4b.7 và 4c",
@@ -178,7 +168,9 @@ describe("form đăng tin - ô Nhận hồ sơ qua sharejob.vn", () => {
     expect(html).toMatch(/<a [^>]*href="\/dieu-khoan#4b-dang-tin-tuyen-dung"[^>]*>Điều khoản dịch vụ<\/a>/);
   });
 
-  it("công tắc tổng tắt thì không có ô cam kết dù tin đã từng bật nhận hồ sơ", () => {
-    expect(render(false, true)).not.toContain("receiverDuty");
+  it("câu đồng ý hiển thị công khai không còn nhắc email hay đường dẫn nhận hồ sơ", () => {
+    const html = render();
+    expect(html).toContain("Tôi đồng ý để nội dung tin, gồm logo (nếu có), hiển thị công khai trên internet theo");
+    expect(html).not.toContain("gồm email hoặc đường dẫn nhận hồ sơ");
   });
 });

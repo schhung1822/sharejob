@@ -2,6 +2,15 @@ import { requireAdmin } from "@/server/auth/session";
 import { getAllSettings } from "@/server/settings";
 import { queueStats } from "@/server/queue";
 import { PageHeader } from "@/components/page";
+import { PHONE_VERIFY_MIN_DOC_VERSION } from "@/lib/phone-verify";
+import { isDocVersionAtLeast } from "@/lib/job-application";
+import { getPublishedDoc } from "@/server/legal";
+import { loadTemplate } from "@/server/messaging/send";
+import { isFilled } from "@/lib/setting-filled";
+import { IDENTITY_MIN_DOC_VERSION } from "@/lib/identity-id";
+import { identityCompanyName, loadIdentityGate } from "@/server/identity/gate";
+import { loadPhoneAccountGate, phoneDeploymentChecksSkipped } from "@/server/verification/account";
+import { otpTemplateProblem } from "@/server/verification/template-check";
 import { SettingsForm } from "./settings-form";
 
 export const metadata = { title: "Cài đặt" };
@@ -9,17 +18,49 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   await requireAdmin("settings.manage");
-  const [settings, queue] = await Promise.all([
-    getAllSettings(),
-    queueStats().catch(() => ({ mode: "unknown" as const })),
-  ]);
+  const [settings, queue, phoneTemplate, privacy, phoneGate, terms, householdGate, collaboratorGate, identityCompany] =
+    await Promise.all([
+      getAllSettings(),
+      queueStats().catch(() => ({ mode: "unknown" as const })),
+      loadTemplate({ key: "phone_otp" }),
+      getPublishedDoc("PRIVACY"),
+      loadPhoneAccountGate(),
+      getPublishedDoc("TERMS"),
+      loadIdentityGate("household"),
+      loadIdentityGate("collaborator"),
+      identityCompanyName(),
+    ]);
+  const phoneTemplateProblem = otpTemplateProblem(phoneTemplate, "ZNS");
   return (
     <>
       <PageHeader
         title="Cài đặt"
         description="Thông tin website, pháp nhân, gửi tin, lưu trữ dữ liệu và AI. Mọi thay đổi được ghi nhật ký."
       />
-      <SettingsForm initial={JSON.parse(JSON.stringify(settings))} queue={JSON.parse(JSON.stringify(queue))} />
+      <SettingsForm
+        initial={JSON.parse(JSON.stringify(settings))}
+        queue={JSON.parse(JSON.stringify(queue))}
+        phoneChecks={{
+          // Cùng phép kiểm tra với lúc gửi mã thật (deliverOtp): null = gửi được
+          template: { id: phoneTemplate?.id ?? null, problem: phoneTemplateProblem },
+          privacyVersion: privacy?.version ?? null,
+          privacyOk: Boolean(privacy && isDocVersionAtLeast(privacy.version, PHONE_VERIFY_MIN_DOC_VERSION)),
+          open: phoneGate.open,
+          companyOk: isFilled(settings.company.name),
+          devFallback:
+            phoneDeploymentChecksSkipped() && (phoneTemplateProblem !== null || !isFilled(settings.company.name)),
+        }}
+        identityChecks={{
+          privacyVersion: privacy?.version ?? null,
+          privacyOk: Boolean(privacy && isDocVersionAtLeast(privacy.version, IDENTITY_MIN_DOC_VERSION)),
+          termsVersion: terms?.version ?? null,
+          termsOk: Boolean(terms && isDocVersionAtLeast(terms.version, IDENTITY_MIN_DOC_VERSION)),
+          companyOk: isFilled(settings.company.name),
+          devFallback: phoneDeploymentChecksSkipped() && !isFilled(settings.company.name) && identityCompany !== null,
+          householdOpen: householdGate.open,
+          collaboratorOpen: collaboratorGate.open,
+        }}
+      />
     </>
   );
 }

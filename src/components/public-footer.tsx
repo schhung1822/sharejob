@@ -7,6 +7,7 @@ import { AUDIENCES } from "@/lib/audience";
 import { PARTNERS } from "@/lib/handbook";
 import { jobsHref } from "@/lib/jobboard";
 import { resumeHref } from "@/lib/resume-path";
+import { isFilled } from "@/lib/setting-filled";
 import { cn } from "@/lib/utils";
 import { getFieldStats, getProvinceStats } from "@/server/jobboard";
 import { LEGAL_META } from "@/server/legal";
@@ -16,12 +17,6 @@ type FooterLink = { href: string; label: string };
 const LINK =
   "rounded-sm text-white/75 underline-offset-4 outline-none transition-colors hover:text-white hover:underline focus-visible:ring-[3px] focus-visible:ring-white/60";
 const TITLE = "text-[13px] font-semibold tracking-[0.08em] text-white uppercase";
-
-/** Giá trị cài đặt đã được điền thật chưa? Mặc định khi seed có dạng "[Tên pháp nhân]" - không đưa lên trang. */
-function isFilled(value: string | null | undefined): value is string {
-  const v = (value ?? "").trim();
-  return v !== "" && !/^\[.*\]$/.test(v);
-}
 
 function FooterAnchor({ href, label }: FooterLink) {
   // mailto và /tiep-tuc không phải trang: dùng thẻ <a> thường
@@ -94,6 +89,7 @@ export async function PublicFooter({
   loggedIn,
   postingEnabled,
   showFees,
+  showMap,
 }: {
   site: { name: string; tagline: string };
   company: {
@@ -110,6 +106,8 @@ export async function PublicFooter({
   postingEnabled: boolean;
   /** Cài đặt partner.showFees */
   showFees: boolean;
+  /** Cài đặt map.showInNav */
+  showMap: boolean;
 }) {
   // Chân trang nằm ở mọi trang công khai: lỗi đọc số liệu việc làm không được làm hỏng cả trang
   const [provinces, fields] = await Promise.all([getProvinceStats().catch(() => []), getFieldStats().catch(() => [])]);
@@ -119,7 +117,7 @@ export async function PublicFooter({
     .slice(0, 6);
   const topFields = fields.filter((f) => f.count > 0).slice(0, 6);
   const audienceLinks = (key: "employer" | "recruiter") =>
-    AUDIENCES.find((a) => a.key === key)!.nav.filter((l) => showFees || !l.needsFees);
+    AUDIENCES.find((a) => a.key === key)!.nav.filter((l) => (showFees || !l.needsFees) && (showMap || !l.needsMap));
   const hasEntity = isFilled(company.name);
   const entityFacts = [
     isFilled(company.taxCode) ? `Mã số thuế: ${company.taxCode}` : null,
@@ -157,7 +155,7 @@ export async function PublicFooter({
             title="Dành cho ứng viên"
             links={[
               { href: "/viec-lam", label: "Tìm việc làm" },
-              { href: "/ban-do-viec-lam", label: "Bản đồ việc làm" },
+              ...(showMap ? [{ href: "/ban-do-viec-lam", label: "Bản đồ việc làm" }] : []),
               { href: "/cv-ai", label: "Tạo CV bằng AI" },
               { href: "/cam-nang", label: "Cẩm nang xin việc" },
               loggedIn ? { href: "/bat-dau", label: "Vào ứng dụng" } : { href: "/dang-nhap", label: "Đăng nhập" },

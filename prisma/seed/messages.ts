@@ -93,7 +93,7 @@ ${button("Đăng nhập")}`,
 <p>Tin tuyển dụng <strong>{{jobTitle}}</strong> của bạn đã được duyệt và đang hiển thị trên {{siteName}}.</p>
 <p>Tin hiển thị đến hết ngày <strong>{{deadline}}</strong>. Bạn có thể sửa hoặc đóng tin bất cứ lúc nào - sau khi sửa, tin tạm ẩn cho đến khi được duyệt lại.</p>
 ${button("Xem tin")}
-<p style="color:#6f6461;font-size:13px;">Ứng viên sẽ liên hệ trực tiếp qua email hoặc đường dẫn nhận hồ sơ bạn đã cung cấp trong tin.</p>`,
+<p style="color:#6f6461;font-size:13px;">Ứng viên nộp hồ sơ ngay trên tin. Bạn xem hồ sơ trong mục Hồ sơ ứng tuyển của tin, sau khi doanh nghiệp của bạn được {{siteName}} xác minh.</p>`,
   },
   {
     key: "job_rejected",

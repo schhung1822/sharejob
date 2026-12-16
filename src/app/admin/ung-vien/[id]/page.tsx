@@ -16,6 +16,9 @@ import { userMcpSummary } from "@/server/mcp/admin-queries";
 import { McpPanel } from "./mcp-panel";
 import { getJobInterestSummary } from "@/server/candidates/interest";
 import { InterestPanel } from "./interest-panel";
+import { ROLE_INFO } from "@/lib/account-role";
+import { checkRoleReset } from "@/server/account/role-reset";
+import { IdentityPanel, type IdentitySummary } from "./identity-panel";
 
 export const metadata = { title: "Chi tiết ứng viên" };
 export const dynamic = "force-dynamic";
@@ -37,7 +40,25 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
   const showPii = can(role, "candidates.viewPii");
 
   const canMcp = can(role, "mcp.view");
-  const [profile, cvs, consents, messages, requests, logs, allTags, mcp, interest] = await Promise.all([
+  // Danh tính cộng tác viên (CCCD): chỉ Chủ sở hữu; trang chỉ lấy trạng thái, KHÔNG lấy họ tên hay số
+  const canViewId = can(role, "identity.view");
+  const identityRow = canViewId
+    ? await db.collaboratorIdentity.findUnique({
+        where: { userId: id },
+        select: { status: true, submittedAt: true, checkedAt: true, idHash: true },
+      })
+    : null;
+  const identity: IdentitySummary | null = identityRow
+    ? {
+        status: identityRow.status,
+        submittedAt: formatDateTime(identityRow.submittedAt),
+        checkedAt: identityRow.checkedAt ? formatDateTime(identityRow.checkedAt) : null,
+        sameId: await db.collaboratorIdentity.count({
+          where: { idHash: identityRow.idHash, userId: { not: id } },
+        }),
+      }
+    : null;
+  const [profile, cvs, consents, messages, requests, logs, allTags, mcp, interest, roleReset] = await Promise.all([
     showPii ? getProfile(id) : Promise.resolve(null),
     db.cvDocument.findMany({
       where: { userId: id },
@@ -53,6 +74,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
     canMcp ? userMcpSummary(id, { showPii }) : Promise.resolve(null),
     // Nhu cầu tìm việc = dữ liệu hành vi từ Kết nối AI → chỉ admin có quyền mcp.view
     canMcp ? getJobInterestSummary(id) : Promise.resolve(null),
+    checkRoleReset(id),
   ]);
 
   const accountEmail = decryptOptional(user.emailEnc) ?? "";
@@ -74,6 +96,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
             tags={allTags}
             current={user.tags.map((t) => t.tagId)}
             perms={{ edit: can(role, "candidates.edit"), del: can(role, "candidates.delete") }}
+            roleReset={roleReset}
           />
         }
       >
@@ -115,6 +138,9 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
                     ZNS: {user.marketingZns ? "Đồng ý" : "Không"}
                   </ToneBadge>
                 </span>
+              </InfoRow>
+              <InfoRow label="Vai trò">
+                {roleReset.roles.length ? roleReset.roles.map((r) => ROLE_INFO[r].label).join(", ") : "Chưa chọn"}
               </InfoRow>
               <InfoRow label="Mã tài khoản">
                 <span className="font-mono text-xs">{user.id}</span>
@@ -226,6 +252,8 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
               </p>
             </Panel>
           )}
+
+          {identity ? <IdentityPanel userId={id} data={identity} /> : null}
 
           <Panel title="Nguồn đăng ký" description="Lần chạm đầu tiên trước khi đăng ký.">
             {user.acquisition ? (

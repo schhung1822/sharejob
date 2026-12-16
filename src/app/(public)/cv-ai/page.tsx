@@ -10,7 +10,7 @@ import { HeroTiles } from "@/components/landing/hero-backgrounds";
 import { HeroMotion } from "@/components/landing/hero-motion";
 import { CtaBand, Eyebrow, Faq, Section, SectionHeading, Steps, type FaqItem } from "@/components/landing/parts";
 import { ScrollProgress, order } from "@/components/landing/effects";
-import { cvSharingFaqAnswer } from "@/lib/job-application";
+import { CV_SHARING_FAQ_ANSWER } from "@/lib/job-application";
 import { resumeHref } from "@/lib/resume-path";
 import { getSetting } from "@/server/settings";
 
@@ -44,7 +44,7 @@ const STEPS = [
   },
 ];
 
-const faqItems = (applicationsEnabled: boolean): FaqItem[] => [
+const faqItems: FaqItem[] = [
   {
     q: "Tạo CV bằng AI có mất phí không?",
     a: "Không. Người tìm việc dùng miễn phí. Nếu ai đó đòi bạn đóng tiền để được tạo CV hay nhận việc, đừng chuyển.",
@@ -71,7 +71,7 @@ const faqItems = (applicationsEnabled: boolean): FaqItem[] => [
   },
   {
     q: "Bạn có gửi CV của tôi cho nhà tuyển dụng không?",
-    a: cvSharingFaqAnswer(applicationsEnabled),
+    a: CV_SHARING_FAQ_ANSWER,
   },
   {
     q: "Tôi xoá dữ liệu bằng cách nào?",
@@ -79,13 +79,13 @@ const faqItems = (applicationsEnabled: boolean): FaqItem[] => [
   },
   {
     q: "Tôi có bắt buộc đưa ảnh vào CV không?",
-    a: "Không. Ảnh chân dung là tuỳ chọn. Hệ thống cũng không thu số CCCD, hộ chiếu hay thông tin nhạy cảm khác.",
+    a: "Không. Ảnh chân dung là tuỳ chọn. Hồ sơ CV không có ô số CCCD, hộ chiếu hay thông tin nhạy cảm khác. Số CCCD chỉ được nhập ở hai bước xác minh riêng, tuỳ chọn, có đồng ý riêng (xem Chính sách bảo mật).",
   },
 ];
 
 /** Trang giới thiệu tính năng tạo CV theo JD. */
 export default async function CvAiPage() {
-  const [site, review, jobs] = await Promise.all([getSetting("site"), getSetting("cvReview"), getSetting("jobs")]);
+  const [site, review] = await Promise.all([getSetting("site"), getSetting("cvReview")]);
   const cvReview = review.enabled;
 
   return (
@@ -244,7 +244,7 @@ export default async function CvAiPage() {
         <ReadMore />
       </Section>
 
-      <Faq items={faqItems(jobs.applicationsEnabled)} />
+      <Faq items={faqItems} />
 
       <CtaBand
         id="bat-dau-tao-cv"

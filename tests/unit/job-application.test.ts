@@ -9,14 +9,14 @@ import {
   APPLICATION_STATUS_LABELS,
   APPLICATION_STATUS_TONES,
   APPLY_BLOCK_MESSAGES,
-  applyFaqAnswer,
+  APPLY_FAQ_ANSWER,
   applicationShareNotes,
   applyInputSchema,
   buildApplicationConsent,
   canApply,
   canViewApplicationFile,
   compareSemver,
-  cvSharingFaqAnswer,
+  CV_SHARING_FAQ_ANSWER,
   isApplicationActive,
   isDocVersionAtLeast,
   parseSemver,
@@ -104,7 +104,6 @@ describe("dữ liệu nộp hồ sơ", () => {
 describe("canApply - tin có nhận hồ sơ của người này lúc này không", () => {
   const NOW = new Date("2026-12-12T03:00:00Z");
   const base = {
-    enabled: true,
     posting: { status: "PUBLISHED", deadline: new Date("2027-01-01T00:00:00Z"), acceptApplications: true },
     employerVerified: true,
     ownerStatus: "ACTIVE",
@@ -115,10 +114,6 @@ describe("canApply - tin có nhận hồ sơ của người này lúc này khôn
 
   it("đủ điều kiện thì cho nộp", () => {
     expect(canApply(base)).toEqual({ ok: true });
-  });
-
-  it("công tắc tổng tắt thì không ai nộp được, kể cả tin đã bật nhận hồ sơ", () => {
-    expect(canApply({ ...base, enabled: false })).toMatchObject({ ok: false, reason: "disabled" });
   });
 
   it.each(["PENDING", "REJECTED", "CLOSED"])("tin %s không nhận hồ sơ", (status) => {
@@ -173,10 +168,11 @@ describe("canApply - tin có nhận hồ sơ của người này lúc này khôn
 
   it("mỗi lý do chặn có thông báo tiếng Việt riêng", () => {
     const messages = Object.values(APPLY_BLOCK_MESSAGES);
-    expect(messages).toHaveLength(7);
-    expect(new Set(messages).size).toBe(7);
-    const r = canApply({ ...base, enabled: false });
-    if (!r.ok) expect(r.message).toBe(APPLY_BLOCK_MESSAGES.disabled);
+    expect(messages).toHaveLength(6);
+    expect(new Set(messages).size).toBe(6);
+    const r = canApply({ ...base, employerVerified: false });
+    if (!r.ok) expect(r.message).toBe(APPLY_BLOCK_MESSAGES["employer-unverified"]);
+    else throw new Error("phải bị chặn");
   });
 });
 
@@ -189,9 +185,9 @@ describe("quyền xem bản CV đã gửi", () => {
 });
 
 describe("cài đặt ứng tuyển qua sharejob.vn", () => {
-  it("công tắc tổng mặc định TẮT; hạn mức mặc định 20 hồ sơ mỗi ngày, từ 1 đến 200", () => {
+  it("không còn công tắc tổng; hạn mức mặc định 20 hồ sơ mỗi ngày, từ 1 đến 200", () => {
     const jobs = settingSchemas.jobs.parse({});
-    expect(jobs.applicationsEnabled).toBe(false);
+    expect(jobs).not.toHaveProperty("applicationsEnabled");
     expect(jobs.applicationMaxPerDay).toBe(20);
     const parse = (v: unknown) => settingSchemas.jobs.safeParse({ applicationMaxPerDay: v });
     expect(parse(1).success).toBe(true);
@@ -299,25 +295,17 @@ describe("lời lẽ trên form nộp hồ sơ", () => {
   });
 });
 
-describe("câu trả lời FAQ theo công tắc ứng tuyển qua sharejob.vn", () => {
-  it("/cv-ai: tắt thì CV không đi đâu nếu bạn không tự gửi; bật thì nói rõ khi nào nhà tuyển dụng nhận được", () => {
-    expect(cvSharingFaqAnswer(false)).toBe(
-      "Không. CV chỉ nằm trong tài khoản của bạn. Bạn tải PDF và tự gửi cho nơi bạn muốn ứng tuyển.",
-    );
-    const on = cvSharingFaqAnswer(true);
-    expect(on).toBe(
-      "Không tự động. CV nằm trong tài khoản của bạn. Chỉ khi bạn bấm nộp hồ sơ ở một tin cho phép ứng tuyển trên sharejob.vn, bản PDF của CV bạn chọn mới được cho nhà tuyển dụng của tin đó xem và tải về. Bạn rút hồ sơ khỏi sharejob.vn được bất cứ lúc nào; bản nhà tuyển dụng đã tải về hoặc lưu riêng thì chúng tôi không thu hồi được. Bạn cũng có thể tải PDF và tự gửi cho nơi bạn muốn.",
+describe("câu trả lời FAQ về ứng tuyển qua sharejob.vn", () => {
+  it("/cv-ai: nói rõ CV chỉ đến nhà tuyển dụng khi bạn bấm nộp và rút hồ sơ được", () => {
+    expect(CV_SHARING_FAQ_ANSWER).toBe(
+      "Không tự động. CV nằm trong tài khoản của bạn. Chỉ khi bạn bấm nộp hồ sơ ở một tin trên sharejob.vn, bản PDF của CV bạn chọn mới được cho nhà tuyển dụng của tin đó xem và tải về. Bạn rút hồ sơ khỏi sharejob.vn được bất cứ lúc nào; bản nhà tuyển dụng đã tải về hoặc lưu riêng thì chúng tôi không thu hồi được. Bạn cũng có thể tải PDF về máy.",
     );
   });
 
-  it("trang chủ: tắt thì chỉ nói gửi tới email hoặc đường dẫn nhà tuyển dụng; bật thì nhắc nút Ứng tuyển qua sharejob.vn", () => {
-    expect(applyFaqAnswer(false)).toBe(
-      "Mở tin bạn quan tâm, xem phần cách ứng tuyển rồi gửi CV tới email hoặc đường dẫn nhà tuyển dụng công bố. Chúng tôi không tự gửi hồ sơ của bạn cho ai.",
-    );
-    expect(applyFaqAnswer(false)).not.toContain("Ứng tuyển qua sharejob.vn");
-    const on = applyFaqAnswer(true);
-    expect(on).toContain('"Ứng tuyển qua sharejob.vn"');
-    expect(on).toContain("email hoặc đường dẫn nhà tuyển dụng công bố");
-    expect(on).toContain("CV chỉ được chuyển khi chính bạn bấm nộp");
+  it("trang chủ: ứng tuyển qua nút Ứng tuyển qua sharejob.vn, không nhắc email hay đường dẫn của nhà tuyển dụng", () => {
+    expect(APPLY_FAQ_ANSWER).toContain('"Ứng tuyển qua sharejob.vn"');
+    expect(APPLY_FAQ_ANSWER).toContain("sharejob.vn chuyển hồ sơ tới nhà tuyển dụng");
+    expect(APPLY_FAQ_ANSWER).toContain("CV chỉ được chuyển khi chính bạn bấm nộp");
+    expect(APPLY_FAQ_ANSWER).not.toContain("email hoặc đường dẫn");
   });
 });

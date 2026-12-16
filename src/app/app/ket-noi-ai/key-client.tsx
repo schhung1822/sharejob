@@ -20,7 +20,7 @@ import { Icon } from "@/components/icon";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useConnect } from "./connect-client";
-import { safeCall } from "./safe-call";
+import { safeCall } from "@/lib/safe-call";
 import { KEY_STATE_LABELS, maskedConnectionUrl, usagePercent, type KeyState, type KeyView } from "./key-view";
 
 /* ---------------- hành động dùng chung ---------------- */

@@ -32,7 +32,6 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
   if (!target) notFound();
 
   const check = canApply({
-    enabled: cfg.applicationsEnabled,
     posting: target,
     employerVerified: target.employerVerified,
     ownerStatus: target.ownerStatus,

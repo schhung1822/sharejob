@@ -47,8 +47,6 @@ export type PostingItem = {
   applications: number;
   /** Doanh nghiệp đăng tin: thông tin người đăng khai để đối chiếu và tình trạng xác minh */
   employer: { id: string; taxCode: string; legalName: string; verifiedAt: string | null; status: EmployerStatus };
-  /** Tin chỉ được duyệt khi doanh nghiệp đã xác minh (Admin › Cài đặt › Tin tuyển dụng) */
-  requireVerifiedEmployer: boolean;
 };
 
 /** Lý do chưa duyệt được, theo trạng thái hồ sơ doanh nghiệp (người đăng hay quản trị viên phải làm gì tiếp). */
@@ -62,21 +60,38 @@ const BLOCKED_REASONS: Record<EmployerStatus, string> = {
 
 const BLOCKED_ID = "posting-blocked-reason";
 
-/** Dòng báo trên đầu hộp khi tin chưa duyệt được vì doanh nghiệp chưa xác minh (nút Duyệt tin bị khoá). */
+/**
+ * Tin chưa duyệt được (nút Duyệt tin bị khoá): mọi tin đều nhận hồ sơ qua sharejob.vn nên cần doanh nghiệp đã xác minh,
+ * và tin cũ chưa bật nhận hồ sơ phải được người đăng sửa rồi gửi lại.
+ */
+function isApprovalBlocked(item: PostingItem): boolean {
+  return !item.employer.verifiedAt || !item.acceptApplications;
+}
+
+/** Dòng báo trên đầu hộp khi tin chưa duyệt được (nút Duyệt tin bị khoá). */
 function BlockedNotice({ item }: { item: PostingItem }) {
   const e = item.employer;
   return (
     <p id={BLOCKED_ID} role="note" className="rounded-xl bg-warning/15 px-3 py-2.5 text-sm lg:col-span-2">
-      <strong className="font-semibold">Chưa duyệt được tin này:</strong> {BLOCKED_REASONS[e.status]}.{" "}
-      {e.status === "DRAFT" ? null : (
-        <Link
-          href={`/admin/doanh-nghiep?mo=${e.id}`}
-          prefetch={false}
-          className="font-medium text-primary underline underline-offset-4"
-        >
-          Mở hồ sơ doanh nghiệp
-        </Link>
-      )}
+      <strong className="font-semibold">Chưa duyệt được tin này:</strong>{" "}
+      {!e.verifiedAt ? (
+        <>
+          {BLOCKED_REASONS[e.status]}.{" "}
+          {e.status === "DRAFT" ? null : (
+            <Link
+              href={`/admin/doanh-nghiep?mo=${e.id}`}
+              prefetch={false}
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              Mở hồ sơ doanh nghiệp
+            </Link>
+          )}
+        </>
+      ) : null}
+      {!e.verifiedAt && !item.acceptApplications ? " " : null}
+      {!item.acceptApplications
+        ? "tin cũ chưa nhận hồ sơ qua sharejob.vn, bạn từ chối kèm lý do để doanh nghiệp sửa và gửi lại."
+        : null}
     </p>
   );
 }
@@ -131,7 +146,7 @@ function EmployerVerification({ item }: { item: PostingItem }) {
 }
 
 function PostingDetail({ item }: { item: PostingItem }) {
-  const blocked = item.requireVerifiedEmployer && !item.employer.verifiedAt && item.status === "PENDING";
+  const blocked = isApprovalBlocked(item) && item.status === "PENDING";
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
       {blocked ? <BlockedNotice item={item} /> : null}
@@ -308,8 +323,8 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
             variant="brand"
             size="lg"
             onClick={() => setMode("approve")}
-            disabled={item.requireVerifiedEmployer && !item.employer.verifiedAt}
-            aria-describedby={item.requireVerifiedEmployer && !item.employer.verifiedAt ? BLOCKED_ID : undefined}
+            disabled={isApprovalBlocked(item)}
+            aria-describedby={isApprovalBlocked(item) ? BLOCKED_ID : undefined}
           >
             <Icon icon={CheckmarkCircle02Icon} /> Duyệt tin
           </Button>

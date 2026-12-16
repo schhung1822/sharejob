@@ -4,6 +4,7 @@ import { roleForPath, roleFromSlug } from "@/lib/account-role";
 import { RESUME_COOKIE, safeResumePath } from "@/lib/resume-path";
 import { requireUser } from "@/server/auth/session";
 import { RoleChooser } from "./role-chooser";
+import { RoleLocked } from "./role-locked";
 
 export const metadata = { title: "Chọn vai trò", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -15,19 +16,27 @@ export default async function ChooseRolePage({ searchParams }: { searchParams: P
   if (viewer.admin && !wanted) redirect("/admin");
   const resume = safeResumePath((await cookies()).get(RESUME_COOKIE)?.value);
   const suggested = wanted ?? (resume ? roleForPath(resume) : null);
-  const first = viewer.roles.length === 0;
+
+  // Mỗi tài khoản một vai trò: đã có rồi thì không cho chọn nữa, muốn đổi phải liên hệ quản trị viên
+  if (viewer.roles.length > 0)
+    return (
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 pt-10 pb-16 md:pt-16">
+        <RoleLocked roles={viewer.roles} wanted={wanted} />
+      </div>
+    );
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 pt-10 pb-16 md:pt-16">
       <header className="flex flex-col items-center gap-2 text-center">
         <h1 className="text-2xl font-semibold tracking-tight text-balance md:text-3xl">
-          {first ? "Bạn dùng sharejob.vn để làm gì?" : "Thêm vai trò cho tài khoản"}
+          Bạn dùng sharejob.vn để làm gì?
         </h1>
         <p className="max-w-xl text-[15px] text-pretty text-muted-foreground">
-          Mỗi vai trò có một khu riêng. Bạn thêm vai trò khác sau cũng được, không cần tạo tài khoản mới.
+          Mỗi vai trò có một khu riêng và mỗi tài khoản chỉ có một vai trò. Bạn chọn đúng vai trò của mình nhé. Muốn đổi
+          sau này, bạn cần liên hệ quản trị viên.
         </p>
       </header>
-      <RoleChooser owned={viewer.roles} suggested={suggested} />
+      <RoleChooser suggested={suggested} />
     </div>
   );
 }

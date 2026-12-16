@@ -34,8 +34,6 @@ export type ImportedJob = {
   description: string[];
   requirements: string[];
   benefits: string[];
-  applyEmail: string;
-  applyUrl: string;
 };
 
 export const IMPORTED_JOBS: ImportedJob[] = [
@@ -98,8 +96,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Đào tạo chuyên sâu trên thiết bị của Lam.",
       "Hỗ trợ relocation: ổn định cuộc sống, thủ tục nhập cư, nhà ở tạm thời.",
     ],
-    applyEmail: "",
-    applyUrl: "https://forms.gle/3xvFmeYdwSyDDZMUA",
   },
   {
     sourceId: 1138,
@@ -170,8 +166,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Môi trường Agile, đồng nghiệp trong nước và quốc tế; Intern được mentor 1-1 và xét chuyển chính thức.",
       "Hồ sơ phù hợp sẽ được liên hệ trong 5 - 7 ngày làm việc",
     ],
-    applyEmail: "",
-    applyUrl: "https://forms.gle/mXFtXZ6AbVcT7Une6",
   },
   {
     sourceId: 1136,
@@ -231,8 +225,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Đào tạo kỹ năng mềm và kỹ năng chuyên môn.",
       "Định hướng nghề nghiệp và có người cố vấn đồng hành.",
     ],
-    applyEmail: "",
-    applyUrl: "https://forms.gle/KTk6QzRt5eDDkA4k7",
   },
   {
     sourceId: 1135,
@@ -285,8 +277,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Nhận giấy xác nhận thực tập, thư giới thiệu từ công ty.",
       "Môi trường chuyên nghiệp, nhiều cơ hội học hỏi và phát triển trong lĩnh vực ERP/Consulting.",
     ],
-    applyEmail: "",
-    applyUrl: "https://forms.gle/KTk6QzRt5eDDkA4k7",
   },
   {
     sourceId: 1134,
@@ -337,8 +327,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Trải nghiệm các hoạt động và văn hóa FPT.",
       "Cơ hội ký hợp đồng cộng tác viên hoặc nhân viên chính thức.",
     ],
-    applyEmail: "",
-    applyUrl: "https://forms.gle/KTk6QzRt5eDDkA4k7",
   },
   {
     sourceId: 1133,
@@ -387,7 +375,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Chú ý chi tiết và luôn muốn nâng chất lượng sản phẩm của mình.",
       "Ưu tiên từng là designer của CLB, Đoàn - Hội Sinh viên hoặc dự án, sự kiện sinh viên; có kinh nghiệm thiết kế ấn phẩm in ấn",
       "Hồ sơ gồm: CV và portfolio (file PDF hoặc link Behance, Google Drive...)",
-      "Tiêu đề email: [Graphic Design Intern FPT IS] - Họ và tên - Trường",
     ],
     benefits: [
       "Trợ cấp thực tập theo năng lực, mức cụ thể trao đổi trong buổi phỏng vấn.",
@@ -398,8 +385,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Đánh giá được mức độ phù hợp của bản thân với nghề thiết kế trước khi chọn hướng đi dài hạn.",
       "Làm việc tại Keangnam Landmark 72, trong môi trường của Tập đoàn FPT.",
     ],
-    applyEmail: "QuanLH9@fpt.com",
-    applyUrl: "",
   },
   {
     sourceId: 1132,
@@ -444,8 +429,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Làm việc online; có mặt tại văn phòng 347 Nguyễn Khang, Cầu Giấy, Hà Nội khi cần xử lý giấy tờ.",
       "Thù lao trao đổi trực tiếp theo phạm vi công việc.",
     ],
-    applyEmail: "bachdv@iconnex.vn",
-    applyUrl: "https://docs.google.com/forms/d/e/1FAIpQLSe_ePgSnC8GYVS8dGJrcovDHj7oLtjYGrOAA52Xpu54quOrhw/viewform",
   },
   {
     sourceId: 1131,
@@ -533,8 +516,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Hỗ trợ xác nhận thực tập, dấu mộc và thư giới thiệu.",
       "Cơ hội trở thành core team hoặc cộng tác lâu dài sau thời gian thực tập.",
     ],
-    applyEmail: "bachdv@iconnex.vn",
-    applyUrl: "https://docs.google.com/forms/d/e/1FAIpQLSe_ePgSnC8GYVS8dGJrcovDHj7oLtjYGrOAA52Xpu54quOrhw/viewform",
   },
   {
     sourceId: 1129,
@@ -580,8 +561,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Chủ động, có trách nhiệm, không ngại việc và chịu được áp lực khi vận hành chương trình.",
       "Luôn tự hỏi: “Làm thế nào để chương trình này vui hơn?”",
       "Điểm cộng: MC, biên kịch, ca hát, nhảy múa, thiết kế cơ bản (Canva, Photoshop...), chụp ảnh và quay dựng video",
-      "Gửi CV kèm portfolio hoặc link sản phẩm nếu có",
-      "Tiêu đề email: [Event Intern FPT IS] - Họ và tên - Trường",
     ],
     benefits: [
       "Trợ cấp thực tập theo năng lực, mức cụ thể trao đổi trong buổi phỏng vấn.",
@@ -592,8 +571,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Hiểu rõ mình có thực sự hợp với nghề Event, Truyền thông hay Văn hóa doanh nghiệp.",
       "Làm việc tại Keangnam Landmark 72, trong môi trường của Tập đoàn FPT.",
     ],
-    applyEmail: "QuanLH9@fpt.com",
-    applyUrl: "",
   },
   {
     sourceId: 1088,
@@ -652,8 +629,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Hands-on exposure to the latest PV technology and solar solutions.",
       "Recruitment: CV screening by iConnex, phone call with an iConnex consultant, interviews with HRBP and Country Manager, then offer. Shortlisted candidates are contacted within 5 working days",
     ],
-    applyEmail: "bachdv@iconnex.vn",
-    applyUrl: "",
   },
   {
     sourceId: 1074,
@@ -723,8 +698,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Tham gia các hoạt động teambuilding hàng quý, du lịch Công ty hằng năm và tiệc tổng kết cuối năm.",
       "Các chế độ nghỉ ốm, nghỉ thai sản và những phúc lợi bổ sung khác theo quy định, chính sách của Công ty.",
     ],
-    applyEmail: "bachdv@iconnex.vn",
-    applyUrl: "https://forms.gle/UTXiYNnzbTWYr3U6A",
   },
   {
     sourceId: 1073,
@@ -793,8 +766,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Tham gia các hoạt động teambuilding, company trip và hoạt động nội bộ.",
       "Làm việc trong môi trường trẻ trung, năng động, khuyến khích học hỏi, sáng tạo và phát triển năng lực cá nhân.",
     ],
-    applyEmail: "bachdv@iconnex.vn",
-    applyUrl: "https://forms.gle/UTXiYNnzbTWYr3U6A",
   },
   {
     sourceId: 1071,
@@ -848,7 +819,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Có tư duy sáng tạo, sẵn sàng học hỏi và tiếp cận các kỹ năng mới.",
       "Cẩn thận, tỉ mỉ và chú ý đến chi tiết.",
       "Làm việc bằng laptop cá nhân",
-      "Tiêu đề email: Pasal TTTH_Họ và tên",
     ],
     benefits: [
       "Mức lương thỏa thuận theo năng lực và kinh nghiệm của ứng viên.",
@@ -861,8 +831,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Có cơ hội phát triển theo định hướng chuyên môn về Truyền thông thương hiệu, Quan hệ công chúng, Tổ chức sự kiện hoặc Quản lý truyền thông.",
       "Được ghi nhận và xem xét cơ hội đảm nhận vai trò cao hơn dựa trên năng lực, kết quả công việc và nhu cầu phát triển của tổ chức.",
     ],
-    applyEmail: "bachdv@iconnex.vn",
-    applyUrl: "",
   },
   {
     sourceId: 1070,
@@ -919,7 +887,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Có khả năng hướng dẫn, giám sát nhân viên kế toán.",
       "Giao tiếp và phối hợp tốt với các phòng ban, bộ phận và đối tác.",
       "Có khả năng chịu áp lực công việc, đặc biệt trong các kỳ quyết toán.",
-      "Tiêu đề email: Pasal KTTH_Họ và tên",
     ],
     benefits: [
       "Thu nhập thỏa thuận theo năng lực, kèm thưởng hiệu quả công việc.",
@@ -931,8 +898,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Cơ hội phát triển nghề nghiệp bền vững trong lĩnh vực Tài chính - Kế toán tại doanh nghiệp giáo dục.",
       "Có lộ trình thăng tiến rõ ràng: Chuyên viên Kế toán tổng hợp → Phó phòng Tài chính - Kế toán → Trưởng phòng Tài chính - Kế toán (kiêm Kế toán trưởng).",
     ],
-    applyEmail: "bachdv@iconnex.vn",
-    applyUrl: "",
   },
   {
     sourceId: 1039,
@@ -987,7 +952,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Có tư duy hệ thống, cẩn thận, trung thực, chủ động và có tinh thần trách nhiệm cao trong công việc.",
       "Có kỹ năng giao tiếp, phối hợp với các bộ phận và xử lý thông tin nhân sự một cách chuyên nghiệp.",
       "Có ý thức bảo mật thông tin cá nhân, dữ liệu tiền lương và các thông tin nội bộ của công ty.",
-      "Tiêu đề email: NSTH_Họ và tên",
     ],
     benefits: [
       "Thỏa thuận theo năng lực và kinh nghiệm.",
@@ -996,8 +960,6 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Có cơ hội phát triển nghề nghiệp theo lộ trình Chuyên viên - Trưởng nhóm - Trưởng phòng Nhân sự, tùy theo năng lực và nhu cầu tổ chức.",
       "Được phát triển chuyên môn qua các nghiệp vụ nhân sự tổng hợp, C&B, quản trị hồ sơ, tuân thủ và hỗ trợ tuyển dụng.",
     ],
-    applyEmail: "bachdv@iconnex.vn",
-    applyUrl: "",
   },
   {
     sourceId: 1011,
@@ -1045,7 +1007,5 @@ export const IMPORTED_JOBS: ImportedJob[] = [
       "Được đánh giá năng lực, xét tăng lương hằng năm và hưởng thưởng theo hiệu quả công việc.",
       "Có cơ hội phát triển chuyên môn trong lĩnh vực tuyển dụng và nhân sự giáo dục.",
     ],
-    applyEmail: "bachdv@iconnex.vn",
-    applyUrl: "",
   },
 ];

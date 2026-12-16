@@ -55,6 +55,7 @@ export default async function EmployerVerifyListPage() {
                   <h2 className="text-base font-semibold break-words">{c.name}</h2>
                   <p className="text-sm text-muted-foreground">
                     {c.postings} tin
+                    {c.businessType === "HOUSEHOLD" ? " · Hộ kinh doanh" : null}
                     {c.taxCode ? (
                       <>
                         {" · "}Mã số thuế <span className="font-mono">{c.taxCode}</span>

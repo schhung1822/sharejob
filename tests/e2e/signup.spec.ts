@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { completeSignup, devLogin, submitSignup, uniqueEmail } from "./helpers";
+import { chooseRole, completeSignup, devLogin, submitSignup, uniqueEmail } from "./helpers";
 
 test.describe("Đăng ký & đồng ý điều khoản", () => {
   test("trang chủ và các trang chính sách hiển thị", async ({ page }) => {
@@ -31,29 +31,38 @@ test.describe("Đăng ký & đồng ý điều khoản", () => {
     await expect(page).toHaveURL(/\/app/);
   });
 
-  test("mỗi vai trò có khu riêng, vào khu chưa có vai trò thì được mời thêm", async ({ page }) => {
+  test("mỗi tài khoản một vai trò: chọn xong không thêm được, muốn đổi phải liên hệ quản trị viên", async ({
+    page,
+  }) => {
     await devLogin(page, uniqueEmail());
     await submitSignup(page);
     // cộng tác viên phải tự xác nhận đủ 18 tuổi: bấm khi chưa tích thì báo lỗi tại ô đó, không đổi trang
     await page.getByRole("button", { name: "Chọn Cộng tác viên" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "đủ 18 tuổi" })).toBeVisible();
     await expect(page).toHaveURL(/\/chon-vai-tro$/);
+    // chọn vai trò có bước xác nhận: huỷ thì chưa có vai trò nào
     await page.getByRole("button", { name: "Chọn Doanh nghiệp" }).click();
+    await expect(page.getByRole("dialog")).toContainText("Muốn đổi sau, bạn cần liên hệ quản trị viên");
+    await page.getByRole("button", { name: "Huỷ" }).click();
+    await expect(page).toHaveURL(/\/chon-vai-tro$/);
+    await chooseRole(page, "Doanh nghiệp");
     await expect(page).toHaveURL(/\/app\/doanh-nghiep$/);
 
+    // vào khu của vai trò khác: không được mời chọn thêm, chỉ được giải thích và dẫn về khu của mình
     await page.goto("/app/cv");
     await expect(page).toHaveURL(/\/chon-vai-tro\?vai-tro=ung-vien$/);
-    await page.getByRole("button", { name: "Chọn Ứng viên" }).click();
-    // ứng viên mới chưa có hồ sơ thì điền hồ sơ trước, sau đó mới vào được các trang của khu
-    await expect(page).toHaveURL(/\/app\/ho-so\?lan-dau=1$/);
-    await page.goto("/app/cv");
-    await expect(page).toHaveURL(/\/app\/cv$/);
-
-    // vào khu chưa có vai trò thì được mời thêm; việc thêm vai trò cộng tác viên cần Điều khoản 1.5.0 đã công bố nên
-    // phần đó kiểm bằng unit test (tests/unit/account-role-actions.test.ts), không phụ thuộc văn bản đang công bố ở DB thử
-    await page.goto("/app/cong-tac-vien");
-    await expect(page).toHaveURL(/\/chon-vai-tro\?vai-tro=cong-tac-vien$/);
-    await expect(page.locator("label[for=confirm-adult]")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tài khoản của bạn là doanh nghiệp" })).toBeVisible();
+    await expect(page.getByText("Mỗi tài khoản chỉ có một vai trò")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Chọn / })).toHaveCount(0);
+    // trang chọn vai trò mở trực tiếp cũng vậy
+    await page.goto("/chon-vai-tro");
+    await expect(page.getByRole("heading", { name: "Tài khoản của bạn là doanh nghiệp" })).toBeVisible();
+    await page.getByRole("link", { name: /Vào khu doanh nghiệp/ }).click();
+    await expect(page).toHaveURL(/\/app\/doanh-nghiep$/);
+    // trang Tài khoản không còn nút thêm vai trò, chỉ có lời nhắc liên hệ quản trị viên
+    await page.goto("/app/tai-khoan");
+    await expect(page.getByRole("link", { name: "Thêm vai trò" })).toHaveCount(0);
+    await expect(page.getByText("Muốn đổi vai trò, bạn liên hệ quản trị viên")).toBeVisible();
   });
 
   test("người chưa đăng nhập bị chuyển về trang đăng nhập", async ({ page }) => {

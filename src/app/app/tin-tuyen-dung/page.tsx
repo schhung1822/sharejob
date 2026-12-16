@@ -74,7 +74,7 @@ export default async function MyPostingsPage() {
           <EmptyState
             icon={Briefcase01Icon}
             title="Bạn chưa đăng tin nào"
-            description="Chỉ cần tên vị trí, số lượng, mức lương, nơi làm việc và website công ty."
+            description="Cần tên vị trí, mức lương, nơi làm việc, website công ty, mã số thuế và tên pháp lý của doanh nghiệp."
             action={
               cfg.postingEnabled ? (
                 <Button asChild size="lg">
@@ -127,16 +127,12 @@ export default async function MyPostingsPage() {
                       </>
                     )}
                   </p>
-                ) : null}
-                {cfg.requireVerifiedEmployer &&
-                p.status === "PENDING" &&
-                !p.employer.verifiedAt &&
-                !p.acceptApplications ? (
-                  <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <ToneBadge tone={EMPLOYER_STATUS_TONES[p.employer.verifyStatus] ?? "warning"}>
-                      {EMPLOYER_STATUS_LABELS[p.employer.verifyStatus] ?? "Chờ xác minh"}
-                    </ToneBadge>
-                    Tin được duyệt sau khi doanh nghiệp của bạn được xác minh. <VerifyLink employer={p.employer} />
+                ) : p.status !== "CLOSED" && p.status !== "REJECTED" ? (
+                  <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+                    Tin này chưa nhận hồ sơ qua sharejob.vn.
+                    {cfg.postingEnabled
+                      ? " Bạn bấm “Sửa tin”, khai mã số thuế và tên pháp lý rồi gửi duyệt lại. Nếu tin đang hiển thị, nó sẽ ẩn đến khi được duyệt lại."
+                      : ""}
                   </p>
                 ) : null}
                 {p.status === "REJECTED" && p.rejectReason ? (
@@ -144,7 +140,7 @@ export default async function MyPostingsPage() {
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">
                   {showInbox ? (
-                    <Button asChild variant="brand" size="sm">
+                    <Button asChild variant="outline" size="sm">
                       <Link href={`/app/tin-tuyen-dung/${p.id}/ho-so`} prefetch={false}>
                         Hồ sơ ứng tuyển · {apps.total}
                         {apps.fresh > 0 ? ` (${apps.fresh} mới)` : ""}

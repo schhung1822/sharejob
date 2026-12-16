@@ -19,10 +19,13 @@ import {
   EMPLOYER_METHOD_LABELS,
   EMPLOYER_NOTE_HINT,
   EMPLOYER_NOTE_MAX,
+  HOUSEHOLD_METHOD,
   type EmployerMethod,
   type EmployerStatus,
 } from "@/lib/employer-verify";
-import { reviewEmployerAction } from "@/server/employer/admin";
+import type { BusinessType } from "@/lib/identity-id";
+import { reviewEmployerAction, revealEmployerIdAction } from "@/server/employer/admin";
+import { RevealIdButton } from "../_components/reveal-id";
 import { TextAreaField, useAction } from "../_components/client";
 import { ToneBadge, type Tone } from "../_components/ui";
 
@@ -36,8 +39,16 @@ export type EmployerItem = {
   statusLabel: string;
   tone: Tone;
   name: string;
+  /** Hộ kinh doanh xác minh bằng số CCCD của chủ hộ thay cho mã số thuế */
+  businessType: BusinessType;
   taxCode: string;
   legalName: string;
+  /** Số CCCD của chủ hộ còn đang lưu chờ đối chiếu (chỉ cờ - số không bao giờ nằm trong dữ liệu trang) */
+  idStored: boolean;
+  /** Lúc số CCCD đã được đối chiếu và xoá (đã định dạng); null = chưa */
+  idCheckedAt: string | null;
+  /** Số hồ sơ doanh nghiệp khác cùng số CCCD (so bằng mã băm) */
+  sameId: number;
   /** Đã định dạng sẵn (giờ Việt Nam) */
   submittedAt: string | null;
   reviewedAt: string | null;
@@ -98,7 +109,15 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Detail({ item }: { item: EmployerItem }) {
+/** Mô tả tình trạng số CCCD của hồ sơ hộ kinh doanh - không bao giờ có chính số. */
+function idStateText(item: EmployerItem): string {
+  if (item.idStored) return "Đang lưu (mã hoá), chờ đối chiếu";
+  if (item.idCheckedAt) return `Đã đối chiếu lúc ${item.idCheckedAt}, số đã xoá`;
+  return "Chưa có (chưa nhập hoặc đã hết hạn lưu)";
+}
+
+function Detail({ item, canViewId }: { item: EmployerItem; canViewId: boolean }) {
+  const household = item.businessType === "HOUSEHOLD";
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-4">
@@ -108,13 +127,38 @@ function Detail({ item }: { item: EmployerItem }) {
           </p>
         ) : null}
         <Section title="Thông tin pháp lý (đối chiếu với nguồn công khai)">
-          <Rows
-            rows={[
-              { label: "Mã số thuế", text: item.taxCode },
-              { label: "Tên pháp lý", text: item.legalName },
-              { label: "Địa chỉ trụ sở", text: item.address ?? "" },
-            ]}
-          />
+          {household ? (
+            <>
+              <Rows
+                rows={[
+                  { label: "Loại hình", text: "Hộ kinh doanh" },
+                  { label: "Tên hộ kinh doanh", text: item.legalName },
+                  { label: "Số CCCD của chủ hộ", text: idStateText(item) },
+                  { label: "Địa chỉ trụ sở", text: item.address ?? "" },
+                ]}
+              />
+              {canViewId ? (
+                item.idStored ? (
+                  <div>
+                    <RevealIdButton
+                      description="Chỉ Chủ sở hữu xem được số CCCD. Lần xem này được ghi nhật ký (không kèm số). Số tự ẩn sau 60 giây."
+                      reveal={(code) => revealEmployerIdAction({ employerId: item.id, code })}
+                    />
+                  </div>
+                ) : null
+              ) : (
+                <p className="text-xs text-muted-foreground">Chỉ Chủ sở hữu xem được số CCCD và xử lý hồ sơ này.</p>
+              )}
+            </>
+          ) : (
+            <Rows
+              rows={[
+                { label: "Mã số thuế", text: item.taxCode },
+                { label: "Tên pháp lý", text: item.legalName },
+                { label: "Địa chỉ trụ sở", text: item.address ?? "" },
+              ]}
+            />
+          )}
         </Section>
         <Section title="Thông tin hiển thị">
           <Rows rows={[{ label: "Tên thương hiệu", text: item.name }, ...item.display]} />
@@ -137,11 +181,16 @@ function Detail({ item }: { item: EmployerItem }) {
           </ToneBadge>
           <span className="text-xs text-muted-foreground">
             Chỉ là gợi ý: cả email lẫn website do người đăng tự khai, chưa chứng minh họ kiểm soát hộp thư. Bạn vẫn cần
-            xem website và đối chiếu mã số thuế.
+            xem website và {household ? "đối chiếu số CCCD của chủ hộ" : "đối chiếu mã số thuế"}.
           </span>
-          {item.sameTaxCode ? (
+          {item.sameTaxCode && !household ? (
             <ToneBadge tone="warning" className="h-auto min-h-6 w-fit py-1 whitespace-normal">
               Mã số thuế này còn có ở {item.sameTaxCode} hồ sơ doanh nghiệp khác
+            </ToneBadge>
+          ) : null}
+          {household && item.sameId ? (
+            <ToneBadge tone="warning" className="h-auto min-h-6 w-fit py-1 whitespace-normal">
+              Số CCCD này còn có ở {item.sameId} hồ sơ hộ kinh doanh khác
             </ToneBadge>
           ) : null}
         </div>
@@ -201,10 +250,13 @@ function Detail({ item }: { item: EmployerItem }) {
 export function EmployerQueue({
   items,
   canModerate,
+  canViewId,
   openId,
 }: {
   items: EmployerItem[];
   canModerate: boolean;
+  /** Chủ sở hữu (quyền identity.view): xem số CCCD và xử lý hồ sơ hộ kinh doanh */
+  canViewId: boolean;
   openId: string | null;
 }) {
   const { pending, run } = useAction();
@@ -222,14 +274,17 @@ export function EmployerQueue({
   if (found) lastItem.current = found;
   const item = found ?? lastItem.current;
   const itemId = item?.id ?? null;
+  const isHousehold = item?.businessType === "HOUSEHOLD";
 
   // Đổi chế độ thì đưa con trỏ vào ô cần nhập (nút vừa bấm đã bị gỡ khỏi chân hộp)
   React.useEffect(() => {
     if (mode === "view" || !itemId) return;
-    const target = mode === "verify" ? `method-${EMPLOYER_METHODS[0]}` : `note-${itemId}`;
+    // Hộ kinh doanh không có lựa chọn cách xác nhận: để hộp tự đặt con trỏ vào nút đầu tiên
+    const target = mode === "verify" ? (isHousehold ? null : `method-${EMPLOYER_METHODS[0]}`) : `note-${itemId}`;
+    if (!target) return;
     const t = window.setTimeout(() => document.getElementById(target)?.focus(), 60);
     return () => window.clearTimeout(t);
-  }, [mode, itemId]);
+  }, [mode, itemId, isHousehold]);
 
   // Lỗi lời nhắn (vd có số giấy tờ) thì focus lại đúng ô
   React.useEffect(() => {
@@ -262,7 +317,8 @@ export function EmployerQueue({
 
   async function submit(decision: "verify" | "needs_info" | "reject") {
     if (!item) return;
-    if (decision === "verify" && !method) {
+    const isHousehold = item.businessType === "HOUSEHOLD";
+    if (decision === "verify" && !isHousehold && !method) {
       setErrors({ method: "Bạn chọn cách đã xác nhận người đăng." });
       document.getElementById(`method-${EMPLOYER_METHODS[0]}`)?.focus();
       return;
@@ -270,7 +326,12 @@ export function EmployerQueue({
     const r = await run(() =>
       reviewEmployerAction(
         decision === "verify"
-          ? { employerId: item.id, version: item.version, decision, method: method as EmployerMethod }
+          ? {
+              employerId: item.id,
+              version: item.version,
+              decision,
+              method: isHousehold ? HOUSEHOLD_METHOD : (method as EmployerMethod),
+            }
           : { employerId: item.id, version: item.version, decision, note },
       ),
     );
@@ -281,9 +342,15 @@ export function EmployerQueue({
   }
 
   const verified = item?.status === "VERIFIED";
-  const canAct = canModerate && item !== null && item.status !== "DRAFT";
+  const household = item?.businessType === "HOUSEHOLD";
+  // Hồ sơ hộ kinh doanh có số CCCD: chỉ Chủ sở hữu xử lý được
+  const canAct = canModerate && item !== null && item.status !== "DRAFT" && (!household || canViewId);
   const rejectLabel = verified ? "Thu hồi xác minh" : "Từ chối";
-  const identityMissing = item ? !item.taxCode || !item.legalName : false;
+  const identityMissing = item
+    ? household
+      ? !item.legalName || !item.idStored
+      : !item.taxCode || !item.legalName
+    : false;
   const apps = item?.activeApplications ? `${item.activeApplications} hồ sơ ứng viên đang có` : "hồ sơ ứng viên";
   // Yêu cầu bổ sung và từ chối đều gỡ trạng thái đã xác minh: nói rõ hậu quả với CV ứng viên
   const revokeWarning = verified ? (
@@ -383,8 +450,9 @@ export function EmployerQueue({
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate text-[15px] font-semibold">{r.name}</span>
                 <span className="truncate text-sm text-muted-foreground">
-                  {[r.legalName, r.taxCode && `MST ${r.taxCode}`].filter(Boolean).join(" · ") ||
-                    "Chưa khai thông tin pháp lý"}
+                  {[r.businessType === "HOUSEHOLD" && "Hộ kinh doanh", r.legalName, r.taxCode && `MST ${r.taxCode}`]
+                    .filter(Boolean)
+                    .join(" · ") || "Chưa khai thông tin pháp lý"}
                   {r.pendingPostings ? <span className="sm:hidden"> · {r.pendingPostings} tin chờ duyệt</span> : null}
                 </span>
               </span>
@@ -432,9 +500,60 @@ export function EmployerQueue({
         }
         footer={footer}
       >
-        {item && mode === "view" ? <Detail item={item} /> : null}
+        {item && mode === "view" ? <Detail item={item} canViewId={canViewId} /> : null}
 
-        {item && mode === "verify" ? (
+        {item && mode === "verify" && household ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">
+              Hộ kinh doanh được xác minh bằng cách đối chiếu số CCCD của chủ hộ với đăng ký hộ kinh doanh (tra ở{" "}
+              <a
+                href="https://dangkykinhdoanh.gov.vn"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-primary underline underline-offset-4"
+              >
+                dangkykinhdoanh.gov.vn
+              </a>{" "}
+              hoặc cơ quan đăng ký). Chỉ hộ kinh doanh đã xác minh mới nhận và xem được hồ sơ ứng viên.
+            </p>
+            <p role="note" className="rounded-xl bg-muted px-3 py-2.5 text-sm">
+              Dù bạn xác minh, yêu cầu bổ sung hay từ chối, số CCCD đang lưu <strong>bị xoá ngay</strong> và chỉ còn dấu
+              vết “đã đối chiếu”. Bạn xem số trước khi xác nhận ở dưới.
+            </p>
+            {identityMissing ? (
+              <p role="alert" className="rounded-xl bg-warning/15 px-3 py-2.5 text-sm">
+                Hồ sơ thiếu tên hộ kinh doanh hoặc không còn số CCCD để đối chiếu nên chưa xác minh được. Bạn chọn Yêu
+                cầu bổ sung để người đăng nhập lại.
+              </p>
+            ) : null}
+            {item.sameId ? (
+              <p role="alert" className="rounded-xl bg-warning/15 px-3 py-2.5 text-sm">
+                Số CCCD này còn có ở {item.sameId} hồ sơ hộ kinh doanh khác. Nếu một hồ sơ khác của tài khoản khác đã
+                được xác minh bằng số này, hệ thống sẽ không cho xác minh thêm.
+              </p>
+            ) : null}
+            <dl className="flex flex-col gap-2 rounded-xl bg-muted px-3 py-2.5 text-sm">
+              <div>
+                <dt className="text-xs text-muted-foreground">Tên hộ kinh doanh</dt>
+                <dd className="break-words">{item.legalName || "Chưa khai"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Số CCCD của chủ hộ</dt>
+                <dd>{idStateText(item)}</dd>
+              </div>
+            </dl>
+            {item.idStored ? (
+              <div>
+                <RevealIdButton
+                  description="Chỉ Chủ sở hữu xem được số CCCD. Lần xem này được ghi nhật ký (không kèm số). Số tự ẩn sau 60 giây."
+                  reveal={(code) => revealEmployerIdAction({ employerId: item.id, code })}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {item && mode === "verify" && !household ? (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted-foreground">
               Chỉ doanh nghiệp đã xác minh mới nhận và xem được hồ sơ ứng viên (CV có dữ liệu cá nhân). Bạn đã đối chiếu
@@ -511,6 +630,11 @@ export function EmployerQueue({
                 ? "Người đăng đọc lời nhắn này trong hồ sơ và trong email, rồi sửa và gửi lại."
                 : "Người đăng đọc lý do trong hồ sơ và trong email. Họ vẫn sửa và gửi lại được nếu thấy có nhầm lẫn."}
             </p>
+            {household ? (
+              <p role="note" className="rounded-xl bg-muted px-3 py-2.5 text-sm">
+                Số CCCD đang lưu bị xoá ngay khi bạn gửi. Người đăng nhập lại số khi gửi xác minh lại.
+              </p>
+            ) : null}
             <TextAreaField
               id={`note-${item.id}`}
               label={mode === "needs_info" ? "Cần bổ sung gì" : "Lý do"}

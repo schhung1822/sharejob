@@ -94,7 +94,8 @@ if (( ! REMOVE )); then
   reach() { docker exec "$CTR" wget -q -T 8 -O - http://ai-cv-web:3000/api/health >/dev/null 2>&1; }
   if ! reach; then
     say "Caddy chưa gọi được web AI-CV - nối lại web vào mạng của proxy..."
-    (cd "$APP_DIR" && docker compose up -d web) >/dev/null 2>&1 || true
+    # Không giới hạn ở "web": container chuyển tiếp ai-cv-link (nối vào mạng của proxy) cũng cần chạy
+    (cd "$APP_DIR" && docker compose up -d) >/dev/null 2>&1 || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do reach && break; sleep 3; done
     reach || die "$CTR không gọi được http://ai-cv-web:3000. Chưa sửa gì. Xem: cd $APP_DIR && docker compose ps"
   fi

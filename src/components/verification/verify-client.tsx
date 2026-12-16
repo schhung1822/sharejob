@@ -19,8 +19,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Icon } from "@/components/icon";
 import { formatNumber } from "@/lib/format";
+import type { PhonePurpose } from "@/lib/phone-verify";
 import { cn } from "@/lib/utils";
-import { safeCall } from "./safe-call";
+import { safeCall } from "@/lib/safe-call";
 
 /* ---------------- tiện ích ---------------- */
 
@@ -61,6 +62,7 @@ function OtpForm({
   onVerify,
   autoFocus,
   extra,
+  primary,
 }: {
   id: string;
   length: number;
@@ -72,6 +74,8 @@ function OtpForm({
   /** Chỉ focus ngay sau khi vừa gửi mã (không focus khi mở trang). */
   autoFocus?: boolean;
   extra?: React.ReactNode;
+  /** true = nút xác minh là nút chính của trang (trang xác minh tài khoản); trang Kết nối AI có nút chính ở chỗ khác */
+  primary?: boolean;
 }) {
   const [code, setCode] = React.useState("");
   const [pending, setPending] = React.useState<"verify" | "resend" | null>(null);
@@ -127,7 +131,7 @@ function OtpForm({
               if (error) setError(null);
             }}
           />
-          <Button type="submit" variant="outline" size="lg" disabled={!ready || pending !== null}>
+          <Button type="submit" variant={primary ? "brand" : "outline"} size="lg" disabled={!ready || pending !== null}>
             {pending === "verify" ? "Đang kiểm tra..." : "Xác minh"}
           </Button>
         </div>
@@ -143,7 +147,13 @@ function OtpForm({
             Gửi lại mã sau <span className="font-mono tabular">{formatNumber(resendIn)}</span> giây
           </span>
         ) : (
-          <Button type="button" variant="link" className="h-auto p-0" disabled={pending !== null} onClick={resend}>
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto p-0 max-md:min-h-10"
+            disabled={pending !== null}
+            onClick={resend}
+          >
             {pending === "resend" ? "Đang gửi..." : "Gửi lại mã"}
           </Button>
         )}
@@ -233,6 +243,11 @@ export function PhoneStep({
   otpLength,
   companyName,
   requirePhone,
+  purpose = "mcp",
+  consentText,
+  consentHash,
+  onVerified,
+  canChange = true,
 }: {
   verified: boolean;
   masked: string | null;
@@ -240,7 +255,16 @@ export function PhoneStep({
   suggestedPhone: string | null;
   otpLength: number;
   companyName: string;
+  /** true = khoá MCP của bạn cần số này (chỉ để nói đúng hậu quả khi gỡ số) */
   requirePhone: boolean;
+  /** "mcp" = trang Kết nối AI (câu đồng ý gốc); "account" = trang xác minh tài khoản (cần consentText + consentHash) */
+  purpose?: PhonePurpose;
+  consentText?: string;
+  consentHash?: string;
+  /** Gọi sau khi xác minh thành công (vd đi tiếp bước sau); không có thì chỉ làm mới trang. */
+  onVerified?: () => void;
+  /** false = chỉ cho gỡ số đã xác minh, không cho đổi sang số khác (vd khi xác minh tài khoản đang đóng). */
+  canChange?: boolean;
 }) {
   const router = useRouter();
   const [changing, setChanging] = React.useState(false);
@@ -253,6 +277,8 @@ export function PhoneStep({
   const [sending, setSending] = React.useState(false);
   const [confirmRemove, setConfirmRemove] = React.useState(false);
   const [fieldError, setFieldError] = React.useState<string | null>(null);
+  // Vừa nhập đúng mã nhưng trang chưa trả dữ liệu mới: giữ hàng "Đã xác minh" thay vì chớp lại form nhập số trống.
+  const [justVerified, setJustVerified] = React.useState(false);
   const [resendIn, setResendIn] = useCountdown(pending?.resendInSec ?? 0);
 
   // Mã đang chờ nhưng người dùng đã xác minh xong số khác → chỉ hiện khi đang đổi số.
@@ -261,7 +287,7 @@ export function PhoneStep({
   const send = async (target: string) => {
     setSending(true);
     setFieldError(null);
-    const r = await safeCall(() => sendPhoneOtp({ phone: target, consent: true }));
+    const r = await safeCall(() => sendPhoneOtp({ phone: target, consent: true, purpose, consentHash }));
     setSending(false);
     if (!r.ok) setFieldError(r.fieldErrors?.phone ?? r.fieldErrors?.consent ?? null);
     if (toastResult(r)) {
@@ -285,9 +311,14 @@ export function PhoneStep({
     setChanging(false);
     setSentTo(null);
     setConsent(false);
+    setJustVerified(false);
     router.refresh();
     return true;
   };
+
+  if (justVerified && !verified) {
+    return <VerifiedRow icon={SmartPhone01Icon} value="Số điện thoại của bạn" />;
+  }
 
   if (!showForm && masked) {
     return (
@@ -297,20 +328,24 @@ export function PhoneStep({
           value={masked}
           action={
             <div className="flex flex-wrap gap-1">
+              {canChange ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="max-md:h-10"
+                  onClick={() => {
+                    setChanging(true);
+                    setSentTo(null);
+                    setJustVerified(false);
+                  }}
+                >
+                  Đổi số
+                </Button>
+              ) : null}
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => {
-                  setChanging(true);
-                  setSentTo(null);
-                }}
-              >
-                Đổi số
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive max-md:h-10"
                 onClick={() => setConfirmRemove(true)}
               >
                 Gỡ số đã xác minh
@@ -323,9 +358,12 @@ export function PhoneStep({
           onOpenChange={setConfirmRemove}
           title="Gỡ số điện thoại đã xác minh?"
           description={
-            requirePhone
+            (requirePhone
               ? "Chúng tôi xoá số này khỏi tài khoản và ghi nhận bạn rút đồng ý. Khoá MCP của bạn sẽ ngừng hoạt động cho tới khi bạn xác minh lại một số điện thoại."
-              : "Chúng tôi xoá số này khỏi tài khoản và ghi nhận bạn rút đồng ý. Bạn có thể xác minh lại bất cứ lúc nào."
+              : canChange
+                ? "Chúng tôi xoá số này khỏi tài khoản và ghi nhận bạn rút đồng ý. Bạn có thể xác minh lại bất cứ lúc nào."
+                : "Chúng tôi xoá số này khỏi tài khoản và ghi nhận bạn rút đồng ý. Xác minh số điện thoại đang đóng nên bạn chưa xác minh lại ngay được; khi mở lại, bạn làm ở trang này.") +
+            " Số trong Hồ sơ CV của bạn không bị xoá. Nhật ký mã đã gửi tự xoá sau 7 ngày."
           }
           confirmLabel="Gỡ số"
           onConfirm={remove}
@@ -351,14 +389,17 @@ export function PhoneStep({
           const r = await safeCall(() => verifyPhoneOtp({ code }));
           if (!r.ok) return r.error;
           toastResult(r);
+          setJustVerified(true);
           setChanging(false);
           setSentTo(null);
           setPhone("");
-          router.refresh();
+          if (onVerified) onVerified();
+          else router.refresh();
           return null;
         }}
+        primary={purpose === "account"}
         extra={
-          <Button type="button" variant="link" className="h-auto p-0" onClick={() => setSentTo(null)}>
+          <Button type="button" variant="link" className="h-auto p-0 max-md:min-h-10" onClick={() => setSentTo(null)}>
             Đổi số khác
           </Button>
         }
@@ -416,18 +457,34 @@ export function PhoneStep({
           className="mt-0.5"
         />
         <Label htmlFor="phone-consent" className="block text-sm leading-relaxed font-normal">
-          Tôi đồng ý để {companyName} xử lý số điện thoại này nhằm xác minh tài khoản và bảo đảm mỗi số chỉ dùng cho một
-          tài khoản Kết nối AI. Mã xác minh được gửi qua Zalo (Công ty Cổ phần VNG). Số này không hiện trên CV, không
-          gửi cho AI và không dùng để gửi tin quảng cáo. Xem{" "}
-          <Link href="/bao-mat" target="_blank" className="font-semibold text-primary">
-            Chính sách bảo mật
-          </Link>{" "}
-          (mục 3, 4).
+          {purpose === "account" ? (
+            <>
+              {consentText}{" "}
+              <Link
+                href="/bao-mat"
+                target="_blank"
+                className="font-semibold text-primary underline-offset-2 hover:underline"
+              >
+                Xem Chính sách bảo mật
+              </Link>{" "}
+              (mục 2, 3, 5, 7, 8).
+            </>
+          ) : (
+            <>
+              Tôi đồng ý để {companyName} xử lý số điện thoại này nhằm xác minh tài khoản và bảo đảm mỗi số chỉ dùng cho
+              một tài khoản Kết nối AI. Mã xác minh được gửi qua Zalo (Công ty Cổ phần VNG). Số này không hiện trên CV,
+              không gửi cho AI và không dùng để gửi tin quảng cáo. Xem{" "}
+              <Link href="/bao-mat" target="_blank" className="font-semibold text-primary">
+                Chính sách bảo mật
+              </Link>{" "}
+              (mục 3, 4).
+            </>
+          )}
         </Label>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button type="submit" variant="outline" size="lg" disabled={!canSend}>
+        <Button type="submit" variant={purpose === "account" ? "brand" : "outline"} size="lg" disabled={!canSend}>
           <Icon icon={SentIcon} />
           {sending ? "Đang gửi..." : resendIn > 0 ? `Gửi lại sau ${formatNumber(resendIn)} giây` : "Gửi mã qua Zalo"}
         </Button>

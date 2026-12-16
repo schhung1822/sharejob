@@ -7,7 +7,7 @@
  * Đồng thời tắt tin minh hoạ.
  */
 import { db } from "@/lib/db";
-import { emailHash, encryptOptional } from "@/lib/crypto";
+import { emailHash } from "@/lib/crypto";
 import { slugify } from "@/lib/utils";
 import { audit } from "@/server/audit";
 import { importedJobSlug } from "@/server/jobboard/imported";
@@ -94,8 +94,6 @@ async function addMissingFields() {
         workingTime: j.workingTime,
         skills: j.skills,
         sourceUrl: j.sourceUrl,
-        applyEmailEnc: encryptOptional(j.applyEmail || null),
-        applyUrl: j.applyUrl || null,
         lat: j.location?.lat ?? null,
         lng: j.location?.lng ?? null,
         confirmedAt: now,

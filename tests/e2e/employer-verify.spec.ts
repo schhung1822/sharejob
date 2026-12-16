@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { devLogin, dismissCookieBanner, submitSignup, uniqueEmail } from "./helpers";
+import { chooseRole, devLogin, dismissCookieBanner, submitSignup, uniqueEmail } from "./helpers";
 
 /**
  * Xác minh doanh nghiệp (phía người đăng). Chỉ mở khi Chính sách bảo mật đã công bố từ 1.5.0 (EMPLOYER_MIN_DOC_VERSION),
@@ -11,8 +11,7 @@ import { devLogin, dismissCookieBanner, submitSignup, uniqueEmail } from "./help
 async function signUpAsEmployer(page: Page) {
   await devLogin(page, uniqueEmail());
   await submitSignup(page);
-  await page.getByRole("button", { name: "Chọn Doanh nghiệp" }).click();
-  await page.waitForURL(/\/app/, { timeout: 60_000, waitUntil: "commit" });
+  await chooseRole(page, "Doanh nghiệp");
 }
 
 async function pick(page: Page, id: string, option?: string) {

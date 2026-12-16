@@ -97,7 +97,8 @@ export async function requireUser(opts: { skipReconsent?: boolean } = {}): Promi
 }
 
 /**
- * Dùng trong layout của một khu: chưa có vai trò đó thì mời thêm ở trang chọn vai trò.
+ * Dùng trong layout của một khu: chưa có vai trò đó thì chuyển sang trang chọn vai trò. Trang đó cho chọn nếu tài khoản
+ * chưa có vai trò nào; đã có vai trò khác thì chỉ giải thích (mỗi tài khoản một vai trò, muốn đổi liên hệ quản trị viên).
  * Quản trị viên xem được mọi khu. Đây là điều hướng, không thay cho kiểm tra quyền sở hữu dữ liệu.
  */
 export async function requireRole(role: AccountRole): Promise<Viewer> {

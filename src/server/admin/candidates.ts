@@ -13,6 +13,8 @@ import { invalidateKeyCache } from "@/server/mcp/keys";
 import { buildCandidateWhere, candidateFilterSchema, hasInterestFilter } from "@/server/candidates/filter";
 import { EraseBlocked, scheduleErase } from "@/server/privacy/erase";
 import { formatDate } from "@/lib/format";
+import { ROLE_RESET_METHODS } from "@/lib/account-role";
+import { resetRoles } from "@/server/account/role-reset";
 
 const ids = z.array(z.string().min(1)).min(1, "Chọn ít nhất 1 ứng viên").max(500);
 
@@ -196,4 +198,21 @@ export async function exportCandidatesCsv(input: { filter?: unknown; userIds?: s
       filename: `ung-vien-${new Date().toISOString().slice(0, 10)}.csv`,
     };
   }, "Đã xuất dữ liệu.");
+}
+
+/**
+ * Cho phép tài khoản đổi vai trò: gỡ vai trò hiện có, người dùng tự chọn lại. Mỗi tài khoản chỉ có một vai trò nên đây là
+ * đường duy nhất để đổi (người dùng liên hệ quản trị viên). Quản trị viên không chọn thay vai trò mới và không ghi được
+ * xác nhận đủ 18 tuổi của cộng tác viên.
+ */
+export async function resetCandidateRoles(input: { userId: string; method: string }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("candidates.edit");
+    const data = z.object({ userId: z.string().min(1), method: z.enum(ROLE_RESET_METHODS) }).parse(input);
+    if (data.userId === admin.id) throw new ActionError("Bạn không tự gỡ vai trò của chính mình được.");
+    await assertCanManageAdminTargets(admin.admin.role, [data.userId], "đổi vai trò của");
+    const r = await resetRoles({ userId: data.userId, actorId: admin.id, method: data.method });
+    revalidatePath(`/admin/ung-vien/${data.userId}`);
+    return { removed: r.removed };
+  }, "Đã gỡ vai trò. Người dùng chọn lại vai trò khi đăng nhập lần tới.");
 }

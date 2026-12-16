@@ -21,7 +21,6 @@ import {
   Alert02Icon,
   Briefcase01Icon,
   CheckmarkCircle02Icon,
-  PlusSignIcon,
   UserMultipleIcon,
 } from "@hugeicons/core-free-icons";
 import { signOut } from "next-auth/react";
@@ -77,7 +76,7 @@ import {
   type NavGroup,
   type NavItem,
 } from "@/config/nav";
-import { ACCOUNT_ROLES, ROLE_INFO, roleForPath, type AccountRole } from "@/lib/account-role";
+import { ROLE_INFO, roleForPath, type AccountRole } from "@/lib/account-role";
 import { switchRoleAction } from "@/server/account/role-actions";
 import { getHelpArticle } from "@/server/content/actions";
 import { cn } from "@/lib/utils";
@@ -324,7 +323,6 @@ function UserMenu({
   roles: AccountRole[];
 }) {
   const router = useRouter();
-  const canAddRole = !user.isAdmin && roles.length < ACCOUNT_ROLES.length;
   const switchTo = (next: AccountRole) => {
     // Ghi nhớ khu để lần đăng nhập sau tới đúng chỗ; không cần chờ
     void switchRoleAction(next).then((r) => {
@@ -380,27 +378,17 @@ function UserMenu({
                 </Link>
               </DropdownMenuItem>
             ) : null}
-            {area === "app" && (roles.length > 1 || canAddRole) ? (
+            {/* Mỗi tài khoản một vai trò nên chỉ quản trị viên (xem được mọi khu) và tài khoản cũ nhiều vai trò mới có mục này */}
+            {area === "app" && roles.length > 1 ? (
               <>
                 <DropdownMenuSeparator />
-                {roles.length > 1 ? (
-                  <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
-                    Chuyển khu
-                  </DropdownMenuLabel>
-                ) : null}
+                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Chuyển khu</DropdownMenuLabel>
                 {roles.map((r) => (
                   <DropdownMenuItem key={r} onSelect={() => switchTo(r)} aria-current={r === role || undefined}>
                     <Icon icon={ROLE_ICONS[r]} /> {ROLE_INFO[r].label}
                     {r === role ? <Icon icon={CheckmarkCircle02Icon} className="ml-auto text-primary" /> : null}
                   </DropdownMenuItem>
                 ))}
-                {canAddRole ? (
-                  <DropdownMenuItem asChild>
-                    <Link href="/chon-vai-tro">
-                      <Icon icon={PlusSignIcon} /> Thêm vai trò
-                    </Link>
-                  </DropdownMenuItem>
-                ) : null}
                 <DropdownMenuSeparator />
               </>
             ) : null}
