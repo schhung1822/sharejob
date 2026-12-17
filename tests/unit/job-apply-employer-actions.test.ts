@@ -91,17 +91,87 @@ describe("updateApplicationStatusAction", () => {
       action: "jobapply.status",
       targetType: "jobApplication",
       targetId: ID,
-      meta: { postingId: "post1", from: "SUBMITTED", to: "INTERVIEW" },
+      meta: { postingId: "post1", from: "SUBMITTED", to: "INTERVIEW", scheduled: false },
     });
     expect(JSON.stringify(mocks.audit.mock.calls)).not.toContain("Hẹn");
 
     expect(mocks.notifyApplicantOfStatus).toHaveBeenCalledWith(
-      { id: ID, applicantId: "candidate", postingTitle: "Kế toán tổng hợp", companyName: "Công ty Ví Dụ" },
+      {
+        id: ID,
+        applicantId: "candidate",
+        postingTitle: "Kế toán tổng hợp",
+        companyName: "Công ty Ví Dụ",
+        interviewAt: null,
+      },
       "INTERVIEW",
     );
     expect(mocks.hitRateLimit).toHaveBeenCalledWith("apply-set:employer", "day", 1000);
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/app/tin-tuyen-dung/post1/ho-so");
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/app/ung-tuyen");
+  });
+
+  describe("lịch phỏng vấn", () => {
+    const future = () => {
+      const d = new Date(Date.now() + 2 * 86_400_000 + 3 * 3_600_000);
+      const vn = new Date(d.getTime() + 7 * 3_600_000).toISOString().slice(0, 16);
+      return { local: vn, date: new Date(vn + ":00+07:00") };
+    };
+
+    it("lưu giờ hẹn và địa điểm (địa điểm mã hoá), báo ứng viên kèm giờ hẹn, nhật ký không có địa điểm", async () => {
+      const { local, date } = future();
+      const r = await updateApplicationStatusAction(
+        input({ interviewAt: local, interviewPlace: "Tầng 5, 12 Nguyễn Huệ" }),
+      );
+      expect(r).toMatchObject({ ok: true });
+      const interview = mocks.setApplicationStatus.mock.calls[0]![3] as { at: Date; placeEnc: string };
+      expect(interview.at.getTime()).toBe(date.getTime());
+      expect(interview.placeEnc).not.toContain("Nguyễn Huệ");
+      expect(decryptOptional(interview.placeEnc)).toBe("Tầng 5, 12 Nguyễn Huệ");
+      expect(mocks.notifyApplicantOfStatus.mock.calls[0]![0]).toMatchObject({ interviewAt: interview.at });
+      expect(mocks.audit.mock.calls[0]![0].meta).toMatchObject({ scheduled: true });
+      expect(JSON.stringify(mocks.audit.mock.calls)).not.toContain("Nguyễn Huệ");
+    });
+
+    it("từ chối giờ hẹn ở quá khứ hoặc không hợp lệ, địa điểm có đường dẫn: không ghi gì", async () => {
+      for (const bad of [
+        { interviewAt: "2020-01-01T09:00" },
+        { interviewAt: "không phải giờ" },
+        { interviewAt: future().local, interviewPlace: "Họp tại https://example.com/meet" },
+      ]) {
+        const r = await updateApplicationStatusAction(input(bad));
+        expect(r.ok).toBe(false);
+      }
+      untouched();
+    });
+
+    it("đổi sang trạng thái khác thì xoá lịch (không lưu giờ hẹn kể cả khi form gửi lên)", async () => {
+      const { local } = future();
+      await updateApplicationStatusAction(input({ status: "OFFERED", interviewAt: local, interviewPlace: "Tầng 5" }));
+      expect(mocks.setApplicationStatus.mock.calls[0]![3]).toEqual({ at: null, placeEnc: null });
+    });
+
+    it("giữ nguyên giờ đã đặt (đã qua) thì vẫn sửa được ghi chú, không báo ứng viên lại", async () => {
+      const past = new Date("2026-12-10T02:00:00.000Z");
+      mocks.getApplicationForEmployer.mockResolvedValue(
+        app({ status: "INTERVIEW", statusNoteEnc: encryptOptional("Cũ"), interviewAt: past, interviewPlaceEnc: null }),
+      );
+      const r = await updateApplicationStatusAction(input({ note: "Mới", interviewAt: "2026-12-10T09:00" }));
+      expect(r).toMatchObject({ ok: true });
+      expect(mocks.notifyApplicantOfStatus).not.toHaveBeenCalled();
+    });
+
+    it("đổi giờ hẹn khi trạng thái vẫn là phỏng vấn thì báo ứng viên giờ mới", async () => {
+      const { local } = future();
+      mocks.getApplicationForEmployer.mockResolvedValue(
+        app({
+          status: "INTERVIEW",
+          statusNoteEnc: encryptOptional("Hẹn 9h thứ Hai."),
+          interviewAt: new Date("2030-01-01T00:00:00Z"),
+        }),
+      );
+      await updateApplicationStatusAction(input({ interviewAt: local }));
+      expect(mocks.notifyApplicantOfStatus).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("ghi chú để trống thì lưu null (xoá ghi chú cũ)", async () => {

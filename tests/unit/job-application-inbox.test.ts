@@ -124,7 +124,8 @@ describe("updateStatusInputSchema - đổi trạng thái hồ sơ", () => {
   const valid = { id: "cmapp0000000000000000001", status: "INTERVIEW", note: "Hẹn 9h thứ Hai." };
 
   it("nhận dữ liệu hợp lệ, ghi chú để trống thì là chuỗi rỗng", () => {
-    expect(updateStatusInputSchema.parse(valid)).toEqual(valid);
+    // Lịch phỏng vấn để trống nếu không gửi
+    expect(updateStatusInputSchema.parse(valid)).toEqual({ ...valid, interviewAt: "", interviewPlace: "" });
     expect(updateStatusInputSchema.parse({ id: valid.id, status: "VIEWED" }).note).toBe("");
   });
 
@@ -247,6 +248,49 @@ describe("email giao dịch quanh hồ sơ ứng tuyển", () => {
     const out = render(m.key, m.vars);
     expect(out.subject).toBe("Hồ sơ của bạn tại Công ty Ví Dụ: được mời phỏng vấn");
     expect(out.html).toContain("Kế toán tổng hợp");
+  });
+
+  it("mời phỏng vấn có giờ hẹn: câu báo nêu giờ Việt Nam, vẫn không có địa điểm hay ghi chú", () => {
+    const m = applicationNoticeMessage(BASE, {
+      kind: "status",
+      title: "Kế toán tổng hợp",
+      company: "Công ty Ví Dụ",
+      status: "INTERVIEW",
+      interviewAt: new Date("2026-12-20T02:00:00.000Z"),
+    })!;
+    expect(m.vars.statusText).toBe("được mời phỏng vấn vào 09:00 · 20/12/2026");
+    expect(Object.keys(m.vars).sort()).toEqual(["company", "jobTitle", "link", "statusText"]);
+  });
+
+  it("có giờ hẹn nhưng trạng thái khác phỏng vấn thì không ghép giờ vào câu báo", () => {
+    const m = applicationNoticeMessage(BASE, {
+      kind: "status",
+      title: "x",
+      company: "y",
+      status: "OFFERED",
+      interviewAt: new Date("2026-12-20T02:00:00.000Z"),
+    })!;
+    expect(m.vars.statusText).toBe("đã nhận đề nghị làm việc");
+  });
+
+  it("nhắc phỏng vấn: nêu vị trí, công ty, giờ hẹn; link tới Việc đã ứng tuyển; KHÔNG có địa điểm", () => {
+    const m = applicationNoticeMessage(BASE, {
+      kind: "interview",
+      title: "Kế toán tổng hợp",
+      company: "Công ty  Ví Dụ",
+      interviewAt: new Date("2026-12-20T02:00:00.000Z"),
+    })!;
+    expect(m.key).toBe("interview_reminder");
+    expect(m.vars).toEqual({
+      jobTitle: "Kế toán tổng hợp",
+      company: "Công ty Ví Dụ",
+      interviewAt: "09:00 · 20/12/2026",
+      link: "https://sharejob.example/tiep-tuc?den=%2Fapp%2Fung-tuyen",
+    });
+    const out = render(m.key, m.vars);
+    expect(out.subject).toContain("Kế toán tổng hợp");
+    expect(out.html).toContain("09:00 · 20/12/2026");
+    expect(out.html).not.toMatch(/\{\{/);
   });
 
   it("trạng thái không có câu báo (đã xem, đã nộp, đã rút): không có email", () => {

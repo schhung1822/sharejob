@@ -45,8 +45,13 @@ import { PROVINCES as SEED_PROVINCES } from "../../../prisma/seed/provinces";
  * Nguồn tin: tin doanh nghiệp đăng đã được duyệt (src/server/jobposting). Khi chưa cấu hình cơ sở dữ liệu thì
  * dùng bộ tin nhập sẵn (./imported.ts). Dữ liệu minh hoạ (./sample.ts) chỉ hiện khi quản trị viên bật
  * `jobs.sampleWhenEmpty` mà chưa có tin thật, hoặc khi kiểm thử (biến JOBS_SAMPLE=1); không bao giờ trộn với tin thật.
- * Tỉnh/thành và ngành lấy từ danh mục thật.
+ * Tỉnh/thành lấy từ danh mục thật (Admin quản lý). **Ngành là danh mục cố định** (chủ dịch vụ chốt 17/12/2026): đúng
+ * 16 ngành trong `prisma/seed/catalog` theo thứ tự cố định, không phụ thuộc bảng `FieldCategory` - Admin thêm, sửa,
+ * ẩn ngành ở đó chỉ ảnh hưởng hồ sơ ứng viên và kho tri thức, không đổi bộ lọc, thẻ việc hay form đăng tin.
  */
+
+/** Danh mục ngành của trang việc làm: cố định, đọc từ hằng số, không truy vấn cơ sở dữ liệu. */
+export const JOB_FIELDS: FieldOption[] = SEED_FIELDS.map((f) => ({ slug: f.slug, name: f.name }));
 
 export const getJobCatalog = cache(async (): Promise<{ provinces: ProvinceOption[]; fields: FieldOption[] }> => {
   // Chưa cấu hình cơ sở dữ liệu (chế độ xem giao diện): dùng đúng danh mục mà lệnh seed sẽ nạp
@@ -58,22 +63,15 @@ export const getJobCatalog = cache(async (): Promise<{ provinces: ProvinceOption
         region: p.region,
         isRemote: p.isRemote ?? false,
       })),
-      fields: SEED_FIELDS.map((f) => ({ slug: f.slug, name: f.name })),
+      fields: JOB_FIELDS,
     };
   }
-  const [provinces, fields] = await Promise.all([
-    db.province.findMany({
-      where: { isActive: true },
-      orderBy: [{ order: "asc" }, { name: "asc" }],
-      select: { slug: true, name: true, region: true, isRemote: true },
-    }),
-    db.fieldCategory.findMany({
-      where: { status: "ACTIVE" },
-      orderBy: [{ order: "asc" }, { name: "asc" }],
-      select: { slug: true, name: true },
-    }),
-  ]);
-  return { provinces, fields };
+  const provinces = await db.province.findMany({
+    where: { isActive: true },
+    orderBy: [{ order: "asc" }, { name: "asc" }],
+    select: { slug: true, name: true, region: true, isRemote: true },
+  });
+  return { provinces, fields: JOB_FIELDS };
 });
 
 let memo: { key: string; jobs: Job[] } | null = null;

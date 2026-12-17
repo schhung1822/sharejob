@@ -7,6 +7,8 @@ import type { PrismaClient } from "@prisma/client";
  * {{jobTitle}} tên vị trí; {{link}} = trang tin công khai (đã duyệt) hoặc trang sửa tin (bị từ chối / gỡ);
  * {{deadline}} ngày hết hạn hiển thị (chỉ job_approved); {{reason}} lý do của người duyệt và {{statusText}}
  * ("chưa được duyệt" hoặc "đã được gỡ khỏi trang việc làm") - chỉ job_rejected.
+ * Tin sắp hết hạn (job_expiring, gửi cho người đăng khi tin còn `jobs.expiryNoticeDays` ngày, xem src/server/jobposting/expiry.ts):
+ * {{jobTitle}}, {{deadline}} ngày hết hạn hiển thị, {{link}} = trang danh sách tin (có nút Gia hạn).
  * Xác minh doanh nghiệp (employer_verified, employer_needs_info, employer_rejected - gửi cho người đăng, xem
  * src/server/employer/notify.ts): {{company}} tên công ty, {{link}} = trang hồ sơ xác minh, {{note}} lời nhắn của người
  * duyệt (chỉ employer_needs_info và employer_rejected). Không mẫu nào chứa mã số thuế hay thông tin người liên hệ.
@@ -14,6 +16,8 @@ import type { PrismaClient } from "@prisma/client";
  * {{jobTitle}} {{link}}), application_status (báo ứng viên khi doanh nghiệp đổi trạng thái: {{jobTitle}} {{company}}
  * {{statusText}} {{link}}), application_withdrawn (báo người đăng khi ứng viên rút hồ sơ sau khi họ đã mở xem: {{jobTitle}} {{link}}).
  * Không mẫu nào chứa tên, email hay nội dung hồ sơ của ứng viên.
+ * Nhắc phỏng vấn (interview_reminder, gửi ứng viên trước giờ hẹn, xem src/server/jobapply/reminders.ts): {{jobTitle}} {{company}}
+ * {{interviewAt}} (giờ Việt Nam) {{link}}. Không có địa điểm hay ghi chú của doanh nghiệp (ứng viên xem trong tài khoản).
  * Mẫu mới thêm vào đây chỉ vào CSDL khi chạy `pnpm db:seed` (mẫu đã có không bị ghi đè, admin sửa tự do ở Admin › Mẫu tin).
  */
 const button = (label: string) =>
@@ -94,6 +98,26 @@ ${button("Đăng nhập")}`,
 <p>Tin hiển thị đến hết ngày <strong>{{deadline}}</strong>. Bạn có thể sửa hoặc đóng tin bất cứ lúc nào - sau khi sửa, tin tạm ẩn cho đến khi được duyệt lại.</p>
 ${button("Xem tin")}
 <p style="color:#6f6461;font-size:13px;">Ứng viên nộp hồ sơ ngay trên tin. Bạn xem hồ sơ trong mục Hồ sơ ứng tuyển của tin, sau khi doanh nghiệp của bạn được {{siteName}} xác minh.</p>`,
+  },
+  {
+    key: "job_expiring",
+    name: "Tin tuyển dụng sắp hết hạn",
+    subject: 'Tin "{{jobTitle}}" sắp hết hạn hiển thị',
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Tin tuyển dụng <strong>{{jobTitle}}</strong> sẽ ngừng hiển thị trên {{siteName}} sau ngày <strong>{{deadline}}</strong>.</p>
+<p>Nếu vẫn cần tuyển, bạn bấm <strong>Gia hạn</strong> ở danh sách tin: tin được kéo dài thêm ngày hiển thị mà không cần duyệt lại (nội dung không đổi). Muốn đổi nội dung thì sửa tin hoặc nhân bản để gửi duyệt.</p>
+${button("Gia hạn tin")}
+<p style="color:#6f6461;font-size:13px;">Hồ sơ ứng viên đã nộp vẫn ở trong hộp thư hồ sơ của bạn. Bạn không cần làm gì nếu đã tuyển đủ người.</p>`,
+  },
+  {
+    key: "interview_reminder",
+    name: "Nhắc lịch phỏng vấn",
+    subject: 'Sắp đến giờ phỏng vấn "{{jobTitle}}"',
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Bạn có lịch phỏng vấn vị trí <strong>{{jobTitle}}</strong> tại {{company}} vào <strong>{{interviewAt}}</strong>.</p>
+<p>Địa điểm và ghi chú của nhà tuyển dụng nằm trong tài khoản của bạn, mục Việc đã ứng tuyển.</p>
+${button("Xem lịch phỏng vấn")}
+<p style="color:#6f6461;font-size:13px;">Cần đổi giờ hẹn thì bạn trao đổi theo cách nhà tuyển dụng ghi ở phần ghi chú.</p>`,
   },
   {
     key: "job_rejected",

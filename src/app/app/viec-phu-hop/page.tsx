@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight01Icon, Briefcase01Icon, ClipboardIcon, Target02Icon } from "@hugeicons/core-free-icons";
 import { JobCard } from "@/components/jobs/job-card";
+import { SavedJobsProvider } from "@/components/jobs/saved-jobs";
 import { EmptyState, PageHeader, Panel, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
@@ -9,6 +10,7 @@ import { jobsHref } from "@/lib/jobboard";
 import { SURVEY_PATH, preferencesFrom, type SurveyQuestionView } from "@/lib/survey";
 import { requireUser } from "@/server/auth/session";
 import { getRecommendedJobs, jobsAreSample } from "@/server/jobboard";
+import { listSavedIds } from "@/server/savedjob/repo";
 import { getOwnSurvey, loadQuestions } from "@/server/survey/repo";
 
 export const metadata = { title: "Việc phù hợp" };
@@ -39,10 +41,11 @@ function criteria(questions: SurveyQuestionView[], choices: Record<string, strin
 
 export default async function MatchingJobsPage() {
   const viewer = await requireUser();
-  const [questions, own, sample] = await Promise.all([
+  const [questions, own, sample, savedIds] = await Promise.all([
     loadQuestions("CANDIDATE"),
     getOwnSurvey(viewer.id, "CANDIDATE"),
     jobsAreSample(),
+    listSavedIds(viewer.id),
   ]);
 
   if (!own || own.status !== "COMPLETED") {
@@ -145,13 +148,16 @@ export default async function MatchingJobsPage() {
               <span className="font-normal text-muted-foreground"> · hiện {items.length} việc mới nhất</span>
             ) : null}
           </h2>
-          <ul className="grid gap-3 md:grid-cols-2">
-            {items.map((job) => (
-              <li key={job.id}>
-                <JobCard job={job} className="h-full" />
-              </li>
-            ))}
-          </ul>
+          {/* Trang này nằm ngoài khung công khai nên tự cấp trạng thái "đã lưu" cho nút Lưu việc trên thẻ */}
+          <SavedJobsProvider initialIds={savedIds} signedIn>
+            <ul className="grid gap-3 md:grid-cols-2">
+              {items.map((job) => (
+                <li key={job.id}>
+                  <JobCard job={job} className="h-full" />
+                </li>
+              ))}
+            </ul>
+          </SavedJobsProvider>
         </section>
       ) : (
         <section className="rounded-2xl border bg-card">

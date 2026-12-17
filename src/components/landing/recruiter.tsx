@@ -50,19 +50,46 @@ export function Personas() {
   );
 }
 
-const STORY = [
-  {
-    title: "Bạn nhớ tới một người quen",
-    text: "Một công ty đang cần người. Bạn biết một người hợp, dù họ chưa chủ động tìm việc.",
-  },
-  { title: "Người đó đồng ý", text: "Họ được hỏi trước. Chỉ khi họ đồng ý, hồ sơ mới được gửi cho công ty." },
-  { title: "Phỏng vấn và nhận việc", text: "Bạn theo dõi được hồ sơ đang ở bước nào." },
-  { title: "Đi làm: bạn nhận đợt đầu", text: "Tiền được trả sau khi công ty thanh toán phí dịch vụ." },
-  { title: "Qua bảo hành: bạn nhận đợt hai", text: "Người bạn giới thiệu vẫn đang làm khi hết thời gian bảo hành." },
-];
-
-/** Một lần giới thiệu từ đầu đến cuối, kèm phép tính hoa hồng ví dụ. */
-export function PlacementStory({ fee, rankName, rate }: { fee: number; rankName: string; rate: number }) {
+/** Một lần giới thiệu từ đầu đến cuối, kèm phép tính hoa hồng ví dụ. Các mốc lấy từ src/lib/fee-schedule.ts. */
+export function PlacementStory({
+  fee,
+  salary,
+  rankName,
+  rate,
+  installment1Pct,
+  firstPayoutPct,
+  guaranteeDays,
+}: {
+  /** Phí doanh nghiệp trả (triệu) */
+  fee: number;
+  /** Lương tháng ứng với mức phí đó (triệu), null nếu không tính được */
+  salary: number | null;
+  rankName: string;
+  rate: number;
+  /** % phí doanh nghiệp trả ở đợt 1 */
+  installment1Pct: number;
+  /** % hoa hồng chi ở đợt 1 */
+  firstPayoutPct: number;
+  guaranteeDays: number;
+}) {
+  const STORY = [
+    {
+      title: "Bạn nhớ tới một người quen",
+      text: "Một công ty đang cần người. Bạn biết một người hợp, dù họ chưa chủ động tìm việc.",
+    },
+    { title: "Người đó đồng ý", text: "Họ được hỏi trước. Chỉ khi họ đồng ý, hồ sơ mới được gửi cho công ty." },
+    { title: "Phỏng vấn và nhận việc", text: "Bạn theo dõi được hồ sơ đang ở bước nào." },
+    {
+      title: "Đi làm: bạn nhận đợt đầu",
+      text: `Công ty trả đợt phí đầu (${formatNumber(installment1Pct, 1)}% phí). Sau đó bạn nhận ${formatNumber(firstPayoutPct, 1)}% hoa hồng.`,
+    },
+    {
+      title: `Qua bảo hành ${guaranteeDays} ngày: bạn nhận đợt hai`,
+      text: `Người bạn giới thiệu vẫn đang làm và công ty đã trả đủ phí. Bạn nhận ${formatNumber(100 - firstPayoutPct, 1)}% hoa hồng còn lại.`,
+    },
+  ];
+  const total = (fee * rate) / 100;
+  const first = (total * firstPayoutPct) / 100;
   return (
     <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <ol className="reveal-grid flex flex-col gap-3">
@@ -92,6 +119,12 @@ export function PlacementStory({ fee, rankName, rate }: { fee: number; rankName:
             <dt className="text-white/80">Phí công ty trả</dt>
             <dd className="tabular font-semibold">{formatNumber(fee)} triệu</dd>
           </div>
+          {salary ? (
+            <div className="flex justify-between gap-4 border-b border-white/15 pb-3">
+              <dt className="text-white/80">Ứng với lương khoảng</dt>
+              <dd className="tabular font-semibold">{formatNumber(salary)} triệu/tháng</dd>
+            </div>
+          ) : null}
           <div className="flex justify-between gap-4 border-b border-white/15 pb-3">
             <dt className="text-white/80">Hoa hồng hạng {rankName}</dt>
             <dd className="tabular font-semibold">{formatNumber(rate, 1)}%</dd>
@@ -99,7 +132,10 @@ export function PlacementStory({ fee, rankName, rate }: { fee: number; rankName:
           <div className="flex flex-col gap-1">
             <dt className="text-white/80">Bạn nhận, chia làm hai đợt</dt>
             <dd className="tabular text-5xl font-bold tracking-tight text-(--market-accent)">
-              {formatNumber((fee * rate) / 100, 2)} triệu
+              {formatNumber(total, 2)} triệu
+            </dd>
+            <dd className="tabular text-sm text-white/80">
+              Đợt 1: {formatNumber(first, 2)} triệu · Đợt 2: {formatNumber(total - first, 2)} triệu
             </dd>
           </div>
         </dl>

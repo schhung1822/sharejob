@@ -11,6 +11,7 @@ import {
   canChangeStatus,
   updateStatusInputSchema,
 } from "@/lib/job-application";
+import { checkInterviewAt, checkInterviewPlace, parseInterviewLocal } from "@/lib/interview";
 import { assertUser } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { needsReconsent } from "@/server/legal";
@@ -29,7 +30,35 @@ import { notifyApplicantOfStatus } from "./notify";
 const NOT_FOUND = "Không tìm thấy hồ sơ này.";
 const DAILY_STATUS_LIMIT = 1000;
 
-/** Nhận `{ id, status, note }`. Đổi trạng thái hoặc chỉ sửa ghi chú; báo ứng viên bằng email khi trạng thái đổi. */
+/**
+ * Lịch phỏng vấn sau khi kiểm tra: chỉ khi trạng thái là "Mời phỏng vấn". Giờ hẹn phải ở tương lai (trừ khi giữ nguyên giờ đã
+ * đặt, để doanh nghiệp vẫn sửa được ghi chú sau giờ hẹn); địa điểm kiểm tra như ghi chú gửi ứng viên.
+ */
+function resolveInterview(
+  value: { status: string; interviewAt: string; interviewPlace: string },
+  app: { interviewAt: Date | null },
+  now: Date,
+): { at: Date | null; place: string } {
+  if (value.status !== "INTERVIEW") return { at: null, place: "" };
+  const errors: Record<string, string> = {};
+  let at: Date | null = null;
+  if (value.interviewAt) {
+    at = parseInterviewLocal(value.interviewAt);
+    if (!at) errors.interviewAt = "Giờ hẹn không hợp lệ. Bạn chọn lại ngày và giờ nhé.";
+    else if (app.interviewAt?.getTime() !== at.getTime()) {
+      const problem = checkInterviewAt(at, now);
+      if (problem) errors.interviewAt = problem;
+    }
+  }
+  const placeProblem = value.interviewPlace ? checkInterviewPlace(value.interviewPlace) : null;
+  if (placeProblem) errors.interviewPlace = placeProblem;
+  if (Object.keys(errors).length)
+    throw new ActionError("Lịch phỏng vấn chưa hợp lệ. Bạn kiểm tra lại các ô được đánh dấu.", errors);
+  // Địa điểm không có giờ hẹn thì vẫn lưu được (doanh nghiệp chưa chốt giờ)
+  return { at, place: value.interviewPlace };
+}
+
+/** Nhận `{ id, status, note, interviewAt, interviewPlace }`. Đổi trạng thái hoặc chỉ sửa ghi chú; báo ứng viên bằng email khi trạng thái đổi. */
 export async function updateApplicationStatusAction(input: unknown) {
   return runAction(async () => {
     const viewer = await assertUser();
@@ -55,33 +84,47 @@ export async function updateApplicationStatusAction(input: unknown) {
     if (role !== "employer") throw new ActionError(NOT_FOUND);
     if ((await needsReconsent(viewer.id)).length > 0) throw new ActionError(RECONSENT_MESSAGE);
 
+    // Lịch phỏng vấn chỉ có ở trạng thái "Mời phỏng vấn"; đổi sang trạng thái khác thì xoá lịch
+    const now = new Date();
+    const schedule = resolveInterview(value, app, now);
     const sameNote = (decryptOptional(app.statusNoteEnc) ?? "") === value.note;
-    if (app.status === value.status && sameNote)
-      throw new ActionError("Trạng thái và ghi chú chưa thay đổi so với hiện tại.");
+    const sameSchedule =
+      (app.interviewAt?.getTime() ?? null) === (schedule.at?.getTime() ?? null) &&
+      (decryptOptional(app.interviewPlaceEnc) ?? "") === schedule.place;
+    if (app.status === value.status && sameNote && sameSchedule)
+      throw new ActionError("Trạng thái, ghi chú và lịch phỏng vấn chưa thay đổi so với hiện tại.");
     const quota = await hitRateLimit(`apply-set:${viewer.id}`, "day", DAILY_STATUS_LIMIT);
     if (!quota.ok) throw new ActionError("Bạn cập nhật quá nhiều hồ sơ trong hôm nay. Bạn quay lại vào ngày mai nhé.");
 
-    await setApplicationStatus(app.id, value.status, encryptOptional(value.note || null));
+    await setApplicationStatus(app.id, value.status, encryptOptional(value.note || null), {
+      at: schedule.at,
+      placeEnc: encryptOptional(schedule.place || null),
+    });
     // Nhật ký chỉ có mã và trạng thái: không tên ứng viên, không nội dung ghi chú
     await audit({
       actorId: viewer.id,
       action: "jobapply.status",
       targetType: "jobApplication",
       targetId: app.id,
-      meta: { postingId: app.posting.id, from: app.status, to: value.status },
+      // Không ghi địa điểm hay giờ hẹn: chỉ cho biết có đặt lịch hay không
+      meta: { postingId: app.posting.id, from: app.status, to: value.status, scheduled: schedule.at !== null },
     });
-    if (app.status !== value.status)
+    // Báo ứng viên khi đổi trạng thái, hoặc khi vừa đặt/đổi giờ hẹn phỏng vấn
+    const scheduleChanged = value.status === "INTERVIEW" && schedule.at !== null && !sameSchedule;
+    if (app.status !== value.status || scheduleChanged)
       await notifyApplicantOfStatus(
         {
           id: app.id,
           applicantId: app.applicantId,
           postingTitle: app.postingTitle || app.posting.title,
           companyName: app.companyName || app.posting.employer.name,
+          ...(value.status === "INTERVIEW" ? { interviewAt: schedule.at } : {}),
         },
         value.status,
       );
     revalidatePath(`/app/tin-tuyen-dung/${app.posting.id}/ho-so`);
     revalidatePath("/app/ung-tuyen");
+    revalidatePath("/app/doanh-nghiep/ho-so");
     revalidatePath("/app/tin-tuyen-dung");
   }, "Đã cập nhật hồ sơ.");
 }

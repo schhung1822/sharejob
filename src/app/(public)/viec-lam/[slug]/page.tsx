@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { JobDetailView } from "@/components/jobs/job-detail-view";
 import { formatSalaryRange } from "@/lib/format";
 import { jobLocationLabel } from "@/lib/jobboard";
-import { jobPostingJsonLd, jsonForScript } from "@/lib/job-export";
+import { jobPostingHasValidLocation, jobPostingJsonLd, jsonForScript } from "@/lib/job-export";
 import { loadApplicationDocs } from "@/server/jobapply/docs";
+import { appBaseUrl } from "@/server/mcp/url";
 import { getJobBySlug, getRelatedJobs, jobsAreSample } from "@/server/jobboard";
 import { getSetting } from "@/server/settings";
 
@@ -29,11 +30,17 @@ export default async function JobDetailPage({ params }: { params: Params }) {
   const [related, sample, site] = await Promise.all([getRelatedJobs(job, 4), jobsAreSample(), getSetting("site")]);
   // Chỉ tin nhận hồ sơ mới cần tra văn bản pháp lý; chưa công bố đủ phiên bản thì ẩn nút (trang nộp hồ sơ cũng chặn)
   const applyOnline = job.acceptApplications && (await loadApplicationDocs()).ok;
+  const expired = new Date(job.deadline).getTime() < Date.now();
+  // Dữ liệu có cấu trúc cho Google for Jobs: chỉ tin thật và có địa điểm hợp lệ (xem jobPostingHasValidLocation)
+  const jsonLd =
+    sample || !jobPostingHasValidLocation(job)
+      ? null
+      : jobPostingJsonLd(job, { baseUrl: await appBaseUrl(), directApply: applyOnline && !expired });
   return (
     <>
-      {sample ? null : (
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonForScript(jobPostingJsonLd(job)) }} />
-      )}
+      {jsonLd ? (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonForScript(jsonLd) }} />
+      ) : null}
       <JobDetailView
         job={job}
         related={related}

@@ -45,15 +45,38 @@ const EMPLOYMENT_TYPE: Record<JobType, string> = {
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+export type JobPostingJsonLdOptions = {
+  /** Địa chỉ gốc của trang, không có "/" cuối (vd https://sharejob.vn); có thì thêm url, logo tuyệt đối. */
+  baseUrl?: string;
+  /** Ứng viên nộp hồ sơ ngay trên sharejob.vn (tin nhận hồ sơ, còn hạn, văn bản pháp lý đã công bố đủ). */
+  directApply?: boolean;
+};
+
+/**
+ * Google for Jobs bắt buộc có địa điểm: nơi làm việc có nước (addressCountry) hoặc làm từ xa.
+ * Tin ở nước ngoài không ghi rõ nước thì thiếu thông tin bắt buộc - bỏ cả khối dữ liệu còn hơn xuất khối lỗi.
+ */
+export function jobPostingHasValidLocation(job: Job): boolean {
+  return job.provinces.some((p) => p.isRemote || p.slug !== ABROAD.slug);
+}
+
 /** schema.org JobPosting. CHỈ dùng cho tin thật - không gắn cho dữ liệu minh hoạ. */
-export function jobPostingJsonLd(job: Job): Record<string, unknown> {
+export function jobPostingJsonLd(job: Job, opts: JobPostingJsonLdOptions = {}): Record<string, unknown> {
+  const base = opts.baseUrl?.replace(/\/+$/, "") ?? "";
+  const logo = job.company.logo
+    ? job.company.logo.startsWith("/")
+      ? base
+        ? `${base}${job.company.logo}`
+        : null
+      : job.company.logo
+    : null;
   const section = (title: string, blocks: RichBlock[]) =>
     blocks.length ? `<p>${title}</p>${blocksToHtml(blocks)}` : "";
   const body =
     section("Mô tả công việc", job.description) +
     section("Yêu cầu ứng viên", job.requirements) +
     section("Quyền lợi", job.benefits);
-  const onSite = job.provinces.filter((p) => !p.isRemote);
+  const onSite = job.provinces.filter((p) => !p.isRemote && p.slug !== ABROAD.slug);
   const remote = job.provinces.some((p) => p.isRemote);
   const hasSalary = job.salaryMin !== null || job.salaryMax !== null;
   return {
@@ -64,11 +87,14 @@ export function jobPostingJsonLd(job: Job): Record<string, unknown> {
     datePosted: job.postedAt,
     validThrough: job.deadline,
     employmentType: EMPLOYMENT_TYPE[job.type],
-    directApply: false,
+    directApply: opts.directApply === true,
+    ...(base ? { url: `${base}/viec-lam/${job.slug}` } : {}),
+    identifier: { "@type": "PropertyValue", name: job.company.name, value: job.slug },
     hiringOrganization: {
       "@type": "Organization",
       name: job.company.name,
       ...(job.company.website ? { sameAs: job.company.website } : {}),
+      ...(logo ? { logo } : {}),
     },
     ...(onSite.length
       ? {
@@ -77,12 +103,15 @@ export function jobPostingJsonLd(job: Job): Record<string, unknown> {
             address: {
               "@type": "PostalAddress",
               ...(job.address && onSite.length === 1 ? { streetAddress: job.address } : {}),
-              ...(p.slug === ABROAD.slug ? {} : { addressRegion: p.name, addressCountry: "VN" }),
+              addressLocality: p.name,
+              addressRegion: p.name,
+              addressCountry: "VN",
             },
           })),
         }
       : {}),
-    ...(remote
+    // TELECOMMUTE chỉ dành cho tin làm từ xa hoàn toàn; tin vừa có nơi làm việc vừa cho làm từ xa chỉ khai nơi làm việc
+    ...(remote && onSite.length === 0
       ? { jobLocationType: "TELECOMMUTE", applicantLocationRequirements: { "@type": "Country", name: "Vietnam" } }
       : {}),
     ...(hasSalary

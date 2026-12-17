@@ -72,6 +72,7 @@ model User {
   jobInterests         JobInterest[]
   verificationCodes    VerificationCode[]
   applications         JobApplication[]
+  savedJobs            SavedJob[]
   collaboratorIdentity CollaboratorIdentity?
   employers            Employer[]
   roles                UserRole[]
@@ -1332,8 +1333,11 @@ model JobPosting {
   /// true = nhận hồ sơ ngay trên sharejob.vn (ngoài email / đường dẫn nếu có). Người đăng chọn cho từng tin.
   acceptApplications      Boolean          @default(false)
   applications            JobApplication[]
+  savedBy                 SavedJob[]
   /// Lần gần nhất gửi email "có hồ sơ mới" cho người đăng - để gộp, không gửi mỗi hồ sơ một email
   lastApplicationNoticeAt DateTime?
+  /// Đã gửi email nhắc "tin sắp hết hạn" cho hạn hiện tại; null = chưa gửi. Gia hạn hoặc duyệt lại thì đặt về null.
+  expiryNoticeAt          DateTime?
   createdAt               DateTime         @default(now())
   updatedAt               DateTime         @updatedAt
 
@@ -1407,37 +1411,43 @@ enum ApplicationStatus {
 /// Hồ sơ ứng tuyển qua sharejob.vn: ứng viên chọn một CV đã tạo, hệ thống chụp bản PDF tại lúc nộp (JobApplicationFile)
 /// và chỉ doanh nghiệp đăng tin đó xem được. Mỗi ứng viên nộp một lần cho một tin.
 model JobApplication {
-  id               String            @id @default(cuid())
-  postingId        String
-  posting          JobPosting        @relation(fields: [postingId], references: [id], onDelete: Cascade)
-  applicantId      String
-  applicant        User              @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  id                  String            @id @default(cuid())
+  postingId           String
+  posting             JobPosting        @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  applicantId         String
+  applicant           User              @relation(fields: [applicantId], references: [id], onDelete: Cascade)
   /// Chỉ để ứng viên mở lại CV gốc; bản doanh nghiệp xem là bản chụp trong file, không đổi khi ứng viên sửa hay xoá CV
-  cvId             String?
-  cvTitle          String
+  cvId                String?
+  cvTitle             String
   /// Bản chụp người nhận tại lúc ứng viên đồng ý: sửa tin sau này không đổi được "chia sẻ với ai"
-  postingTitle     String            @default("")
-  companyName      String            @default("")
+  postingTitle        String            @default("")
+  companyName         String            @default("")
   /// Chủ tài khoản đăng tin lúc đó
-  recipientId      String?
+  recipientId         String?
   /// Mã băm câu đồng ý đã hiển thị cho ứng viên (cùng bản ghi ConsentRecord)
-  consentHash      String            @default("")
-  termsVersion     String?
-  privacyVersion   String?
+  consentHash         String            @default("")
+  termsVersion        String?
+  privacyVersion      String?
   /// Lời nhắn của ứng viên (mã hoá)
-  messageEnc       String?
+  messageEnc          String?
   /// Họ tên ghi trên CV đã nộp (mã hoá) - để doanh nghiệp nhận ra hồ sơ trong danh sách. Xoá khi ứng viên rút hồ sơ.
-  applicantNameEnc String?
-  status           ApplicationStatus @default(SUBMITTED)
+  applicantNameEnc    String?
+  status              ApplicationStatus @default(SUBMITTED)
   /// Ghi chú của doanh nghiệp về trạng thái, ứng viên thấy được (mã hoá)
-  statusNoteEnc    String?
-  statusAt         DateTime          @default(now())
+  statusNoteEnc       String?
+  statusAt            DateTime          @default(now())
   /// Doanh nghiệp mở xem hồ sơ lần đầu
-  viewedAt         DateTime?
+  viewedAt            DateTime?
+  /// Lịch phỏng vấn do người đăng tin nhập khi chuyển sang "Mời phỏng vấn" (xoá khi đổi sang trạng thái khác hoặc rút hồ sơ)
+  interviewAt         DateTime?
+  /// Địa điểm phỏng vấn (mã hoá); email nhắc KHÔNG mang địa điểm, ứng viên xem trong tài khoản
+  interviewPlaceEnc   String?
+  /// Đã gửi email nhắc trước giờ hẹn (đánh dấu nguyên tử trước khi gửi nên mỗi giờ hẹn chỉ nhắc một lần)
+  interviewRemindedAt DateTime?
   /// Lúc ứng viên đồng ý chia sẻ CV (cùng ConsentRecord APPLICATION_SHARE)
-  consentAt        DateTime
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  consentAt           DateTime
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   file     JobApplicationFile?
   accesses JobApplicationAccess[]
@@ -1445,6 +1455,22 @@ model JobApplication {
   @@unique([postingId, applicantId])
   @@index([applicantId, createdAt])
   @@index([postingId, status])
+  @@index([interviewAt])
+}
+
+/// Việc ứng viên đã lưu để xem lại. Chỉ là dấu "tài khoản này đã đánh dấu tin này": không dùng cho AI, MCP, nhà tuyển dụng,
+/// chiến dịch hay chọn người nhận tin (tests/unit/saved-jobs-isolation.test.ts canh). Xoá cùng tài khoản và cùng tin.
+model SavedJob {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postingId String
+  posting   JobPosting @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@unique([userId, postingId])
+  @@index([userId, createdAt])
+  @@index([postingId])
 }
 
 /// Bản PDF của CV tại lúc nộp, mã hoá (chứa thông tin cá nhân). Tách bảng để truy vấn danh sách không kéo dữ liệu nặng.

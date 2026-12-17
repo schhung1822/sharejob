@@ -192,6 +192,16 @@ export async function dailyMaintenance(): Promise<void> {
   const jobPostings = await step("job-postings", { postings: 0, employers: 0 }, async () =>
     purgeOldJobPostings(now, (await getSetting("jobs")).retentionDays),
   );
+  // Email nhắc người đăng khi tin sắp hết hạn (jobs.expiryNoticeDays; 0 = tắt)
+  const expiryNotices = await step("job-expiry-notices", 0, async () => {
+    const { sendExpiryNotices } = await import("@/server/jobposting/expiry");
+    return sendExpiryNotices(now, (await getSetting("jobs")).expiryNoticeDays);
+  });
+  // Email nhắc ứng viên trước giờ phỏng vấn (theo jobs.applicationNotifyCandidate)
+  const interviewReminders = await step("interview-reminders", 0, async () => {
+    const { sendInterviewReminders } = await import("@/server/jobapply/reminders");
+    return sendInterviewReminders(now);
+  });
   // Số CCCD của chủ hộ kinh doanh chờ xử lý quá hạn: xoá số, giữ hồ sơ
   const idNumbersExpired = await step("identity-expiry", 0, async () => {
     const cfg = await getSetting("identity");
@@ -266,6 +276,8 @@ export async function dailyMaintenance(): Promise<void> {
       jobPostingsDeleted: jobPostings.postings,
       jobEmployersDeleted: jobPostings.employers,
       idNumbersExpired,
+      expiryNotices,
+      interviewReminders,
       dsrOverdue: dsr.overdue,
       dsrDueSoon: dsr.dueSoon,
       ...(failures.length ? { failedSteps: failures } : {}),

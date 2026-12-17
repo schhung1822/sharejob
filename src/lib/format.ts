@@ -100,6 +100,26 @@ export function formatRelative(d: DateInput, now: Date = new Date()): string {
   return formatDate(date);
 }
 
+/**
+ * Ngày đăng tin ở dạng ngắn cho thẻ việc làm: "Vừa đăng", "35 phút trước", "12 giờ trước", "6 ngày trước",
+ * "2 tháng trước", "1 năm trước". Làm tròn xuống (đăng 90 phút trước là "1 giờ trước", không phải "2 giờ").
+ * Trang chi tiết dùng `formatDate` (dd/mm/yyyy). Ngày ở tương lai (đồng hồ lệch) coi như vừa đăng.
+ */
+export function formatPostedAgo(d: DateInput, now: Date = new Date()): string {
+  const date = toDate(d);
+  if (!date) return "-";
+  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+  if (seconds < 60) return "Vừa đăng";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} phút trước`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} ngày trước`;
+  if (days < 365) return `${Math.floor(days / 30)} tháng trước`;
+  return `${Math.floor(days / 365)} năm trước`;
+}
+
 export function formatDuration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return "-";
   if (ms < 1000) return `${formatNumber(ms)} ms`;

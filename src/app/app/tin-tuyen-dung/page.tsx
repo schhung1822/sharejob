@@ -2,55 +2,48 @@ import Link from "next/link";
 import { Briefcase01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
-import { ToneBadge } from "@/app/admin/_components/ui";
-import { EMPLOYER_STATUS_LABELS, EMPLOYER_STATUS_TONES, type EmployerStatus } from "@/lib/employer-verify";
-import { formatDate } from "@/lib/format";
-import { POSTING_STATUS_LABELS, type PostingStatus } from "@/lib/job-posting";
+import {
+  POSTING_FILTERS,
+  POSTING_FILTER_LABELS,
+  extendPostingCheck,
+  parsePostingFilter,
+  postingFilterOf,
+} from "@/lib/posting-lifecycle";
 import { requireUser } from "@/server/auth/session";
 import { applicationCountsByPosting } from "@/server/jobapply/employer";
 import { listOwnPostings } from "@/server/jobposting/repo";
 import { getSetting } from "@/server/settings";
-import { PostingActions } from "./posting-actions";
+import { PostingRow } from "./posting-row";
 
 export const metadata = { title: "Tin tuyển dụng" };
 
-const TONES: Record<PostingStatus, "warning" | "success" | "danger" | "neutral"> = {
-  PENDING: "warning",
-  PUBLISHED: "success",
-  REJECTED: "danger",
-  CLOSED: "neutral",
-};
-
-const VERIFY_LINK_LABELS: Record<EmployerStatus, string> = {
-  DRAFT: "Gửi xác minh",
-  PENDING: "Xem hồ sơ",
-  NEEDS_INFO: "Bổ sung hồ sơ",
-  VERIFIED: "Xem hồ sơ",
-  REJECTED: "Xem lý do",
-};
-
-/** Link tới đúng hồ sơ xác minh của doanh nghiệp của tin (nhãn theo việc người đăng cần làm). */
-function VerifyLink({ employer }: { employer: { id: string; verifyStatus: string } }) {
-  const status = employer.verifyStatus as EmployerStatus;
-  return (
-    <Link
-      href={`/app/doanh-nghiep/xac-minh/${employer.id}`}
-      prefetch={false}
-      className="font-medium text-primary underline underline-offset-4"
-    >
-      {VERIFY_LINK_LABELS[status] ?? "Xem hồ sơ"}
-    </Link>
-  );
-}
-
-export default async function MyPostingsPage() {
+export default async function MyPostingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
   const viewer = await requireUser();
+  const filter = parsePostingFilter((await searchParams)["trang-thai"]);
   const [postings, cfg, appCounts] = await Promise.all([
     listOwnPostings(viewer.id),
     getSetting("jobs"),
     applicationCountsByPosting(viewer.id),
   ]);
   const now = new Date();
+  const counts = Object.fromEntries(POSTING_FILTERS.map((f) => [f, 0])) as Record<
+    (typeof POSTING_FILTERS)[number],
+    number
+  >;
+  for (const p of postings) counts[postingFilterOf(p, now)]++;
+  const shown = filter ? postings.filter((p) => postingFilterOf(p, now) === filter) : postings;
+  const chips = [
+    { key: null, label: "Tất cả", count: postings.length },
+    ...POSTING_FILTERS.filter((f) => counts[f] > 0 || f === filter).map((f) => ({
+      key: f,
+      label: POSTING_FILTER_LABELS[f],
+      count: counts[f],
+    })),
+  ];
   return (
     <>
       <PageHeader
@@ -77,7 +70,7 @@ export default async function MyPostingsPage() {
             description="Cần tên vị trí, mức lương, nơi làm việc, website công ty, mã số thuế và tên pháp lý của doanh nghiệp."
             action={
               cfg.postingEnabled ? (
-                <Button asChild size="lg">
+                <Button asChild size="lg" variant="outline">
                   <Link href="/app/tin-tuyen-dung/moi">Đăng tin đầu tiên</Link>
                 </Button>
               ) : undefined
@@ -85,88 +78,53 @@ export default async function MyPostingsPage() {
           />
         </section>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {postings.map((p) => {
-            const expired = p.status === "PUBLISHED" && p.deadline !== null && p.deadline < now;
-            const live = p.status === "PUBLISHED" && !expired;
-            const apps = appCounts.get(p.id) ?? { total: 0, fresh: 0 };
-            const showInbox = p.acceptApplications || apps.total > 0;
-            return (
-              <li key={p.id} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 md:p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <h2 className="text-base font-semibold break-words">{p.title}</h2>
-                    <p className="text-sm text-muted-foreground">
-                      {p.employer.name} · Cập nhật {formatDate(p.updatedAt)}
-                      {live && p.deadline ? ` · Hiển thị đến ${formatDate(p.deadline)}` : ""}
-                    </p>
-                  </div>
-                  <ToneBadge tone={expired ? "neutral" : TONES[p.status]}>
-                    {expired ? "Hết hạn" : POSTING_STATUS_LABELS[p.status]}
-                  </ToneBadge>
-                </div>
-                {p.acceptApplications ? (
-                  <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <ToneBadge
-                      tone={
-                        p.employer.verifiedAt
-                          ? "success"
-                          : (EMPLOYER_STATUS_TONES[p.employer.verifyStatus] ?? "warning")
-                      }
-                    >
-                      {p.employer.verifiedAt
-                        ? "Doanh nghiệp đã xác minh"
-                        : (EMPLOYER_STATUS_LABELS[p.employer.verifyStatus] ?? "Chờ xác minh")}
-                    </ToneBadge>
-                    {p.employer.verifiedAt ? (
-                      "Tin nhận hồ sơ ngay trên sharejob.vn."
-                    ) : (
-                      <>
-                        Tin chỉ nhận hồ sơ qua sharejob.vn sau khi quản trị viên xác minh mã số thuế và tên pháp lý bạn
-                        khai. <VerifyLink employer={p.employer} />
-                      </>
-                    )}
-                  </p>
-                ) : p.status !== "CLOSED" && p.status !== "REJECTED" ? (
-                  <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
-                    Tin này chưa nhận hồ sơ qua sharejob.vn.
-                    {cfg.postingEnabled
-                      ? " Bạn bấm “Sửa tin”, khai mã số thuế và tên pháp lý rồi gửi duyệt lại. Nếu tin đang hiển thị, nó sẽ ẩn đến khi được duyệt lại."
-                      : ""}
-                  </p>
-                ) : null}
-                {p.status === "REJECTED" && p.rejectReason ? (
-                  <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm">Lý do: {p.rejectReason}</p>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-2">
-                  {showInbox ? (
-                    <Button asChild variant="outline" size="sm">
-                      <Link href={`/app/tin-tuyen-dung/${p.id}/ho-so`} prefetch={false}>
-                        Hồ sơ ứng tuyển · {apps.total}
-                        {apps.fresh > 0 ? ` (${apps.fresh} mới)` : ""}
-                      </Link>
-                    </Button>
-                  ) : null}
-                  {live ? (
-                    <Button asChild variant="outline" size="sm">
-                      <Link href={`/viec-lam/${p.slug}`} prefetch={false}>
-                        Xem tin
-                      </Link>
-                    </Button>
-                  ) : null}
-                  {cfg.postingEnabled ? (
-                    <Button asChild variant="outline" size="sm">
-                      <Link href={`/app/tin-tuyen-dung/${p.id}`} prefetch={false}>
-                        {p.status === "PUBLISHED" || p.status === "PENDING" ? "Sửa tin" : "Sửa và gửi lại"}
-                      </Link>
-                    </Button>
-                  ) : null}
-                  <PostingActions id={p.id} title={p.title} open={p.status === "PENDING" || live} />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <nav aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
+            {chips.map((c) => (
+              <Link
+                key={c.key ?? "all"}
+                href={c.key ? `/app/tin-tuyen-dung?trang-thai=${c.key}` : "/app/tin-tuyen-dung"}
+                prefetch={false}
+                aria-current={filter === c.key ? "page" : undefined}
+                className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${filter === c.key ? "bg-foreground text-background" : "border bg-card"}`}
+              >
+                {c.label} · {c.count}
+              </Link>
+            ))}
+          </nav>
+          {!shown.length ? (
+            <section className="rounded-2xl border bg-card">
+              <EmptyState
+                icon={Briefcase01Icon}
+                title="Không có tin nào ở trạng thái này"
+                description="Hãy thử chọn trạng thái khác hoặc xem tất cả tin."
+                action={
+                  <Button asChild size="lg" variant="outline">
+                    <Link href="/app/tin-tuyen-dung">Xem tất cả tin</Link>
+                  </Button>
+                }
+              />
+            </section>
+          ) : (
+            <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
+              {shown.map((p) => (
+                <PostingRow
+                  key={p.id}
+                  p={p}
+                  apps={appCounts.get(p.id) ?? { total: 0, fresh: 0 }}
+                  ext={extendPostingCheck(
+                    { status: p.status, deadline: p.deadline, employerVerified: p.employer.verifiedAt !== null },
+                    now,
+                    cfg,
+                  )}
+                  now={now}
+                  postingEnabled={cfg.postingEnabled}
+                  extendWindowDays={cfg.extendWindowDays}
+                />
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </>
   );

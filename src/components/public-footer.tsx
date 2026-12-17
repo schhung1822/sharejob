@@ -4,7 +4,7 @@ import { Call02Icon, Location01Icon, Mail01Icon } from "@hugeicons/core-free-ico
 import { Logo } from "@/components/brand/logo";
 import { Icon, type IconType } from "@/components/icon";
 import { AUDIENCES } from "@/lib/audience";
-import { PARTNERS } from "@/lib/handbook";
+import { footerPartners, partnerAlt, partnerLinkLabel } from "@/lib/handbook";
 import { jobsHref } from "@/lib/jobboard";
 import { resumeHref } from "@/lib/resume-path";
 import { isFilled } from "@/lib/setting-filled";
@@ -206,20 +206,42 @@ export async function PublicFooter({
 
         <div className="flex flex-col gap-4 border-t border-white/10 pt-8">
           <p className={TITLE}>Đối tác của dự án</p>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {PARTNERS.map((p) => (
-              <li
-                key={p.slug}
-                className={cn(
-                  "flex h-14 items-center justify-center rounded-2xl border border-white/10 px-4 py-2.5",
-                  p.dark ? "bg-logo-surface-dark" : "bg-logo-surface",
-                )}
-              >
-                {/* Tên đọc bằng chữ ẩn; ảnh để alt rỗng cho khỏi trùng tên với logo ở trang Giới thiệu */}
-                <span className="sr-only">{p.name}</span>
-                <Image src={p.logo} alt="" width={160} height={64} className="max-h-full w-auto object-contain" />
-              </li>
-            ))}
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {footerPartners().map((p) => {
+              const tile = cn(
+                "flex h-16 items-center justify-center rounded-2xl border border-white/10 px-4 py-2.5",
+                p.dark ? "bg-logo-surface-dark" : "bg-logo-surface",
+              );
+              const logo = (
+                <Image
+                  src={p.logo}
+                  alt={partnerAlt(p)}
+                  width={160}
+                  height={64}
+                  className="max-h-full w-auto object-contain"
+                />
+              );
+              return (
+                <li key={p.slug}>
+                  {p.url ? (
+                    <a
+                      href={p.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={partnerLinkLabel(p)}
+                      className={cn(
+                        tile,
+                        "outline-none transition hover:border-white/40 focus-visible:ring-[3px] focus-visible:ring-white/60 motion-safe:hover:-translate-y-0.5",
+                      )}
+                    >
+                      {logo}
+                    </a>
+                  ) : (
+                    <div className={tile}>{logo}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
 

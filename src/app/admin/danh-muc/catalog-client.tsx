@@ -78,7 +78,8 @@ export function FieldsTab({ fields }: { fields: FieldRow[] }) {
         <div>
           <h2 className="font-semibold">Lĩnh vực làm việc</h2>
           <p className="text-sm text-muted-foreground">
-            Ứng viên chọn một hoặc nhiều lĩnh vực. Từ khoá giúp AI và bộ so khớp nhận diện lĩnh vực trong JD.
+            Ứng viên chọn một hoặc nhiều lĩnh vực. Từ khoá giúp AI và bộ so khớp nhận diện lĩnh vực trong JD. Trang việc
+            làm dùng 16 ngành cố định riêng nên sửa ở đây không đổi bộ lọc hay thẻ việc.
           </p>
         </div>
         <Button variant="brand" size="lg" onClick={openNew}>

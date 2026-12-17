@@ -132,6 +132,8 @@ export async function resetRoles(input: {
         },
       });
     }
+    // Việc đã lưu chỉ dùng ở khu ứng viên: gỡ vai trò thì người này không còn vào đó để bỏ lưu, nên xoá luôn
+    if (check.roles.includes("CANDIDATE")) await tx.savedJob.deleteMany({ where: { userId } });
     if (check.roles.includes("COLLABORATOR")) {
       // Danh tính cộng tác viên (họ tên + số CCCD) xoá ngay khi gỡ vai trò: không còn mục đích giữ
       const res = await tx.collaboratorIdentity.deleteMany({ where: { userId } });

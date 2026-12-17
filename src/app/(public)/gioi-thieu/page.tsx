@@ -11,9 +11,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconType } from "@/components/icon";
+import { PartnerGrid } from "@/components/about/partners";
 import { PillLabel } from "@/components/handbook/parts";
-import { cn } from "@/lib/utils";
-import { PARTNERS } from "@/lib/handbook";
 
 export const metadata: Metadata = {
   title: "Giới thiệu",
@@ -206,20 +205,11 @@ export default function AboutPage() {
           <h2 id="doi-tac" className="text-2xl font-semibold tracking-tight md:text-3xl">
             Đối tác của dự án
           </h2>
+          <p className="max-w-xl text-[15px] text-muted-foreground">
+            Những đơn vị đồng hành cùng sharejob.vn. Bấm vào logo để mở website của từng đối tác.
+          </p>
         </div>
-        <ul className="reveal-grid grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-          {PARTNERS.map((p) => (
-            <li
-              key={p.slug}
-              className={cn(
-                "lift flex h-28 items-center justify-center rounded-2xl border p-5",
-                p.dark ? "bg-logo-surface-dark" : "bg-logo-surface",
-              )}
-            >
-              <Image src={p.logo} alt={p.name} width={220} height={96} className="max-h-full w-auto object-contain" />
-            </li>
-          ))}
-        </ul>
+        <PartnerGrid />
       </section>
 
       <section

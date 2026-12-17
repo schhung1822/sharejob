@@ -47,6 +47,10 @@ test.describe("Trang việc làm", () => {
     await expect(page).toHaveURL(/\/nha-tuyen-dung$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Đăng tin tuyển dụng miễn phí");
     await expect(header.getByRole("link", { name: "Đăng tin miễn phí" })).toHaveAttribute("href", /\/tiep-tuc\?den=/);
+    // Thẻ ứng viên minh hoạ có đủ 4 thẻ, ghi chú hình minh hoạ, và KHÔNG có điểm "khớp x/4 tiêu chí" (chưa có tính năng thật)
+    await expect(page.getByRole("list", { name: "Ví dụ ứng viên" }).getByRole("listitem")).toHaveCount(4);
+    await expect(page.getByText("Hình minh hoạ. Theo dõi trạng thái ứng viên")).toBeVisible();
+    await expect(page.getByText(/tiêu chí khớp|\d\/4/)).toHaveCount(0);
 
     // Link tới khu cộng tác viên còn ở chân trang; trang đó vẫn có nút chính riêng
     await page.getByRole("contentinfo").getByRole("link", { name: "Chương trình cộng tác viên" }).click();
@@ -72,6 +76,81 @@ test.describe("Trang việc làm", () => {
     // Thanh kéo của React Bits: phím End đưa về mức cao nhất (100 triệu)
     await page.getByRole("slider", { name: /Phí doanh nghiệp trả/ }).press("End");
     await expect(result).toContainText("60 triệu");
+  });
+
+  test("ngày đăng: thẻ ghi 'N giờ/ngày trước', trang chi tiết ghi dd/mm/yyyy; ngành lấy từ 16 ngành cố định", async ({
+    page,
+  }) => {
+    await page.goto("/viec-lam");
+    const card = page.getByRole("article").first();
+    // Thẻ: thời gian tương đối, không bao giờ là ngày đầy đủ; ngày đầy đủ nằm ở tooltip
+    const time = card.locator("time");
+    await expect(time).toHaveText(/^(Vừa đăng|\d+ (phút|giờ|ngày|tháng|năm) trước)$/);
+    await expect(time).toHaveAttribute("title", /^Đăng ngày \d{2}\/\d{2}\/\d{4}$/);
+
+    // Bộ lọc ngành: đúng 16 ngành cố định (+ "Tất cả")
+    const options = page.locator('select[name="nganh"] option');
+    await expect(options).toHaveCount(17);
+    await expect(options.first()).toHaveText("Tất cả ngành nghề");
+
+    // Chi tiết: ngày đăng và hạn nộp theo dd/mm/yyyy
+    await card.getByRole("link").first().click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText(/· Đăng ngày \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
+    const posted = page.locator("dt", { hasText: "Ngày đăng" }).first();
+    await expect(posted.locator("xpath=following-sibling::dd[1]")).toHaveText(/^\d{2}\/\d{2}\/\d{4}$/);
+  });
+
+  test("trang chi tiết: mức lương có giá trị, báo cáo tin và dữ liệu JobPosting đúng theo loại tin", async ({
+    page,
+  }) => {
+    await page.goto("/viec-lam");
+    await page.getByRole("article").first().getByRole("link").first().click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+    // Mức lương luôn có giá trị đi kèm tiêu đề (kể cả "Thoả thuận")
+    const salary = page.locator("dt", { hasText: "Mức lương" }).first();
+    await expect(salary).toBeVisible();
+    await expect(salary.locator("xpath=following-sibling::dd[1]")).not.toBeEmpty();
+
+    const ldScripts = page.locator('script[type="application/ld+json"]');
+    const isSample = (await page.getByText("dữ liệu minh hoạ", { exact: false }).count()) > 0;
+    if (isSample) {
+      // Tin minh hoạ: không gắn dữ liệu có cấu trúc, không có nút báo cáo (không có nhà tuyển dụng thật)
+      await expect(ldScripts).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Báo cáo tin này" })).toHaveCount(0);
+      return;
+    }
+
+    // Tin thật: hộp báo cáo bắt chọn lý do, chặn số giấy tờ, rồi gửi thẳng từ máy chủ tới hộp thư hỗ trợ
+    await page.getByRole("button", { name: "Báo cáo tin này" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Báo cáo tin này" });
+    await dialog.getByRole("button", { name: "Gửi báo cáo" }).click();
+    await expect(dialog.getByText("Bạn chọn một lý do nhé.")).toBeVisible();
+    await dialog.getByLabel("Thu phí hoặc yêu cầu đặt cọc").click();
+    await dialog.getByLabel("Mô tả thêm").fill("Số CCCD của tôi: 012345678901");
+    await expect(dialog.getByText("Không nhập số CCCD")).toBeVisible();
+    await dialog.getByLabel("Mô tả thêm").fill("Yêu cầu chuyển phí giữ chỗ.");
+    // Gửi thật: máy chủ có kênh email thì hiện "Đã gửi báo cáo"; chưa có (bản xem thử, máy kiểm thử) thì báo lỗi
+    // tiếng Việt kèm đường lui gửi bằng email của chính người xem
+    await dialog.getByRole("button", { name: "Gửi báo cáo" }).click();
+    await expect(
+      page
+        .getByRole("heading", { name: "Đã gửi báo cáo" })
+        .or(dialog.getByRole("button", { name: "Gửi bằng email của bạn" })),
+    ).toBeVisible();
+
+    // Dữ liệu có cấu trúc: tin có địa điểm hợp lệ thì đủ trường bắt buộc của Google for Jobs;
+    // tin chỉ ở nước ngoài (không rõ nước) thì không xuất để khỏi báo lỗi
+    if ((await ldScripts.count()) > 0) {
+      const ld = JSON.parse((await ldScripts.first().textContent()) ?? "{}");
+      expect(ld["@type"]).toBe("JobPosting");
+      expect(ld.title).toBeTruthy();
+      expect(ld.datePosted).toBeTruthy();
+      expect(ld.hiringOrganization?.name).toBeTruthy();
+      expect(ld.url).toContain("/viec-lam/");
+      expect(Boolean(ld.jobLocation?.length) || ld.jobLocationType === "TELECOMMUTE").toBe(true);
+    }
   });
 
   test("lọc theo mức lương bằng link và bỏ lọc được", async ({ page }) => {
@@ -112,13 +191,24 @@ test.describe("Trang việc làm", () => {
     await expect(heading).toBeVisible();
   });
 
-  test("trang chủ có việc đang tuyển, ngành, ba bên, cẩm nang và hỏi đáp", async ({ page }) => {
+  test("trang chủ chỉ giữ các mục phục vụ ứng tuyển: việc, công ty, CV, riêng tư, cẩm nang, hỏi đáp", async ({
+    page,
+  }) => {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Việc làm đang tuyển" }).getByRole("article")).toHaveCount(6);
-    const fields = page.getByRole("region", { name: "Bạn muốn làm việc gì, ở đâu?" });
-    await expect(fields.getByRole("link").first()).toHaveAttribute("href", /\/viec-lam\?nganh=/);
-    const sides = page.getByRole("region", { name: "Người tìm việc, doanh nghiệp và cộng tác viên" });
-    await expect(sides.getByRole("link", { name: "Vào khu doanh nghiệp" })).toHaveAttribute("href", "/nha-tuyen-dung");
+    // CV theo tin + chấm CV, quyền riêng tư
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Tạo CV khớp từng tin, chấm CV trước khi gửi" }),
+    ).toBeAttached();
+    await expect(page.getByRole("heading", { level: 2, name: /AI giúp viết CV/ })).toBeAttached();
+    // Các mục không liên quan tới ứng tuyển đã bỏ
+    for (const name of [
+      "Bạn muốn làm việc gì, ở đâu?",
+      "Xin việc gọn trong vài bước",
+      "Người tìm việc, doanh nghiệp và cộng tác viên",
+    ]) {
+      await expect(page.getByRole("heading", { level: 2, name })).toHaveCount(0);
+    }
 
     const faq = page.getByRole("region", { name: "Câu hỏi thường gặp" });
     await faq.getByText("Người tìm việc có phải trả phí không?").click();

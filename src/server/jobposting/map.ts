@@ -36,6 +36,8 @@ export function postingToJob(
 ): Job | null {
   if (!p.publishedAt || !p.deadline) return null;
   // Ngành / tỉnh đã bị admin tắt: vẫn hiện tin, chỉ không còn lọc được theo mục đó
+  // Ngành là danh mục cố định (JOB_FIELDS) và form + máy chủ chỉ nhận ngành trong đó. Nhãn dự phòng chỉ để tin cũ
+  // gắn ngành đã bị Admin tự thêm trước đây vẫn hiện được thay vì biến mất; người đăng chọn lại ngành khi sửa tin.
   const field = catalog.fields.find((f) => f.slug === p.fieldSlug) ?? { slug: p.fieldSlug, name: "Ngành khác" };
   const provinces = resolveProvinces(p.provinceSlugs, catalog.provinces);
   return {

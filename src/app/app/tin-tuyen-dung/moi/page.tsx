@@ -5,14 +5,20 @@ import { ClearResume } from "@/components/clear-resume";
 import { EMPTY_POSTING_FORM } from "@/lib/job-posting";
 import { requireUser } from "@/server/auth/session";
 import { loadIdentityGate } from "@/server/identity/gate";
+import { jobLogoUrl } from "@/lib/job-logo";
 import { getJobCatalog } from "@/server/jobboard";
+import { postingToForm } from "@/server/jobposting/map";
+import { getOwnPosting } from "@/server/jobposting/repo";
 import { getSetting } from "@/server/settings";
 import { PostingForm } from "../posting-form";
 
 export const metadata = { title: "Đăng tin tuyển dụng" };
 
-export default async function NewPostingPage() {
-  await requireUser();
+export default async function NewPostingPage({ searchParams }: { searchParams: Promise<{ tu?: string }> }) {
+  const viewer = await requireUser();
+  const { tu } = await searchParams;
+  // Nhân bản: điền sẵn nội dung từ tin của chính người này (ô cam kết để trống, mỗi lần gửi phải tích lại)
+  const source = typeof tu === "string" && tu ? await getOwnPosting(viewer.id, tu) : null;
   const [catalog, cfg, household] = await Promise.all([
     getJobCatalog(),
     getSetting("jobs"),
@@ -22,9 +28,18 @@ export default async function NewPostingPage() {
   return (
     <>
       <ClearResume />
+      {tu && !source ? (
+        <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+          Không tìm thấy tin gốc để nhân bản. Bạn có thể đăng tin mới từ đầu.
+        </p>
+      ) : null}
       <PageHeader
-        title="Đăng tin tuyển dụng"
-        description="Miễn phí. Cần mã số thuế và tên pháp lý của doanh nghiệp để xác minh."
+        title={source ? "Nhân bản tin tuyển dụng" : "Đăng tin tuyển dụng"}
+        description={
+          source
+            ? `Nội dung lấy từ tin "${source.title}". Bạn chỉnh lại rồi gửi duyệt như một tin mới; tin gốc không đổi.`
+            : "Miễn phí. Cần mã số thuế và tên pháp lý của doanh nghiệp để xác minh."
+        }
       />
       {cfg.requireVerifiedEmployer ? (
         <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
@@ -36,7 +51,9 @@ export default async function NewPostingPage() {
         </p>
       ) : null}
       <PostingForm
-        initial={EMPTY_POSTING_FORM}
+        initial={source ? postingToForm(source) : EMPTY_POSTING_FORM}
+        copyFrom={source?.id}
+        currentLogo={source?.logoAt ? jobLogoUrl(source.slug, source.logoAt) : null}
         fields={catalog.fields}
         provinces={catalog.provinces}
         postingDays={cfg.postingDays}

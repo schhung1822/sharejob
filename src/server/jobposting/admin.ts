@@ -69,6 +69,8 @@ export async function approveJobPostingAction(input: { id: string; version: stri
         status: "PUBLISHED",
         publishedAt: now,
         deadline: addDays(now, postingDays),
+        // Hạn mới: cho phép nhắc "sắp hết hạn" lại từ đầu
+        expiryNoticeAt: null,
         reviewedById: admin.id,
         reviewedAt: now,
         rejectReason: null,

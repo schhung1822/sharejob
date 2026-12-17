@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/server/jobapply/actions", () => ({ applyToJobAction: vi.fn(), withdrawApplicationAction: vi.fn() }));
 vi.mock("@/server/jobposting/actions", () => ({ saveJobPostingAction: vi.fn() }));
+vi.mock("@/server/savedjob/actions", () => ({ setSavedJobAction: vi.fn() }));
 
 import { ApplyForm } from "@/app/app/ung-tuyen/[slug]/apply-form";
 import { PostingForm } from "@/app/app/tin-tuyen-dung/posting-form";

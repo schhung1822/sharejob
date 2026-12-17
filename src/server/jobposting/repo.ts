@@ -248,6 +248,33 @@ export async function savePosting(
   return saved;
 }
 
+/**
+ * Kéo dài hạn hiển thị của tin đang hiển thị (nội dung không đổi nên không cần duyệt lại). Có điều kiện theo hạn cũ
+ * (`expectedDeadline`): hai lần bấm gần nhau, hoặc quản trị viên vừa gỡ tin, thì lần sau không ghi đè. Đặt lại dấu
+ * "đã nhắc sắp hết hạn" để hạn mới được nhắc.
+ */
+export async function extendPosting(
+  userId: string,
+  id: string,
+  expectedDeadline: Date,
+  newDeadline: Date,
+): Promise<void> {
+  const res = await db.jobPosting.updateMany({
+    where: { id, status: "PUBLISHED", deadline: expectedDeadline, employer: { ownerId: userId } },
+    data: { deadline: newDeadline, expiryNoticeAt: null },
+  });
+  if (!res.count) throw new ActionError("Tin vừa thay đổi nên chưa gia hạn được. Bạn tải lại trang rồi thử lại.");
+}
+
+/** Ảnh logo đã chuẩn hoá của tin thuộc người này (để nhân bản tin mang theo logo); không có → null. */
+export async function readOwnLogo(userId: string, postingId: string): Promise<Buffer | null> {
+  const row = await db.jobPostingLogo.findFirst({
+    where: { postingId, posting: { employer: { ownerId: userId } } },
+    select: { data: true },
+  });
+  return row ? Buffer.from(row.data) : null;
+}
+
 export async function closePosting(userId: string, id: string): Promise<void> {
   const res = await db.jobPosting.updateMany({
     where: { id, employer: { ownerId: userId }, status: { in: ["PENDING", "PUBLISHED"] } },

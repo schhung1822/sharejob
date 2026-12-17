@@ -100,19 +100,36 @@ export function WhereItShows() {
 }
 
 const DO = [
-  { title: "Tên vị trí đúng công việc", example: "Kế toán tổng hợp" },
-  { title: "Lương ghi bằng số", example: "12 - 15 triệu/tháng" },
-  { title: "Nơi làm việc cụ thể", example: "Toà nhà, đường, quận, tỉnh/thành" },
-  { title: "Yêu cầu nói về năng lực", example: "Thành thạo Excel, có 1 năm làm kế toán" },
-  { title: "Website hoặc fanpage công ty", example: "Để chúng tôi xác minh công ty có thật" },
+  { title: "Tên vị trí rõ ràng", example: "Kế toán tổng hợp" },
+  { title: "Thông tin lương minh bạch", example: "12 - 15 triệu đồng/tháng" },
+  { title: "Địa điểm làm việc cụ thể", example: "Toà nhà, đường, quận, tỉnh/thành" },
+  { title: "Mô tả công việc và yêu cầu rõ ràng", example: "Thành thạo Excel, có 1 năm kinh nghiệm kế toán" },
+  {
+    title: "Thông tin doanh nghiệp xác thực",
+    example: "Có tên công ty, website, fanpage hoặc thông tin xác minh hợp lệ.",
+  },
 ];
 
 const DONT = [
-  { title: "Giới hạn giới tính", example: "“Chỉ tuyển nam”" },
-  { title: "Giới hạn độ tuổi", example: "“Từ 22 đến 27 tuổi”" },
-  { title: "Đòi hỏi ngoại hình", example: "“Ngoại hình ưa nhìn”" },
-  { title: "Thu tiền người tìm việc", example: "“Đóng phí giữ chỗ”, “đặt cọc đồng phục”" },
-  { title: "Không xác minh được công ty", example: "Không có website, fanpage hay thông tin nào" },
+  { title: "Thu phí hoặc yêu cầu đặt cọc", example: "“Đóng phí giữ chỗ”, “Đặt cọc đồng phục”, “Phí nhận việc”" },
+  { title: "Thông tin tuyển dụng sai lệch", example: "Đăng lương 20 triệu nhưng thực tế chỉ trả 8 triệu." },
+  {
+    title: "Giả mạo doanh nghiệp hoặc thương hiệu",
+    example: "Mạo danh công ty, sử dụng thông tin tuyển dụng không được uỷ quyền.",
+  },
+  {
+    title: "Nội dung lừa đảo hoặc có dấu hiệu bất hợp pháp",
+    example:
+      "Tuyển dụng trá hình để huy động vốn, kinh doanh đa cấp trái phép hoặc thực hiện hành vi vi phạm pháp luật.",
+  },
+  {
+    title: "Nội dung không liên quan đến tuyển dụng",
+    example: "Quảng cáo, spam, nội dung không có nhu cầu tuyển dụng thực tế.",
+  },
+  {
+    title: "Phân biệt đối xử trong yêu cầu tuyển dụng",
+    example: "Giới hạn giới tính, độ tuổi hoặc đòi hỏi ngoại hình không liên quan đến công việc.",
+  },
 ];
 
 function Column({ title, items, good }: { title: string; items: typeof DO; good?: boolean }) {

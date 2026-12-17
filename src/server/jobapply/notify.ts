@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { formatDateTime } from "@/lib/format";
 import { STATUS_NOTICE_TEXT, STATUS_NOTIFY_STATUSES, type ApplicationStatusKey } from "@/lib/job-application";
 import { resumeHref } from "@/lib/resume-path";
 import { errorSummary } from "@/lib/utils";
@@ -21,19 +22,36 @@ const HOUR_MS = 3_600_000;
 /** Thuần (không DB): khoá mẫu và biến của từng loại email. `base` = địa chỉ gốc website, không có "/" cuối. */
 export type ApplicationNotice =
   | { kind: "received"; postingId: string; title: string }
-  | { kind: "status"; title: string; company: string; status: ApplicationStatusKey }
+  | { kind: "status"; title: string; company: string; status: ApplicationStatusKey; interviewAt?: Date | null }
+  | { kind: "interview"; title: string; company: string; interviewAt: Date }
   | { kind: "withdrawn"; postingId: string; title: string };
 
 export function applicationNoticeMessage(
   base: string,
   notice: ApplicationNotice,
 ): {
-  key: "application_received" | "application_status" | "application_withdrawn";
+  key: "application_received" | "application_status" | "application_withdrawn" | "interview_reminder";
   vars: Record<string, string>;
 } | null {
+  if (notice.kind === "interview")
+    // Chỉ giờ hẹn: địa điểm và ghi chú của doanh nghiệp chỉ hiện trong tài khoản, không đi qua email
+    return {
+      key: "interview_reminder",
+      vars: {
+        jobTitle: ONE_LINE(notice.title),
+        company: ONE_LINE(notice.company),
+        interviewAt: formatDateTime(notice.interviewAt),
+        link: `${base}${resumeHref("/app/ung-tuyen")}`,
+      },
+    };
   if (notice.kind === "status") {
-    const statusText = STATUS_NOTICE_TEXT[notice.status];
-    if (!statusText) return null;
+    const base0 = STATUS_NOTICE_TEXT[notice.status];
+    if (!base0) return null;
+    // "được mời phỏng vấn vào 09:00 · 20/12/2026" khi doanh nghiệp đã đặt giờ hẹn
+    const statusText =
+      notice.status === "INTERVIEW" && notice.interviewAt
+        ? `${base0} vào ${formatDateTime(notice.interviewAt)}`
+        : base0;
     return {
       key: "application_status",
       vars: {
@@ -92,7 +110,14 @@ export async function notifyEmployerOfApplication(postingId: string, now: Date =
  * hợp). "Đã xem" không báo (tự động). Tối đa 5 email mỗi hồ sơ mỗi ngày để doanh nghiệp bấm qua lại không làm phiền ứng viên.
  */
 export async function notifyApplicantOfStatus(
-  application: { id: string; applicantId: string; postingTitle: string; companyName: string },
+  application: {
+    id: string;
+    applicantId: string;
+    postingTitle: string;
+    companyName: string;
+    /** Giờ hẹn phỏng vấn (chỉ khi trạng thái là "Mời phỏng vấn") */
+    interviewAt?: Date | null;
+  },
   status: ApplicationStatusKey,
 ): Promise<void> {
   try {
@@ -107,9 +132,29 @@ export async function notifyApplicantOfStatus(
       title: application.postingTitle,
       company: application.companyName,
       status,
+      interviewAt: application.interviewAt ?? null,
     });
   } catch (e) {
     console.error("[jobapply] không gửi được email báo trạng thái hồ sơ:", errorSummary(e));
+  }
+}
+
+/** Nhắc ứng viên trước giờ phỏng vấn (gọi từ bước bảo trì hằng ngày; đã đánh dấu "đã nhắc" trước khi gọi). Không ném lỗi. */
+export async function notifyApplicantOfInterview(a: {
+  applicantId: string;
+  postingTitle: string;
+  companyName: string;
+  interviewAt: Date;
+}): Promise<void> {
+  try {
+    await send(a.applicantId, {
+      kind: "interview",
+      title: a.postingTitle,
+      company: a.companyName,
+      interviewAt: a.interviewAt,
+    });
+  } catch (e) {
+    console.error("[jobapply] không gửi được email nhắc phỏng vấn:", errorSummary(e));
   }
 }
 

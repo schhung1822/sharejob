@@ -77,7 +77,7 @@ describe("email báo người đăng tin tuyển dụng", () => {
 
   it("hai mẫu hợp lệ, chỉ dùng biến đã khai báo ở Admin › Mẫu tin", () => {
     const known = new Set(TEMPLATE_VARIABLES.map((v) => v.key));
-    for (const key of ["job_approved", "job_rejected"]) {
+    for (const key of ["job_approved", "job_rejected", "job_expiring"]) {
       const t = template(key);
       expect(t, key).toBeDefined();
       expect(validateTemplate(t.subject)).toBeNull();
@@ -86,6 +86,33 @@ describe("email báo người đăng tin tuyển dụng", () => {
       for (const name of used)
         expect(known.has(name) || ["siteName", "link"].includes(name), `${key}: {{${name}}}`).toBe(true);
     }
+  });
+
+  it("sắp hết hạn: link về danh sách tin qua đường quay lại sau đăng nhập, kèm hạn hiển thị theo ngày Việt Nam", () => {
+    const { key, vars } = postingNoticeMessage(BASE, {
+      kind: "expiring",
+      title: "Kế toán\ntổng hợp",
+      deadline: new Date("2026-12-20T20:00:00Z"), // 03:00 ngày 21/12/2026 giờ Việt Nam
+    });
+    expect(key).toBe("job_expiring");
+    expect(Object.keys(vars).sort()).toEqual(["deadline", "jobTitle", "link"]);
+    expect(vars.jobTitle).toBe("Kế toán tổng hợp");
+    expect(vars.deadline).toBe("21/12/2026");
+    expect(vars.link.startsWith(`${BASE}/`)).toBe(true);
+    expect(decodeURIComponent(vars.link)).toContain("/app/tin-tuyen-dung");
+  });
+
+  it("mẫu sắp hết hạn hiển thị đủ nội dung và không còn biến chưa thay", () => {
+    const { vars } = postingNoticeMessage(BASE, {
+      kind: "expiring",
+      title: "Kế toán",
+      deadline: new Date("2026-12-20T05:00:00Z"),
+    });
+    const mail = render("job_expiring", vars);
+    expect(mail.subject).toBe('Tin "Kế toán" sắp hết hạn hiển thị');
+    expect(mail.html).toContain("20/12/2026");
+    expect(mail.html).toContain("Gia hạn");
+    expect(mail.html).not.toContain("{{");
   });
 
   it("mẫu duyệt hiển thị đủ nội dung và không còn biến chưa thay", () => {

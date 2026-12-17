@@ -116,6 +116,16 @@ export const settingSchemas = {
     /** Số ngày một tin được hiển thị kể từ lúc duyệt. */
     postingDays: z.number().int().min(7).max(180).default(30),
     /**
+     * Gia hạn tin không cần duyệt lại (nội dung không đổi): chỉ hiện nút khi tin còn không quá số ngày này tới hạn...
+     */
+    extendWindowDays: z.number().int().min(1).max(30).default(7),
+    /** ...hoặc đã hết hạn không quá số ngày này (quá thì người đăng nhân bản tin để gửi duyệt lại). */
+    extendGraceDays: z.number().int().min(0).max(90).default(30),
+    /** Gửi email nhắc người đăng khi tin còn đúng chừng này ngày nữa hết hạn. 0 = không gửi. */
+    expiryNoticeDays: z.number().int().min(0).max(14).default(3),
+    /** Số việc tối đa mỗi tài khoản ứng viên lưu được (nút "Lưu việc"). */
+    savedJobsMax: z.number().int().min(1).max(500).default(100),
+    /**
      * Sau bao nhiêu ngày thì tự xoá hẳn tin đã đóng, bị từ chối hoặc hết hạn hiển thị (tính từ lúc đóng / từ chối /
      * hết hạn), cùng logo và công ty không còn tin nào. Tin chờ duyệt cũng bị xoá khi lần gửi hoặc sửa cuối đã quá số ngày này (kể cả hồ sơ ứng tuyển của tin). Tối thiểu
      * 1 ngày: Chính sách bảo mật nêu đúng số này qua {{jobs.retentionDays}} nên không có chế độ "giữ mãi".
@@ -160,7 +170,17 @@ export const settingSchemas = {
     proFeeMonthsMin: z.number().min(0).max(12).default(1.5),
     proFeeMonthsMax: z.number().min(0).max(12).default(2),
     proFeeMinMillion: z.number().min(0).default(15),
-    proPaymentNote: z.string().default("3 đợt: 40% khi ứng viên đi làm, 30% sau 30 ngày, 30% sau 60 ngày"),
+    /**
+     * Mốc thu phí và chi hoa hồng (% của phí / của hoa hồng): trang doanh nghiệp và trang cộng tác viên cùng đọc các số
+     * này qua src/lib/fee-schedule.ts nên luôn khớp nhau. Đợt cuối của mỗi gói là phần còn lại (100% trừ các đợt đầu).
+     * Không có mốc nào sau ngày thứ 60.
+     */
+    proInstallment1Pct: z.number().min(0).max(100).default(40),
+    proInstallment2Pct: z.number().min(0).max(100).default(30),
+    earlyInstallment1Pct: z.number().min(0).max(100).default(50),
+    workerInstallment1Pct: z.number().min(0).max(100).default(50),
+    technicianInstallment1Pct: z.number().min(0).max(100).default(50),
+    commissionFirstPayoutPct: z.number().min(0).max(100).default(50),
     proGuaranteeDays: z.number().int().min(0).max(60).default(60),
     activationFeeMinMillion: z.number().min(0).default(2),
     activationFeeMaxMillion: z.number().min(0).default(3),
@@ -170,11 +190,9 @@ export const settingSchemas = {
     workerFeeMinMillion: z.number().min(0).default(2),
     workerFeeMaxMillion: z.number().min(0).default(3),
     workerMinHeads: z.number().int().min(1).default(50),
-    workerPaymentNote: z.string().default("Một nửa khi người lao động đủ 30 ngày công, một nửa khi đủ 60 ngày công"),
     technicianFeeMonthsMin: z.number().min(0).max(12).default(0.5),
     technicianFeeMonthsMax: z.number().min(0).max(12).default(1),
     technicianMinHeads: z.number().int().min(1).default(5),
-    technicianPaymentNote: z.string().default("Một nửa khi đi làm, một nửa vào ngày thứ 60"),
     commissionBronze: z.number().min(0).max(100).default(35),
     commissionSilver: z.number().min(0).max(100).default(40),
     commissionGold: z.number().min(0).max(100).default(45),

@@ -7,12 +7,18 @@ export const RESUME_MAX_AGE = 15 * 60;
 
 const ALLOWED = [
   /^\/app\/tin-tuyen-dung\/moi$/,
+  // Link trong email nhắc tin sắp hết hạn (src/server/jobposting/notify.ts): danh sách tin có nút Gia hạn
+  /^\/app\/tin-tuyen-dung$/,
   /^\/app\/tao-cv(\?viec=[a-z0-9-]{1,140})?$/,
   /^\/app\/cham-cv$/,
   /^\/app\/ung-tuyen\/[a-z0-9-]{1,140}$/,
   // Link trong email giao dịch về hồ sơ ứng tuyển (notify.ts): hộp thư của một tin và trang Việc đã ứng tuyển
   /^\/app\/tin-tuyen-dung\/[a-z0-9]{10,40}\/ho-so$/,
   /^\/app\/ung-tuyen$/,
+  // Nút Lưu việc của khách: đăng nhập xong về danh sách việc đã lưu
+  /^\/app\/viec-da-luu$/,
+  // Khách bấm Lưu việc ở một tin: đăng nhập xong quay lại đúng tin đó
+  /^\/viec-lam\/[a-z0-9-]{1,140}$/,
   // Nút đăng ký ở hai trang giới thiệu doanh nghiệp và cộng tác viên
   /^\/app\/(doanh-nghiep|cong-tac-vien)$/,
   // Link trong email báo kết quả xác minh doanh nghiệp (src/server/employer/notify.ts)

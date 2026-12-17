@@ -134,6 +134,9 @@ describe("inboxStatusCounts", () => {
 describe("listInbox - danh sách hồ sơ của một tin", () => {
   const app = (patch: Record<string, unknown> = {}) => ({
     id: "a1",
+    postingId: "p1",
+    postingTitle: "Kế toán tổng hợp",
+    posting: { title: "Kế toán tổng hợp" },
     status: "SUBMITTED",
     applicantNameEnc: encryptOptional("Nguyễn Văn An"),
     cvTitle: "CV Kế toán",
@@ -292,15 +295,22 @@ describe("recordAccess - nhật ký mở xem / tải CV", () => {
 describe("setApplicationStatus", () => {
   it("ghi trạng thái, ghi chú đã mã hoá và thời điểm; điều kiện 'chưa rút' nằm ngay trong câu cập nhật", async () => {
     mocks.appUpdateMany.mockResolvedValue({ count: 1 });
-    await setApplicationStatus("a1", "INTERVIEW", "enc-note", NOW);
+    await setApplicationStatus("a1", "INTERVIEW", "enc-note", undefined, NOW);
     expect(mocks.appUpdateMany).toHaveBeenCalledWith({
       where: { id: "a1", status: { not: "WITHDRAWN" } },
-      data: { status: "INTERVIEW", statusNoteEnc: "enc-note", statusAt: NOW },
+      data: {
+        status: "INTERVIEW",
+        statusNoteEnc: "enc-note",
+        statusAt: NOW,
+        interviewAt: null,
+        interviewPlaceEnc: null,
+        interviewRemindedAt: null,
+      },
     });
   });
 
   it("ứng viên rút hồ sơ giữa chừng (không dòng nào được cập nhật): báo lỗi, không ghi đè 'Đã rút'", async () => {
     mocks.appUpdateMany.mockResolvedValue({ count: 0 });
-    await expect(setApplicationStatus("a1", "HIRED", null, NOW)).rejects.toThrow("rút hồ sơ");
+    await expect(setApplicationStatus("a1", "HIRED", null, undefined, NOW)).rejects.toThrow("rút hồ sơ");
   });
 });

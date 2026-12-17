@@ -80,6 +80,8 @@ export async function scheduleErase(
       data: { status: "REVOKED", statusChangedBy: "system", statusReason: "Tài khoản bị xoá", statusChangedAt: now },
     }),
     db.jobInterest.deleteMany({ where: { userId } }),
+    // Việc đã lưu xoá ngay cùng tài khoản (Chính sách bảo mật mục 7)
+    db.savedJob.deleteMany({ where: { userId } }),
     db.employer.updateMany({
       where: { ownerId: userId },
       data: { idNumberEnc: null, idHash: null, idSubmittedAt: null, idCheckedAt: null, idExpiresAt: null },

@@ -48,6 +48,7 @@ const h = vi.hoisted(() => {
     },
     consentRecord: { create: track("consentRecord.create", {}) },
     collaboratorIdentity: { deleteMany: track("collaboratorIdentity.deleteMany", { count: 1 }) },
+    savedJob: { deleteMany: track("savedJob.deleteMany", { count: 2 }) },
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(h.db)),
   };
   return { state, db, order, audit: vi.fn(async () => undefined) };
@@ -125,6 +126,8 @@ describe("resetCandidateRoles", () => {
     const r = await resetCandidateRoles({ userId: "u1", method: "EMAIL" });
     expect(r).toMatchObject({ ok: true, data: { removed: ["CANDIDATE"] } });
     expect(h.db.userRole.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
+    // việc đã lưu chỉ dùng ở khu ứng viên: gỡ vai trò thì xoá luôn
+    expect(h.db.savedJob.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
     // khoá hàng người dùng và bỏ khu đang dùng trước khi đếm điều kiện
     expect(h.db.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { activeRole: null } });
     expect(h.order.indexOf("user.update")).toBeLessThan(h.order.indexOf("userRole.deleteMany"));

@@ -18,6 +18,7 @@ import {
 import { requireUser } from "@/server/auth/session";
 import { getInboxPosting, inboxStatusCounts, listInbox } from "@/server/jobapply/employer";
 import { getSetting } from "@/server/settings";
+import { interviewView } from "@/lib/interview";
 import { Inbox, type InboxRow } from "./inbox";
 
 export const metadata = { title: "Hồ sơ ứng tuyển" };
@@ -51,6 +52,7 @@ export default async function PostingApplicationsPage({
     cvTitle: a.cvTitle,
     message: a.message ?? "",
     statusNote: a.statusNote ?? "",
+    ...interviewView(a.interviewAt, a.interviewPlace),
     submittedAt: formatDateTime(a.createdAt),
     statusAt: formatDateTime(a.statusAt),
     viewedAt: a.viewedAt ? formatDateTime(a.viewedAt) : null,

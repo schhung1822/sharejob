@@ -89,6 +89,9 @@ export type OwnApplication = {
   message: string | null;
   /** Ghi chú của doanh nghiệp về trạng thái */
   statusNote: string | null;
+  /** Lịch phỏng vấn do doanh nghiệp đặt (chỉ khi đang "Mời phỏng vấn") */
+  interviewAt: Date | null;
+  interviewPlace: string | null;
   createdAt: Date;
   statusAt: Date;
   /** Còn bản PDF đã gửi để xem (hồ sơ đã rút thì không còn) */
@@ -114,6 +117,8 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
       companyName: true,
       messageEnc: true,
       statusNoteEnc: true,
+      interviewAt: true,
+      interviewPlaceEnc: true,
       createdAt: true,
       statusAt: true,
       file: { select: { applicationId: true } },
@@ -136,6 +141,8 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
     cvTitle: r.cvTitle,
     message: decryptOptional(r.messageEnc),
     statusNote: decryptOptional(r.statusNoteEnc),
+    interviewAt: r.interviewAt,
+    interviewPlace: decryptOptional(r.interviewPlaceEnc),
     createdAt: r.createdAt,
     statusAt: r.statusAt,
     hasFile: r.file !== null,
@@ -236,6 +243,9 @@ export async function saveApplication(input: {
           applicantNameEnc: input.applicantNameEnc,
           status: "SUBMITTED" as const,
           statusNoteEnc: null,
+          interviewAt: null,
+          interviewPlaceEnc: null,
+          interviewRemindedAt: null,
           statusAt: now,
           viewedAt: null,
           consentAt: now,
@@ -300,6 +310,9 @@ export async function withdrawApplication(
         messageEnc: null,
         applicantNameEnc: null,
         statusNoteEnc: null,
+        interviewAt: null,
+        interviewPlaceEnc: null,
+        interviewRemindedAt: null,
         viewedAt: null,
       },
     });

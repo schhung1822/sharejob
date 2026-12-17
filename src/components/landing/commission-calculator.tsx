@@ -7,6 +7,7 @@ import Counter from "@/components/reactbits/counter";
 import ElasticSlider from "@/components/reactbits/elastic-slider";
 import SpotlightCard from "@/components/reactbits/spotlight-card";
 import { Badge } from "@/components/ui/badge";
+import { salaryForFee } from "@/lib/fee-schedule";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FloatingChip } from "./effects";
@@ -22,13 +23,22 @@ const AVATAR = "/brand/avatars/marketing.webp";
  * Admin › Cài đặt › Phí và hoa hồng. Tính ngay trên trình duyệt, không gửi gì về máy chủ.
  * Dùng SpotlightCard, Counter và ElasticSlider của React Bits.
  */
-export function CommissionCalculator({ ranks }: { ranks: ReadonlyArray<{ name: string; rate: number }> }) {
+export function CommissionCalculator({
+  ranks,
+  salary,
+}: {
+  ranks: ReadonlyArray<{ name: string; rate: number }>;
+  /** Công thức phí gói chuyên viên, quản lý: để nói phí đang chọn ứng với lương khoảng bao nhiêu */
+  salary?: { monthsMin: number; monthsMax: number; minFeeMillion: number };
+}) {
   const [fee, setFee] = React.useState(30);
   // Mở đầu ở hạng thấp nhất: đó là mức người mới thật sự nhận
   const [picked, setPicked] = React.useState(ranks[0]!.name);
   const rank = ranks.find((r) => r.name === picked) ?? ranks[0]!;
   const top = ranks[ranks.length - 1]!;
   const amount = Math.round(fee * rank.rate) / 100;
+  const salaryMillion =
+    salary && fee >= salary.minFeeMillion ? salaryForFee(fee, salary.monthsMin, salary.monthsMax) : null;
 
   return (
     <figure className="relative flex flex-col gap-2 sm:px-3 sm:pt-10">
@@ -71,7 +81,7 @@ export function CommissionCalculator({ ranks }: { ranks: ReadonlyArray<{ name: s
               />
               <span className="text-xs text-muted-foreground">
                 {formatNumber(rank.rate, 1)}% của {formatNumber(fee)} triệu phí dịch vụ
-                <span className="block">Trả làm hai đợt · trước thuế · chương trình chưa mở</span>
+                <span className="block">Chi theo mốc doanh nghiệp đã trả · trước thuế · chương trình chưa mở</span>
               </span>
             </output>
           </div>
@@ -117,6 +127,12 @@ export function CommissionCalculator({ ranks }: { ranks: ReadonlyArray<{ name: s
                   {formatNumber(fee)} triệu
                 </span>
               </p>
+              {salaryMillion ? (
+                <p className="tabular text-xs text-muted-foreground">
+                  Với chuyên viên, quản lý: phí {formatNumber(fee)} triệu ứng với lương khoảng{" "}
+                  {formatNumber(salaryMillion)} triệu/tháng.
+                </p>
+              ) : null}
               <ElasticSlider
                 value={fee}
                 startingValue={FEE_MIN}

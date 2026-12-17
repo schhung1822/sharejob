@@ -15,8 +15,6 @@ const STAGES = {
 type Applicant = {
   role: string;
   meta: string;
-  /** Số tiêu chí khớp trên 4 */
-  match: number;
   stage: keyof typeof STAGES;
   /** Nhân vật 3D đã tách nền, trong public/brand/avatars */
   avatar: string;
@@ -30,7 +28,6 @@ const APPLICANTS: readonly Applicant[] = [
   {
     role: "Kỹ sư Backend",
     meta: "TP. Hồ Chí Minh · 6 năm",
-    match: 4,
     stage: "interview",
     avatar: "/brand/avatars/ky-su.webp",
     place: "xl:top-[14%] xl:left-0",
@@ -39,7 +36,6 @@ const APPLICANTS: readonly Applicant[] = [
   {
     role: "Kế toán tổng hợp",
     meta: "Hà Nội · 5 năm",
-    match: 3,
     stage: "review",
     avatar: "/brand/avatars/ke-toan.webp",
     place: "xl:bottom-[18%] xl:left-8",
@@ -48,7 +44,6 @@ const APPLICANTS: readonly Applicant[] = [
   {
     role: "Chuyên viên Marketing",
     meta: "Đà Nẵng · 4 năm",
-    match: 4,
     stage: "hired",
     avatar: "/brand/avatars/marketing.webp",
     place: "xl:top-[20%] xl:right-0",
@@ -57,7 +52,6 @@ const APPLICANTS: readonly Applicant[] = [
   {
     role: "Nhân viên kinh doanh",
     meta: "Bình Dương · 2 năm",
-    match: 2,
     stage: "new",
     avatar: "/brand/avatars/kinh-doanh.webp",
     place: "xl:right-8 xl:bottom-[12%]",
@@ -65,7 +59,10 @@ const APPLICANTS: readonly Applicant[] = [
   },
 ];
 
-/** Thẻ ngang nhỏ: avatar tròn, vị trí, nơi làm, trạng thái; vạch dưới đáy là mức khớp tiêu chí. */
+/**
+ * Thẻ ngang nhỏ: avatar tròn, vị trí, nơi làm, trạng thái. Cố ý KHÔNG có điểm "khớp x/4 tiêu chí": chưa có tính năng
+ * chấm mức khớp hồ sơ nào và chưa định nghĩa tiêu chí nào, hình minh hoạ không được hứa điều chưa có.
+ */
 function ApplicantCard({ a, index }: { a: Applicant; index: number }) {
   const stage = STAGES[a.stage];
   return (
@@ -92,7 +89,7 @@ function ApplicantCard({ a, index }: { a: Applicant; index: number }) {
               <div className="flex min-w-0 flex-1 flex-col">
                 <h3 className="truncate text-sm leading-tight font-bold">{a.role}</h3>
                 <p className="truncate text-xs text-muted-foreground">{a.meta}</p>
-                <p className="mt-1.5 flex items-center justify-between gap-2">
+                <p className="mt-1.5 flex items-center">
                   <span
                     className={cn(
                       "flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap",
@@ -102,15 +99,9 @@ function ApplicantCard({ a, index }: { a: Applicant; index: number }) {
                     <Icon icon={stage.icon} size={12} />
                     {stage.label}
                   </span>
-                  <span className="tabular text-[11px] font-semibold text-muted-foreground">
-                    {a.match}/4<span className="sr-only"> tiêu chí khớp</span>
-                  </span>
                 </p>
               </div>
             </div>
-            <span aria-hidden className="block h-[3px] bg-muted">
-              <span className="bg-brand-gradient block h-full rounded-r-full" style={{ width: `${a.match * 25}%` }} />
-            </span>
           </SpotlightCard>
         </div>
       </div>

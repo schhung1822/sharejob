@@ -11,7 +11,8 @@ import { getPublishedDoc, recordConsent } from "@/server/legal";
 import { getJobCatalog } from "@/server/jobboard";
 import { getSetting } from "@/server/settings";
 import { readLogoChange } from "./logo";
-import { closePosting, deletePosting, savePosting } from "./repo";
+import { extendPostingCheck } from "@/lib/posting-lifecycle";
+import { closePosting, deletePosting, extendPosting, getOwnPosting, readOwnLogo, savePosting } from "./repo";
 
 /** Thao tác của người đăng tin trên tin của chính họ. */
 
@@ -53,7 +54,13 @@ export async function saveJobPostingAction(fd: FormData) {
     if (!value.provinceSlugs.every((s) => catalog.provinces.some((p) => p.slug === s)))
       throw new ActionError("Nơi làm việc không còn trong danh mục.", { provinceSlugs: "Chọn lại nơi làm việc." });
     // Chuẩn hoá logo trước khi lưu: logo lỗi thì không lưu dở tin
-    const logo = await readLogoChange(fd);
+    let logo = await readLogoChange(fd);
+    // Nhân bản tin: tin mới mang theo logo của tin gốc (của chính người này) trừ khi họ chọn logo khác hoặc bỏ logo
+    const copyLogoFrom = fd.get("copyLogoFrom");
+    if (!id && logo.kind === "keep" && typeof copyLogoFrom === "string" && copyLogoFrom) {
+      const data = await readOwnLogo(viewer.id, idSchema.parse(copyLogoFrom));
+      if (data) logo = { kind: "set", data };
+    }
     const saved = await savePosting(viewer.id, value, id, cfg.maxPendingPerUser, logo);
     // Bằng chứng đồng ý công khai (giữ lại cả khi tin bị sửa hay xoá), gắn phiên bản Chính sách bảo mật lúc đó
     await recordConsent(viewer.id, "JOB_POSTING_PUBLIC", true, await getPublishedDoc("PRIVACY"), undefined, saved.id);
@@ -79,6 +86,37 @@ export async function closeJobPostingAction(id: string) {
     await audit({ actorId: viewer.id, action: "jobposting.close", targetType: "jobPosting", targetId: postingId });
     revalidatePath("/app/tin-tuyen-dung");
   }, "Đã đóng tin.");
+}
+
+/**
+ * Gia hạn tin đang hiển thị (hoặc vừa hết hạn) thêm `jobs.postingDays` ngày, không cần duyệt lại vì nội dung không đổi.
+ * Chỉ chủ tin, doanh nghiệp đã xác minh, trong cửa sổ `extendWindowDays` / `extendGraceDays` (xem posting-lifecycle).
+ */
+export async function extendJobPostingAction(id: string) {
+  return runAction(async () => {
+    const viewer = await assertUser();
+    const postingId = idSchema.parse(id);
+    const cfg = await getSetting("jobs");
+    const posting = await getOwnPosting(viewer.id, postingId);
+    if (!posting) throw new ActionError("Không tìm thấy tin này.");
+    const check = extendPostingCheck(
+      { status: posting.status, deadline: posting.deadline, employerVerified: posting.employer.verifiedAt !== null },
+      new Date(),
+      cfg,
+    );
+    if (!check.ok) throw new ActionError(check.reason);
+    // posting.deadline chắc chắn khác null khi check.ok
+    await extendPosting(viewer.id, postingId, posting.deadline as Date, check.newDeadline);
+    await audit({
+      actorId: viewer.id,
+      action: "jobposting.extend",
+      targetType: "jobPosting",
+      targetId: postingId,
+      meta: { to: check.newDeadline.toISOString() },
+    });
+    revalidatePath("/app/tin-tuyen-dung");
+    return { deadline: check.newDeadline.toISOString() };
+  }, "Đã gia hạn tin.");
 }
 
 export async function deleteJobPostingAction(id: string) {

@@ -83,13 +83,87 @@ export type Partner = {
   name: string;
   logo: string;
   /** logo chữ trắng: đặt trên nền tối */ dark?: boolean;
+  /** Website của đối tác (https). Chưa có thì logo không có liên kết. */
+  url?: string;
+  /** Nhãn ngắn thể hiện nhóm vai trò, hiện thành chip trên thẻ. */
+  tag?: string;
+  /** Đối tác là ai - chép lại từ chính website của họ, không tự thêm. */
+  about?: string;
+  /** Đối tác làm gì trong sharejob.vn. Chưa có thông tin chính thức thì để trống, trang không hiện dòng này. */
+  role?: string;
 };
 
 export const PARTNERS: Partner[] = [
-  { slug: "nextgency", name: "Nextgency", logo: "/brand/partners/nextgency.png" },
-  { slug: "noti-vn", name: "noti.vn", logo: "/brand/partners/noti-vn.png", dark: true },
-  { slug: "soict", name: "SOICT - Đại học Bách khoa Hà Nội", logo: "/brand/partners/soict.png" },
-  { slug: "dx-academy", name: "DX Academy", logo: "/brand/partners/dx-academy.png" },
-  { slug: "iconnex", name: "iConneX", logo: "/brand/partners/iconnex.png" },
-  { slug: "kidemy", name: "Kidemy", logo: "/brand/partners/kidemy.png" },
+  {
+    slug: "iconnex",
+    name: "iConneX",
+    logo: "/brand/partners/iconnex.png",
+    url: "https://iconnex.vn",
+    tag: "Thiết lập mô hình",
+    about: "Hệ sinh thái Chiến lược - Truyền thông - Triển khai, nơi doanh nghiệp và nhân tài kết nối.",
+    role: "Thiết lập mô hình hoạt động của sharejob.vn; các tin tuyển dụng đầu tiên trên sharejob.vn được nhập từ iconnex.vn.",
+  },
+  {
+    slug: "noti-vn",
+    name: "noti.vn",
+    logo: "/brand/partners/noti-vn.png",
+    dark: true,
+    url: "https://noti.vn",
+    tag: "Khởi tạo và tư vấn",
+    about: "Xây dựng AI cho vận hành doanh nghiệp.",
+    role: "Đơn vị khởi tạo dự án (sharejob.vn phát triển từ nền tảng tạo CV bằng AI AI-CV by noti.vn), đồng thời tư vấn hướng phát triển cho sharejob.vn.",
+  },
+  {
+    slug: "nextgency",
+    name: "Nextgency",
+    logo: "/brand/partners/nextgency.png",
+    url: "https://www.nextgency.vn",
+    tag: "Phát triển nền tảng",
+    about:
+      "Agency digital marketing: thiết kế website, quảng cáo Google, Facebook, TikTok và giải pháp marketing tổng thể cho doanh nghiệp.",
+    role: "Đơn vị phát triển và hoàn thiện nền tảng sharejob.vn.",
+  },
+  {
+    slug: "soict",
+    name: "SOICT - Đại học Bách khoa Hà Nội",
+    logo: "/brand/partners/soict.png",
+    url: "https://soict.hust.edu.vn",
+    tag: "Nguồn ứng viên",
+    about: "Trường Công nghệ Thông tin và Truyền thông, Đại học Bách khoa Hà Nội.",
+    role: "Cung cấp nguồn ứng viên đầu vào hằng năm, giúp kết nối sinh viên, người đi làm và doanh nghiệp.",
+  },
+  {
+    slug: "dx-academy",
+    name: "DX Academy",
+    logo: "/brand/partners/dx-academy.png",
+    tag: "Nguồn ứng viên",
+    role: "Cung cấp nguồn ứng viên đầu vào hằng năm, giúp kết nối sinh viên, người đi làm và doanh nghiệp.",
+  },
 ];
+
+/** Thứ tự đối tác ở chân trang (trang Giới thiệu theo thứ tự trong PARTNERS). Slug không có trong danh sách xếp cuối. */
+const FOOTER_ORDER = ["iconnex", "nextgency", "noti-vn", "soict", "dx-academy"];
+
+export function footerPartners(): Partner[] {
+  const rank = (p: Partner) => {
+    const i = FOOTER_ORDER.indexOf(p.slug);
+    return i < 0 ? FOOTER_ORDER.length : i;
+  };
+  return [...PARTNERS].sort((a, b) => rank(a) - rank(b));
+}
+
+/** Chữ thay thế của logo đối tác (dùng chung trang Giới thiệu và chân trang). */
+export function partnerAlt(p: Pick<Partner, "name">): string {
+  return `Logo ${p.name}`;
+}
+
+/** Tên miền hiển thị cạnh liên kết, vd "noti.vn". Trả null nếu đối tác chưa có website. */
+export function partnerHost(p: Pick<Partner, "url">): string | null {
+  if (!p.url) return null;
+  return new URL(p.url).host.replace(/^www\./, "");
+}
+
+/** Nhãn đọc cho liên kết bao quanh logo. */
+export function partnerLinkLabel(p: Pick<Partner, "name">): string {
+  return `Mở website của ${p.name} (tab mới)`;
+}

@@ -5,6 +5,8 @@ import { PublicFooter } from "@/components/public-footer";
 import { PublicHeader } from "@/components/public-header";
 import { getSetting } from "@/server/settings";
 import { getAuthState } from "@/server/auth/session";
+import { SavedJobsProvider } from "@/components/jobs/saved-jobs";
+import { loadSavedJobsState } from "@/server/savedjob/state";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   const [company, site, jobs, partner, map, st] = await Promise.all([
@@ -16,7 +18,8 @@ export default async function PublicLayout({ children }: { children: React.React
     getAuthState(),
   ]);
   const loggedIn = st.state === "user";
-  return (
+  const saved = await loadSavedJobsState(st);
+  const content = (
     <div className="app-bg flex min-h-svh flex-col">
       <PublicHeader
         siteName={site.name}
@@ -43,5 +46,13 @@ export default async function PublicLayout({ children }: { children: React.React
       <CookieBanner />
       <AnimatedContent />
     </div>
+  );
+  // Nút Lưu việc chỉ hiện khi có provider (xem saved-jobs.tsx)
+  return saved.enabled ? (
+    <SavedJobsProvider initialIds={saved.ids} signedIn={saved.signedIn}>
+      {content}
+    </SavedJobsProvider>
+  ) : (
+    content
   );
 }

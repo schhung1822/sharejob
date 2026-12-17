@@ -36,7 +36,9 @@ for (let i = 0; i < white.data.length; i += 4) {
   if (Math.min(white.data[i], white.data[i + 1], white.data[i + 2]) > 235) white.data[i + 3] = 0;
   white.data[i] = white.data[i + 1] = white.data[i + 2] = 255;
 }
-await sharp(white.data, { raw: white.info }).png({ compressionLevel: 9 }).toFile("public/brand/sharejob-logo-white.png");
+await sharp(white.data, { raw: white.info })
+  .png({ compressionLevel: 9 })
+  .toFile("public/brand/sharejob-logo-white.png");
 
 const square = (size, pad, background) =>
   sharp(mark)
@@ -64,7 +66,7 @@ const EMPLOYERS = [
   // Lưu ý: hai file gốc bị đặt tên chéo nhau - dxacodemy.webp là logo iConneX, iconnex.webp là logo DX Academy
   { slug: "iconnex", file: "dxacodemy.webp" },
   { slug: "dx-academy", file: "iconnex.webp" },
-  { slug: "kidemy", file: "kidemy.webp", markWidth: 0.96 },
+  { slug: "kidemy", file: "kidemy.webp", markWidth: 0.96, notPartner: true },
   { slug: "noti-vn", file: "noti.webp", markWidth: 1 },
   { slug: "soict", file: "soict.webp" },
   { slug: "nextgency", file: "nextgency.png", markWidth: 1.04 },
@@ -89,6 +91,7 @@ for (const e of EMPLOYERS) {
 // Logo đầy đủ (không cắt) cho mục "Đối tác của dự án" - khớp PARTNERS trong src/lib/handbook.ts
 mkdirSync("public/brand/partners", { recursive: true });
 for (const e of EMPLOYERS) {
+  if (e.notPartner) continue; // Kidemy chỉ là công ty minh hoạ, không phải đối tác
   await sharp(await cleaned(`public/logo/${e.file}`))
     .resize({ height: 160, width: 520, fit: "inside" })
     .png({ compressionLevel: 9 })

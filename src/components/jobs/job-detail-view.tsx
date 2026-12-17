@@ -21,8 +21,10 @@ import { Icon, type IconType } from "@/components/icon";
 import { Panel } from "@/components/page";
 import { ApplyButton } from "@/components/jobs/apply-button";
 import { CompanyAvatar, JobCard, SampleDataNotice } from "@/components/jobs/job-card";
+import { ReportJobDialog } from "@/components/jobs/report-job";
+import { SaveJobButton } from "@/components/jobs/saved-jobs";
 import { RichBlocks } from "@/components/jobs/rich-blocks";
-import { formatDate, formatNumber, formatRelative, formatSalaryRange } from "@/lib/format";
+import { formatDate, formatNumber, formatSalaryRange } from "@/lib/format";
 import {
   JOB_LEVEL_LABELS,
   JOB_TYPE_LABELS,
@@ -33,7 +35,18 @@ import {
   type JobSummary,
 } from "@/lib/jobboard";
 
-function KeyFact({ icon, label, value }: { icon: IconType; label: string; value: React.ReactNode }) {
+function KeyFact({
+  icon,
+  label,
+  value,
+  note,
+}: {
+  icon: IconType;
+  label: string;
+  value: React.ReactNode;
+  /** Dòng giải thích nhỏ dưới giá trị (vd mức lương thoả thuận) */
+  note?: string;
+}) {
   return (
     <div className="relative flex min-h-10 min-w-0 flex-col justify-center pl-13">
       <dt className="text-xs text-muted-foreground">
@@ -46,6 +59,7 @@ function KeyFact({ icon, label, value }: { icon: IconType; label: string; value:
         {label}
       </dt>
       <dd className="truncate text-[15px] font-semibold">{value}</dd>
+      {note ? <dd className="text-xs text-muted-foreground">{note}</dd> : null}
     </div>
   );
 }
@@ -65,9 +79,6 @@ function HowToApply({
   applyHref: string | null;
 }) {
   const company = job.company.name;
-  const reportHref = reportEmail
-    ? `mailto:${reportEmail}?subject=${encodeURIComponent(`Báo cáo tin tuyển dụng: ${job.slug}`)}`
-    : null;
   return (
     <section>
       <Panel
@@ -93,12 +104,10 @@ function HowToApply({
             <span>
               Bạn không phải trả bất kỳ khoản phí nào để ứng tuyển. Nếu bị yêu cầu đặt cọc hay đóng tiền, đừng chuyển.
               Tin đã được duyệt nội dung, nhưng bạn vẫn nên tự kiểm tra công ty trước khi gửi hồ sơ.
-              {reportHref ? (
+              {reportEmail ? (
                 <>
                   {" "}
-                  <a href={reportHref} className="font-medium text-primary hover:underline">
-                    Báo cáo tin này
-                  </a>
+                  <ReportJobDialog slug={job.slug} title={job.title} email={reportEmail} variant="link" />
                 </>
               ) : null}
             </span>
@@ -128,7 +137,11 @@ export function JobDetailView({
   const expired = new Date(job.deadline).getTime() < Date.now();
   const applyHref = applyOnline && !expired && !sample ? resumeHref(`/app/ung-tuyen/${job.slug}`) : null;
 
+  const negotiable = job.salaryMin === null && job.salaryMax === null;
+  const salaryNote = negotiable ? "Trao đổi trực tiếp với nhà tuyển dụng" : "Triệu đồng/tháng";
+
   const info: Array<[string, React.ReactNode]> = [
+    ["Mức lương", formatSalaryRange(job.salaryMin, job.salaryMax)],
     ["Cấp bậc", JOB_LEVEL_LABELS[job.level]],
     ["Hình thức", JOB_TYPE_LABELS[job.type]],
     ...(job.headcount > 0
@@ -197,12 +210,17 @@ export function JobDetailView({
               >
                 {job.company.name}
               </Link>{" "}
-              · Đăng {formatRelative(job.postedAt)}
+              · Đăng ngày {formatDate(job.postedAt)}
             </p>
           </div>
         </div>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KeyFact icon={Money03Icon} label="Mức lương" value={formatSalaryRange(job.salaryMin, job.salaryMax)} />
+          <KeyFact
+            icon={Money03Icon}
+            label="Mức lương"
+            value={formatSalaryRange(job.salaryMin, job.salaryMax)}
+            note={salaryNote}
+          />
           <KeyFact icon={Location01Icon} label="Nơi làm việc" value={jobLocationLabel(job.provinces)} />
           <KeyFact icon={Briefcase01Icon} label="Kinh nghiệm" value={experienceLabel(job.experienceYears)} />
           <KeyFact
@@ -238,6 +256,7 @@ export function JobDetailView({
               <Icon icon={SparklesIcon} /> Tạo CV theo việc này
             </a>
           </Button>
+          <SaveJobButton jobId={job.id} slug={job.slug} title={job.title} variant="full" />
         </div>
       </header>
 
@@ -303,6 +322,11 @@ export function JobDetailView({
               ))}
             </dl>
           </Panel>
+          {sample || !reportEmail ? null : (
+            <Panel title="Tin này có vấn đề?" description="Thu phí, thông tin sai lệch, giả mạo hay dấu hiệu lừa đảo.">
+              <ReportJobDialog slug={job.slug} title={job.title} email={reportEmail} />
+            </Panel>
+          )}
           <Panel title="Về công ty">
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-3">

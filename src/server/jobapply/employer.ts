@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { ActionError } from "@/lib/action";
 import { db } from "@/lib/db";
 import { decryptOptional } from "@/lib/crypto";
@@ -90,12 +91,18 @@ export async function inboxStatusCounts(postingId: string): Promise<Record<Appli
 
 export type InboxItem = {
   id: string;
+  /** Tin mà hồ sơ này nộp vào (cần cho hộp thư tổng hợp nhiều tin) */
+  postingId: string;
+  postingTitle: string;
   status: ApplicationStatusKey;
   /** Họ tên ghi trên CV; null khi hồ sơ cũ chưa lưu hoặc đã rút */
   applicantName: string | null;
   cvTitle: string;
   message: string | null;
   statusNote: string | null;
+  /** Lịch phỏng vấn (chỉ có khi trạng thái là "Mời phỏng vấn") */
+  interviewAt: Date | null;
+  interviewPlace: string | null;
   createdAt: Date;
   statusAt: Date;
   viewedAt: Date | null;
@@ -106,18 +113,85 @@ export type InboxItem = {
 const INBOX_PAGE = 200;
 
 /** Hồ sơ của một tin, mới nhất trước. Hồ sơ đã rút chỉ còn dòng trạng thái (không tên, không CV). */
-export async function listInbox(postingId: string, status: ApplicationStatusKey | null): Promise<InboxItem[]> {
+export function listInbox(postingId: string, status: ApplicationStatusKey | null): Promise<InboxItem[]> {
+  return readInbox({ postingId, ...(status ? { status } : {}) });
+}
+
+/**
+ * Hồ sơ của MỌI tin thuộc người này mà doanh nghiệp đã được xác minh (hộp thư tổng hợp), mới nhất trước. Lọc theo tin
+ * và trạng thái là tuỳ chọn. Tin của doanh nghiệp chưa xác minh không vào đây: người đăng chưa xem được hồ sơ của chúng.
+ */
+export function listInboxAll(
+  ownerId: string,
+  opts: { status: ApplicationStatusKey | null; postingId: string | null },
+): Promise<InboxItem[]> {
+  return readInbox({
+    ...(opts.postingId ? { postingId: opts.postingId } : {}),
+    ...(opts.status ? { status: opts.status } : {}),
+    posting: { employer: { ownerId, verifiedAt: { not: null } } },
+  });
+}
+
+/** Số hồ sơ theo từng trạng thái trên mọi tin đã xác minh của người này (hoặc một tin trong số đó). */
+export async function inboxStatusCountsAll(
+  ownerId: string,
+  postingId: string | null,
+): Promise<Record<ApplicationStatusKey, number>> {
+  const rows = await db.jobApplication.groupBy({
+    by: ["status"],
+    where: {
+      applicant: ACTIVE_APPLICANT,
+      ...(postingId ? { postingId } : {}),
+      posting: { employer: { ownerId, verifiedAt: { not: null } } },
+    },
+    _count: { _all: true },
+  });
+  const out = Object.fromEntries(APPLICATION_STATUSES.map((s) => [s, 0])) as Record<ApplicationStatusKey, number>;
+  for (const r of rows) out[r.status] = r._count._all;
+  return out;
+}
+
+/** Số hồ sơ còn hiệu lực đang bị giữ vì doanh nghiệp của tin chưa được xác minh (chỉ để báo, không đọc nội dung). */
+export function lockedApplicationCount(ownerId: string): Promise<number> {
+  return db.jobApplication.count({
+    where: {
+      status: { not: "WITHDRAWN" },
+      applicant: ACTIVE_APPLICANT,
+      posting: { employer: { ownerId, verifiedAt: null } },
+    },
+  });
+}
+
+/** Tin của người này có hồ sơ (kể cả đã rút), để lọc ở hộp thư tổng hợp; mới nhất trước. */
+export async function postingsWithApplications(ownerId: string): Promise<Array<{ id: string; title: string }>> {
+  return db.jobPosting.findMany({
+    where: {
+      employer: { ownerId, verifiedAt: { not: null } },
+      applications: { some: { applicant: ACTIVE_APPLICANT } },
+    },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, title: true },
+    take: 100,
+  });
+}
+
+async function readInbox(where: Prisma.JobApplicationWhereInput): Promise<InboxItem[]> {
   const rows = await db.jobApplication.findMany({
-    where: { postingId, applicant: ACTIVE_APPLICANT, ...(status ? { status } : {}) },
+    where: { ...where, applicant: ACTIVE_APPLICANT },
     orderBy: { createdAt: "desc" },
     take: INBOX_PAGE,
     select: {
       id: true,
+      postingId: true,
+      postingTitle: true,
+      posting: { select: { title: true } },
       status: true,
       applicantNameEnc: true,
       cvTitle: true,
       messageEnc: true,
       statusNoteEnc: true,
+      interviewAt: true,
+      interviewPlaceEnc: true,
       createdAt: true,
       statusAt: true,
       viewedAt: true,
@@ -133,11 +207,15 @@ export async function listInbox(postingId: string, status: ApplicationStatusKey 
     counts.find((c) => c.applicationId === id && c.kind === kind)?._count._all ?? 0;
   return rows.map((r) => ({
     id: r.id,
+    postingId: r.postingId,
+    postingTitle: r.postingTitle || r.posting.title,
     status: r.status,
     applicantName: decryptOptional(r.applicantNameEnc),
     cvTitle: r.cvTitle,
     message: decryptOptional(r.messageEnc),
     statusNote: decryptOptional(r.statusNoteEnc),
+    interviewAt: r.interviewAt,
+    interviewPlace: decryptOptional(r.interviewPlaceEnc),
     createdAt: r.createdAt,
     statusAt: r.statusAt,
     viewedAt: r.viewedAt,
@@ -155,6 +233,8 @@ export function getApplicationForEmployer(id: string) {
       applicantId: true,
       status: true,
       statusNoteEnc: true,
+      interviewAt: true,
+      interviewPlaceEnc: true,
       postingTitle: true,
       companyName: true,
       applicant: { select: { status: true } },
@@ -212,11 +292,20 @@ export async function setApplicationStatus(
   id: string,
   status: ApplicationStatusKey,
   statusNoteEnc: string | null,
+  interview: { at: Date | null; placeEnc: string | null } = { at: null, placeEnc: null },
   now: Date = new Date(),
 ): Promise<void> {
   const res = await db.jobApplication.updateMany({
     where: { id, status: { not: "WITHDRAWN" } },
-    data: { status, statusNoteEnc, statusAt: now },
+    // Đổi lịch (hoặc bỏ lịch) thì đặt lại dấu "đã nhắc" để giờ hẹn mới được nhắc
+    data: {
+      status,
+      statusNoteEnc,
+      statusAt: now,
+      interviewAt: interview.at,
+      interviewPlaceEnc: interview.placeEnc,
+      interviewRemindedAt: null,
+    },
   });
   if (!res.count) throw new ActionError("Ứng viên đã rút hồ sơ này nên bạn không cập nhật được.");
 }

@@ -12,8 +12,10 @@ import { Badge } from "@/components/ui/badge";
 import { Icon, type IconType } from "@/components/icon";
 import { companyGlyph } from "./company-mark";
 import { NavLink } from "@/components/nav-link";
-import { formatRelative, formatSalaryRange } from "@/lib/format";
+import { formatDate, formatPostedAgo, formatSalaryRange } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { isSavableJobId } from "@/lib/saved-jobs";
+import { SaveJobButton } from "./saved-jobs";
 import { experienceLabel, jobHref, jobLocationLabel, type JobSummary } from "@/lib/jobboard";
 
 /** Nhiều kiểu ô chữ cái (màu nhạt, màu đặc, viền; vuông bo và tròn) để danh sách công ty chưa có logo đỡ đơn điệu. */
@@ -129,8 +131,14 @@ export function JobCard({ job, className }: { job: JobSummary; className?: strin
       )}
     >
       <CompanyAvatar name={job.company.name} logo={job.company.logo} mark={job.company.mark} size={56} />
+      <SaveJobButton
+        jobId={job.id}
+        slug={job.slug}
+        title={job.title}
+        className="absolute top-2.5 right-2.5 max-md:top-1.5 max-md:right-1.5"
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex flex-col gap-0.5">
+        <div className={cn("flex flex-col gap-0.5", isSavableJobId(job.id) && "pr-10 max-md:pr-11")}>
           <h3 className="text-[15px] leading-snug font-semibold">
             <NavLink
               href={jobHref(job)}
@@ -165,7 +173,10 @@ export function JobCard({ job, className }: { job: JobSummary; className?: strin
             </Badge>
           ))}
           <span className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <Icon icon={Clock01Icon} size={13} /> {formatRelative(job.postedAt)}
+            <Icon icon={Clock01Icon} size={13} />
+            <time dateTime={job.postedAt} title={`Đăng ngày ${formatDate(job.postedAt)}`}>
+              {formatPostedAgo(job.postedAt)}
+            </time>
           </span>
         </div>
       </div>

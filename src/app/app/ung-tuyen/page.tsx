@@ -68,6 +68,24 @@ export default async function MyApplicationsPage() {
                   ) : null}
                 </div>
               </div>
+              {a.status === "INTERVIEW" && (a.interviewAt || a.interviewPlace) ? (
+                <div className="flex flex-col gap-1 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">
+                  <h3 className="font-medium">Lịch phỏng vấn</h3>
+                  {a.interviewAt ? (
+                    <p>
+                      <time dateTime={a.interviewAt.toISOString()}>{formatDateTime(a.interviewAt)}</time>
+                      <span className="text-muted-foreground"> (giờ Việt Nam)</span>
+                      {a.interviewAt.getTime() < Date.now() ? (
+                        <span className="text-muted-foreground"> · Đã qua giờ hẹn</span>
+                      ) : null}
+                    </p>
+                  ) : null}
+                  {a.interviewPlace ? <p className="break-words">Địa điểm: {a.interviewPlace}</p> : null}
+                  <p className="text-xs text-muted-foreground">
+                    Cần đổi giờ hẹn thì bạn trao đổi theo cách nhà tuyển dụng ghi ở phần ghi chú.
+                  </p>
+                </div>
+              ) : null}
               {a.statusNote && a.status !== "WITHDRAWN" ? (
                 <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm">
                   <span className="font-medium">Ghi chú từ nhà tuyển dụng:</span> {a.statusNote}

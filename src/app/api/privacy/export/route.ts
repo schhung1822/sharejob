@@ -41,6 +41,7 @@ export async function GET() {
     applications,
     surveys,
     collaboratorIdentity,
+    savedJobs,
   ] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } }, roles: true } }),
     getProfile(viewer.id),
@@ -147,6 +148,8 @@ export async function GET() {
         messageEnc: true,
         status: true,
         statusNoteEnc: true,
+        interviewAt: true,
+        interviewPlaceEnc: true,
         statusAt: true,
         viewedAt: true,
         consentAt: true,
@@ -160,6 +163,12 @@ export async function GET() {
     // Câu trả lời khảo sát theo vai trò
     exportSurveys(viewer.id),
     db.collaboratorIdentity.findUnique({ where: { userId: viewer.id } }),
+    // Việc bạn đã lưu để xem lại sau
+    db.savedJob.findMany({
+      where: { userId: viewer.id },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true, posting: { select: { slug: true, title: true, employer: { select: { name: true } } } } },
+    }),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
 
@@ -196,6 +205,15 @@ export async function GET() {
       emailVerifiedAt: user.emailVerifiedAt,
       phoneVerifiedAt: user.phoneVerifiedAt,
       verifiedPhone: decryptOptional(user.verifiedPhoneEnc),
+    },
+    savedJobs: {
+      note: "Các việc bạn đã lưu trên sharejob.vn để xem lại sau. Chỉ mình bạn thấy danh sách này.",
+      items: savedJobs.map((s) => ({
+        job: s.posting.title,
+        company: s.posting.employer.name,
+        jobSlug: s.posting.slug,
+        savedAt: s.createdAt,
+      })),
     },
     jobInterest: {
       note: "Ngành, vị trí, công ty, khu vực, cấp bậc bạn đã tra cứu qua Kết nối AI.",
@@ -355,6 +373,8 @@ export async function GET() {
         message: decryptOptional(a.messageEnc),
         status: a.status,
         employerNote: decryptOptional(a.statusNoteEnc),
+        interviewAt: a.interviewAt,
+        interviewPlace: decryptOptional(a.interviewPlaceEnc),
         appliedAt: a.createdAt,
         statusAt: a.statusAt,
         viewedByEmployerAt: a.viewedAt,

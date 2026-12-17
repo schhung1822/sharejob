@@ -121,6 +121,7 @@ export function PostingForm({
   postingDays,
   householdOpen = false,
   currentLogo = null,
+  copyFrom,
 }: {
   initial: JobPostingForm;
   postingId?: string;
@@ -131,6 +132,8 @@ export function PostingForm({
   householdOpen?: boolean;
   /** Địa chỉ ảnh logo đã lưu của tin đang sửa (chỉ chủ tin và quản trị viên xem được khi tin chưa hiển thị công khai). */
   currentLogo?: string | null;
+  /** Mã tin gốc khi nhân bản: tin mới mang theo logo của tin gốc (máy chủ kiểm tra tin gốc là của người này). */
+  copyFrom?: string;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
@@ -204,6 +207,7 @@ export function PostingForm({
       fd.set("logoChange", "set");
       fd.set("logo", logo.file);
     } else if (removeLogo) fd.set("logoChange", "remove");
+    else if (!postingId && copyFrom) fd.set("copyLogoFrom", copyFrom);
     const r = await run(() => saveJobPostingAction(fd), { refresh: false });
     if (r.ok) {
       router.push("/app/tin-tuyen-dung");
@@ -404,12 +408,19 @@ export function PostingForm({
                   {...text("salaryMax")}
                 />
                 <p id="salary-unit" className="col-span-2 -mt-1.5 text-xs text-muted-foreground">
-                  Đơn vị: triệu đồng mỗi tháng.
+                  Đơn vị: triệu đồng mỗi tháng. Nên ghi khoảng lương: ứng viên thấy rõ mức lương sẽ dễ quyết định ứng
+                  tuyển hơn, và tin hiện đầy đủ hơn trên Google Việc làm.
                 </p>
               </div>
               <CheckRow id="negotiable" checked={form.negotiable} onChange={(v) => set("negotiable", v)}>
                 Thoả thuận (không công bố mức lương)
               </CheckRow>
+              {form.negotiable ? (
+                <p role="note" className="-mt-2 rounded-xl bg-muted/60 p-3 text-xs text-muted-foreground">
+                  Tin thoả thuận vẫn được đăng, nhưng ứng viên sẽ không thấy mức lương. Bạn nên nhập khoảng lương dự
+                  kiến (ví dụ 12 - 15 triệu) để tin dễ được chú ý hơn.
+                </p>
+              ) : null}
 
               <Field id="provinceSlugs" label="Nơi làm việc" error={errors.provinceSlugs} hint="Chọn tối đa 5 nơi.">
                 <div className="flex flex-col gap-2">

@@ -3,8 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   PARTNERS,
   extractToc,
+  footerPartners,
   handbookHref,
   headingId,
+  partnerAlt,
+  partnerHost,
+  partnerLinkLabel,
   pickRelated,
   readingMinutes,
   toHandbookSummary,
@@ -73,11 +77,35 @@ describe("cẩm nang - bộ bài khởi đầu", () => {
 
 describe("trang giới thiệu - đối tác", () => {
   it("mỗi đối tác có tên và file logo có thật", () => {
-    expect(PARTNERS.length).toBeGreaterThanOrEqual(6);
+    expect(PARTNERS.length).toBeGreaterThanOrEqual(5);
     expect(new Set(PARTNERS.map((p) => p.slug)).size).toBe(PARTNERS.length);
     for (const p of PARTNERS) {
       expect(p.name.length).toBeGreaterThan(2);
       expect(existsSync(`public${p.logo}`), p.logo).toBe(true);
     }
+  });
+
+  it("thứ tự đối tác: trang Giới thiệu có iConneX, noti.vn, Nextgency đứng đầu; chân trang iConneX, Nextgency, noti.vn, SOICT, DX", () => {
+    expect(PARTNERS.slice(0, 3).map((p) => p.slug)).toEqual(["iconnex", "noti-vn", "nextgency"]);
+    expect(footerPartners().map((p) => p.slug)).toEqual(["iconnex", "nextgency", "noti-vn", "soict", "dx-academy"]);
+    expect(footerPartners()).toHaveLength(PARTNERS.length);
+  });
+
+  it("Kidemy không còn trong danh sách đối tác", () => {
+    expect(PARTNERS.some((p) => /kidemy/i.test(p.slug + p.name))).toBe(false);
+  });
+
+  it("website đối tác là https, tên miền hiển thị bỏ www, chữ thay thế có tên đối tác", () => {
+    for (const p of PARTNERS) {
+      if (p.url) expect(p.url, p.slug).toMatch(/^https:\/\/[^\s/]+\.[a-z]{2,}/);
+      expect(partnerAlt(p)).toContain(p.name);
+      expect(partnerLinkLabel(p)).toContain(p.name);
+    }
+    expect(partnerHost({ url: "https://www.nextgency.vn" })).toBe("nextgency.vn");
+    expect(partnerHost({ url: undefined })).toBeNull();
+  });
+
+  it("đối tác có vai trò thì vai trò không trống", () => {
+    for (const p of PARTNERS) if (p.role !== undefined) expect(p.role.trim().length, p.slug).toBeGreaterThan(10);
   });
 });

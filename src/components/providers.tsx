@@ -4,6 +4,7 @@ import * as React from "react";
 import { ThemeProvider, useTheme } from "next-themes";
 import NextTopLoader from "nextjs-toploader";
 import { Toaster } from "@/components/ui/sonner";
+import { opensInNewTab } from "@/lib/site-area";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 function isTypingTarget(el: EventTarget | null) {
@@ -24,6 +25,38 @@ function ThemeHotkey() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [resolvedTheme, setTheme]);
+  return null;
+}
+
+/**
+ * Liên kết đi giữa trang công khai, khu thành viên (/app) và khu quản trị (/admin) mở ở tab mới (chủ dịch vụ yêu cầu 17/12/2026),
+ * để người dùng không mất chỗ đang làm. Chặn ở pha bắt (capture) trước bộ xử lý của next/link nên áp dụng cho mọi <a> trong
+ * ứng dụng, không phải sửa từng liên kết. Bỏ qua: phím bổ trợ (đã tự mở tab / cửa sổ theo ý người dùng), liên kết đã có
+ * target hoặc download, trang ngoài, đường dẫn API. Chỉ áp dụng cho liên kết bấm được; các chuyển hướng của luồng (đăng nhập
+ * xong về /app, chọn vai trò) vẫn ở cùng tab.
+ */
+function CrossAreaLinks() {
+  React.useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (!(a instanceof HTMLAnchorElement)) return;
+      if ((a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      let url: URL;
+      try {
+        url = new URL(a.href, window.location.href);
+      } catch {
+        return;
+      }
+      if (url.origin !== window.location.origin) return;
+      if (!opensInNewTab(window.location.pathname, url)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      window.open(url.href, "_blank", "noopener");
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
   return null;
 }
 
@@ -70,6 +103,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         />
         <ThemeHotkey />
         <ReduceTransparencyInit />
+        <CrossAreaLinks />
         {children}
         <Toaster position="top-center" richColors closeButton />
       </TooltipProvider>

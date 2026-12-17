@@ -341,6 +341,9 @@ export const updateStatusInputSchema = z.object({
       if (message) ctx.addIssue({ code: "custom", message });
     })
     .default(""),
+  /** Lịch phỏng vấn (chỉ dùng khi trạng thái là "Mời phỏng vấn"); kiểm tra chi tiết ở src/lib/interview.ts */
+  interviewAt: z.string().trim().max(16, "Giờ hẹn không hợp lệ.").default(""),
+  interviewPlace: z.string().trim().max(200, "Địa điểm tối đa 200 ký tự.").default(""),
 });
 export type UpdateStatusInput = z.infer<typeof updateStatusInputSchema>;
 

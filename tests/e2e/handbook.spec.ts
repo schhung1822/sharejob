@@ -43,11 +43,18 @@ test.describe("Cẩm nang xin việc và trang giới thiệu", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Giới thiệu sharejob.vn" })).toBeAttached();
     await expect(page.getByRole("link", { name: "Tìm việc ngay" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Đối tác của dự án" })).toBeVisible();
-    for (const name of ["Nextgency", "noti.vn", "DX Academy", "iConneX", "Kidemy"]) {
-      const logo = page.getByRole("img", { name, exact: true });
+    const main = page.getByRole("main"); // chân trang cũng có logo đối tác
+    for (const name of ["Nextgency", "noti.vn", "DX Academy", "iConneX"]) {
+      const logo = main.getByRole("img", { name: `Logo ${name}`, exact: true });
       await logo.scrollIntoViewIfNeeded(); // ảnh lười tải: chỉ có kích thước sau khi vào khung nhìn
       await expect(logo).toBeVisible();
     }
-    await expect(page.getByRole("img", { name: /SOICT/ })).toBeVisible();
+    await expect(main.getByRole("img", { name: /SOICT/ })).toBeVisible();
+    await expect(main.getByRole("img", { name: /Kidemy/ })).toHaveCount(0);
+    // logo có link mở website đối tác ở tab mới
+    const link = main.getByRole("link", { name: "Mở website của noti.vn (tab mới)" }).first();
+    await expect(link).toHaveAttribute("href", "https://noti.vn");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
   });
 });

@@ -7,8 +7,10 @@ import { HeroTiles } from "@/components/landing/hero-backgrounds";
 import { HeroMotion } from "@/components/landing/hero-motion";
 import { PostingGuide, WhereItShows } from "@/components/landing/employer";
 import { FeeEstimator } from "@/components/landing/fee-estimator";
+import { FeeSchedule } from "@/components/landing/fee-schedule";
 import { CtaBand, Eyebrow, Faq, Section, SectionHeading, Steps, type FaqItem } from "@/components/landing/parts";
 import { Button } from "@/components/ui/button";
+import { buildFeeSchedule, collectSummary } from "@/lib/fee-schedule";
 import { formatNumber } from "@/lib/format";
 import { resumeHref } from "@/lib/resume-path";
 import { trialLink } from "@/lib/trial-link";
@@ -47,6 +49,9 @@ export default async function ForEmployersPage() {
   const [jobs, fee, company] = await Promise.all([getSetting("jobs"), getSetting("partner"), getSetting("company")]);
   const open = jobs.postingEnabled;
   const trial = trialLink(fee.trialUrl, company.email);
+  // Mốc thu phí và chi hoa hồng: cùng một nguồn với trang cộng tác viên (src/lib/fee-schedule.ts)
+  const schedule = buildFeeSchedule(fee);
+  const planOf = (id: "pro" | "early" | "worker" | "technician") => schedule.find((p) => p.id === id)!;
 
   const facts = [
     { label: "Phí đăng tin", value: "0 đồng" },
@@ -79,7 +84,7 @@ export default async function ForEmployersPage() {
       price: `${range(fee.proFeeMonthsMin, fee.proFeeMonthsMax)} tháng lương`,
       unit: `mỗi người tuyển được, tối thiểu ${n(fee.proFeeMinMillion)} triệu`,
       lines: [
-        `Thanh toán: ${fee.proPaymentNote}`,
+        `Thanh toán ${collectSummary(planOf("pro"))}`,
         `Bảo hành ${fee.proGuaranteeDays} ngày`,
         `Phí kích hoạt ${range(fee.activationFeeMinMillion, fee.activationFeeMaxMillion)} triệu trả trước, được trừ vào phí khi tuyển được người`,
       ],
@@ -89,8 +94,8 @@ export default async function ForEmployersPage() {
       price: `${range(fee.earlyFeeMinMillion, fee.earlyFeeMaxMillion)} triệu`,
       unit: "mỗi người tuyển được",
       lines: [
-        `Mới tốt nghiệp: bảo hành ${fee.earlyGuaranteeDays} ngày`,
-        "Thực tập sinh: không bảo hành",
+        `Mới tốt nghiệp: bảo hành ${fee.earlyGuaranteeDays} ngày, thanh toán ${collectSummary(planOf("early"))}`,
+        "Thực tập sinh: không bảo hành, trả một lần khi đi làm",
         "Hai nhóm cùng mức phí",
       ],
     },
@@ -99,7 +104,7 @@ export default async function ForEmployersPage() {
       price: `${range(fee.workerFeeMinMillion, fee.workerFeeMaxMillion)} triệu`,
       unit: "mỗi người",
       lines: [
-        `Thanh toán: ${fee.workerPaymentNote}`,
+        `Thanh toán ${collectSummary(planOf("worker"))}`,
         "Không có bảo hành riêng: phí tính theo mốc ngày công, chỉ thu khi người lao động đã làm đủ ngày ở từng mốc",
         `Đơn từ ${formatNumber(fee.workerMinHeads)} người`,
       ],
@@ -109,7 +114,7 @@ export default async function ForEmployersPage() {
       price: `${range(fee.technicianFeeMonthsMin, fee.technicianFeeMonthsMax)} tháng lương`,
       unit: "mỗi người",
       lines: [
-        `Thanh toán: ${fee.technicianPaymentNote}`,
+        `Thanh toán ${collectSummary(planOf("technician"))}`,
         "Không có bảo hành riêng: đợt cuối chỉ thu khi kỹ thuật viên đã làm đến ngày thứ 60",
         `Đơn từ ${formatNumber(fee.technicianMinHeads)} người`,
       ],
@@ -253,8 +258,8 @@ export default async function ForEmployersPage() {
         <SectionHeading
           id="viet-tin"
           eyebrow="Viết tin"
-          title="Viết thế nào để được duyệt và dễ có người ứng tuyển"
-          description="Tin rõ ràng giúp đúng người tìm đến bạn. Tin phân biệt đối xử hoặc thu tiền ứng viên không được đăng."
+          title="Viết thế nào để được duyệt và dễ có người ứng tuyển?"
+          description="Tin tuyển dụng rõ ràng giúp ứng viên hiểu đúng công việc và chủ động ứng tuyển. Hãy cung cấp thông tin đầy đủ, trung thực và tránh những nội dung vi phạm quy định."
         />
         <PostingGuide />
       </Section>
@@ -319,38 +324,50 @@ export default async function ForEmployersPage() {
       </Section>
 
       {fee.showFees ? (
-        <Section labelledBy="bang-phi">
-          <SectionHeading
-            id="bang-phi"
-            eyebrow="Sắp ra mắt"
-            title="Phí dịch vụ tuyển hộ dự kiến"
-            description="Dịch vụ chưa mở, các mức dưới đây có thể thay đổi. Ứng viên không bao giờ phải trả phí."
-          />
-          <FeeEstimator
-            rates={{
-              proMonthsMin: fee.proFeeMonthsMin,
-              proMonthsMax: fee.proFeeMonthsMax,
-              proMinMillion: fee.proFeeMinMillion,
-              earlyMinMillion: fee.earlyFeeMinMillion,
-              earlyMaxMillion: fee.earlyFeeMaxMillion,
-            }}
-          />
-          <ul className="reveal-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {plans.map((p) => (
-              <li key={p.name} className="glow-card lift flex flex-col gap-3 rounded-3xl border bg-card p-6">
-                <h3 className="text-[15px] font-semibold">{p.name}</h3>
-                <div className="flex flex-col">
-                  <span className="tabular text-2xl font-bold tracking-tight text-primary">{p.price}</span>
-                  <span className="text-sm text-muted-foreground">{p.unit}</span>
-                </div>
-                <div className={cn("border-t pt-3 text-sm [&_ul]:text-sm")}>
-                  <CheckList items={p.lines} />
-                </div>
-              </li>
-            ))}
-          </ul>
-          {trialButton("w-fit")}
-        </Section>
+        <>
+          <Section labelledBy="bang-phi">
+            <SectionHeading
+              id="bang-phi"
+              eyebrow="Sắp ra mắt"
+              title="Phí dịch vụ tuyển hộ dự kiến"
+              description="Dịch vụ chưa mở, các mức dưới đây có thể thay đổi. Ứng viên không bao giờ phải trả phí."
+            />
+            <FeeEstimator
+              rates={{
+                proMonthsMin: fee.proFeeMonthsMin,
+                proMonthsMax: fee.proFeeMonthsMax,
+                proMinMillion: fee.proFeeMinMillion,
+                earlyMinMillion: fee.earlyFeeMinMillion,
+                earlyMaxMillion: fee.earlyFeeMaxMillion,
+              }}
+            />
+            <ul className="reveal-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {plans.map((p) => (
+                <li key={p.name} className="glow-card lift flex flex-col gap-3 rounded-3xl border bg-card p-6">
+                  <h3 className="text-[15px] font-semibold">{p.name}</h3>
+                  <div className="flex flex-col">
+                    <span className="tabular text-2xl font-bold tracking-tight text-primary">{p.price}</span>
+                    <span className="text-sm text-muted-foreground">{p.unit}</span>
+                  </div>
+                  <div className={cn("border-t pt-3 text-sm [&_ul]:text-sm")}>
+                    <CheckList items={p.lines} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {trialButton("w-fit")}
+          </Section>
+
+          <Section labelledBy="moc-thanh-toan">
+            <SectionHeading
+              id="moc-thanh-toan"
+              eyebrow="Mốc thu và chi"
+              title="Bạn trả theo mốc, cộng tác viên nhận theo mốc"
+              description="Cùng một bảng mốc với trang dành cho cộng tác viên. Phí thu xong trong tối đa 60 ngày kể từ ngày ứng viên đi làm, hoa hồng chỉ chi sau khi bạn đã trả phí của mốc đó."
+            />
+            <FeeSchedule plans={schedule} />
+          </Section>
+        </>
       ) : null}
 
       <Faq items={faq} />

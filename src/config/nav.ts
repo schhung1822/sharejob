@@ -1,6 +1,7 @@
 import {
   Activity01Icon,
   AiBrain01Icon,
+  Bookmark01Icon,
   Briefcase01Icon,
   TaskDone01Icon,
   DashboardSquare01Icon,
@@ -8,6 +9,7 @@ import {
   Files01Icon,
   FilterIcon,
   Home01Icon,
+  InboxIcon,
   Key01Icon,
   LicenseIcon,
   ListViewIcon,
@@ -97,6 +99,7 @@ export const CANDIDATE_NAV: NavGroup[] = [
       { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon, helpKey: "candidate.create" },
       { title: "CV của tôi", href: "/app/cv", icon: File01Icon, helpKey: "candidate.cvs", badgeKey: "cvCount" },
       { title: "Việc phù hợp", href: "/app/viec-phu-hop", icon: Target02Icon },
+      { title: "Việc đã lưu", href: "/app/viec-da-luu", icon: Bookmark01Icon },
       { title: "Việc đã ứng tuyển", href: "/app/ung-tuyen", icon: SentIcon, feature: "applications" },
       { title: "Chấm CV", href: "/app/cham-cv", icon: TaskDone01Icon, feature: "cvReview" },
       { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon, helpKey: "candidate.profile" },
@@ -118,6 +121,8 @@ export const EMPLOYER_NAV: NavGroup[] = [
     items: [
       { title: "Tổng quan", href: "/app/doanh-nghiep", icon: Home01Icon, exact: true, helpKey: "employer.home" },
       { title: "Tin tuyển dụng", href: "/app/tin-tuyen-dung", icon: Briefcase01Icon, helpKey: "employer.postings" },
+      { title: "Hồ sơ ứng tuyển", href: "/app/doanh-nghiep/ho-so", icon: InboxIcon },
+      { title: "Thống kê", href: "/app/doanh-nghiep/thong-ke", icon: Activity01Icon },
       { title: "Xác minh doanh nghiệp", href: "/app/doanh-nghiep/xac-minh", icon: ShieldUserIcon },
     ],
   },

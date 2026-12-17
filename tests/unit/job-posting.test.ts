@@ -247,6 +247,7 @@ const row = (patch: Partial<PostingRow> = {}): PostingRow => ({
   logoAt: null,
   acceptApplications: false,
   lastApplicationNoticeAt: null,
+  expiryNoticeAt: null,
   createdAt: new Date("2026-12-01T00:00:00Z"),
   updatedAt: new Date("2026-12-02T00:00:00Z"),
   ...patch,

@@ -19,6 +19,7 @@ export const TEMPLATE_VARIABLES: Array<{ key: string; label: string; sample: str
   { key: "reason", label: "Lý do từ chối hoặc gỡ tin tuyển dụng", sample: "Tin chưa ghi rõ mức lương." },
   { key: "statusText", label: "Tình trạng tin bị từ chối hoặc gỡ, hoặc trạng thái hồ sơ ứng tuyển", sample: "chưa được duyệt" },
   { key: "company", label: "Tên công ty đăng tin tuyển dụng", sample: "Công ty TNHH Ví Dụ" },
+  { key: "interviewAt", label: "Giờ hẹn phỏng vấn (giờ Việt Nam)", sample: "09:00 · 20/12/2026" },
   { key: "requestType", label: "Loại yêu cầu dữ liệu", sample: "Xoá dữ liệu" },
   { key: "dueDate", label: "Hạn xử lý", sample: "25/11/2026" },
   { key: "docTitle", label: "Tên văn bản chính sách", sample: "Điều khoản dịch vụ" },
