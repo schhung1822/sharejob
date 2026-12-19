@@ -14,7 +14,7 @@ export function ReconsentForm() {
   const [pending, setPending] = React.useState(false);
   return (
     <div className="flex flex-col gap-3">
-      <label htmlFor="accept" className="flex cursor-pointer items-start gap-3 rounded-2xl border bg-card p-4 text-sm">
+      <label htmlFor="accept" className="flex cursor-pointer items-start gap-3 px-1 text-sm">
         <Checkbox id="accept" checked={ok} onCheckedChange={(v) => setOk(v === true)} className="mt-0.5" />
         Tôi đã đọc và đồng ý với các phiên bản mới ở trên.
       </label>
@@ -36,7 +36,7 @@ export function ReconsentForm() {
       >
         Tiếp tục
       </Button>
-      <Button asChild variant="ghost" size="lg">
+      <Button asChild variant="ghost" size="sm" className="self-center text-muted-foreground">
         <Link href="/app/quyen-du-lieu">Tải dữ liệu và xoá tài khoản</Link>
       </Button>
     </div>

@@ -50,6 +50,12 @@ describe("Admin › Cài đặt", () => {
     expect(setSetting).not.toHaveBeenCalled();
   });
 
+  it("lưu được nhóm Cộng tác viên (từng bị thiếu trong danh sách nên không bật được chương trình)", async () => {
+    const r = await saveSettings({ group: "collaborator", values: { enabled: true } });
+    expect(r.ok).toBe(true);
+    expect(setSetting).toHaveBeenCalled();
+  });
+
   it("site.url phải là http(s)", async () => {
     const r = await saveSettings({ group: "site", values: { name: "AI-CV", url: "javascript:alert(1)" } });
     expect(r.ok).toBe(false);

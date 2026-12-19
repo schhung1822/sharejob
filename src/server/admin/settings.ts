@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { ActionError, runAction } from "@/lib/action";
+import { EDITABLE_SETTING_GROUPS, type EditableSettingGroup } from "@/lib/settings-groups";
 import { assertAdmin } from "@/server/auth/session";
 import { can, type Permission } from "@/server/auth/rbac";
 import { audit } from "@/server/audit";
@@ -14,23 +15,7 @@ import { isTileTemplate } from "@/server/jobboard/tiles";
  * và quyền riêng (mcp.manage - src/server/mcp/admin.ts), KHÔNG cho sửa qua action này.
  * Nhóm gắn với quyền chuyên biệt thì cần thêm quyền đó.
  */
-const EDITABLE_GROUPS = [
-  "site",
-  "company",
-  "messaging",
-  "retention",
-  "ai",
-  "data",
-  "features",
-  "map",
-  "jobs",
-  "partner",
-  "cvReview",
-  "survey",
-  "accountVerification",
-  "identity",
-] as const;
-const EXTRA_PERMISSION: Partial<Record<(typeof EDITABLE_GROUPS)[number], Permission>> = {
+const EXTRA_PERMISSION: Partial<Record<EditableSettingGroup, Permission>> = {
   messaging: "messaging.config",
   ai: "ai.config",
   // Công tắc và thời hạn lưu số CCCD: chỉ Chủ sở hữu (người duy nhất xem được số) đổi được
@@ -45,7 +30,7 @@ const httpUrl = z
 export async function saveSettings(input: { group: string; values: Record<string, unknown> }) {
   return runAction(async () => {
     const admin = await assertAdmin("settings.manage");
-    const group = z.enum(EDITABLE_GROUPS).parse(input?.group);
+    const group = z.enum(EDITABLE_SETTING_GROUPS).parse(input?.group);
     const extra = EXTRA_PERMISSION[group];
     if (extra && !can(admin.admin.role, extra)) throw new ActionError("Bạn không có quyền thực hiện thao tác này.");
     const values = z.record(z.string(), z.unknown()).parse(input?.values);

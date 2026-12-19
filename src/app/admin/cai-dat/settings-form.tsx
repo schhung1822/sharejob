@@ -9,6 +9,7 @@ import { IDENTITY_MIN_DOC_VERSION } from "@/lib/identity-id";
 import { PHONE_VERIFY_MIN_DOC_VERSION } from "@/lib/phone-verify";
 import { cn } from "@/lib/utils";
 import { saveSettings } from "@/server/admin/settings";
+import type { EditableSettingGroup } from "@/lib/settings-groups";
 import { TextAreaField, TextField, useAction } from "../_components/client";
 import { ToneBadge } from "../_components/ui";
 
@@ -18,7 +19,7 @@ type FieldDef = {
   type?: "text" | "number" | "bool" | "textarea" | "email" | "time";
   hint?: string;
 };
-type GroupDef = { id: string; title: string; description: string; fields: FieldDef[] };
+type GroupDef = { id: EditableSettingGroup; title: string; description: string; fields: FieldDef[] };
 
 /** Điều kiện để bước xác minh số điện thoại mở thật với người dùng (tính ở máy chủ, xem trang Cài đặt). */
 export type PhoneChecks = {
@@ -394,7 +395,7 @@ const GROUPS: GroupDef[] = [
         key: "enabled",
         label: "Mở chương trình cộng tác viên",
         type: "bool",
-        hint: "Mặc định tắt. Bật rồi vẫn chỉ mở khi Điều khoản và Chính sách bảo mật đã công bố từ bản 1.8.0.",
+        hint: "Mặc định tắt. Bật rồi vẫn chỉ mở khi Điều khoản và Chính sách bảo mật đã công bố từ bản 1.8.0, Chính sách cookie từ bản 1.1.0.",
       },
       { key: "requireApproval", label: "Cộng tác viên mới phải được duyệt", type: "bool" },
       { key: "attributionDays", label: "Số ngày nhớ link giới thiệu", type: "number" },
