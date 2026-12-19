@@ -125,7 +125,14 @@ describe("updateStatusInputSchema - đổi trạng thái hồ sơ", () => {
 
   it("nhận dữ liệu hợp lệ, ghi chú để trống thì là chuỗi rỗng", () => {
     // Lịch phỏng vấn để trống nếu không gửi
-    expect(updateStatusInputSchema.parse(valid)).toEqual({ ...valid, interviewAt: "", interviewPlace: "" });
+    expect(updateStatusInputSchema.parse(valid)).toEqual({
+      ...valid,
+      interviewAt: "",
+      interviewPlace: "",
+      rejectReason: "",
+      offerSalary: "",
+      offerStartDate: "",
+    });
     expect(updateStatusInputSchema.parse({ id: valid.id, status: "VIEWED" }).note).toBe("");
   });
 

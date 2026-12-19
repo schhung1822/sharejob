@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ActionError, runAction } from "@/lib/action";
+import { checkScreeningQuestion } from "@/lib/hiring";
 import { jobPostingInputSchema } from "@/lib/job-posting";
+import { loadHiringGate } from "@/server/jobapply/hiring";
 import { ID_NUMBER_MESSAGE, findIdNumberPath } from "@/lib/sensitive-id";
 import { assertUser } from "@/server/auth/session";
 import { audit } from "@/server/audit";
@@ -53,6 +55,18 @@ export async function saveJobPostingAction(fd: FormData) {
       throw new ActionError("Ngành này không còn trong danh mục.", { fieldSlug: "Chọn lại ngành." });
     if (!value.provinceSlugs.every((s) => catalog.provinces.some((p) => p.slug === s)))
       throw new ActionError("Nơi làm việc không còn trong danh mục.", { provinceSlugs: "Chọn lại nơi làm việc." });
+    const { screeningMax } = await loadHiringGate();
+    if (screeningMax > 0) {
+      const questions = value.screeningQuestions;
+      if (questions.length > screeningMax)
+        throw new ActionError(`Mỗi tin tối đa ${screeningMax} câu hỏi sàng lọc.`, {
+          screeningQuestions: "Bớt câu hỏi.",
+        });
+      for (const [i, q] of questions.entries()) {
+        const problem = checkScreeningQuestion(q);
+        if (problem) throw new ActionError(`Câu hỏi ${i + 1}: ${problem}`, { screeningQuestions: problem });
+      }
+    }
     // Chuẩn hoá logo trước khi lưu: logo lỗi thì không lưu dở tin
     let logo = await readLogoChange(fd);
     // Nhân bản tin: tin mới mang theo logo của tin gốc (của chính người này) trừ khi họ chọn logo khác hoặc bỏ logo
@@ -61,7 +75,7 @@ export async function saveJobPostingAction(fd: FormData) {
       const data = await readOwnLogo(viewer.id, idSchema.parse(copyLogoFrom));
       if (data) logo = { kind: "set", data };
     }
-    const saved = await savePosting(viewer.id, value, id, cfg.maxPendingPerUser, logo);
+    const saved = await savePosting(viewer.id, value, id, cfg.maxPendingPerUser, logo, screeningMax > 0);
     // Bằng chứng đồng ý công khai (giữ lại cả khi tin bị sửa hay xoá), gắn phiên bản Chính sách bảo mật lúc đó
     await recordConsent(viewer.id, "JOB_POSTING_PUBLIC", true, await getPublishedDoc("PRIVACY"), undefined, saved.id);
     // Người đăng cam kết xử lý hồ sơ ứng viên (Điều khoản mục 4b.7, 4c): mỗi lần gửi tin

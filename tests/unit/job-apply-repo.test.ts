@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
     jobApplication: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     jobApplicationFile: { upsert: vi.fn(), deleteMany: vi.fn() },
     jobApplicationAccess: { deleteMany: vi.fn() },
+    referral: { findFirst: vi.fn(), updateMany: vi.fn() },
     consentRecord: { create: vi.fn() },
   };
   return {
@@ -41,6 +42,7 @@ const save = (patch: Record<string, unknown> = {}) =>
     postingId: "post1",
     cvId: "cv1",
     cvTitle: "CV Kế toán",
+    fromUpload: false,
     messageEnc: "enc-message",
     applicantNameEnc: "enc-name",
     fileEnc: "enc-file",
@@ -199,6 +201,10 @@ describe("withdrawApplication - rút hồ sơ", () => {
         interviewAt: null,
         interviewPlaceEnc: null,
         interviewRemindedAt: null,
+        screeningEnc: null,
+        rejectReasonEnc: null,
+        offerEnc: null,
+        firstResponseAt: null,
         viewedAt: null,
       },
     });
@@ -242,6 +248,24 @@ describe("withdrawApplication - rút hồ sơ", () => {
     await withdrawApplication("u1", "app1", NOW);
     expect(mocks.recordConsent).toHaveBeenCalledWith("u1", "APPLICATION_SHARE", false, null, mocks.tx, "app1");
     expect(mocks.tx.jobApplicationFile.deleteMany).toHaveBeenCalled();
+  });
+
+  it("hồ sơ qua cộng tác viên: rút hồ sơ thì ngừng chia sẻ và ghi bản rút đồng ý chia sẻ", async () => {
+    mocks.findFirst.mockResolvedValue({ postingId: "post1", consentHash: "consent-sha256", _count: { accesses: 0 } });
+    mocks.tx.referral.findFirst.mockResolvedValueOnce({ consentHash: "referral-sha256" });
+    await withdrawApplication("u1", "app1", NOW);
+    expect(mocks.tx.referral.updateMany).toHaveBeenCalledWith({
+      where: { applicationId: "app1", revokedAt: null },
+      data: { revokedAt: NOW },
+    });
+    expect(mocks.recordConsent).toHaveBeenCalledWith(
+      "u1",
+      "REFERRAL_SHARE",
+      false,
+      { version: "1.4.2", contentHash: "referral-sha256" },
+      mocks.tx,
+      "app1",
+    );
   });
 
   it("chỉ rút được hồ sơ của chính mình: tra theo người nộp, không thấy thì không đụng tới gì", async () => {
@@ -313,11 +337,15 @@ describe("listOwnApplications", () => {
         statusNote: "Hẹn phỏng vấn tuần sau.",
         interviewAt: null,
         interviewPlace: null,
+        screening: [],
+        rejectReason: null,
+        offer: null,
         createdAt: new Date("2026-12-10T03:00:00Z"),
         statusAt: new Date("2026-12-11T03:00:00Z"),
         hasFile: true,
         viewedAt: null,
         downloads: 0,
+        referrerName: null,
         posting: { slug: "ke-toan-abc", title: "Kế toán tổng hợp", company: "Công ty Ví Dụ", visible: true },
       },
     ]);

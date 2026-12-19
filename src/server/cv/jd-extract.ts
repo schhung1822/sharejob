@@ -93,7 +93,10 @@ export async function extractJdText(file: File): Promise<string> {
   }
   text = text
     .replace(/\r/g, "")
-    .replace(/[ \t]+\n/g, "\n")
+    // Cắt khoảng trắng cuối dòng theo từng dòng: biểu thức /[ \t]+\n/ chạy theo bình phương với chuỗi khoảng trắng dài
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (text.length < 50) throw new ActionError("File gần như không có chữ. Bạn thử dán trực tiếp nội dung JD nhé.");

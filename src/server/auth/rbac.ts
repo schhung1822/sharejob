@@ -29,6 +29,10 @@ export const PERMISSIONS = [
   "jobs.moderate",
   "surveys.view",
   "surveys.manage",
+  /** Cộng tác viên: xem; duyệt, mở tuyển hộ, chốt đi làm; ghi nhận tiền (cần mã 2FA khi chi) */
+  "referrals.view",
+  "referrals.manage",
+  "referrals.payout",
   /** Xem số CCCD (hộ kinh doanh, cộng tác viên) và xử lý hồ sơ hộ kinh doanh: chỉ chủ sở hữu, mỗi lần xem ghi nhật ký và cần mã 2FA */
   "identity.view",
 ] as const;
@@ -58,8 +62,17 @@ export const ROLE_PERMISSIONS: Record<AdminRole, Set<Permission>> = {
     "jobs.view",
     "jobs.moderate",
     "surveys.view",
+    "referrals.view",
+    "referrals.manage",
   ]),
-  VIEWER: new Set<Permission>(["dashboard.view", "candidates.view", "cv.view", "jobs.view", "surveys.view"]),
+  VIEWER: new Set<Permission>([
+    "dashboard.view",
+    "candidates.view",
+    "cv.view",
+    "jobs.view",
+    "surveys.view",
+    "referrals.view",
+  ]),
 };
 
 export const ROLE_LABELS: Record<AdminRole, string> = {
@@ -84,4 +97,5 @@ export const SENSITIVE_ACTIONS = [
   "admins.manage",
   "system.update",
   "identity.view",
+  "referrals.payout",
 ] as const;

@@ -10,6 +10,7 @@ import { ActionError, runAction } from "@/lib/action";
 import { assertUser } from "@/server/auth/session";
 import { enqueue } from "@/server/queue";
 import { getProfile } from "@/server/profile/repo";
+import { getJobBySlug } from "@/server/jobboard";
 import { jdAnalysisSchema } from "@/server/ai/schemas";
 import { consumeBuildQuota, createCvFromJd, readOriginalContent, renderCvDocument } from "./pipeline";
 import { extractJdText } from "./jd-extract";
@@ -39,7 +40,10 @@ export async function createCvAction(formData: FormData) {
       jd = await extractJdText(file);
       source = "file";
     }
-    const cvId = await createCvFromJd(viewer.id, jd, source);
+    // Liên kết với tin chỉ khi JD gửi bằng ô chữ (đã điền sẵn từ tin) và tin đó còn hiển thị
+    const wanted = String(formData.get("viec") ?? "");
+    const job = source !== "file" && /^[a-z0-9-]{1,140}$/.test(wanted) ? await getJobBySlug(wanted) : null;
+    const cvId = await createCvFromJd(viewer.id, jd, source, job?.slug ?? null);
     const eventId = await trackServerEvent("jd_submitted", { userId: viewer.id, props: { source } });
     revalidatePath("/app", "layout");
     return { id: cvId, eventId };

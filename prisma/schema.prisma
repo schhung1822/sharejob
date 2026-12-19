@@ -72,6 +72,8 @@ model User {
   jobInterests         JobInterest[]
   verificationCodes    VerificationCode[]
   applications         JobApplication[]
+  collaborator         Collaborator?
+  placements           Placement[]
   savedJobs            SavedJob[]
   collaboratorIdentity CollaboratorIdentity?
   employers            Employer[]
@@ -336,6 +338,8 @@ model CvDocument {
   jd           JobDescription @relation(fields: [jdId], references: [id], onDelete: Cascade)
   templateId   String?
   template     CvTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  /// Slug tin tuyển dụng nếu CV được tạo từ nút "Tạo CV theo việc này" - để hiện nút ứng tuyển. Không gửi cho AI.
+  jobSlug      String?
   title        String         @default("CV mới")
   status       CvStatus       @default(PENDING)
   analysis     Json? // JdAnalysis - không chứa PII
@@ -649,6 +653,8 @@ enum ConsentType {
   EMPLOYER_COMMITMENT // doanh nghiệp gửi hồ sơ xác minh và cam kết (được giao đăng tin, không thu tiền ứng viên, bảo vệ dữ liệu)
   HOUSEHOLD_ID // chủ hộ kinh doanh đồng ý để sharejob.vn lưu tạm số CCCD nhằm đối chiếu đăng ký hộ kinh doanh (xoá sau khi xử lý)
   COLLABORATOR_ID // cộng tác viên đồng ý để sharejob.vn lưu họ tên và số CCCD nhằm đối chiếu danh tính trước khi chi trả
+  COLLABORATOR_PROGRAM // cộng tác viên đồng ý quy tắc chương trình và việc hiển thị tên cho người mở link
+  REFERRAL_SHARE // ứng viên đồng ý cho người gửi link biết họ tên, tin đã nộp và trạng thái hồ sơ
 }
 
 model ConsentRecord {
@@ -1334,6 +1340,10 @@ model JobPosting {
   acceptApplications      Boolean          @default(false)
   applications            JobApplication[]
   savedBy                 SavedJob[]
+  referralJob             ReferralJob?
+  referralLinks           ReferralLink[]
+  /// Câu hỏi sàng lọc người đăng đặt cho ứng viên (nội dung tin, duyệt cùng tin)
+  screeningQuestions      String[]         @default([])
   /// Lần gần nhất gửi email "có hồ sơ mới" cho người đăng - để gộp, không gửi mỗi hồ sơ một email
   lastApplicationNoticeAt DateTime?
   /// Đã gửi email nhắc "tin sắp hết hạn" cho hạn hiện tại; null = chưa gửi. Gia hạn hoặc duyệt lại thì đặt về null.
@@ -1419,6 +1429,8 @@ model JobApplication {
   /// Chỉ để ứng viên mở lại CV gốc; bản doanh nghiệp xem là bản chụp trong file, không đổi khi ứng viên sửa hay xoá CV
   cvId                String?
   cvTitle             String
+  /// true = tệp PDF ứng viên tải lên (không phải CV tạo trên sharejob.vn); khi đó cvTitle là tên tệp (mã hoá)
+  fromUpload          Boolean           @default(false)
   /// Bản chụp người nhận tại lúc ứng viên đồng ý: sửa tin sau này không đổi được "chia sẻ với ai"
   postingTitle        String            @default("")
   companyName         String            @default("")
@@ -1444,6 +1456,16 @@ model JobApplication {
   interviewPlaceEnc   String?
   /// Đã gửi email nhắc trước giờ hẹn (đánh dấu nguyên tử trước khi gửi nên mỗi giờ hẹn chỉ nhắc một lần)
   interviewRemindedAt DateTime?
+  /// Câu hỏi sàng lọc và câu trả lời tại lúc nộp (JSON mã hoá). Xoá khi ứng viên rút hồ sơ.
+  screeningEnc        String?
+  /// Lý do "Chưa phù hợp" chọn từ danh mục jobs.rejectReasons (mã hoá), ứng viên thấy được
+  rejectReasonEnc     String?
+  /// Lương đề nghị và ngày đi làm doanh nghiệp ghi nhận (JSON mã hoá), ứng viên thấy được
+  offerEnc            String?
+  /// Lần đầu doanh nghiệp đổi sang một trạng thái trả lời (để tính tỉ lệ và thời gian phản hồi)
+  firstResponseAt     DateTime?
+  /// Đã gửi email nhắc người đăng rằng hồ sơ chưa được phản hồi (mỗi hồ sơ một lần)
+  pendingReminderAt   DateTime?
   /// Lúc ứng viên đồng ý chia sẻ CV (cùng ConsentRecord APPLICATION_SHARE)
   consentAt           DateTime
   createdAt           DateTime          @default(now())
@@ -1451,11 +1473,13 @@ model JobApplication {
 
   file     JobApplicationFile?
   accesses JobApplicationAccess[]
+  referral Referral?
 
   @@unique([postingId, applicantId])
   @@index([applicantId, createdAt])
   @@index([postingId, status])
   @@index([interviewAt])
+  @@index([status, createdAt])
 }
 
 /// Việc ứng viên đã lưu để xem lại. Chỉ là dấu "tài khoản này đã đánh dấu tin này": không dùng cho AI, MCP, nhà tuyển dụng,
@@ -1500,4 +1524,130 @@ model JobApplicationAccess {
 
   @@index([applicationId, at])
   @@index([viewerId, at])
+}
+
+enum CollaboratorStatus {
+  PENDING // chờ quản trị viên duyệt
+  ACTIVE
+  SUSPENDED
+}
+
+/// Người tham gia chương trình cộng tác viên (khác với vai trò tài khoản: phải đăng ký chương trình và được duyệt).
+model Collaborator {
+  userId         String             @id
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         CollaboratorStatus @default(PENDING)
+  /// Tên hiển thị cho người mở link giới thiệu (mã hoá) - người này tự nhập và đồng ý cho hiển thị
+  displayNameEnc String
+  /// Mã băm câu đồng ý quy tắc chương trình đã hiển thị lúc đăng ký
+  termsHash      String
+  createdAt      DateTime           @default(now())
+  reviewedAt     DateTime?
+  reviewedById   String?
+
+  links     ReferralLink[]
+  referrals Referral[]
+}
+
+/// Tin được mở "tuyển hộ": doanh nghiệp đã đồng ý trả phí khi nhận được người, quản trị viên ghi nhận.
+model ReferralJob {
+  postingId  String     @id
+  posting    JobPosting @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  /// Nhóm phí và mốc thu chi: pro | early | worker | technician (src/lib/fee-schedule.ts)
+  plan       String
+  feeVnd     Int
+  /// Cách doanh nghiệp đã đồng ý mức phí: EMAIL | PHONE | CONTRACT
+  agreedBy   String
+  openedById String
+  openedAt   DateTime   @default(now())
+  closedAt   DateTime?
+}
+
+/// Link giới thiệu của một cộng tác viên cho một tin, theo từng kênh chia sẻ. Chỉ đếm lượt bấm, không lưu gì về người bấm.
+model ReferralLink {
+  id             String       @id @default(cuid())
+  code           String       @unique
+  collaboratorId String
+  collaborator   Collaborator @relation(fields: [collaboratorId], references: [userId], onDelete: Cascade)
+  postingId      String
+  posting        JobPosting   @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  label          String
+  clicks         Int          @default(0)
+  createdAt      DateTime     @default(now())
+
+  referrals Referral[]
+
+  @@unique([collaboratorId, postingId, label])
+  @@index([postingId])
+}
+
+/// Một hồ sơ ứng tuyển được tính cho người giới thiệu - chỉ tạo khi ứng viên tích ô đồng ý riêng lúc nộp.
+/// Cộng tác viên chỉ thấy họ tên, tin, công ty và trạng thái; không đọc CV, liên hệ hay lời nhắn.
+model Referral {
+  id             String            @id @default(cuid())
+  applicationId  String            @unique
+  application    JobApplication    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  collaboratorId String
+  collaborator   Collaborator      @relation(fields: [collaboratorId], references: [userId], onDelete: Cascade)
+  linkId         String?
+  link           ReferralLink?     @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  /// Bước xa nhất hồ sơ từng đạt (để tính điểm hạng khi sau đó bị chuyển sang "Chưa phù hợp")
+  stage          ApplicationStatus @default(SUBMITTED)
+  consentHash    String
+  consentAt      DateTime          @default(now())
+  /// Ứng viên rút đồng ý: cộng tác viên không còn thấy và không được tính
+  revokedAt      DateTime?
+
+  placement Placement?
+
+  @@index([collaboratorId, consentAt])
+}
+
+/// Người được giới thiệu đã đi làm: căn cứ tính phí và hoa hồng. Chụp lại mọi tham số lúc chốt; là chứng từ tiền nên
+/// không xoá theo hồ sơ ứng tuyển hay tin tuyển dụng.
+model Placement {
+  id             String    @id @default(cuid())
+  referralId     String?   @unique
+  referral       Referral? @relation(fields: [referralId], references: [id], onDelete: SetNull)
+  collaboratorId String?
+  collaborator   User?     @relation(fields: [collaboratorId], references: [id], onDelete: SetNull)
+  postingTitle   String
+  companyName    String
+  plan           String
+  feeVnd         Int
+  /// Hạng và tỉ lệ hoa hồng tại lúc chốt
+  tier           String
+  ratePct        Float
+  startDate      DateTime
+  /// Ngày người được giới thiệu nghỉ việc (các mốc chưa tới bị huỷ)
+  leftAt         DateTime?
+  createdById    String
+  createdAt      DateTime  @default(now())
+
+  milestones PlacementMilestone[]
+
+  @@index([collaboratorId, startDate])
+}
+
+/// Một mốc thu phí (doanh nghiệp trả) và chi hoa hồng tương ứng.
+model PlacementMilestone {
+  id          String    @id @default(cuid())
+  placementId String
+  placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  seq         Int
+  /// Số ngày kể từ ngày đi làm; không bao giờ quá 60
+  day         Int
+  label       String
+  collectVnd  Int
+  payoutVnd   Int
+  /// Quản trị viên xác nhận doanh nghiệp đã trả mốc này
+  collectedAt DateTime?
+  /// Đã chi hoa hồng (chuyển khoản ngoài hệ thống)
+  paidAt      DateTime?
+  paidById    String?
+  /// Thuế thu nhập cá nhân khấu trừ lúc chi
+  taxVnd      Int?
+  cancelledAt DateTime?
+
+  @@unique([placementId, seq])
 }

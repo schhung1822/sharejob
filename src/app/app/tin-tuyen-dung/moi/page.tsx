@@ -11,6 +11,8 @@ import { postingToForm } from "@/server/jobposting/map";
 import { getOwnPosting } from "@/server/jobposting/repo";
 import { getSetting } from "@/server/settings";
 import { PostingForm } from "../posting-form";
+import { loadHiringGate } from "@/server/jobapply/hiring";
+import { loadLevelThresholds } from "@/server/jobposting/level-checks";
 
 export const metadata = { title: "Đăng tin tuyển dụng" };
 
@@ -25,6 +27,7 @@ export default async function NewPostingPage({ searchParams }: { searchParams: P
     loadIdentityGate("household"),
   ]);
   if (!cfg.postingEnabled) redirect("/app/tin-tuyen-dung");
+  const [hiring, thresholds] = await Promise.all([loadHiringGate(), loadLevelThresholds()]);
   return (
     <>
       <ClearResume />
@@ -58,6 +61,8 @@ export default async function NewPostingPage({ searchParams }: { searchParams: P
         provinces={catalog.provinces}
         postingDays={cfg.postingDays}
         householdOpen={household.open}
+        screeningMax={hiring.screeningMax}
+        thresholds={thresholds}
       />
     </>
   );

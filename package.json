@@ -19,7 +19,8 @@
     "avatars:compress": "NODE_OPTIONS=--conditions=react-server tsx --env-file-if-exists=.env scripts/compress-avatars.ts",
     "admin:login-link": "NODE_OPTIONS=--conditions=react-server tsx --env-file-if-exists=.env scripts/login-link.ts",
     "admin:set-password": "NODE_OPTIONS=--conditions=react-server tsx --env-file-if-exists=.env scripts/set-password.ts",
-    "jobs:import": "NODE_OPTIONS=--conditions=react-server tsx --env-file-if-exists=.env scripts/import-jobs.ts"
+    "jobs:import": "NODE_OPTIONS=--conditions=react-server tsx --env-file-if-exists=.env scripts/import-jobs.ts",
+    "demo:ctv": "tsx --conditions=react-server --env-file-if-exists=.env scripts/demo-collaborator.ts"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^5.3.0",

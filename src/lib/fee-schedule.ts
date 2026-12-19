@@ -31,6 +31,8 @@ export type ScheduleRow = {
   when: string;
   /** Cách nói ngắn dùng trong câu tóm tắt, vd "khi đi làm", "ngày 30" */
   short: string;
+  /** Số ngày kể từ ngày đi làm (mốc "đủ N ngày công" tính là N), không bao giờ quá `MAX_DAY` */
+  day: number;
   /** Điều kiện kèm theo của mốc */
   note?: string;
   /** % phí doanh nghiệp trả ở mốc này */
@@ -71,6 +73,7 @@ function rowsFromPoints(points: Point[], finalDay: number): ScheduleRow[] {
   return merged.map((p) => ({
     when: p.day === 0 ? "Ngày đi làm" : p.day === finalDay ? `Ngày ${p.day} (hết bảo hành)` : `Ngày ${p.day}`,
     short: p.day === 0 ? "khi đi làm" : `ngày ${p.day}`,
+    day: p.day,
     ...(p.note ? { note: p.note } : {}),
     collectPct: p.collect,
     payoutPct: p.payout,
@@ -134,6 +137,7 @@ export function buildFeeSchedule(s: FeeScheduleSettings): SchedulePlan[] {
         {
           when: "Đủ 30 ngày công",
           short: "khi đủ 30 ngày công",
+          day: 30,
           note: PAYOUT_PER_MILESTONE,
           collectPct: w1,
           payoutPct: w1,
@@ -141,6 +145,7 @@ export function buildFeeSchedule(s: FeeScheduleSettings): SchedulePlan[] {
         {
           when: "Đủ 60 ngày công",
           short: "khi đủ 60 ngày công",
+          day: MAX_DAY,
           collectPct: rest(w1),
           payoutPct: rest(w1),
         },
@@ -151,10 +156,11 @@ export function buildFeeSchedule(s: FeeScheduleSettings): SchedulePlan[] {
       name: "Kỹ thuật viên khu công nghiệp",
       guarantee: `Không có bảo hành riêng: mốc cuối ở ngày thứ ${MAX_DAY}`,
       rows: [
-        { when: "Ngày đi làm", short: "khi đi làm", note: PAYOUT_PER_MILESTONE, collectPct: t1, payoutPct: t1 },
+        { when: "Ngày đi làm", short: "khi đi làm", day: 0, note: PAYOUT_PER_MILESTONE, collectPct: t1, payoutPct: t1 },
         {
           when: `Ngày ${MAX_DAY}`,
           short: `ngày ${MAX_DAY}`,
+          day: MAX_DAY,
           collectPct: rest(t1),
           payoutPct: rest(t1),
         },

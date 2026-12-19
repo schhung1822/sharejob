@@ -16,6 +16,7 @@ import {
   type ApplicationStatusKey,
 } from "@/lib/job-application";
 import { formatDateTime } from "@/lib/format";
+import { OFFER_STATUSES, type HiringView } from "@/lib/hiring";
 import { INTERVIEW_MAX_DAYS_AHEAD, INTERVIEW_PLACE_MAX, parseInterviewLocal } from "@/lib/interview";
 import { cn } from "@/lib/utils";
 import { updateApplicationStatusAction } from "@/server/jobapply/employer-actions";
@@ -28,6 +29,10 @@ export type InboxRow = {
   /** Họ tên ghi trên CV; rỗng = chưa có (hồ sơ nộp trước khi hệ thống lưu tên) */
   name: string;
   cvTitle: string;
+  /** Tệp ứng viên tự tải lên */
+  fromUpload: boolean;
+  /** Đến từ giới thiệu của cộng tác viên */
+  referred?: boolean;
   /** Tên tin hồ sơ nộp vào; chỉ có ở hộp thư tổng hợp nhiều tin (hộp thư của một tin không cần) */
   postingTitle?: string;
   message: string;
@@ -42,7 +47,13 @@ export type InboxRow = {
   viewedAt: string | null;
   views: number;
   downloads: number;
-};
+} & Partial<HiringView>;
+
+/** Phần "công cụ tuyển dụng" đang mở: danh mục lý do từ chối và có nhận đề nghị làm việc hay không. */
+export type InboxHiring = { rejectReasons: string[]; offerEnabled: boolean };
+
+/** Cột của bảng kanban. Hồ sơ đã rút không có cột: không còn gì để xử lý. */
+const BOARD_STATUSES: ApplicationStatusKey[] = ["SUBMITTED", ...EMPLOYER_STATUSES];
 
 const initial = (name: string) => (name.trim().charAt(0) || "?").toLocaleUpperCase("vi-VN");
 
@@ -50,7 +61,18 @@ const initial = (name: string) => (name.trim().charAt(0) || "?").toLocaleUpperCa
  * Danh sách hồ sơ của một tin; bấm một hồ sơ mở hộp chi tiết: xem hoặc tải CV (mỗi lần đều được ghi lại), đổi trạng thái
  * và ghi chú gửi ứng viên. Hồ sơ đã rút chỉ còn dòng trạng thái, không mở được.
  */
-export function Inbox({ rows }: { rows: InboxRow[] }) {
+export function Inbox({
+  rows,
+  view = "list",
+  hiring = { rejectReasons: [], offerEnabled: false },
+  totals,
+}: {
+  rows: InboxRow[];
+  view?: "list" | "board";
+  hiring?: InboxHiring;
+  /** Số hồ sơ thật của từng trạng thái; bảng chỉ tải các hồ sơ mới nhất nên không đếm theo danh sách */
+  totals?: Partial<Record<ApplicationStatusKey, number>>;
+}) {
   const router = useRouter();
   const { pending, run } = useAction();
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
@@ -59,15 +81,22 @@ export function Inbox({ rows }: { rows: InboxRow[] }) {
   const [interviewAt, setInterviewAt] = React.useState("");
   const [interviewPlace, setInterviewPlace] = React.useState("");
   const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const [rejectReason, setRejectReason] = React.useState("");
+  const [offerSalary, setOfferSalary] = React.useState("");
+  const [offerStartDate, setOfferStartDate] = React.useState("");
+  const [dragOver, setDragOver] = React.useState<ApplicationStatusKey | null>(null);
   const lastRow = React.useRef<InboxRow | null>(null);
   const found = rows.find((r) => r.id === selectedId) ?? null;
   if (found) lastRow.current = found;
   const row = found ?? lastRow.current;
 
-  function open(r: InboxRow) {
+  function open(r: InboxRow, next?: ApplicationStatusKey) {
     setSelectedId(r.id);
     // "Đã nộp" là trạng thái hệ thống: hồ sơ mới mở ra thì đề xuất "Đã xem"
-    setStatus(r.status === "SUBMITTED" || r.status === "WITHDRAWN" ? "VIEWED" : r.status);
+    setStatus(next ?? (r.status === "SUBMITTED" || r.status === "WITHDRAWN" ? "VIEWED" : r.status));
+    setRejectReason(r.rejectReason ?? "");
+    setOfferSalary(r.offerSalary ?? "");
+    setOfferStartDate(r.offerStartDate ?? "");
     setNote(r.statusNote);
     setInterviewAt(r.interviewAt);
     setInterviewPlace(r.interviewPlace);
@@ -79,10 +108,36 @@ export function Inbox({ rows }: { rows: InboxRow[] }) {
     setSelectedId(null);
   }
 
+  // Hộp mở bằng state (không có DialogTrigger) nên tự trả con trỏ về thẻ / hàng vừa bấm sau khi đóng
+  const openedId = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (selectedId) {
+      openedId.current = selectedId;
+      return;
+    }
+    const id = openedId.current;
+    if (!id) return;
+    const timer = window.setTimeout(() => document.querySelector<HTMLElement>(`[data-row="${id}"]`)?.focus(), 350);
+    return () => window.clearTimeout(timer);
+  }, [selectedId]);
+
   // Lịch phỏng vấn chỉ tính khi trạng thái là "Mời phỏng vấn"
   const scheduleChanged =
     status === "INTERVIEW" && (row?.interviewAt !== interviewAt || row?.interviewPlace !== interviewPlace.trim());
-  const changed = row !== null && (row.status !== status || row.statusNote !== note.trim() || scheduleChanged);
+  const offering = hiring.offerEnabled && OFFER_STATUSES.includes(status);
+  const decisionChanged =
+    row !== null &&
+    ((status === "REJECTED" && (row.rejectReason ?? "") !== rejectReason) ||
+      (offering && ((row.offerSalary ?? "") !== offerSalary.trim() || (row.offerStartDate ?? "") !== offerStartDate)));
+  const changed =
+    row !== null && (row.status !== status || row.statusNote !== note.trim() || scheduleChanged || decisionChanged);
+  // Lý do đã lưu vẫn hiện để giữ được, dù Admin đã bỏ nó khỏi danh mục
+  const reasons =
+    row?.rejectReason && !hiring.rejectReasons.includes(row.rejectReason)
+      ? [row.rejectReason, ...hiring.rejectReasons]
+      : hiring.rejectReasons;
+  const willClearOffer =
+    row !== null && Boolean(row.offerSalary || row.offerStartDate) && !OFFER_STATUSES.includes(status);
 
   async function save() {
     if (!row) return;
@@ -93,6 +148,9 @@ export function Inbox({ rows }: { rows: InboxRow[] }) {
         note,
         interviewAt: status === "INTERVIEW" ? interviewAt : "",
         interviewPlace: status === "INTERVIEW" ? interviewPlace : "",
+        rejectReason: status === "REJECTED" ? rejectReason : "",
+        offerSalary: offering ? offerSalary : "",
+        offerStartDate: offering ? offerStartDate : "",
       }),
     );
     if (r.ok) setSelectedId(null);
@@ -100,13 +158,15 @@ export function Inbox({ rows }: { rows: InboxRow[] }) {
       const fe = r.fieldErrors ?? {};
       setErrors(fe);
       // Đưa con trỏ tới ô lỗi đầu tiên (nút Lưu nằm ở chân hộp, ô lỗi có thể đang ngoài vùng nhìn thấy)
-      const first = fe.interviewAt
-        ? "interview-at"
-        : fe.interviewPlace
-          ? "interview-place"
-          : fe.note
-            ? "status-note"
-            : null;
+      const targets: Array<[string, string]> = [
+        ["rejectReason", "reject-reason-0"],
+        ["offerSalary", "offer-salary"],
+        ["offerStartDate", "offer-start"],
+        ["interviewAt", "interview-at"],
+        ["interviewPlace", "interview-place"],
+        ["note", "status-note"],
+      ];
+      const first = targets.find(([key]) => fe[key])?.[1];
       if (first) window.setTimeout(() => document.getElementById(first)?.focus(), 0);
     }
   }
@@ -122,59 +182,151 @@ export function Inbox({ rows }: { rows: InboxRow[] }) {
   // Mở CV làm đổi trạng thái "Đã nộp" → "Đã xem" ở máy chủ: tải lại danh sách sau khi tab CV mở
   const refreshSoon = () => window.setTimeout(() => router.refresh(), 1500);
 
-  return (
-    <>
-      <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
-        {rows.map((r) => {
-          const withdrawn = r.status === "WITHDRAWN";
-          const body = (
-            <>
-              <span
-                aria-hidden="true"
-                className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-base font-semibold text-primary"
-              >
-                {withdrawn ? "-" : initial(r.name)}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex items-center gap-2">
-                  <span className="truncate text-[15px] font-semibold">
-                    {withdrawn ? "Ứng viên đã rút hồ sơ" : r.name || "Ứng viên (chưa có tên trên hồ sơ)"}
-                  </span>
-                  {r.status === "SUBMITTED" ? (
-                    <span className="shrink-0 rounded-full bg-brand-blue/15 px-2 py-0.5 text-xs font-semibold text-brand-blue">
-                      Mới
-                    </span>
-                  ) : null}
-                </span>
-                <span className="truncate text-sm text-muted-foreground">
-                  {withdrawn
-                    ? `${r.postingTitle ? `${r.postingTitle} · ` : ""}Rút ${r.statusAt}`
-                    : `${r.postingTitle ? `${r.postingTitle} · ` : ""}${r.cvTitle} · Nộp ${r.submittedAt}`}
-                </span>
-                {r.status === "INTERVIEW" && r.interviewAtLabel ? (
-                  <span className="text-sm font-medium">Hẹn lúc {r.interviewAtLabel.replace(" · ", " ngày ")}</span>
-                ) : null}
-              </span>
-              <ToneBadge tone={r.tone}>{APPLICATION_STATUS_LABELS[r.status]}</ToneBadge>
-            </>
-          );
+  const board = (
+    <div
+      tabIndex={0}
+      role="region"
+      aria-label="Bảng hồ sơ theo trạng thái"
+      className="overflow-x-auto pb-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      <div className="flex items-start gap-3">
+        {BOARD_STATUSES.map((column) => {
+          const cards = rows.filter((r) => r.status === column);
+          // "Đã nộp" do hệ thống đặt: không kéo hồ sơ trở lại cột này
+          const droppable = column !== "SUBMITTED";
           return (
-            <li key={r.id}>
-              {withdrawn ? (
-                <div className="flex w-full items-center gap-4 px-4 py-3.5 opacity-70 sm:px-5">{body}</div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => open(r)}
-                  className="flex w-full items-center gap-4 px-4 py-3.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-5"
-                >
-                  {body}
-                </button>
+            <section
+              key={column}
+              aria-label={APPLICATION_STATUS_LABELS[column]}
+              onDragOver={(e) => {
+                if (!droppable) return;
+                e.preventDefault();
+                setDragOver(column);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(null);
+                const dropped = rows.find((r) => r.id === e.dataTransfer.getData("text/plain"));
+                // Thả chỉ mở hộp với trạng thái mới chọn sẵn; chưa lưu gì cho tới khi bấm "Lưu trạng thái"
+                if (droppable && dropped && dropped.status !== column) open(dropped, column);
+              }}
+              className={cn(
+                "flex w-64 shrink-0 flex-col gap-2 rounded-2xl border bg-muted/30 p-2.5",
+                dragOver === column && "border-primary/50 bg-primary/5",
               )}
-            </li>
+            >
+              <h3 className="px-1 text-sm font-semibold">
+                {APPLICATION_STATUS_LABELS[column]}{" "}
+                <span className="font-normal text-muted-foreground">· {totals?.[column] ?? cards.length}</span>
+              </h3>
+              {cards.length ? (
+                <ul className="flex flex-col gap-2">
+                  {cards.map((r) => (
+                    <li key={r.id}>
+                      <button
+                        type="button"
+                        draggable
+                        data-row={r.id}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData("text/plain", r.id);
+                          e.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragEnd={() => setDragOver(null)}
+                        onClick={() => open(r)}
+                        className="flex w-full flex-col gap-1 rounded-xl border bg-card p-3 text-left text-sm outline-none transition-colors hover:border-primary/40 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                      >
+                        <span className="font-semibold break-words">
+                          {r.name || "Ứng viên (chưa có tên trên hồ sơ)"}
+                        </span>
+                        <span className="text-xs text-muted-foreground">Nộp {r.submittedAt}</span>
+                        {r.referred ? <ToneBadge tone="info">Qua cộng tác viên</ToneBadge> : null}
+                        {column === "INTERVIEW" && r.interviewAtLabel ? (
+                          <span className="text-xs font-medium">Hẹn {r.interviewAtLabel}</span>
+                        ) : null}
+                        {column === "REJECTED" && r.rejectReason ? (
+                          <span className="text-xs text-muted-foreground">{r.rejectReason}</span>
+                        ) : null}
+                        {OFFER_STATUSES.includes(column) && r.offerStartLabel ? (
+                          <span className="text-xs font-medium">Đi làm {r.offerStartLabel}</span>
+                        ) : null}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-1 py-3 text-xs text-muted-foreground">Chưa có hồ sơ.</p>
+              )}
+            </section>
           );
         })}
-      </ul>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {view === "board" ? (
+        board
+      ) : (
+        <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
+          {rows.map((r) => {
+            const withdrawn = r.status === "WITHDRAWN";
+            const body = (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-base font-semibold text-primary"
+                >
+                  {withdrawn ? "-" : initial(r.name)}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-[15px] font-semibold">
+                      {withdrawn ? "Ứng viên đã rút hồ sơ" : r.name || "Ứng viên (chưa có tên trên hồ sơ)"}
+                    </span>
+                    {r.status === "SUBMITTED" ? (
+                      <span className="shrink-0 rounded-full bg-brand-blue/15 px-2 py-0.5 text-xs font-semibold text-brand-blue">
+                        Mới
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="truncate text-sm text-muted-foreground">
+                    {withdrawn
+                      ? `${r.postingTitle ? `${r.postingTitle} · ` : ""}Rút ${r.statusAt}`
+                      : `${r.postingTitle ? `${r.postingTitle} · ` : ""}${r.cvTitle} · Nộp ${r.submittedAt}`}
+                  </span>
+                  {r.status === "INTERVIEW" && r.interviewAtLabel ? (
+                    <span className="text-sm font-medium">Hẹn lúc {r.interviewAtLabel.replace(" · ", " ngày ")}</span>
+                  ) : null}
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <ToneBadge tone={r.tone}>{APPLICATION_STATUS_LABELS[r.status]}</ToneBadge>
+                  {r.referred ? <ToneBadge tone="info">Qua cộng tác viên</ToneBadge> : null}
+                </span>
+              </>
+            );
+            return (
+              <li key={r.id}>
+                {withdrawn ? (
+                  <div className="flex w-full items-center gap-4 px-4 py-3.5 opacity-70 sm:px-5">{body}</div>
+                ) : (
+                  <button
+                    type="button"
+                    data-row={r.id}
+                    onClick={() => open(r)}
+                    className="flex w-full items-center gap-4 px-4 py-3.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-5"
+                  >
+                    {body}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       <ResponsiveDialog
         open={selectedId !== null}
@@ -183,7 +335,12 @@ export function Inbox({ rows }: { rows: InboxRow[] }) {
         className="sm:max-w-2xl"
         title={row ? <span className="break-words">{row.name || "Hồ sơ ứng viên"}</span> : "Hồ sơ ứng viên"}
         description={
-          row ? `${row.postingTitle ? `${row.postingTitle} · ` : ""}${row.cvTitle} · Nộp ${row.submittedAt}` : undefined
+          row ? (
+            <span className="wrap-anywhere">
+              {row.postingTitle ? `${row.postingTitle} · ` : ""}
+              {row.cvTitle} · Nộp {row.submittedAt}
+            </span>
+          ) : undefined
         }
         footer={
           <>
@@ -198,8 +355,20 @@ export function Inbox({ rows }: { rows: InboxRow[] }) {
       >
         {row ? (
           <div className="flex flex-col gap-5">
+            {row.referred ? (
+              <p role="note" className="rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+                Hồ sơ này do một cộng tác viên giới thiệu cho tin đang tuyển hộ. Nhận người này thì phát sinh phí tuyển
+                hộ đã thoả thuận với sharejob.vn.
+              </p>
+            ) : null}
             <div className="flex flex-col gap-2 rounded-2xl border bg-muted/30 p-4">
               <p className="text-sm font-semibold">CV đã nộp</p>
+              {row.fromUpload ? (
+                <p role="note" className="text-sm text-muted-foreground">
+                  Đây là tệp ứng viên tự tải lên, không phải CV tạo trên sharejob.vn. Hệ thống không quét virus: mở bằng
+                  trình đọc PDF đã cập nhật và cẩn thận với đường dẫn trong tệp.
+                </p>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="outline" size="sm">
                   <a href={`/api/ung-tuyen/${row.id}/pdf?xem=1`} target="_blank" rel="noopener" onClick={refreshSoon}>
@@ -225,6 +394,22 @@ export function Inbox({ rows }: { rows: InboxRow[] }) {
                 <p className="rounded-xl border bg-card px-4 py-3 text-sm leading-relaxed break-words whitespace-pre-line">
                   {row.message}
                 </p>
+              </section>
+            ) : null}
+
+            {row.screening?.length ? (
+              <section className="flex flex-col gap-2">
+                <h3 className="text-sm font-semibold">Câu trả lời sàng lọc</h3>
+                <dl className="flex flex-col gap-2.5 rounded-xl border bg-card px-4 py-3 text-sm">
+                  {row.screening.map((s, i) => (
+                    <div key={i} className="flex flex-col gap-0.5">
+                      <dt className="font-medium break-words">{s.question}</dt>
+                      <dd className="leading-relaxed break-words whitespace-pre-line text-muted-foreground">
+                        {s.answer}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
               </section>
             ) : null}
 
@@ -304,6 +489,72 @@ export function Inbox({ rows }: { rows: InboxRow[] }) {
                     </p>
                   </div>
                 </div>
+              ) : null}
+              {status === "REJECTED" && reasons.length ? (
+                <div className="flex flex-col gap-2.5 rounded-xl border bg-card p-3.5">
+                  <h4 id="reject-reason-title" className="text-sm font-medium">
+                    Lý do chưa phù hợp (ứng viên đọc được)
+                  </h4>
+                  <RadioGroup
+                    value={rejectReason}
+                    onValueChange={(v) => {
+                      setRejectReason(v);
+                      setErrors({});
+                    }}
+                    aria-labelledby="reject-reason-title"
+                    aria-describedby={errors.rejectReason ? "reject-reason-error" : undefined}
+                    className="gap-2"
+                  >
+                    {reasons.map((reason, i) => (
+                      <label key={reason} htmlFor={`reject-reason-${i}`} className="flex cursor-pointer gap-3 text-sm">
+                        <RadioGroupItem id={`reject-reason-${i}`} value={reason} className="mt-0.5" />
+                        <span className="min-w-0 break-words">{reason}</span>
+                      </label>
+                    ))}
+                  </RadioGroup>
+                  {errors.rejectReason ? (
+                    <p id="reject-reason-error" role="alert" className="text-xs text-destructive">
+                      {errors.rejectReason}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {offering ? (
+                <div className="grid gap-3 rounded-xl border bg-card p-3.5 sm:grid-cols-2">
+                  <TextField
+                    id="offer-salary"
+                    label="Lương đề nghị (triệu/tháng)"
+                    hint="Không bắt buộc. Ví dụ 15 hoặc 18,5. Ứng viên đọc được."
+                    inputMode="decimal"
+                    value={offerSalary}
+                    error={errors.offerSalary}
+                    onChange={(e) => {
+                      setOfferSalary(e.target.value);
+                      setErrors({});
+                    }}
+                  />
+                  <TextField
+                    id="offer-start"
+                    label="Ngày đi làm"
+                    hint="Không bắt buộc."
+                    type="date"
+                    value={offerStartDate}
+                    error={errors.offerStartDate}
+                    onChange={(e) => {
+                      setOfferStartDate(e.target.value);
+                      setErrors({});
+                    }}
+                  />
+                  <p role="note" className="text-xs text-muted-foreground sm:col-span-2">
+                    Ghi để hai bên cùng theo dõi, không thay cho thư mời hay hợp đồng lao động. Email báo ứng viên không
+                    kèm mức lương.
+                  </p>
+                </div>
+              ) : null}
+              {willClearOffer ? (
+                <p role="note" className="text-xs text-muted-foreground">
+                  Lương đề nghị và ngày đi làm đã ghi sẽ bị xoá khi bạn đổi sang trạng thái này.
+                </p>
               ) : null}
               {willClearSchedule ? (
                 <p role="note" className="text-xs text-muted-foreground">

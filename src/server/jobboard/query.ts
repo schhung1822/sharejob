@@ -306,3 +306,49 @@ export function jobTotals(jobs: Job[]): { jobs: number; companies: number; provi
     for (const p of job.provinces) if (!p.isRemote && p.slug !== ABROAD.slug) provinces.add(p.slug);
   return { jobs: jobs.length, companies: new Set(jobs.map((j) => j.company.slug)).size, provinces: provinces.size };
 }
+
+export type SuggestInput = {
+  /** Chức danh mục tiêu trong hồ sơ */
+  title: string;
+  skills: string[];
+  /** Slug ngành đã chọn trong hồ sơ */
+  fields: string[];
+  /** Chữ của tệp CV tải lên (khi chấm tệp) - chỉ để dò kỹ năng và chức danh của từng tin */
+  text?: string;
+};
+
+const spaced = (s: string) =>
+  ` ${foldVi(s)
+    .replace(/[^a-z0-9+#]+/g, " ")
+    .trim()} `;
+const has = (haystack: string, term: string) => term.trim().length >= 2 && haystack.includes(spaced(term));
+
+/**
+ * Vài việc gần với CV vừa chấm: khớp kỹ năng, chức danh, ngành. Không có điểm khớp nào thì không gợi ý
+ * (tránh đưa việc bất kỳ). Tính trên máy chủ, không dùng AI, không dùng câu trả lời khảo sát.
+ */
+export function suggestFor(jobs: Job[], input: SuggestInput, limit: number, now = new Date()): JobSummary[] {
+  const skills = spaced(input.skills.join(" | "));
+  const titleWords = spaced(input.title)
+    .split(" ")
+    .filter((w) => w.length >= 3);
+  const text = input.text ? spaced(input.text) : "";
+  return jobs
+    .filter((j) => new Date(j.deadline).getTime() >= now.getTime())
+    .map((job) => {
+      const skillHits = job.skills.filter((s) => has(skills, s) || (text !== "" && has(text, s))).length;
+      const jobTitle = spaced(job.title);
+      const titleHits = titleWords.filter((w) => jobTitle.includes(` ${w} `)).length;
+      const score =
+        skillHits * 2 +
+        // Một từ chung chung ("viên", "nhân") không đủ: cần hai từ, hoặc chức danh chỉ có một từ
+        (titleHits >= Math.min(2, titleWords.length) && titleWords.length ? 3 + titleHits : 0) +
+        (input.fields.includes(job.field.slug) ? 2 : 0) +
+        (text !== "" && has(text, job.title) ? 3 : 0);
+      return { job, score };
+    })
+    .filter((x) => x.score >= 2)
+    .sort((a, b) => b.score - a.score || Number(b.job.acceptApplications) - Number(a.job.acceptApplications))
+    .slice(0, limit)
+    .map((x) => toSummary(x.job));
+}

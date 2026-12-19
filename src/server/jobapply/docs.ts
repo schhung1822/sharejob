@@ -1,6 +1,20 @@
 import "server-only";
-import { isDocVersionAtLeast } from "@/lib/job-application";
+import { UPLOAD_MIN_DOC_VERSION, isDocVersionAtLeast } from "@/lib/job-application";
 import { getPublishedDoc } from "@/server/legal";
+
+/** Văn bản đang công bố đã nói về tệp CV ứng viên tải lên chưa? (thêm vào điều kiện nhận hồ sơ chung) */
+export function uploadDocsReady(docs: { termsVersion: string; privacyVersion: string }): boolean {
+  return (
+    isDocVersionAtLeast(docs.termsVersion, UPLOAD_MIN_DOC_VERSION) &&
+    isDocVersionAtLeast(docs.privacyVersion, UPLOAD_MIN_DOC_VERSION)
+  );
+}
+
+/** Chấm tệp CV và gợi ý việc sau khi chấm cũng chỉ mở khi văn bản đang công bố đã nói về hai việc này. */
+export async function cvFileDocsReady(): Promise<boolean> {
+  const docs = await loadApplicationDocs();
+  return docs.ok && uploadDocsReady(docs);
+}
 
 /**
  * Điều khoản dịch vụ và Chính sách bảo mật đã công bố có đủ mới để nhận hồ sơ ứng tuyển không?

@@ -7,6 +7,8 @@ import { formatDate, formatNumber, formatPercent } from "@/lib/format";
 import { POSTING_STATUS_LABELS, type PostingStatus } from "@/lib/job-posting";
 import { requireUser } from "@/server/auth/session";
 import { employerStats } from "@/server/jobposting/stats";
+import { RESPONSE_WINDOW_DAYS, responseTimeLabel } from "@/lib/hiring";
+import { loadOwnResponseStats } from "@/server/jobapply/response";
 import { getSetting } from "@/server/settings";
 import { Button } from "@/components/ui/button";
 
@@ -69,8 +71,14 @@ export default async function EmployerStatsPage({
   const viewer = await requireUser();
   const sp = await searchParams;
   const period = parseStatsPeriod(sp["ky"]);
-  const [stats, cfg] = await Promise.all([employerStats(viewer.id, period), getSetting("jobs")]);
+  const [stats, cfg, response] = await Promise.all([
+    employerStats(viewer.id, period),
+    getSetting("jobs"),
+    loadOwnResponseStats(viewer.id),
+  ]);
   const hasData = stats.postings.length > 0;
+  // Cùng mốc chờ mà phần tính tỉ lệ đang dùng (0 = tắt email nhắc, vẫn tính sau 48 giờ)
+  const graceHours = cfg.employerReminderHours || 48;
 
   return (
     <>
@@ -122,6 +130,40 @@ export default async function EmployerStatsPage({
               hint="Hồ sơ trên lượt xem"
             />
           </div>
+
+          <Panel
+            title="Phản hồi hồ sơ"
+            description={`${RESPONSE_WINDOW_DAYS} ngày qua, mọi tin của bạn. Phản hồi = chuyển hồ sơ sang rút gọn, mời phỏng vấn, đề nghị, nhận việc hoặc chưa phù hợp.`}
+          >
+            {response ? (
+              <dl className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <dt className="text-sm text-muted-foreground">Tỉ lệ phản hồi</dt>
+                  <dd className="text-2xl font-semibold tabular-nums">{formatPercent(response.rate)}</dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-muted-foreground">Thường phản hồi</dt>
+                  <dd className="text-2xl font-semibold">
+                    {response.medianHours === null ? "-" : responseTimeLabel(response.medianHours)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-muted-foreground">Hồ sơ còn chờ</dt>
+                  <dd className="text-2xl font-semibold tabular-nums">
+                    {formatNumber(response.total - response.responded)}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Chưa có hồ sơ nào nộp đủ {graceHours} giờ trong thời gian này để tính.
+              </p>
+            )}
+            <p className="mt-3 text-sm text-muted-foreground">
+              Hồ sơ nộp chưa đủ {graceHours} giờ thì chưa tính. Trả lời cả hồ sơ chưa phù hợp để ứng viên không phải
+              chờ.
+            </p>
+          </Panel>
 
           <Panel title="Theo ngày" description="Giờ Việt Nam. Cột thấp = ngày ít hoặc không có số liệu.">
             <div className="grid gap-6 lg:grid-cols-2">

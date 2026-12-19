@@ -7,6 +7,8 @@ import {
   APPLICATION_DOCS_OUTDATED_MESSAGE,
   APPLY_BLOCK_MESSAGES,
   buildApplicationConsent,
+  buildUploadConsent,
+  RECONSENT_MESSAGE,
 } from "@/lib/job-application";
 import { ID_NUMBER_MESSAGE } from "@/lib/sensitive-id";
 
@@ -29,7 +31,14 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   getPublishedDoc: vi.fn(),
   revalidatePath: vi.fn(),
+  readCvPdf: vi.fn(),
+  getProfile: vi.fn(),
+  needsReconsent: vi.fn(),
 }));
+const QUESTIONS = ["Bạn đã dùng MISA bao lâu?", "Bạn đi làm được từ ngày nào?"];
+
+vi.mock("@/server/cv/upload", () => ({ readCvPdf: mocks.readCvPdf }));
+vi.mock("@/server/profile/repo", () => ({ getProfile: mocks.getProfile }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/db", () => ({ db: { cvDocument: { findFirst: mocks.cvFindFirst } } }));
@@ -40,6 +49,7 @@ vi.mock("@/server/legal", async () => {
   const { createHash } = await import("node:crypto");
   return {
     getPublishedDoc: mocks.getPublishedDoc,
+    needsReconsent: mocks.needsReconsent,
     hashContent: (s: string) => createHash("sha256").update(s).digest("hex"),
   };
 });
@@ -68,7 +78,7 @@ vi.mock("@/server/jobapply/repo", () => ({
 }));
 
 import { PdfBusyError } from "@/server/cv/pdf";
-import { applyToJobAction, withdrawApplicationAction } from "@/server/jobapply/actions";
+import { applyToJobAction, applyWithFileAction, withdrawApplicationAction } from "@/server/jobapply/actions";
 
 const FUTURE = new Date(Date.now() + 10 * 86_400_000);
 const PDF = Buffer.from("%PDF-1.7 fake pdf bytes");
@@ -114,6 +124,7 @@ const input = (patch: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.assertUser.mockResolvedValue({ id: "u1" });
+  mocks.needsReconsent.mockResolvedValue([]);
   mocks.getSetting.mockResolvedValue({ applicationMaxPerDay: 20, retentionDays: 180 });
   mocks.getApplyTarget.mockResolvedValue(target());
   mocks.getOwnApplicationFor.mockResolvedValue(null);
@@ -135,6 +146,74 @@ const nothingSaved = () => {
   expect(mocks.saveApplication).not.toHaveBeenCalled();
   expect(mocks.audit).not.toHaveBeenCalled();
 };
+
+describe("applyToJobAction - câu hỏi sàng lọc", () => {
+  const answers = (...a: string[]) => a.map((answer, i) => ({ question: QUESTIONS[i], answer }));
+  const consentText = buildApplicationConsent({
+    company: "Công ty Ví Dụ",
+    jobTitle: "Kế toán tổng hợp",
+    cvTitle: "CV Kế toán",
+    retentionDays: 180,
+    questionCount: 2,
+  });
+  const send = (patch: Record<string, unknown>) => applyToJobAction(input({ consentText, ...patch }));
+  beforeEach(() => {
+    // Câu hỏi sàng lọc chỉ mở khi hai văn bản từ 1.7.0 và Admin cho phép
+    docVersions.TERMS = "1.7.0";
+    docVersions.PRIVACY = "1.7.0";
+    mocks.getSetting.mockResolvedValue({ applicationMaxPerDay: 20, retentionDays: 180, screeningMaxQuestions: 3 });
+    mocks.getApplyTarget.mockResolvedValue(target({ screeningQuestions: QUESTIONS }));
+  });
+
+  it("văn bản chưa đủ mới: không hỏi, câu trả lời gửi kèm bị từ chối", async () => {
+    docVersions.TERMS = "1.4.0";
+    const r = await applyToJobAction(input({ screening: answers("a", "b") }));
+    expect(r).toMatchObject({ ok: false, error: APPLICATION_CONSENT_CHANGED_MESSAGE });
+    nothingSaved();
+  });
+
+  it("câu đồng ý nêu cả câu trả lời; câu trả lời được mã hoá cùng câu hỏi", async () => {
+    expect(consentText).not.toBe(CONSENT_TEXT);
+    const r = await send({ screening: answers("Hai năm.", "Đầu tháng sau.") });
+    expect(r).toMatchObject({ ok: true });
+    const saved = mocks.saveApplication.mock.calls[0]![0] as { screeningEnc: string };
+    expect(saved.screeningEnc).not.toContain("MISA");
+    expect(JSON.parse(decrypt(saved.screeningEnc))).toEqual(answers("Hai năm.", "Đầu tháng sau."));
+    expect(JSON.stringify(mocks.audit.mock.calls)).not.toContain("Hai năm");
+  });
+
+  it("thiếu câu trả lời: báo đúng ô, không lưu", async () => {
+    const r = await send({ screening: answers("Hai năm.", "  ") });
+    expect(r).toMatchObject({ ok: false, fieldErrors: { "screening.1": expect.any(String) } });
+    nothingSaved();
+  });
+
+  it("bộ câu hỏi đã đổi so với lúc đọc: bắt đọc lại, không lưu", async () => {
+    for (const screening of [[], answers("Hai năm."), [{ question: "Câu cũ?", answer: "a" }, answers("", "b")[1]]]) {
+      const r = await send({ screening });
+      expect(r).toMatchObject({ ok: false, error: APPLICATION_CONSENT_CHANGED_MESSAGE });
+    }
+    nothingSaved();
+  });
+
+  it("câu đồng ý cũ (không nhắc câu trả lời) không dùng được", async () => {
+    const r = await applyToJobAction(input({ screening: answers("Hai năm.", "Ngay.") }));
+    expect(r).toMatchObject({ ok: false, error: APPLICATION_CONSENT_CHANGED_MESSAGE });
+    nothingSaved();
+  });
+
+  it("câu trả lời có số CCCD bị chặn", async () => {
+    const r = await send({ screening: answers("CCCD 012345678901", "Ngay.") });
+    expect(r.ok).toBe(false);
+    nothingSaved();
+  });
+
+  it("tin không có câu hỏi thì không lưu gì thêm", async () => {
+    mocks.getApplyTarget.mockResolvedValue(target());
+    await applyToJobAction(input());
+    expect(mocks.saveApplication.mock.calls[0]![0]).not.toHaveProperty("screeningEnc", expect.any(String));
+  });
+});
 
 describe("applyToJobAction - nộp hồ sơ", () => {
   it("nộp thành công: lưu bản PDF và lời nhắn đã mã hoá, ghi nhận đồng ý theo Chính sách bảo mật, nhật ký chỉ có mã", async () => {
@@ -507,5 +586,86 @@ describe("withdrawApplicationAction - rút hồ sơ", () => {
     const r = await withdrawApplicationAction("app-cua-nguoi-khac");
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Không tìm thấy hồ sơ") });
     expect(mocks.audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("applyWithFileAction - nộp bằng tệp tải lên", () => {
+  const BYTES = Buffer.from("%PDF-1.7 tệp của ứng viên");
+  const consent = (fileName = "CV An.pdf") =>
+    buildUploadConsent({ company: "Công ty Ví Dụ", jobTitle: "Kế toán tổng hợp", fileName, retentionDays: 180 });
+  const form = (patch: Record<string, string> = {}, file: File | null = new File([BYTES], "CV An.pdf")) => {
+    const data = new FormData();
+    const values = {
+      slug: "ke-toan-abc12345",
+      message: "Dòng một\r\nDòng hai",
+      consentShare: "true",
+      consentText: consent(),
+      ...patch,
+    };
+    for (const [k, v] of Object.entries(values)) data.set(k, v);
+    if (file) data.set("file", file);
+    return data;
+  };
+
+  beforeEach(() => {
+    mocks.getSetting.mockResolvedValue({ applicationMaxPerDay: 20, retentionDays: 180, cvUploadEnabled: true });
+    docVersions.TERMS = "1.7.0";
+    docVersions.PRIVACY = "1.7.0";
+    mocks.readCvPdf.mockResolvedValue({ bytes: BYTES, text: "nội dung", pages: 1 });
+    mocks.getProfile.mockResolvedValue({ fullName: "Trần Thị Bình" });
+    mocks.saveApplication.mockResolvedValue({ id: "app1", resubmitted: false });
+  });
+
+  it("lưu đúng byte tệp đã tải lên, đánh dấu fromUpload, tên tệp và mã băm câu đồng ý", async () => {
+    const r = await applyWithFileAction(form());
+    expect(r.ok).toBe(true);
+    const saved = mocks.saveApplication.mock.calls[0][0];
+    expect(saved).toMatchObject({ cvId: null, fromUpload: true, consentHash: sha256(consent()) });
+    // Tên tệp hay chứa họ tên: không được lưu rõ
+    expect(saved.cvTitle).not.toContain("CV An");
+    expect(decrypt(saved.cvTitle)).toBe("CV An.pdf");
+    expect(Buffer.from(decrypt(saved.fileEnc), "base64")).toEqual(BYTES);
+    expect(decryptOptional(saved.applicantNameEnc)).toBe("Trần Thị Bình");
+    expect(decryptOptional(saved.messageEnc)).toBe("Dòng một\nDòng hai");
+    expect(mocks.renderCvDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["công tắc tắt", { cvUploadEnabled: false }, "1.7.0"],
+    ["văn bản công bố còn là bản cũ", { cvUploadEnabled: true }, "1.6.0"],
+  ])("không nhận khi %s: không đọc tệp, không lưu gì", async (_name, setting, version) => {
+    mocks.getSetting.mockResolvedValue({ applicationMaxPerDay: 20, retentionDays: 180, ...setting });
+    docVersions.PRIVACY = version;
+    const r = await applyWithFileAction(form());
+    expect(r.ok).toBe(false);
+    expect(mocks.readCvPdf).not.toHaveBeenCalled();
+    expect(mocks.saveApplication).not.toHaveBeenCalled();
+  });
+
+  it("chưa đồng ý bản Điều khoản / Chính sách mới nhất thì không nộp được", async () => {
+    mocks.needsReconsent.mockResolvedValue([{ type: "PRIVACY" }]);
+    const r = await applyWithFileAction(form());
+    expect(r).toMatchObject({ ok: false, error: RECONSENT_MESSAGE });
+    expect(mocks.saveApplication).not.toHaveBeenCalled();
+  });
+
+  it("câu đồng ý nêu tên tệp khác với tệp gửi lên thì từ chối", async () => {
+    const r = await applyWithFileAction(form({ consentText: consent("Tệp khác.pdf") }));
+    expect(r).toMatchObject({ ok: false, error: APPLICATION_CONSENT_CHANGED_MESSAGE });
+    expect(mocks.saveApplication).not.toHaveBeenCalled();
+  });
+
+  it("chưa tích đồng ý hoặc không có tệp thì từ chối", async () => {
+    expect((await applyWithFileAction(form({ consentShare: "false" }))).ok).toBe(false);
+    expect((await applyWithFileAction(form({}, null))).ok).toBe(false);
+    expect(mocks.saveApplication).not.toHaveBeenCalled();
+  });
+
+  it("tệp bị từ chối khi đọc: không lưu, hoàn lại lượt nộp", async () => {
+    mocks.readCvPdf.mockRejectedValue(new ActionError("Tệp có số CCCD."));
+    const r = await applyWithFileAction(form());
+    expect(r).toMatchObject({ ok: false, error: "Tệp có số CCCD." });
+    expect(mocks.saveApplication).not.toHaveBeenCalled();
+    expect(mocks.refundRateLimit).toHaveBeenCalledWith("apply:u1", "day");
   });
 });

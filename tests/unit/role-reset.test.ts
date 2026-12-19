@@ -14,6 +14,8 @@ const h = vi.hoisted(() => {
     roles: [] as string[],
     livePostings: 0,
     openApplications: 0,
+    unpaidCommissions: 0,
+    programRows: 0,
     /** Hồ sơ còn tin tuyển dụng nhưng vẫn giữ dữ liệu CCCD (số, mã băm hay dấu vết) - phải ghi bản rút đồng ý */
     withIdEmployers: [] as Array<{ id: string }>,
     emptyEmployers: [] as Array<{
@@ -49,6 +51,8 @@ const h = vi.hoisted(() => {
     consentRecord: { create: track("consentRecord.create", {}) },
     collaboratorIdentity: { deleteMany: track("collaboratorIdentity.deleteMany", { count: 1 }) },
     savedJob: { deleteMany: track("savedJob.deleteMany", { count: 2 }) },
+    placementMilestone: { count: vi.fn(async () => state.unpaidCommissions) },
+    collaborator: { deleteMany: vi.fn(async () => ({ count: state.programRows })) },
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(h.db)),
   };
   return { state, db, order, audit: vi.fn(async () => undefined) };
@@ -82,6 +86,8 @@ beforeEach(() => {
   h.state.roles = ["CANDIDATE"];
   h.state.livePostings = 0;
   h.state.openApplications = 0;
+  h.state.unpaidCommissions = 0;
+  h.state.programRows = 0;
   h.state.emptyEmployers = [];
   h.state.withIdEmployers = [];
 });
@@ -118,6 +124,15 @@ describe("checkRoleReset", () => {
     h.state.livePostings = 9;
     h.state.openApplications = 9;
     expect((await checkRoleReset("u1")).blockers).toEqual([]);
+  });
+
+  it("cộng tác viên còn hoa hồng chưa chi thì chưa gỡ", async () => {
+    h.state.roles = ["COLLABORATOR"];
+    h.state.unpaidCommissions = 2;
+    expect((await checkRoleReset("u1")).blockers).toHaveLength(1);
+    expect(h.db.placementMilestone.count).toHaveBeenCalledWith({
+      where: { placement: { collaboratorId: "u1" }, paidAt: null, cancelledAt: null, payoutVnd: { gt: 0 } },
+    });
   });
 });
 
@@ -237,6 +252,8 @@ describe("resetCandidateRoles", () => {
   it("cộng tác viên: gỡ vai trò thì xoá luôn họ tên và số CCCD đã nhập, ghi bản rút đồng ý (kênh admin)", async () => {
     h.state.roles = ["COLLABORATOR"];
     expect((await resetCandidateRoles({ userId: "u1", method: "EMAIL" })).ok).toBe(true);
+    // gỡ vai trò thì xoá đăng ký chương trình cộng tác viên (link và lượt giới thiệu đi theo)
+    expect(h.db.collaborator.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
     expect(h.db.collaboratorIdentity.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
     expect(h.db.consentRecord.create).toHaveBeenCalledWith({
       data: {

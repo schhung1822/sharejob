@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   inboxStatusCounts: vi.fn(),
   listInbox: vi.fn(),
   notFound: vi.fn(),
+  loadHiringGate: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -18,6 +19,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/server/auth/session", () => ({ requireUser: mocks.requireUser }));
 vi.mock("@/server/settings", () => ({ getSetting: mocks.getSetting }));
 vi.mock("@/server/jobapply/employer-actions", () => ({ updateApplicationStatusAction: vi.fn() }));
+vi.mock("@/server/jobapply/hiring", () => ({ loadHiringGate: mocks.loadHiringGate }));
 vi.mock("@/server/jobapply/employer", () => ({
   getInboxPosting: mocks.getInboxPosting,
   inboxStatusCounts: mocks.inboxStatusCounts,
@@ -81,6 +83,7 @@ beforeEach(() => {
   mocks.getInboxPosting.mockResolvedValue(posting());
   mocks.inboxStatusCounts.mockResolvedValue(counts());
   mocks.listInbox.mockResolvedValue([]);
+  mocks.loadHiringGate.mockResolvedValue({ docsReady: false, rejectReasons: [], screeningMax: 0 });
   mocks.notFound.mockImplementation(() => {
     throw new Error("NOT_FOUND");
   });
@@ -157,6 +160,17 @@ describe("trang hộp thư hồ sơ của doanh nghiệp", () => {
     expect(html).toContain("Mời phỏng vấn · 2");
     expect(html).not.toContain("Đã nhận việc ·");
     expect(html).toContain(`/app/tin-tuyen-dung/${ID}/ho-so?trang-thai=INTERVIEW`);
+  });
+
+  it("bảng theo trạng thái (?kieu=bang): đọc mọi trạng thái, bỏ qua bộ lọc, nhắc số hồ sơ đã rút", async () => {
+    mocks.inboxStatusCounts.mockResolvedValue(counts({ SUBMITTED: 1, WITHDRAWN: 2 }));
+    mocks.listInbox.mockResolvedValue([item()]);
+    const html = await render({ kieu: "bang", "trang-thai": "INTERVIEW" });
+    expect(mocks.listInbox).toHaveBeenLastCalledWith(ID, null);
+    expect(html).toContain("Bảng theo trạng thái");
+    expect(html).toContain("2 hồ sơ đã rút không hiện ở bảng.");
+    expect(html).toContain("Nguyễn Văn An");
+    expect(html).not.toContain('aria-label="Lọc theo trạng thái"');
   });
 
   it("lọc theo trạng thái trên URL; giá trị lạ bị bỏ qua", async () => {

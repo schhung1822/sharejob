@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   revalidatePath: vi.fn(),
   needsReconsent: vi.fn(),
+  loadHiringGate: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -26,6 +27,7 @@ vi.mock("@/server/jobapply/employer", () => ({
   setApplicationStatus: mocks.setApplicationStatus,
 }));
 vi.mock("@/server/jobapply/notify", () => ({ notifyApplicantOfStatus: mocks.notifyApplicantOfStatus }));
+vi.mock("@/server/jobapply/hiring", () => ({ loadHiringGate: mocks.loadHiringGate }));
 
 import { updateApplicationStatusAction } from "@/server/jobapply/employer-actions";
 
@@ -66,6 +68,8 @@ beforeEach(() => {
   mocks.needsReconsent.mockResolvedValue([]);
   mocks.hitRateLimit.mockResolvedValue({ ok: true, count: 1, limit: 1000, retryAfterSec: 0 });
   mocks.setApplicationStatus.mockResolvedValue(undefined);
+  // Mặc định: văn bản chưa công bố đủ mới nên chưa có lý do từ chối, đề nghị làm việc
+  mocks.loadHiringGate.mockResolvedValue({ docsReady: false, rejectReasons: [], screeningMax: 0 });
 });
 
 const untouched = () => {
@@ -195,9 +199,71 @@ describe("updateApplicationStatusAction", () => {
       app({ status: "INTERVIEW", statusNoteEnc: encryptOptional("Hẹn 9h thứ Hai.") }),
     );
     const r = await updateApplicationStatusAction(input());
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("chưa thay đổi") });
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("chưa có gì thay đổi") });
     expect(mocks.hitRateLimit).not.toHaveBeenCalled();
     untouched();
+  });
+
+  describe("lý do từ chối và đề nghị làm việc", () => {
+    const REASONS = ["Chưa đủ kinh nghiệm cho vị trí", "Vị trí đã tuyển đủ người"];
+    beforeEach(() => {
+      mocks.loadHiringGate.mockResolvedValue({ docsReady: true, rejectReasons: REASONS, screeningMax: 3 });
+    });
+    const details = () =>
+      mocks.setApplicationStatus.mock.calls[0]![3] as { rejectReasonEnc?: string; offerEnc?: string };
+
+    it("chuyển sang 'Chưa phù hợp' phải chọn một lý do trong danh mục", async () => {
+      const none = await updateApplicationStatusAction(input({ status: "REJECTED" }));
+      expect(none).toMatchObject({ ok: false, fieldErrors: { rejectReason: expect.any(String) } });
+      const other = await updateApplicationStatusAction(input({ status: "REJECTED", rejectReason: "Lý do tự đặt" }));
+      expect(other).toMatchObject({ ok: false, fieldErrors: { rejectReason: expect.any(String) } });
+      untouched();
+    });
+
+    it("lý do được mã hoá; nhật ký chỉ ghi là có lý do", async () => {
+      const r = await updateApplicationStatusAction(input({ status: "REJECTED", rejectReason: REASONS[0] }));
+      expect(r).toMatchObject({ ok: true });
+      expect(details().rejectReasonEnc).not.toContain("kinh nghiệm");
+      expect(decryptOptional(details().rejectReasonEnc)).toBe(REASONS[0]);
+      expect(mocks.audit.mock.calls[0]![0].meta).toMatchObject({ reason: true });
+      expect(JSON.stringify(mocks.audit.mock.calls)).not.toContain("kinh nghiệm");
+    });
+
+    it("lý do đã lưu được giữ dù Admin đã bỏ khỏi danh mục", async () => {
+      mocks.getApplicationForEmployer.mockResolvedValue(
+        app({ status: "REJECTED", rejectReasonEnc: encryptOptional("Lý do cũ") }),
+      );
+      const r = await updateApplicationStatusAction(input({ status: "REJECTED", note: "Cảm ơn bạn." }));
+      expect(r).toMatchObject({ ok: true });
+      expect(decryptOptional(details().rejectReasonEnc)).toBe("Lý do cũ");
+    });
+
+    it("sang trạng thái khác thì không lưu lý do dù form gửi lên", async () => {
+      await updateApplicationStatusAction(input({ status: "SHORTLISTED", rejectReason: REASONS[0] }));
+      expect(details().rejectReasonEnc).toBeUndefined();
+    });
+
+    it("mức lương đề nghị và ngày đi làm: mã hoá, báo ứng viên, nhật ký không có con số", async () => {
+      const r = await updateApplicationStatusAction(input({ status: "OFFERED", offerSalary: "18,5" }));
+      expect(r).toMatchObject({ ok: true });
+      expect(details().offerEnc).not.toContain("18.5");
+      expect(decryptOptional(details().offerEnc)).toContain("18.5");
+      expect(mocks.audit.mock.calls[0]![0].meta).toMatchObject({ offer: true });
+      expect(JSON.stringify(mocks.audit.mock.calls)).not.toContain("18");
+      expect(mocks.notifyApplicantOfStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it("mức lương không hợp lệ: báo đúng ô, không ghi", async () => {
+      const r = await updateApplicationStatusAction(input({ status: "OFFERED", offerSalary: "rất cao" }));
+      expect(r).toMatchObject({ ok: false, fieldErrors: { offerSalary: expect.any(String) } });
+      untouched();
+    });
+
+    it("văn bản chưa đủ mới: không thu lý do hay mức lương", async () => {
+      mocks.loadHiringGate.mockResolvedValue({ docsReady: false, rejectReasons: [], screeningMax: 0 });
+      await updateApplicationStatusAction(input({ status: "OFFERED", offerSalary: "18" }));
+      expect(details().offerEnc).toBeUndefined();
+    });
   });
 
   it("chưa đăng nhập: không đụng tới dữ liệu", async () => {

@@ -19,6 +19,7 @@ import {
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import { getJobCatalog } from "@/server/jobboard";
+import { loadLevelThresholds } from "@/server/jobposting/level-checks";
 import { Pagination, parsePage } from "../_components/ui";
 import { PostingList, type PostingItem } from "./posting-list";
 
@@ -77,6 +78,7 @@ export default async function AdminPostingsPage({
     where: { postingId: { in: rows.map((r) => r.id) }, status: { not: "WITHDRAWN" } },
     _count: { _all: true },
   });
+  const thresholds = await loadLevelThresholds();
   const countOf = (s: PostingStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
   const canModerate = can(admin.admin.role, "jobs.moderate");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
@@ -133,6 +135,11 @@ export default async function AdminPostingsPage({
       { title: "Quyền lợi", text: free(richTextToPlain(r.benefits)) },
       { title: "Thời gian làm việc", text: free(r.workingTime) },
       { title: "Kỹ năng", text: free(r.skills.join(", ")) },
+      // Người duyệt đọc cả câu hỏi sàng lọc: lưới chặn theo từ khoá không bắt hết được
+      {
+        title: "Câu hỏi sàng lọc ứng viên",
+        text: free((r.screeningQuestions ?? []).map((q, i) => `${i + 1}. ${q}`).join("\n")),
+      },
     ].filter((b) => b.text);
 
     return {
@@ -148,7 +155,7 @@ export default async function AdminPostingsPage({
       salary,
       submittedAt: formatDateTime(r.updatedAt),
       publicHref: r.status === "PUBLISHED" ? `/viec-lam/${r.slug}` : null,
-      warnings: findPostingWarnings(r).map(({ key, label, message }) => ({ key, label, message })),
+      warnings: findPostingWarnings(r, thresholds).map(({ key, label, message }) => ({ key, label, message })),
       rejectReason: r.rejectReason,
       fields,
       blocks,

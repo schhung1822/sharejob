@@ -3,6 +3,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { hasDatabase } from "@/lib/runtime";
+import { DEFAULT_REJECT_REASONS, SCREENING_MAX_LIMIT, findPersonalTopic, parseRejectReasons } from "@/lib/hiring";
 
 /**
  * Cài đặt chung - lưu bảng Setting, admin sửa trong Admin › Cài đặt.
@@ -148,12 +149,45 @@ export const settingSchemas = {
      * ứng viên vẫn xem và rút hồ sơ của mình. Dùng khi có sự cố rò rỉ hoặc cần rà soát hệ thống. Mặc định BẬT.
      */
     applicationViewEnabled: z.boolean().default(true),
+    /** Cho nộp hồ sơ bằng tệp PDF có sẵn. Còn cần Điều khoản và Chính sách bảo mật bản có nói về việc này đã công bố. */
+    cvUploadEnabled: z.boolean().default(true),
     /** Số bản CV một tài khoản doanh nghiệp được mở xem hoặc tải mỗi ngày (giờ Việt Nam) - chặn tải hàng loạt. */
     applicationViewMaxPerDay: z.number().int().min(10).max(5000).default(200),
     /** Email báo ứng viên khi doanh nghiệp đổi trạng thái hồ sơ (mời phỏng vấn, đề nghị, nhận việc, chưa phù hợp). */
     applicationNotifyCandidate: z.boolean().default(true),
     /** Email báo người đăng tin khi có hồ sơ mới (gộp tối đa một email mỗi giờ cho mỗi tin). */
     applicationNotifyEmployer: z.boolean().default(true),
+    /** Lý do "Chưa phù hợp" doanh nghiệp được chọn, mỗi dòng một lý do; ứng viên đọc được. */
+    rejectReasons: z
+      .string()
+      .max(3000)
+      .superRefine((value, ctx) => {
+        for (const reason of parseRejectReasons(value)) {
+          const topic = findPersonalTopic(reason);
+          if (topic)
+            ctx.addIssue({
+              code: "custom",
+              message: `Lý do "${reason}" nhắc tới ${topic}. Chỉ nêu lý do về công việc.`,
+            });
+        }
+      })
+      .default(DEFAULT_REJECT_REASONS.join("\n")),
+    /** Số câu hỏi sàng lọc tối đa mỗi tin. 0 = không dùng câu hỏi sàng lọc. */
+    screeningMaxQuestions: z.number().int().min(0).max(SCREENING_MAX_LIMIT).default(3),
+    /**
+     * Sau chừng này giờ mà hồ sơ chưa được trả lời thì nhắc người đăng (một lần, ở bước bảo trì hằng ngày nên có thể trễ
+     * thêm tới một ngày). Cũng là thời gian chờ trước khi hồ sơ được tính vào tỉ lệ phản hồi. 0 = không nhắc.
+     */
+    employerReminderHours: z.number().int().min(0).max(240).default(48),
+    /** Hiện "tỉ lệ phản hồi" của nhà tuyển dụng trên tin. Mặc định TẮT: là công bố đánh giá về một công ty. */
+    responseBadgeEnabled: z.boolean().default(false),
+    /** Ít hơn số hồ sơ này (trong 90 ngày) thì không hiện tỉ lệ phản hồi. */
+    responseBadgeMinApplications: z.number().int().min(3).max(100).default(5),
+    /** Ngưỡng cảnh báo cấp bậc lệch lương / kinh nghiệm (triệu đồng/tháng, năm). Chỉ cảnh báo, không chặn. */
+    warnSeniorMinSalary: z.number().min(0).max(1000).default(8),
+    warnInternMaxSalary: z.number().min(0).max(1000).default(20),
+    warnEntryMaxExperience: z.number().int().min(0).max(30).default(1),
+    warnSeniorMinExperience: z.number().int().min(0).max(30).default(1),
   }),
   /**
    * Số liệu trên trang "Dành cho doanh nghiệp" và "Dành cho CTV" - Admin › Cài đặt › Phí và hoa hồng.
@@ -199,9 +233,41 @@ export const settingSchemas = {
     commissionPlatinum: z.number().min(0).max(100).default(52),
     commissionDiamond: z.number().min(0).max(100).default(60),
   }),
+  /** Chương trình cộng tác viên - Admin › Cài đặt › Cộng tác viên. Hoa hồng theo hạng nằm ở nhóm "partner". */
+  collaborator: z.object({
+    /** Mặc định TẮT. Bật rồi vẫn cần Điều khoản và Chính sách bảo mật công bố từ bản nói về giới thiệu. */
+    enabled: z.boolean().default(false),
+    requireApproval: z.boolean().default(true),
+    /** Số ngày cookie nhớ link giới thiệu đã bấm */
+    attributionDays: z.number().min(1).max(90).default(30),
+    /** Ứng viên đã được một cộng tác viên giới thiệu vào công ty thì người khác không được tính trong số ngày này */
+    ownershipDays: z.number().min(0).max(730).default(180),
+    linksPerJob: z.number().min(1).max(50).default(10),
+    /** Cửa sổ tính điểm hạng */
+    windowDays: z.number().min(30).max(365).default(90),
+    silverScore: z.number().min(1).max(100000).default(50),
+    goldScore: z.number().min(1).max(100000).default(150),
+    platinumScore: z.number().min(1).max(100000).default(350),
+    diamondScore: z.number().min(1).max(100000).default(700),
+    weightQualified: z.number().min(0).max(1000).default(1),
+    weightInterview: z.number().min(0).max(1000).default(3),
+    weightOffer: z.number().min(0).max(1000).default(8),
+    weightOnboard: z.number().min(0).max(1000).default(20),
+    penaltyLeft: z.number().min(0).max(1000).default(20),
+    qBaselineQualified: z.number().min(0.05).max(1).default(0.7),
+    qBaselineInterview: z.number().min(0.05).max(1).default(0.4),
+    qMin: z.number().min(0).max(1).default(0.6),
+    qMax: z.number().min(1).max(3).default(1.3),
+    qMinSubmissions: z.number().min(1).max(1000).default(10),
+    /** Khấu trừ thuế thu nhập cá nhân khi một lần chi từ ngưỡng này */
+    taxRatePct: z.number().min(0).max(100).default(10),
+    taxThresholdMillion: z.number().min(0).max(1000).default(5),
+  }),
   /** Chấm CV bằng quy tắc chạy trên máy chủ (không gọi AI) - Admin › Cài đặt › Chấm CV. */
   cvReview: z.object({
     enabled: z.boolean().default(true),
+    /** Cho ứng viên tải tệp CV có sẵn (PDF, Word) lên để chấm; tệp chỉ đọc rồi bỏ, không lưu */
+    fileUploadEnabled: z.boolean().default(true),
     /** Từ cho thấy một dòng kinh nghiệm có nêu kết quả. Cách nhau bằng dấu phẩy. */
     resultWords: z
       .string()

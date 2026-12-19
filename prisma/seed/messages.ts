@@ -18,6 +18,8 @@ import type { PrismaClient } from "@prisma/client";
  * Không mẫu nào chứa tên, email hay nội dung hồ sơ của ứng viên.
  * Nhắc phỏng vấn (interview_reminder, gửi ứng viên trước giờ hẹn, xem src/server/jobapply/reminders.ts): {{jobTitle}} {{company}}
  * {{interviewAt}} (giờ Việt Nam) {{link}}. Không có địa điểm hay ghi chú của doanh nghiệp (ứng viên xem trong tài khoản).
+ * Nhắc hồ sơ chờ (application_pending, gửi người đăng khi hồ sơ quá `jobs.employerReminderHours` giờ chưa được trả lời, xem
+ * src/server/jobapply/pending-reminders.ts): {{jobTitle}} {{count}} {{link}}. Chỉ có số hồ sơ, không tên ứng viên.
  * Mẫu mới thêm vào đây chỉ vào CSDL khi chạy `pnpm db:seed` (mẫu đã có không bị ghi đè, admin sửa tự do ở Admin › Mẫu tin).
  */
 const button = (label: string) =>
@@ -170,6 +172,16 @@ ${button("Xem hồ sơ")}
 <p>Bạn mở hộp thư hồ sơ để xem CV và cập nhật trạng thái cho ứng viên.</p>
 ${button("Xem hồ sơ")}
 <p style="color:#6f6461;font-size:13px;">Chúng tôi gộp thông báo: tối đa một email mỗi giờ cho mỗi tin. Hồ sơ là dữ liệu cá nhân của ứng viên - bạn chỉ dùng để xét tuyển cho đúng tin này.</p>`,
+  },
+  {
+    key: "application_pending",
+    name: "Hồ sơ ứng tuyển đang chờ trả lời",
+    subject: '{{count}} hồ sơ đang chờ bạn trả lời cho tin "{{jobTitle}}"',
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Tin tuyển dụng <strong>{{jobTitle}}</strong> đang có {{count}} hồ sơ chưa được trả lời.</p>
+<p>Bạn mở hộp thư hồ sơ, xem CV và chọn trạng thái. Ứng viên nhận được câu trả lời sớm, kể cả khi chưa phù hợp, sẽ quay lại với tin sau của bạn.</p>
+${button("Trả lời hồ sơ")}
+<p style="color:#6f6461;font-size:13px;">Mỗi hồ sơ chỉ được nhắc một lần.</p>`,
   },
   {
     key: "application_status",

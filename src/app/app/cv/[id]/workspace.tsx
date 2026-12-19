@@ -14,6 +14,7 @@ import {
   Comment01Icon,
   Delete02Icon,
   TextIcon,
+  SentIcon,
 } from "@hugeicons/core-free-icons";
 import { PageHeader } from "@/components/page";
 import { ConfirmDialog, MoreMenu, ResponsiveDialog, toastResult } from "@/components/dialogs";
@@ -32,6 +33,7 @@ import {
   updateCvSettingsAction,
 } from "@/server/cv/actions";
 import type { CvContent, CvDesignState, MatchReport } from "@/server/cv/types";
+import type { ApplyOffer } from "@/server/jobapply/offer";
 import { cn } from "@/lib/utils";
 import { CvFrame } from "../../_components/cv-frame";
 import { MatchReportCard } from "../../_components/match-report";
@@ -104,6 +106,7 @@ export function CvWorkspace({
   options,
   templateName,
   report,
+  offer,
 }: {
   cvId: string;
   title: string;
@@ -115,6 +118,8 @@ export function CvWorkspace({
   options: Options;
   templateName: string;
   report: MatchReport | null;
+  /** CV tạo theo một tin còn nhận hồ sơ (hoặc đã nộp); null = không liên kết hoặc tin đã đóng */
+  offer: ApplyOffer | null;
 }) {
   const router = useRouter();
   const [html, setHtml] = React.useState(initialHtml);
@@ -188,13 +193,47 @@ export function CvWorkspace({
           />
         }
         action={
-          <Button asChild variant="brand" size="lg">
-            <a href={`/api/cv/${cvId}/pdf`} download>
-              <Icon icon={Download01Icon} /> Tải PDF
-            </a>
-          </Button>
+          <>
+            <Button asChild variant={offer?.state === "open" ? "outline" : "brand"} size="lg">
+              <a href={`/api/cv/${cvId}/pdf`} download>
+                <Icon icon={Download01Icon} /> Tải PDF
+              </a>
+            </Button>
+            {offer?.state === "open" ? (
+              <Button asChild variant="brand" size="lg">
+                <Link href={`/app/ung-tuyen/${offer.slug}?cv=${cvId}`}>
+                  <Icon icon={SentIcon} /> Ứng tuyển việc này
+                </Link>
+              </Button>
+            ) : null}
+          </>
         }
       />
+
+      {offer ? (
+        <p role="note" className="rounded-2xl border bg-card px-4 py-3 text-sm">
+          CV này tạo theo tin{" "}
+          <Link
+            href={`/viec-lam/${offer.slug}`}
+            prefetch={false}
+            className="font-semibold text-primary hover:underline"
+          >
+            {offer.title}
+          </Link>{" "}
+          · {offer.company}.
+          {offer.state === "applied" ? (
+            <>
+              {" "}
+              Bạn đã nộp hồ sơ cho tin này.{" "}
+              <Link href="/app/ung-tuyen" className="font-semibold text-primary hover:underline">
+                Xem hồ sơ đã nộp
+              </Link>
+            </>
+          ) : (
+            " Đọc kỹ lại CV rồi hãy nộp."
+          )}
+        </p>
+      ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-muted/50 p-3 md:p-5">

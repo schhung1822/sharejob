@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { readCvTitle } from "@/server/jobapply/title";
 import { decrypt, decryptJson, decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { getViewer } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
@@ -8,6 +9,8 @@ import { readContact } from "@/server/employer/repo";
 import { audit } from "@/server/audit";
 import { createDsr } from "@/server/privacy/dsr";
 import { exportSurveys } from "@/server/survey/repo";
+import { exportReferralData } from "@/server/collaborator/export";
+import { parseOfferStored, parseScreening } from "@/lib/hiring";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +45,7 @@ export async function GET() {
     surveys,
     collaboratorIdentity,
     savedJobs,
+    referralData,
   ] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } }, roles: true } }),
     getProfile(viewer.id),
@@ -139,6 +143,7 @@ export async function GET() {
         id: true,
         cvId: true,
         cvTitle: true,
+        fromUpload: true,
         applicantNameEnc: true,
         postingTitle: true,
         companyName: true,
@@ -150,7 +155,11 @@ export async function GET() {
         statusNoteEnc: true,
         interviewAt: true,
         interviewPlaceEnc: true,
+        screeningEnc: true,
+        rejectReasonEnc: true,
+        offerEnc: true,
         statusAt: true,
+        firstResponseAt: true,
         viewedAt: true,
         consentAt: true,
         createdAt: true,
@@ -167,8 +176,12 @@ export async function GET() {
     db.savedJob.findMany({
       where: { userId: viewer.id },
       orderBy: { createdAt: "desc" },
-      select: { createdAt: true, posting: { select: { slug: true, title: true, employer: { select: { name: true } } } } },
+      select: {
+        createdAt: true,
+        posting: { select: { slug: true, title: true, employer: { select: { name: true } } } },
+      },
     }),
+    exportReferralData(viewer.id),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
 
@@ -201,6 +214,7 @@ export async function GET() {
       note: "Câu trả lời khảo sát theo vai trò (câu hỏi và đáp án bằng chữ). Đường dẫn hồ sơ nghề nghiệp được giải mã cho bạn.",
       responses: surveys,
     },
+    ...referralData,
     verification: {
       emailVerifiedAt: user.emailVerifiedAt,
       phoneVerifiedAt: user.phoneVerifiedAt,
@@ -271,6 +285,8 @@ export async function GET() {
       id: c.id,
       title: c.title,
       status: c.status,
+      // Tin tuyển dụng bạn chọn khi tạo CV này (nếu có)
+      jobSlug: c.jobSlug,
       template: c.template?.name ?? null,
       createdAt: c.createdAt,
       analysis: c.analysis,
@@ -367,7 +383,9 @@ export async function GET() {
         jobSlug: a.posting.slug,
         // Hồ sơ đã rút: tên CV và mã CV đã bị xoá cùng bản PDF
         cvId: a.cvId,
-        cvTitle: a.cvTitle || null,
+        cvTitle: readCvTitle(a.cvTitle, a.fromUpload) || null,
+        // true = bạn nộp bằng tệp PDF tải lên; khi đó cvTitle là tên tệp
+        fromUpload: a.fromUpload,
         // Họ tên trên CV, lưu riêng để doanh nghiệp nhận ra hồ sơ trong danh sách (xoá khi rút hồ sơ)
         nameShownToEmployer: decryptOptional(a.applicantNameEnc),
         message: decryptOptional(a.messageEnc),
@@ -375,8 +393,12 @@ export async function GET() {
         employerNote: decryptOptional(a.statusNoteEnc),
         interviewAt: a.interviewAt,
         interviewPlace: decryptOptional(a.interviewPlaceEnc),
+        screeningAnswers: parseScreening(decryptOptional(a.screeningEnc)),
+        rejectReason: decryptOptional(a.rejectReasonEnc),
+        offer: parseOfferStored(decryptOptional(a.offerEnc)),
         appliedAt: a.createdAt,
         statusAt: a.statusAt,
+        firstRespondedByEmployerAt: a.firstResponseAt,
         viewedByEmployerAt: a.viewedAt,
         employerAccessLog: a.accesses.map((x) => ({ action: x.kind === "DOWNLOAD" ? "tải CV" : "xem CV", at: x.at })),
         consentGivenAt: a.consentAt,

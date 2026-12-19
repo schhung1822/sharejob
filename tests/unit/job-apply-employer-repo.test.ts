@@ -305,8 +305,21 @@ describe("setApplicationStatus", () => {
         interviewAt: null,
         interviewPlaceEnc: null,
         interviewRemindedAt: null,
+        rejectReasonEnc: null,
+        offerEnc: null,
       },
     });
+    // Lần phản hồi đầu tiên được ghi một lần (chỉ khi còn trống)
+    expect(mocks.appUpdateMany).toHaveBeenLastCalledWith({
+      where: { id: "a1", firstResponseAt: null },
+      data: { firstResponseAt: NOW },
+    });
+  });
+
+  it("đánh dấu 'Đã xem' chưa tính là phản hồi", async () => {
+    mocks.appUpdateMany.mockResolvedValue({ count: 1 });
+    await setApplicationStatus("a1", "VIEWED", null, undefined, NOW);
+    expect(mocks.appUpdateMany).toHaveBeenCalledTimes(1);
   });
 
   it("ứng viên rút hồ sơ giữa chừng (không dòng nào được cập nhật): báo lỗi, không ghi đè 'Đã rút'", async () => {

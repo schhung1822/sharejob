@@ -7,6 +7,10 @@ import { jobPostingHasValidLocation, jobPostingJsonLd, jsonForScript } from "@/l
 import { loadApplicationDocs } from "@/server/jobapply/docs";
 import { appBaseUrl } from "@/server/mcp/url";
 import { getJobBySlug, getRelatedJobs, jobsAreSample } from "@/server/jobboard";
+import { loadResponseBadge } from "@/server/jobapply/response";
+import { getViewer } from "@/server/auth/session";
+import { resolveReferrer } from "@/server/collaborator/referral";
+import { hasDatabase } from "@/lib/runtime";
 import { getSetting } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +34,14 @@ export default async function JobDetailPage({ params }: { params: Params }) {
   const [related, sample, site] = await Promise.all([getRelatedJobs(job, 4), jobsAreSample(), getSetting("site")]);
   // Chỉ tin nhận hồ sơ mới cần tra văn bản pháp lý; chưa công bố đủ phiên bản thì ẩn nút (trang nộp hồ sơ cũng chặn)
   const applyOnline = job.acceptApplications && (await loadApplicationDocs()).ok;
+  // Tỉ lệ phản hồi của nhà tuyển dụng: chỉ khi Admin bật và đủ số hồ sơ
+  const response = applyOnline ? await loadResponseBadge(job.slug) : null;
   const expired = new Date(job.deadline).getTime() < Date.now();
+  // Đến từ link giới thiệu (/gt/...): nói rõ ai gửi; việc ghi nhận chỉ xảy ra nếu ứng viên đồng ý lúc nộp
+  const referrer =
+    applyOnline && hasDatabase()
+      ? await resolveReferrer({ slug: job.slug, applicantId: (await getViewer())?.id })
+      : null;
   // Dữ liệu có cấu trúc cho Google for Jobs: chỉ tin thật và có địa điểm hợp lệ (xem jobPostingHasValidLocation)
   const jsonLd =
     sample || !jobPostingHasValidLocation(job)
@@ -41,12 +52,22 @@ export default async function JobDetailPage({ params }: { params: Params }) {
       {jsonLd ? (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonForScript(jsonLd) }} />
       ) : null}
+      {referrer ? (
+        <p role="note" className="mx-auto w-full max-w-page px-3 pt-5 md:px-4">
+          <span className="block rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+            Bạn mở tin này từ link giới thiệu của cộng tác viên{" "}
+            <strong className="font-semibold">{referrer.name}</strong>. Khi nộp hồ sơ, bạn tự chọn có cho họ theo dõi
+            trạng thái hay không. Bạn không phải trả phí cho ai.
+          </span>
+        </p>
+      ) : null}
       <JobDetailView
         job={job}
         related={related}
         sample={sample}
         reportEmail={site.supportEmail.trim() || null}
         applyOnline={applyOnline}
+        response={response}
       />
     </>
   );

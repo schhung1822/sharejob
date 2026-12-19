@@ -24,6 +24,14 @@ const MAX_IMAGE = 8 * 1024 * 1024;
 const MAX_IMAGES = 6;
 /** Server action nhận tối đa 8MB mỗi lần gửi (next.config) - cả lô ảnh phải nằm trong giới hạn này. */
 const MAX_IMAGES_TOTAL = 7.5 * 1024 * 1024;
+/** Ô JD còn ít nhất một nửa số dòng đã điền sẵn từ tin (được sửa, thêm, bớt một phần). */
+function stillSameJd(initial: string, current: string): boolean {
+  const lines = initial
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return lines.length > 0 && lines.filter((l) => current.includes(l)).length * 2 >= lines.length;
+}
 const isImage = (f: File) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name);
 
 /**
@@ -34,11 +42,14 @@ export function JdForm({
   compact = false,
   maxChars = 15000,
   initialText = "",
+  jobSlug,
 }: {
   compact?: boolean;
   maxChars?: number;
   /** JD điền sẵn, vd khi bấm "Tạo CV theo việc này" ở trang việc làm; người dùng sửa được trước khi gửi */
   initialText?: string;
+  /** Tin đã điền sẵn: gửi kèm để CV nhớ tin đó và hiện nút ứng tuyển */
+  jobSlug?: string;
 }) {
   const router = useRouter();
   const [text, setText] = React.useState(initialText);
@@ -108,6 +119,8 @@ export function JdForm({
     fd.set("jd", text);
     if (file) fd.set("file", file);
     else if (fromImages) fd.set("origin", "image");
+    // Đã thay bằng mô tả khác (gõ lại, dán tin khác, ảnh) thì CV không còn gắn với tin này
+    if (jobSlug && !file && !fromImages && stillSameJd(initialText, text)) fd.set("viec", jobSlug);
     const r = await createCvAction(fd);
     if (r.ok) {
       firePixels("jd_submitted", r.data.eventId);

@@ -1,0 +1,187 @@
+import "server-only";
+import { commissionVnd, payoutState, suggestedFeeMillion, withholdingVnd, PLAN_IDS } from "@/lib/collaborator";
+import { decrypt, decryptOptional, maskEmail } from "@/lib/crypto";
+import { db } from "@/lib/db";
+import { buildFeeSchedule, type PlanId } from "@/lib/fee-schedule";
+import { formatDate } from "@/lib/format";
+import { getSetting } from "@/server/settings";
+
+/**
+ * Dữ liệu cho Admin › Cộng tác viên. Trang gọi các hàm này sau khi đã kiểm tra quyền `referrals.view`. Trả dữ liệu
+ * thuần (chuỗi, số) để đưa sang component client. `seesPii` = vai trò được xem đủ thông tin ứng viên.
+ */
+
+const TAKE = 200;
+const HIDDEN = "Ẩn theo quyền xem";
+
+export async function adminCollaborators(seesPii: boolean) {
+  const rows = await db.collaborator.findMany({
+    where: { user: { status: "ACTIVE" } },
+    orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+    take: TAKE,
+    select: {
+      userId: true,
+      status: true,
+      displayNameEnc: true,
+      createdAt: true,
+      user: {
+        select: { emailEnc: true, _count: { select: { placements: true } } },
+      },
+    },
+  });
+  const referrals = await db.referral.groupBy({
+    by: ["collaboratorId"],
+    where: { collaboratorId: { in: rows.map((r) => r.userId) }, revokedAt: null },
+    _count: { _all: true },
+  });
+  return rows.map((r) => {
+    const email = decrypt(r.user.emailEnc);
+    return {
+      userId: r.userId,
+      status: r.status,
+      name: decryptOptional(r.displayNameEnc) ?? "",
+      email: seesPii ? email : maskEmail(email),
+      joinedAt: formatDate(r.createdAt),
+      referrals: referrals.find((x) => x.collaboratorId === r.userId)?._count._all ?? 0,
+      placements: r.user._count.placements,
+    };
+  });
+}
+
+export async function adminReferralPostings(now = new Date()) {
+  const [partner, rows] = await Promise.all([
+    getSetting("partner"),
+    db.jobPosting.findMany({
+      where: {
+        OR: [
+          { referralJob: { closedAt: null } },
+          {
+            status: "PUBLISHED",
+            acceptApplications: true,
+            employer: { verifiedAt: { not: null } },
+            OR: [{ deadline: null }, { deadline: { gt: now } }],
+          },
+        ],
+      },
+      orderBy: { publishedAt: "desc" },
+      take: TAKE,
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        status: true,
+        salaryMin: true,
+        salaryMax: true,
+        employer: { select: { name: true } },
+        referralJob: { select: { plan: true, feeVnd: true, agreedBy: true, openedAt: true, closedAt: true } },
+      },
+    }),
+  ]);
+  const plans = buildFeeSchedule(partner).filter((p) => (PLAN_IDS as readonly string[]).includes(p.id));
+  return rows.map((r) => {
+    const open = r.referralJob && !r.referralJob.closedAt ? r.referralJob : null;
+    return {
+      postingId: r.id,
+      slug: r.slug,
+      title: r.title,
+      company: r.employer.name,
+      published: r.status === "PUBLISHED",
+      open: open
+        ? {
+            planLabel: plans.find((p) => p.id === open.plan)?.name ?? open.plan,
+            feeVnd: open.feeVnd,
+            agreedBy: open.agreedBy,
+            openedAt: formatDate(open.openedAt),
+          }
+        : null,
+      plans: plans.map((p) => ({
+        id: p.id as PlanId,
+        label: p.name,
+        suggested: suggestedFeeMillion(p.id, { min: r.salaryMin, max: r.salaryMax }, partner),
+      })),
+    };
+  });
+}
+
+/** Hồ sơ được giới thiệu mà doanh nghiệp đã đánh dấu "Đã nhận việc", chưa chốt đi làm. */
+export async function adminPendingPlacements(seesPii: boolean) {
+  const rows = await db.referral.findMany({
+    where: { revokedAt: null, placement: null, application: { status: "HIRED" } },
+    orderBy: { consentAt: "asc" },
+    take: TAKE,
+    select: {
+      id: true,
+      consentAt: true,
+      collaborator: { select: { displayNameEnc: true } },
+      application: {
+        select: {
+          postingTitle: true,
+          companyName: true,
+          applicantNameEnc: true,
+          statusAt: true,
+          posting: { select: { referralJob: { select: { feeVnd: true } } } },
+        },
+      },
+    },
+  });
+  return rows.map((r) => ({
+    referralId: r.id,
+    candidate: seesPii ? (decryptOptional(r.application.applicantNameEnc) ?? "Không rõ tên") : HIDDEN,
+    collaborator: decryptOptional(r.collaborator.displayNameEnc) ?? "Cộng tác viên",
+    postingTitle: r.application.postingTitle,
+    company: r.application.companyName,
+    hiredAt: formatDate(r.application.statusAt),
+    appliedAt: formatDate(r.consentAt),
+    feeMillion: (r.application.posting.referralJob?.feeVnd ?? 0) / 1_000_000,
+  }));
+}
+
+export async function adminPlacements(seesPii: boolean, now = new Date()) {
+  const [cfg, rows] = await Promise.all([
+    getSetting("collaborator"),
+    db.placement.findMany({
+      orderBy: { createdAt: "desc" },
+      take: TAKE,
+      include: {
+        milestones: { orderBy: { seq: "asc" } },
+        collaborator: { select: { collaborator: { select: { displayNameEnc: true } } } },
+        referral: { select: { application: { select: { applicantNameEnc: true } } } },
+      },
+    }),
+  ]);
+  return rows.map((p) => ({
+    id: p.id,
+    candidate: !p.referral
+      ? "Người đã xoá dữ liệu"
+      : seesPii
+        ? (decryptOptional(p.referral.application.applicantNameEnc) ?? "Người đã rút hồ sơ")
+        : HIDDEN,
+    collaborator: p.collaborator
+      ? (decryptOptional(p.collaborator.collaborator?.displayNameEnc) ?? "Cộng tác viên")
+      : "Tài khoản đã xoá",
+    postingTitle: p.postingTitle,
+    company: p.companyName,
+    feeVnd: p.feeVnd,
+    ratePct: p.ratePct,
+    tier: p.tier,
+    commissionVnd: commissionVnd(p.feeVnd, p.ratePct),
+    startDate: formatDate(p.startDate),
+    startIso: p.startDate.toISOString(),
+    leftAt: p.leftAt ? formatDate(p.leftAt) : null,
+    milestones: p.milestones.map((m) => {
+      const { state, waitingFor } = payoutState(m, p.milestones, p.startDate, now);
+      return {
+        id: m.id,
+        label: m.label,
+        collectVnd: m.collectVnd,
+        payoutVnd: m.payoutVnd,
+        taxVnd: m.paidAt ? (m.taxVnd ?? 0) : withholdingVnd(m.payoutVnd, cfg),
+        collectedAt: m.collectedAt ? formatDate(m.collectedAt) : null,
+        paidAt: m.paidAt ? formatDate(m.paidAt) : null,
+        cancelled: m.cancelledAt !== null,
+        state,
+        waitingFor,
+      };
+    }),
+  }));
+}

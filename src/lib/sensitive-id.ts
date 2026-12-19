@@ -9,8 +9,10 @@
  * - CMND 9 số, số định danh, hộ chiếu: chỉ bắt khi đi kèm từ khoá.
  */
 const CCCD = /(?<![\d+])0\d{2}[\s.-]?\d{3}[\s.-]?\d{3}[\s.-]?\d{3}(?![\d])/;
+// Mỗi \s* phải cách nhau bằng một thành phần bắt buộc: ba \s* liền nhau làm thời gian dò tăng theo lập phương khi gặp
+// chuỗi khoảng trắng dài, treo cả máy chủ
 const KEYWORD_ID =
-  /(?:cccd|cmnd|cmtnd|căn\s*cước|can\s*cuoc|chứng\s*minh\s*(?:nhân\s*dân|thư)|chung\s*minh\s*nhan\s*dan|định\s*danh\s*cá\s*nhân|dinh\s*danh|hộ\s*chiếu|ho\s*chieu|passport|id\s*card|national\s*id)\s*(?:số|so|no\.?|number|#)?\s*[:\-–]?\s*[A-Z]?\d{6,}/i;
+  /(?:cccd|cmnd|cmtnd|căn\s*cước|can\s*cuoc|chứng\s*minh\s*(?:nhân\s*dân|thư)|chung\s*minh\s*nhan\s*dan|định\s*danh\s*cá\s*nhân|dinh\s*danh|hộ\s*chiếu|ho\s*chieu|passport|id\s*card|national\s*id)\s*(?:(?:số|so|no\.?|number|#)\s*)?(?:[:\-–]\s*)?[A-Z]?\d{6,}/i;
 
 export const ID_NUMBER_MESSAGE =
   "Không nhập số CCCD/CMND, hộ chiếu hay số giấy tờ tuỳ thân vào ô này. Nhà tuyển dụng cũng không cần các số đó trên CV.";

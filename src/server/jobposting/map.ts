@@ -103,6 +103,7 @@ export function postingToForm(p: PostingRow): JobPostingForm {
     workingTime: p.workingTime,
     skills: p.skills.join(", "),
     sourceUrl: p.sourceUrl,
+    screeningQuestions: p.screeningQuestions ?? [],
     // Mỗi lần gửi tin phải xác nhận lại cam kết (như ô xác nhận quyền đăng tin)
     receiverDuty: false,
     taxCode: p.employer.taxCode ?? "",

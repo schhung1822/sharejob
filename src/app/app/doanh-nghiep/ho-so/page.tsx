@@ -22,6 +22,8 @@ import {
 } from "@/server/jobapply/employer";
 import { getSetting } from "@/server/settings";
 import { interviewView } from "@/lib/interview";
+import { hiringView } from "@/lib/hiring";
+import { loadHiringGate } from "@/server/jobapply/hiring";
 import { Inbox, type InboxRow } from "@/app/app/tin-tuyen-dung/[id]/ho-so/inbox";
 
 export const metadata = { title: "Hồ sơ ứng tuyển" };
@@ -45,6 +47,7 @@ export default async function AllApplicationsPage({
 
   const cfg = await getSetting("jobs");
   const canView = cfg.applicationViewEnabled;
+  const gate = await loadHiringGate();
   const [postings, counts, locked, items] = await Promise.all([
     postingsWithApplications(viewer.id),
     inboxStatusCountsAll(viewer.id, postingParam),
@@ -59,10 +62,13 @@ export default async function AllApplicationsPage({
     tone: APPLICATION_STATUS_TONES[a.status],
     name: a.applicantName ?? "",
     cvTitle: a.cvTitle,
+    fromUpload: a.fromUpload,
+    referred: a.referred,
     postingTitle: a.postingTitle,
     message: a.message ?? "",
     statusNote: a.statusNote ?? "",
     ...interviewView(a.interviewAt, a.interviewPlace),
+    ...hiringView(a),
     submittedAt: formatDateTime(a.createdAt),
     statusAt: formatDateTime(a.statusAt),
     viewedAt: a.viewedAt ? formatDateTime(a.viewedAt) : null,
@@ -161,7 +167,7 @@ export default async function AllApplicationsPage({
           </nav>
 
           {rows.length ? (
-            <Inbox rows={rows} />
+            <Inbox rows={rows} hiring={{ rejectReasons: gate.rejectReasons, offerEnabled: gate.docsReady }} />
           ) : (
             <section className="rounded-2xl border bg-card">
               <EmptyState

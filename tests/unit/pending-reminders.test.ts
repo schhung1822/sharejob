@@ -1,0 +1,118 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const m = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  updateMany: vi.fn(),
+  findUnique: vi.fn(),
+  readRows: vi.fn(),
+  notify: vi.fn(),
+  getSetting: vi.fn(),
+  docs: vi.fn(),
+  hasDatabase: vi.fn(),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => ({
+  db: { jobApplication: { findMany: m.findMany, updateMany: m.updateMany }, jobPosting: { findUnique: m.findUnique } },
+}));
+vi.mock("@/lib/runtime", () => ({ hasDatabase: m.hasDatabase }));
+vi.mock("@/server/jobapply/notify", () => ({ notifyEmployerOfPending: m.notify }));
+vi.mock("@/server/jobapply/docs", () => ({ loadApplicationDocs: m.docs }));
+vi.mock("@/server/settings", () => ({ getSetting: m.getSetting }));
+
+import { sendPendingReminders } from "@/server/jobapply/pending-reminders";
+import { loadResponseBadge } from "@/server/jobapply/response";
+
+const HOUR = 3_600_000;
+const NOW = new Date("2026-12-19T03:00:00.000Z");
+const ago = (hours: number) => new Date(NOW.getTime() - hours * HOUR);
+const cfg = {
+  employerReminderHours: 48,
+  applicationNotifyEmployer: true,
+  applicationViewEnabled: true,
+  responseBadgeEnabled: true,
+  responseBadgeMinApplications: 2,
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  m.getSetting.mockResolvedValue(cfg);
+  m.notify.mockResolvedValue(undefined);
+  m.hasDatabase.mockReturnValue(true);
+  m.docs.mockResolvedValue({ ok: true, termsVersion: "1.7.0", privacyVersion: "1.7.0" });
+});
+
+describe("sendPendingReminders", () => {
+  it.each([
+    ["đặt 0 giờ", { employerReminderHours: 0 }],
+    ["tắt email cho doanh nghiệp", { applicationNotifyEmployer: false }],
+    ["tắt công tắc xem hồ sơ", { applicationViewEnabled: false }],
+  ])("%s thì không truy vấn gì", async (_name, patch) => {
+    m.getSetting.mockResolvedValue({ ...cfg, ...patch });
+    expect(await sendPendingReminders(NOW)).toBe(0);
+    expect(m.findMany).not.toHaveBeenCalled();
+  });
+
+  it("văn bản pháp lý chưa công bố đủ mới thì chưa nhắc", async () => {
+    m.docs.mockResolvedValue({ ok: true, termsVersion: "1.6.0", privacyVersion: "1.7.0" });
+    expect(await sendPendingReminders(NOW)).toBe(0);
+    expect(m.findMany).not.toHaveBeenCalled();
+  });
+
+  it("chỉ chọn hồ sơ chưa trả lời quá hạn, chưa nhắc, của doanh nghiệp đã xác minh", async () => {
+    m.findMany.mockResolvedValue([]);
+    await sendPendingReminders(NOW);
+    const where = m.findMany.mock.calls[0]![0].where;
+    expect(where.status).toEqual({ in: ["SUBMITTED", "VIEWED"] });
+    expect(where.createdAt).toEqual({ lte: ago(48), gt: ago(24 * 14) });
+    expect(where.pendingReminderAt).toBeNull();
+    expect(where.applicant.status).toBe("ACTIVE");
+    expect(where.posting.employer.verifiedAt).toEqual({ not: null });
+  });
+
+  it("gộp một email cho mỗi tin, đánh dấu trước khi gửi, không gửi đôi", async () => {
+    m.findMany.mockResolvedValue([
+      { id: "a", postingId: "p1" },
+      { id: "b", postingId: "p1" },
+      { id: "c", postingId: "p2" },
+    ]);
+    m.updateMany.mockResolvedValueOnce({ count: 2 }).mockResolvedValueOnce({ count: 0 });
+    expect(await sendPendingReminders(NOW)).toBe(1);
+    expect(m.updateMany.mock.calls[0]![0].data).toEqual({ pendingReminderAt: NOW });
+    expect(m.updateMany.mock.invocationCallOrder[0]).toBeLessThan(m.notify.mock.invocationCallOrder[0]!);
+    expect(m.notify).toHaveBeenCalledTimes(1);
+    expect(m.notify).toHaveBeenCalledWith("p1", 2);
+  });
+});
+
+describe("loadResponseBadge", () => {
+  const answered = { createdAt: ago(100), firstResponseAt: ago(90) };
+  beforeEach(() => {
+    m.findUnique.mockResolvedValue({ employerId: "e1" });
+    m.findMany.mockResolvedValue([answered, answered]);
+  });
+
+  it("đủ điều kiện: tính trên mọi tin của nhà tuyển dụng, chỉ đọc hai mốc thời gian", async () => {
+    expect(await loadResponseBadge("tin-a", NOW)).toMatchObject({ total: 2, responded: 2, rate: 1 });
+    const arg = m.findMany.mock.calls[0]![0];
+    expect(arg.select).toEqual({ createdAt: true, firstResponseAt: true });
+    expect(arg.where.posting).toEqual({ employerId: "e1" });
+    expect(arg.where.status).toEqual({ not: "WITHDRAWN" });
+  });
+
+  it("tắt công tắc, chưa có DB hoặc văn bản chưa đủ mới thì không đọc hồ sơ", async () => {
+    m.getSetting.mockResolvedValue({ ...cfg, responseBadgeEnabled: false });
+    expect(await loadResponseBadge("tin-a", NOW)).toBeNull();
+    m.getSetting.mockResolvedValue(cfg);
+    m.docs.mockResolvedValue({ ok: true, termsVersion: "1.6.0", privacyVersion: "1.7.0" });
+    expect(await loadResponseBadge("tin-a", NOW)).toBeNull();
+    m.hasDatabase.mockReturnValue(false);
+    expect(await loadResponseBadge("tin-a", NOW)).toBeNull();
+    expect(m.findMany).not.toHaveBeenCalled();
+  });
+
+  it("chưa đủ số hồ sơ tối thiểu thì không hiện", async () => {
+    m.findMany.mockResolvedValue([answered]);
+    expect(await loadResponseBadge("tin-a", NOW)).toBeNull();
+  });
+});

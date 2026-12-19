@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   loadApplicationDocs: vi.fn(),
   redirect: vi.fn(),
   notFound: vi.fn(),
+  resolveReferrer: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -25,7 +26,11 @@ vi.mock("@/server/settings", () => ({
     key === "site" ? Promise.resolve({ supportEmail: "hotro@sharejob.example" }) : mocks.getSetting(key),
 }));
 vi.mock("@/server/jobapply/actions", () => ({ applyToJobAction: vi.fn(), withdrawApplicationAction: vi.fn() }));
-vi.mock("@/server/jobapply/docs", () => ({ loadApplicationDocs: mocks.loadApplicationDocs }));
+vi.mock("@/server/jobapply/docs", () => ({
+  loadApplicationDocs: mocks.loadApplicationDocs,
+  uploadDocsReady: (d: { privacyVersion: string }) => d.privacyVersion === "1.7.0",
+}));
+vi.mock("@/server/collaborator/referral", () => ({ resolveReferrer: mocks.resolveReferrer }));
 vi.mock("@/server/jobapply/repo", () => ({
   listOwnApplications: mocks.listOwnApplications,
   getApplyTarget: mocks.getApplyTarget,
@@ -81,6 +86,7 @@ beforeEach(() => {
   mocks.listOwnApplications.mockResolvedValue([]);
   mocks.getApplyTarget.mockResolvedValue(target());
   mocks.getOwnApplicationFor.mockResolvedValue(null);
+  mocks.resolveReferrer.mockResolvedValue(null);
   mocks.loadApplicationDocs.mockResolvedValue({ ok: true, termsVersion: "1.4.0", privacyVersion: "1.4.0" });
   mocks.listReadyCvs.mockResolvedValue([
     {
@@ -182,7 +188,8 @@ describe("trang Việc đã ứng tuyển", () => {
 });
 
 describe("trang nộp hồ sơ", () => {
-  const render = (slug = "ke-toan-abc12345") => html(ApplyPage({ params: Promise.resolve({ slug }) }));
+  const render = (slug = "ke-toan-abc12345", cv?: string) =>
+    html(ApplyPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve({ cv }) }));
 
   it("slug sai dạng hoặc tin không tồn tại: 404", async () => {
     await expect(render("../admin")).rejects.toThrow("NOT_FOUND");
@@ -197,6 +204,15 @@ describe("trang nộp hồ sơ", () => {
     expect(out).toContain("Thông tin bạn sẽ chia sẻ");
     expect(out).toContain("tối đa 180 ngày");
     expect(out).toMatch(/role="checkbox"[^>]*aria-checked="false"/);
+    expect(out).not.toContain("Người giới thiệu");
+  });
+
+  it("mở qua link giới thiệu: hỏi riêng, không tích sẵn", async () => {
+    mocks.resolveReferrer.mockResolvedValue({ collaboratorId: "ctv1", linkId: "l1", name: "Lan Giới Thiệu" });
+    const out = await render();
+    expect(out).toContain("Người giới thiệu (không bắt buộc)");
+    expect(out).toContain("Lan Giới Thiệu");
+    expect(out).not.toContain('aria-checked="true"');
   });
 
   it.each([

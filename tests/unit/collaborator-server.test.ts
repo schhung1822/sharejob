@@ -1,0 +1,314 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { collaboratorTermsText } from "@/lib/collaborator";
+
+/** Ghi nhận người giới thiệu và các thao tác tiền: ai được làm, khi nào bị từ chối. */
+
+const h = vi.hoisted(() => {
+  const state = {
+    cookie: undefined as string | undefined,
+    gateOpen: true,
+    link: null as unknown,
+    owner: null as { collaboratorId: string } | null,
+    role: "SUPPORT" as "OWNER" | "ADMIN" | "SUPPORT" | "VIEWER",
+    viewerRoles: ["COLLABORATOR"] as string[],
+    referral: null as unknown,
+    milestone: null as unknown,
+    reauthFails: false,
+  };
+  const db = {
+    referralLink: { findUnique: vi.fn(async () => state.link) },
+    referral: {
+      findFirst: vi.fn(async () => state.owner),
+      findUnique: vi.fn(async () => state.referral),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+      create: vi.fn(async () => ({})),
+    },
+    collaborator: { create: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 1 })) },
+    placement: { create: vi.fn(async () => ({ id: "placement000000000001" })) },
+    placementMilestone: {
+      findUnique: vi.fn(async () => state.milestone),
+      updateMany: vi.fn(async (_arg: { data: Record<string, unknown> }) => ({ count: 1 })),
+    },
+    setting: { findUnique: vi.fn(async () => null) },
+    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(h.db)),
+  };
+  return { state, db, recordConsent: vi.fn(async () => undefined), audit: vi.fn(async () => undefined) };
+});
+
+vi.mock("@/lib/db", () => ({ db: h.db }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => (h.state.cookie ? { value: h.state.cookie } : undefined) }),
+}));
+vi.mock("@/lib/crypto", () => ({
+  decryptOptional: (v: string | null) => v,
+  encrypt: (v: string) => `enc:${v}`,
+  subjectRef: (id: string) => `ref-${id}`,
+}));
+vi.mock("@/server/collaborator/gate", () => ({
+  loadCollaboratorGate: async () => {
+    const { settingSchemas } = await import("@/server/settings");
+    const cfg = settingSchemas.collaborator.parse({ enabled: h.state.gateOpen });
+    return h.state.gateOpen
+      ? { open: true, cfg, termsVersion: "1.8.0", privacyVersion: "1.8.0" }
+      : { open: false, cfg };
+  },
+}));
+vi.mock("@/server/legal", async () => {
+  const { createHash } = await import("node:crypto");
+  return {
+    hashContent: (s: string) => createHash("sha256").update(s).digest("hex"),
+    needsReconsent: vi.fn(async () => []),
+    recordConsent: h.recordConsent,
+  };
+});
+vi.mock("@/server/audit", () => ({ audit: h.audit }));
+vi.mock("@/server/rate-limit", () => ({ hitRateLimit: vi.fn(async () => ({ ok: true })) }));
+vi.mock("@/server/auth/session", async () => {
+  const { can } = await import("@/server/auth/rbac");
+  const { ActionError } = await import("@/lib/action");
+  return {
+    assertUser: vi.fn(async () => ({ id: "ctv000000000000000001", roles: h.state.viewerRoles })),
+    assertAdmin: vi.fn(async (permission: Parameters<typeof can>[1]) => {
+      if (!can(h.state.role, permission)) throw new ActionError("Bạn không có quyền làm thao tác này.");
+      return { id: "admin1", admin: { role: h.state.role } };
+    }),
+    assertReauth: vi.fn(async () => {
+      if (h.state.reauthFails) throw new ActionError("Mã xác thực không đúng.");
+    }),
+  };
+});
+
+import { joinProgramAction } from "@/server/collaborator/actions";
+import { confirmPlacementAction, markPaidAction, reviewCollaboratorAction } from "@/server/collaborator/admin";
+import {
+  attachReferral,
+  parseReferralCookie,
+  resolveReferrer,
+  writeReferralCookie,
+} from "@/server/collaborator/referral";
+
+const CTV = "ctv000000000000000001";
+const SLUG = "ke-toan-abc";
+const CODE = "abcd2345";
+const DAY_S = 86_400;
+/** Cookie của một lần bấm link cách đây `daysAgo` ngày. */
+const clicked = (daysAgo = 0) => `${SLUG}:${CODE}:${Math.floor(Date.now() / 1000) - daysAgo * DAY_S}`;
+
+const link = (patch: Record<string, unknown> = {}) => ({
+  id: "link1",
+  collaboratorId: CTV,
+  createdAt: new Date(),
+  posting: {
+    slug: SLUG,
+    referralJob: { closedAt: null },
+    employer: { id: "emp1", ownerId: "owner1" },
+  },
+  collaborator: {
+    status: "ACTIVE",
+    displayNameEnc: "Lan",
+    user: { status: "ACTIVE", roles: [{ role: "COLLABORATOR" }] },
+  },
+  ...patch,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  Object.assign(h.state, {
+    cookie: clicked(),
+    gateOpen: true,
+    link: link(),
+    owner: null,
+    role: "SUPPORT",
+    viewerRoles: ["COLLABORATOR"],
+    referral: null,
+    milestone: null,
+    reauthFails: false,
+  });
+});
+
+describe("cookie link giới thiệu", () => {
+  const now = new Date("2026-12-19T00:00:00Z");
+  const at = (daysAgo: number) => now.getTime() / 1000 - daysAgo * DAY_S;
+
+  it("bỏ mục hỏng, bấm link sau thắng link trước, tối đa 10 tin", () => {
+    const raw = `a:abcd2345:${at(1)}|bad|b:xx:${at(1)}|c:abcd2345|a:zzzz9999:${at(1)}`;
+    expect([...parseReferralCookie(raw, 30, now)]).toEqual([["a", { code: "abcd2345", at: at(1) }]]);
+    expect(writeReferralCookie(`a:abcd2345:${at(2)}|b:efgh2345:${at(2)}`, "b", "wxyz6789", 30, now)).toBe(
+      `b:wxyz6789:${at(0)}|a:abcd2345:${at(2)}`,
+    );
+    let value = "";
+    for (let i = 0; i < 15; i++) value = writeReferralCookie(value, `tin-${i}`, "abcd2345", 30, now);
+    expect(parseReferralCookie(value, 30, now).size).toBe(10);
+  });
+
+  it("bấm link của tin khác không kéo dài thời hạn ghi nhận của tin cũ", () => {
+    const value = writeReferralCookie(`cu:abcd2345:${at(29)}`, "moi", "abcd2345", 30, now);
+    const later = new Date(now.getTime() + 2 * DAY_S * 1000);
+    expect([...parseReferralCookie(value, 30, later).keys()]).toEqual(["moi"]);
+  });
+});
+
+describe("resolveReferrer", () => {
+  const resolve = (applicantId: string | null = "uv1") => resolveReferrer({ slug: SLUG, applicantId });
+
+  it("link hợp lệ trả tên người giới thiệu", async () => {
+    expect(await resolve()).toEqual({ collaboratorId: CTV, linkId: "link1", name: "Lan" });
+  });
+
+  it("không có cookie cho tin này hoặc chương trình đóng thì không ghi nhận", async () => {
+    h.state.cookie = undefined;
+    expect(await resolve()).toBeNull();
+    h.state.cookie = clicked();
+    h.state.gateOpen = false;
+    expect(await resolve()).toBeNull();
+    expect(h.db.referralLink.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("tin đã đóng tuyển hộ, cộng tác viên bị khoá hoặc mất vai trò thì không ghi nhận", async () => {
+    h.state.link = link({
+      posting: { slug: SLUG, referralJob: { closedAt: new Date() }, employer: { id: "emp1", ownerId: "o" } },
+    });
+    expect(await resolve()).toBeNull();
+    h.state.link = link({
+      collaborator: { status: "SUSPENDED", displayNameEnc: "Lan", user: { status: "ACTIVE", roles: [{}] } },
+    });
+    expect(await resolve()).toBeNull();
+    h.state.link = link({
+      collaborator: { status: "ACTIVE", displayNameEnc: "Lan", user: { status: "ACTIVE", roles: [] } },
+    });
+    expect(await resolve()).toBeNull();
+  });
+
+  it("không tự giới thiệu mình hay công ty của mình", async () => {
+    expect(await resolve(CTV)).toBeNull();
+    expect(await resolve("owner1")).toBeNull();
+  });
+
+  it("ứng viên đã thuộc cộng tác viên khác với doanh nghiệp này thì không ghi nhận người mới", async () => {
+    h.state.owner = { collaboratorId: "ctv-khac" };
+    expect(await resolve()).toBeNull();
+    h.state.owner = { collaboratorId: CTV };
+    expect(await resolve()).not.toBeNull();
+  });
+});
+
+describe("attachReferral", () => {
+  const input = { applicationId: "app1", applicantId: "uv1", consentHash: "h", privacyVersion: "1.8.0" };
+
+  it("không có đồng ý: chỉ bỏ bản ghi cũ", async () => {
+    await attachReferral({ ...input, referrer: null });
+    expect(h.db.referral.create).not.toHaveBeenCalled();
+    expect(h.recordConsent).not.toHaveBeenCalled();
+  });
+
+  it("có đồng ý: ghi lượt giới thiệu và bằng chứng đồng ý", async () => {
+    await attachReferral({ ...input, referrer: { collaboratorId: CTV, linkId: "link1", name: "Lan" } });
+    expect(h.db.referral.create).toHaveBeenCalledWith({
+      data: { applicationId: "app1", collaboratorId: CTV, linkId: "link1", consentHash: "h" },
+    });
+    expect(h.recordConsent).toHaveBeenCalledWith(
+      "uv1",
+      "REFERRAL_SHARE",
+      true,
+      { version: "1.8.0", contentHash: "h" },
+      expect.anything(),
+      "app1",
+    );
+  });
+});
+
+describe("đăng ký chương trình", () => {
+  const input = { displayName: "Lan", accept: true, termsText: collaboratorTermsText("Lan") };
+
+  it("tài khoản không có vai trò cộng tác viên bị từ chối", async () => {
+    h.state.viewerRoles = ["CANDIDATE"];
+    expect((await joinProgramAction(input)).ok).toBe(false);
+    expect(h.db.collaborator.create).not.toHaveBeenCalled();
+  });
+
+  it("câu đã đọc khác câu máy chủ dựng lại thì không ghi nhận", async () => {
+    expect((await joinProgramAction({ ...input, termsText: collaboratorTermsText("Hoa") })).ok).toBe(false);
+    expect(h.db.collaborator.create).not.toHaveBeenCalled();
+  });
+
+  it("chương trình đóng thì không đăng ký được", async () => {
+    h.state.gateOpen = false;
+    expect((await joinProgramAction(input)).ok).toBe(false);
+  });
+
+  it("đăng ký vào hàng chờ duyệt, tên được mã hoá", async () => {
+    expect((await joinProgramAction(input)).ok).toBe(true);
+    expect(h.db.collaborator.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: CTV, status: "PENDING", displayNameEnc: "enc:Lan" }),
+    });
+  });
+});
+
+describe("thao tác quản trị", () => {
+  const MILESTONE = "milestone000000000001";
+  const milestone = (collectedAt: Date | null) => {
+    const row = {
+      id: MILESTONE,
+      seq: 1,
+      day: 0,
+      collectVnd: 24_000_000,
+      payoutVnd: 13_500_000,
+      collectedAt,
+      paidAt: null,
+      cancelledAt: null,
+    };
+    return { ...row, placement: { startDate: new Date("2026-10-01"), milestones: [row] } };
+  };
+
+  it("người chỉ xem không duyệt được cộng tác viên", async () => {
+    h.state.role = "VIEWER";
+    expect((await reviewCollaboratorAction({ userId: CTV, decision: "approve" })).ok).toBe(false);
+    expect(h.db.collaborator.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("hỗ trợ viên không được đánh dấu đã chi", async () => {
+    h.state.milestone = milestone(new Date());
+    expect((await markPaidAction({ milestoneId: MILESTONE, code: "123456" })).ok).toBe(false);
+    expect(h.db.placementMilestone.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("sai mã 2 bước thì không chi", async () => {
+    h.state.role = "OWNER";
+    h.state.reauthFails = true;
+    h.state.milestone = milestone(new Date());
+    expect((await markPaidAction({ milestoneId: MILESTONE, code: "000000" })).ok).toBe(false);
+    expect(h.db.placementMilestone.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("doanh nghiệp chưa trả phí thì không chi, trả rồi thì chi và khấu trừ thuế", async () => {
+    h.state.role = "OWNER";
+    h.state.milestone = milestone(null);
+    expect((await markPaidAction({ milestoneId: MILESTONE, code: "123456" })).ok).toBe(false);
+    h.state.milestone = milestone(new Date("2026-10-02"));
+    expect((await markPaidAction({ milestoneId: MILESTONE, code: "123456" })).ok).toBe(true);
+    expect(h.db.placementMilestone.updateMany.mock.calls[0]![0].data).toMatchObject({ taxVnd: 1_350_000 });
+  });
+
+  it("doanh nghiệp chưa đánh dấu nhận việc thì không chốt được", async () => {
+    h.state.referral = {
+      collaboratorId: CTV,
+      revokedAt: null,
+      consentAt: new Date("2026-10-01"),
+      placement: null,
+      application: {
+        status: "OFFERED",
+        postingTitle: "T",
+        companyName: "C",
+        posting: { referralJob: { plan: "pro" } },
+      },
+    };
+    const r = await confirmPlacementAction({
+      referralId: "referral0000000000001",
+      feeMillion: 60,
+      startDate: "2026-10-05",
+    });
+    expect(r.ok).toBe(false);
+    expect(h.db.placement.create).not.toHaveBeenCalled();
+  });
+});

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Alert02Icon, Cancel01Icon, SentIcon, Upload01Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, Alert02Icon, Cancel01Icon, SentIcon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,8 @@ import { RichTextEditor } from "@/components/rich-text-editor";
 import { Field, TextField, useAction } from "@/app/admin/_components/client";
 import { BUSINESS_TYPE_LABELS, BUSINESS_TYPES, type BusinessType } from "@/lib/identity-id";
 import { LOGO_ACCEPT, LOGO_MAX_UPLOAD_BYTES, LOGO_TOO_BIG_MESSAGE } from "@/lib/job-logo";
-import { findPostingWarnings, type JobPostingForm } from "@/lib/job-posting";
+import { SCREENING_QUESTION_MAX, checkScreeningQuestion } from "@/lib/hiring";
+import { findPostingWarnings, type JobPostingForm, type LevelThresholds } from "@/lib/job-posting";
 import {
   JOB_LEVELS,
   JOB_LEVEL_LABELS,
@@ -122,6 +123,8 @@ export function PostingForm({
   householdOpen = false,
   currentLogo = null,
   copyFrom,
+  screeningMax = 0,
+  thresholds,
 }: {
   initial: JobPostingForm;
   postingId?: string;
@@ -134,6 +137,10 @@ export function PostingForm({
   currentLogo?: string | null;
   /** Mã tin gốc khi nhân bản: tin mới mang theo logo của tin gốc (máy chủ kiểm tra tin gốc là của người này). */
   copyFrom?: string;
+  /** Số câu hỏi sàng lọc tối đa; 0 = không dùng (đóng ở Admin hoặc văn bản pháp lý chưa công bố). */
+  screeningMax?: number;
+  /** Ngưỡng cảnh báo cấp bậc lệch lương / kinh nghiệm theo Admin › Cài đặt. */
+  thresholds?: LevelThresholds;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
@@ -170,11 +177,15 @@ export function PostingForm({
 
   const toNumber = (v: string) =>
     v.trim() && Number.isFinite(Number(v.replace(",", "."))) ? Number(v.replace(",", ".")) : null;
-  const warnings = findPostingWarnings({
-    ...form,
-    salaryMin: form.negotiable ? null : toNumber(form.salaryMin),
-    salaryMax: form.negotiable ? null : toNumber(form.salaryMax),
-  });
+  const warnings = findPostingWarnings(
+    {
+      ...form,
+      salaryMin: form.negotiable ? null : toNumber(form.salaryMin),
+      salaryMax: form.negotiable ? null : toNumber(form.salaryMax),
+      experienceYears: toNumber(form.experienceYears),
+    },
+    thresholds,
+  );
 
   function pickLogo(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -198,6 +209,12 @@ export function PostingForm({
     setErrors(({ logo: _fixed, ...rest }) => rest);
   }
 
+  // Máy chủ bỏ ô trống và ô trùng trước khi đánh số nên lỗi của từng ô được xét lại ở đây, theo đúng ô trên form
+  const questionProblems = form.screeningQuestions.map((q) =>
+    errors.screeningQuestions && q.trim() ? checkScreeningQuestion(q.trim()) : null,
+  );
+  const questionId = (i: number) => (i === 0 ? "screeningQuestions" : `screeningQuestions-${i}`);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const fd = new FormData();
@@ -217,7 +234,11 @@ export function PostingForm({
     setErrors(r.fieldErrors ?? {});
     // Đưa con trỏ về ô lỗi đứng đầu trên trang (không phải ô đứng đầu trong thứ tự kiểm tra của máy chủ)
     const targets = [...new Set(Object.keys(r.fieldErrors ?? {}).map((k) => k.split(".")[0]))]
-      .map((id) => (id ? document.getElementById(id) : null))
+      .map((id) => {
+        if (id !== "screeningQuestions") return id ? document.getElementById(id) : null;
+        const bad = form.screeningQuestions.findIndex((q) => q.trim() && checkScreeningQuestion(q.trim()));
+        return document.getElementById(questionId(Math.max(0, bad)));
+      })
       .filter((el): el is HTMLElement => el !== null);
     targets.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     targets[0]?.focus();
@@ -384,6 +405,84 @@ export function PostingForm({
               </CheckRow>
             </div>
           </Panel>
+
+          {screeningMax > 0 ? (
+            <Panel
+              title="Câu hỏi sàng lọc (không bắt buộc)"
+              description={`Ứng viên phải trả lời khi nộp hồ sơ. Tối đa ${screeningMax} câu, mỗi câu nên hỏi một việc.`}
+            >
+              <div className="flex flex-col gap-3">
+                {form.screeningQuestions.map((q, i) => (
+                  <div key={i} className="flex flex-col gap-1.5">
+                    <Label htmlFor={questionId(i)}>Câu hỏi {i + 1}</Label>
+                    <div className="flex items-start gap-2">
+                      <Input
+                        id={questionId(i)}
+                        value={q}
+                        maxLength={SCREENING_QUESTION_MAX}
+                        placeholder="Ví dụ: Bạn đã bán hàng bao lâu?"
+                        aria-invalid={questionProblems[i] ? true : undefined}
+                        aria-describedby={questionProblems[i] ? `${questionId(i)}-error` : "screening-hint"}
+                        className="h-10"
+                        onChange={(e) =>
+                          set(
+                            "screeningQuestions",
+                            form.screeningQuestions.map((x, j) => (j === i ? e.target.value : x)),
+                          )
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-lg"
+                        aria-label={`Xoá câu hỏi ${i + 1}`}
+                        onClick={() => {
+                          set(
+                            "screeningQuestions",
+                            form.screeningQuestions.filter((_, j) => j !== i),
+                          );
+                          requestAnimationFrame(() => document.getElementById("add-question")?.focus());
+                        }}
+                      >
+                        <Icon icon={Cancel01Icon} />
+                      </Button>
+                    </div>
+                    {questionProblems[i] ? (
+                      <p id={`${questionId(i)}-error`} role="alert" className="text-xs text-destructive">
+                        {questionProblems[i]}
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+                {errors.screeningQuestions && !questionProblems.some(Boolean) ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {errors.screeningQuestions}
+                  </p>
+                ) : null}
+                <div>
+                  <Button
+                    id="add-question"
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={form.screeningQuestions.length >= screeningMax}
+                    onClick={() => {
+                      const next = form.screeningQuestions.length;
+                      set("screeningQuestions", [...form.screeningQuestions, ""]);
+                      requestAnimationFrame(() => document.getElementById(questionId(next))?.focus());
+                    }}
+                  >
+                    <Icon icon={Add01Icon} /> Thêm câu hỏi
+                  </Button>
+                </div>
+                <p id="screening-hint" className="text-xs text-muted-foreground">
+                  Chỉ hỏi về công việc: kinh nghiệm, kỹ năng, thời gian đi làm. Không hỏi giới tính, tuổi, ngoại hình,
+                  hôn nhân, con cái, sức khoẻ, tôn giáo, quê quán, giấy tờ hay tài khoản ngân hàng. Câu hỏi được duyệt
+                  cùng nội dung tin.
+                </p>
+              </div>
+            </Panel>
+          ) : null}
         </div>
 
         {/* Cột nhỏ: các thông tin ngắn của tin (lương, nơi làm việc, cấp bậc...) và logo. */}

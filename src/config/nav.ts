@@ -15,6 +15,7 @@ import {
   ListViewIcon,
   Mail01Icon,
   Megaphone01Icon,
+  Money03Icon,
   Menu01Icon,
   Notification01Icon,
   PaintBoardIcon,
@@ -61,7 +62,7 @@ export type NavItem = {
   exact?: boolean;
   badgeKey?: string;
   /** Chỉ hiện khi tính năng này đang bật (AppShell `features`) */
-  feature?: "mcp" | "cvReview" | "applications" | "identity";
+  feature?: "mcp" | "cvReview" | "applications" | "identity" | "referrals";
 };
 
 export type NavGroup = { label?: string; items: NavItem[] };
@@ -135,6 +136,14 @@ export const COLLABORATOR_NAV: NavGroup[] = [
     items: [
       { title: "Tổng quan", href: "/app/cong-tac-vien", icon: Home01Icon, exact: true, helpKey: "collaborator.home" },
       { title: "Việc đang tuyển", href: "/app/cong-tac-vien/viec-lam", icon: Briefcase01Icon },
+      { title: "Link của tôi", href: "/app/cong-tac-vien/link", icon: Link01Icon, feature: "referrals" },
+      {
+        title: "Người đã giới thiệu",
+        href: "/app/cong-tac-vien/gioi-thieu",
+        icon: UserMultipleIcon,
+        feature: "referrals",
+      },
+      { title: "Hoa hồng", href: "/app/cong-tac-vien/hoa-hong", icon: Money03Icon, feature: "referrals" },
       // Chỉ hiện khi bước nhập CCCD đang mở (hoặc người dùng đã nhập, để còn xoá được)
       { title: "Xác minh danh tính", href: "/app/cong-tac-vien/danh-tinh", icon: ShieldUserIcon, feature: "identity" },
     ],
@@ -259,6 +268,7 @@ export const ADMIN_NAV: NavGroup[] = [
         permission: "jobs.view",
         badgeKey: "pendingEmployers",
       },
+      { title: "Cộng tác viên", href: "/admin/cong-tac-vien", icon: UserMultipleIcon, permission: "referrals.view" },
     ],
   },
   {

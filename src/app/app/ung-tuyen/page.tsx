@@ -6,9 +6,11 @@ import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { APPLICATION_STATUS_LABELS, APPLICATION_STATUS_TONES, APPLICATION_WITHDRAW_NOTE } from "@/lib/job-application";
+import { OFFER_STATUSES, offerLabels } from "@/lib/hiring";
 import { requireUser } from "@/server/auth/session";
 import { listOwnApplications } from "@/server/jobapply/repo";
 import { getSetting } from "@/server/settings";
+import { StopSharingButton } from "./stop-sharing-button";
 import { WithdrawButton } from "./withdraw-button";
 
 export const metadata = { title: "Việc đã ứng tuyển" };
@@ -56,9 +58,14 @@ export default async function MyApplicationsPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   <h2 className="text-base font-semibold break-words">{a.posting.title}</h2>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-sm text-muted-foreground wrap-anywhere">
                     {a.posting.company} · Nộp {formatDateTime(a.createdAt)}
-                    {a.cvTitle ? <> · CV &quot;{a.cvTitle}&quot;</> : null}
+                    {a.cvTitle ? (
+                      <>
+                        {" "}
+                        · {a.fromUpload ? "Tệp" : "CV"} &quot;{a.cvTitle}&quot;
+                      </>
+                    ) : null}
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
@@ -86,6 +93,22 @@ export default async function MyApplicationsPage() {
                   </p>
                 </div>
               ) : null}
+              {a.status === "REJECTED" && a.rejectReason ? (
+                <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm break-words">
+                  <span className="font-medium">Lý do chưa phù hợp:</span> {a.rejectReason}
+                </p>
+              ) : null}
+              {OFFER_STATUSES.includes(a.status) && a.offer ? (
+                <div className="flex flex-col gap-1 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">
+                  <h3 className="font-medium">Đề nghị làm việc</h3>
+                  {offerLabels(a.offer).salary ? <p>Lương: {offerLabels(a.offer).salary}</p> : null}
+                  {offerLabels(a.offer).startDate ? <p>Ngày đi làm: {offerLabels(a.offer).startDate}</p> : null}
+                  <p className="text-xs text-muted-foreground">
+                    Thông tin nhà tuyển dụng ghi để bạn theo dõi, không thay cho thư mời hay hợp đồng lao động. Sai lệch
+                    thì bạn hỏi lại họ trước khi nhận việc.
+                  </p>
+                </div>
+              ) : null}
               {a.statusNote && a.status !== "WITHDRAWN" ? (
                 <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm">
                   <span className="font-medium">Ghi chú từ nhà tuyển dụng:</span> {a.statusNote}
@@ -109,10 +132,34 @@ export default async function MyApplicationsPage() {
                   {a.downloads > 0 ? ` và đã bấm tải CV ${a.downloads} lần` : ""}.
                 </p>
               ) : null}
+              {a.screening?.length ? (
+                <details className="text-sm">
+                  <summary className="w-fit cursor-pointer font-medium text-primary underline-offset-4 hover:underline">
+                    Câu trả lời bạn đã gửi
+                  </summary>
+                  <dl className="mt-2 flex flex-col gap-2">
+                    {a.screening.map((s, i) => (
+                      <div key={i}>
+                        <dt className="font-medium break-words">{s.question}</dt>
+                        <dd className="break-words whitespace-pre-line text-muted-foreground">{s.answer}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              ) : null}
               {a.message ? (
                 <p className="line-clamp-3 text-sm text-muted-foreground">
                   <span className="font-medium text-foreground">Lời nhắn của bạn:</span> {a.message}
                 </p>
+              ) : null}
+              {a.referrerName && a.status !== "WITHDRAWN" ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2 text-sm">
+                  <p className="min-w-0 wrap-anywhere">
+                    Cộng tác viên <strong className="font-semibold">{a.referrerName}</strong> đang thấy họ tên và trạng
+                    thái hồ sơ này.
+                  </p>
+                  <StopSharingButton id={a.id} name={a.referrerName} />
+                </div>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 {a.hasFile ? (

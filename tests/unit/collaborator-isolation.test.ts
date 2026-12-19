@@ -1,0 +1,50 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+/**
+ * Dữ liệu giới thiệu (ai giới thiệu ai, hoa hồng, tên hiển thị) không đi tới AI, kết nối AI (MCP), chiến dịch hay chọn
+ * người nhận tin. Phần cộng tác viên đọc dữ liệu cũng không chạm CV, liên hệ, lời nhắn hay câu trả lời của ứng viên.
+ */
+
+const ROOT = path.resolve(__dirname, "../../src");
+
+function filesIn(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return filesIn(p);
+    return /\.(ts|tsx)$/.test(e.name) ? [p] : [];
+  });
+}
+
+const hitsIn = (area: string, pattern: RegExp) =>
+  filesIn(path.join(ROOT, area))
+    .filter((f) => pattern.test(fs.readFileSync(f, "utf8")))
+    .map((f) => path.relative(ROOT, f));
+
+describe("dữ liệu giới thiệu không đi ra ngoài phạm vi", () => {
+  for (const area of [
+    "server/ai",
+    "server/cv",
+    "server/mcp",
+    "server/messaging",
+    "server/knowledge",
+    "server/tracking",
+    "server/survey",
+    "server/candidates",
+  ]) {
+    it(`${area} không đọc dữ liệu cộng tác viên`, () => {
+      expect(
+        hitsIn(area, /db\.(collaborator|referral|referralLink|referralJob|placement)\b|@\/server\/collaborator/),
+      ).toEqual([]);
+    });
+  }
+
+  it("khu cộng tác viên không đọc CV, liên hệ, lời nhắn hay câu trả lời của ứng viên", () => {
+    const pattern = /messageEnc|cvTitle|screeningEnc|JobApplicationFile|db\.jobApplicationFile|emailEnc|phoneEnc/;
+    const data = fs.readFileSync(path.join(ROOT, "server/collaborator/data.ts"), "utf8");
+    expect(pattern.test(data)).toBe(false);
+    expect(hitsIn("app/app/cong-tac-vien", pattern)).toEqual([]);
+  });
+});

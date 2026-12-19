@@ -7,6 +7,10 @@ import { formatNumber } from "@/lib/format";
 import { parseJobFilters } from "@/lib/jobboard";
 import { jobsAreSample, searchJobs } from "@/server/jobboard";
 import { appBaseUrl } from "@/server/mcp/url";
+import { requireUser } from "@/server/auth/session";
+import { getCollaborator } from "@/server/collaborator/data";
+import { loadCollaboratorGate } from "@/server/collaborator/gate";
+import { Market } from "./market";
 import { CopyLinkButton } from "./copy-link-button";
 
 export const metadata = { title: "Việc đang tuyển" };
@@ -19,6 +23,10 @@ export default async function CollaboratorJobsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  // Đã được duyệt và chương trình đang mở: chợ việc tuyển hộ. Còn lại: danh sách việc và link thường như trước.
+  const viewer = await requireUser();
+  const [gate, collaborator] = await Promise.all([loadCollaboratorGate(), getCollaborator(viewer.id)]);
+  if (gate.open && collaborator?.status === "ACTIVE") return <Market userId={viewer.id} />;
   const [result, sample, origin] = await Promise.all([
     searchParams.then((sp) => searchJobs(parseJobFilters(sp))),
     jobsAreSample(),

@@ -130,7 +130,10 @@ export function KpiCard({
       className={cn("glass flex min-w-0 flex-col gap-1 rounded-3xl px-4 py-3.5 md:gap-1.5 md:px-5 md:py-4", className)}
     >
       <span className="truncate text-xs font-semibold text-muted-foreground md:text-[13px]">{label}</span>
-      <span className="truncate font-mono text-xl leading-tight font-semibold tabular md:text-[26px]">{value}</span>
+      {/* Số tiền dài phải đọc được trọn vẹn trên điện thoại: xuống dòng, không cắt */}
+      <span className="font-mono text-lg leading-tight font-semibold wrap-anywhere tabular sm:text-xl md:text-[26px]">
+        {value}
+      </span>
       {hint ? (
         <span
           className={cn(

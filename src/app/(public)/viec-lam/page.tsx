@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { JobsListView } from "@/components/jobs/jobs-list-view";
-import { describeJobFilters, parseJobFilters, type JobFilters } from "@/lib/jobboard";
+import { describeJobFilters, jobsHref, parseJobFilters, type JobFilters } from "@/lib/jobboard";
 import { getCompanyBySlug, getJobCatalog, jobsAreSample, searchJobs } from "@/server/jobboard";
+import { appBaseUrl } from "@/server/mcp/url";
 
 export const dynamic = "force-dynamic";
 
@@ -18,12 +19,20 @@ async function load(filters: JobFilters) {
 export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
   const filters = parseJobFilters(await searchParams);
   const { catalog, company } = await load(filters);
-  const { title } = describeJobFilters(filters, catalog, company);
+  const { title, province, field } = describeJobFilters(filters, catalog, company);
+  const [sample, { total }, base] = await Promise.all([jobsAreSample(), searchJobs(filters), appBaseUrl()]);
+  // Địa chỉ chính của trang ngành / khu vực: các bộ lọc phụ (lương, sắp xếp...) không tạo thành trang riêng
+  const canonical = jobsHref({ province: province?.slug, field: field?.slug, page: filters.page });
   return {
     title,
     description: `${title} - xem mức lương, yêu cầu kinh nghiệm và nơi làm việc.`,
-    // Tin minh hoạ không được đưa vào công cụ tìm kiếm
-    robots: (await jobsAreSample()) ? { index: false, follow: false } : undefined,
+    alternates: { canonical: `${base}${canonical}` },
+    // Tin minh hoạ không được đưa vào công cụ tìm kiếm; trang ngành / khu vực chưa có việc nào cũng vậy
+    robots: sample
+      ? { index: false, follow: false }
+      : total === 0 && (province || field)
+        ? { index: false, follow: true }
+        : undefined,
   };
 }
 

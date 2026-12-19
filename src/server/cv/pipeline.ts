@@ -38,6 +38,8 @@ export async function createCvFromJd(
   userId: string,
   rawJd: string,
   source: "paste" | "file" | "image",
+  /** Tin tuyển dụng người dùng chọn "Tạo CV theo việc này" - chỉ để hiện nút ứng tuyển, không vào AI */
+  jobSlug: string | null = null,
 ): Promise<string> {
   const cfg = await getSetting("ai");
   const text = rawJd.replace(/\r/g, "").trim();
@@ -58,7 +60,9 @@ export async function createCvFromJd(
     const jd = await tx.jobDescription.create({
       data: { userId, rawText: text, redactedText: r.text, hash, redactions: r.count, source },
     });
-    return tx.cvDocument.create({ data: { userId, jdId: jd.id, status: "ANALYZING", title: "Đang phân tích JD" } });
+    return tx.cvDocument.create({
+      data: { userId, jdId: jd.id, jobSlug, status: "ANALYZING", title: "Đang phân tích JD" },
+    });
   });
   await enqueue("cv.analyze", { cvId: cv.id });
   return cv.id;

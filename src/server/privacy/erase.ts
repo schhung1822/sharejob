@@ -68,7 +68,9 @@ export async function scheduleErase(
     select: { id: true },
   });
   const heldCollaborator = await db.collaboratorIdentity.findUnique({ where: { userId }, select: { userId: true } });
+  const joinedProgram = await db.collaborator.findUnique({ where: { userId }, select: { userId: true } });
   const withdrawals = [
+    ...(joinedProgram ? [{ type: "COLLABORATOR_PROGRAM" as const, refId: "program" }] : []),
     ...heldHouseholds.map((e) => ({ type: "HOUSEHOLD_ID" as const, refId: e.id })),
     ...(heldCollaborator ? [{ type: "COLLABORATOR_ID" as const, refId: "collaborator" }] : []),
   ];

@@ -26,7 +26,9 @@ import {
   recommendIn,
   relatedTo,
   searchIn,
+  suggestFor,
   topCompanies,
+  type SuggestInput,
   type CompanyStat,
   type JobMapData,
   type JobSearchResult,
@@ -124,6 +126,18 @@ export async function getRecommendedJobs(
   limit = 12,
 ): Promise<{ items: JobSummary[]; total: number }> {
   return recommendIn(await loadJobs(), prefs, limit);
+}
+
+/** Việc gần với một CV (xem suggestFor). Tin minh hoạ không được gợi ý như việc thật. */
+export async function getSuggestedJobs(input: SuggestInput, limit: number, excludeSlugs: string[] = []) {
+  const { jobs, sample } = await loadSource();
+  if (sample) return [];
+  const skip = new Set(excludeSlugs);
+  return suggestFor(
+    jobs.filter((j) => !skip.has(j.slug)),
+    input,
+    limit,
+  );
 }
 
 export async function getProvinceStats(): Promise<ProvinceStat[]> {

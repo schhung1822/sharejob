@@ -14,18 +14,26 @@ import {
   canApply,
 } from "@/lib/job-application";
 import { requireUser } from "@/server/auth/session";
-import { loadApplicationDocs } from "@/server/jobapply/docs";
+import { loadApplicationDocs, uploadDocsReady } from "@/server/jobapply/docs";
+import { hiringDocsReady } from "@/lib/hiring";
 import { getApplyTarget, getOwnApplicationFor, listReadyCvs } from "@/server/jobapply/repo";
 import { getSetting } from "@/server/settings";
+import { resolveReferrer } from "@/server/collaborator/referral";
 import { ApplyForm } from "./apply-form";
 
 export const metadata = { title: "Ứng tuyển" };
 export const dynamic = "force-dynamic";
 
-/** Nộp hồ sơ cho một tin: chọn CV, lời nhắn, đồng ý chia sẻ. Chỉ dùng được khi tin nhận hồ sơ qua sharejob.vn. */
-export default async function ApplyPage({ params }: { params: Promise<{ slug: string }> }) {
+/** Nộp hồ sơ cho một tin: chọn CV hoặc tệp PDF, lời nhắn, đồng ý chia sẻ. Chỉ dùng được khi tin nhận hồ sơ qua sharejob.vn. */
+export default async function ApplyPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ cv?: string | string[] }>;
+}) {
   const viewer = await requireUser();
-  const { slug } = await params;
+  const [{ slug }, { cv: wanted }] = await Promise.all([params, searchParams]);
   if (!/^[a-z0-9-]{1,140}$/.test(slug)) notFound();
   const cfg = await getSetting("jobs");
   const target = await getApplyTarget(slug);
@@ -67,7 +75,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
       <ClearResume />
       <PageHeader
         title={`Ứng tuyển: ${target.title}`}
-        description={`${target.companyName} · Chọn một CV, đọc kỹ thông tin chia sẻ rồi bấm Nộp hồ sơ.`}
+        description={`${target.companyName} · Chọn CV, đọc kỹ thông tin chia sẻ rồi bấm Nộp hồ sơ.`}
       />
     </>
   );
@@ -82,8 +90,9 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
               <ToneBadge tone={APPLICATION_STATUS_TONES[existing.status]}>
                 {APPLICATION_STATUS_LABELS[existing.status]}
               </ToneBadge>
-              <span className="text-sm text-muted-foreground">
-                Nộp {formatDateTime(existing.createdAt)} · CV &quot;{existing.cvTitle}&quot;
+              <span className="min-w-0 text-sm text-muted-foreground wrap-anywhere">
+                Nộp {formatDateTime(existing.createdAt)} · {existing.fromUpload ? "Tệp" : "CV"} &quot;{existing.cvTitle}
+                &quot;
               </span>
             </div>
             <div>
@@ -100,7 +109,8 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
   }
 
   // Điều khoản và Chính sách bảo mật đã công bố chưa đủ mới thì chưa nhận hồ sơ (máy chủ cũng chặn khi nộp)
-  if (!(await loadApplicationDocs()).ok) {
+  const docs = await loadApplicationDocs();
+  if (!docs.ok) {
     return (
       <>
         {header}
@@ -122,7 +132,8 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
     );
   }
 
-  if (cvs.length === 0) {
+  const uploadEnabled = cfg.cvUploadEnabled && uploadDocsReady(docs);
+  if (cvs.length === 0 && !uploadEnabled) {
     return (
       <>
         {header}
@@ -142,6 +153,8 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
     );
   }
 
+  // Đến từ link giới thiệu thì form có thêm ô đồng ý riêng, không bắt buộc
+  const referrer = await resolveReferrer({ slug, applicantId: viewer.id });
   return (
     <>
       {header}
@@ -157,6 +170,12 @@ export default async function ApplyPage({ params }: { params: Promise<{ slug: st
         }))}
         retentionDays={cfg.retentionDays}
         resubmit={existing !== null}
+        uploadEnabled={uploadEnabled}
+        questions={
+          hiringDocsReady(docs) && (cfg.screeningMaxQuestions ?? 0) > 0 ? (target.screeningQuestions ?? []) : []
+        }
+        initialCvId={cvs.find((c) => c.id === wanted)?.id}
+        referrerName={referrer?.name}
       />
     </>
   );

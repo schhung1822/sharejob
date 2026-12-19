@@ -6,6 +6,7 @@ import { readContent, renderCvDocument } from "@/server/cv/pipeline";
 import { clampDesign, getTemplate } from "@/server/cv/templates-repo";
 import { cvDesignStateSchema, type MatchReport } from "@/server/cv/types";
 import { isSafeAccent } from "@/server/cv/validator";
+import { loadApplyOffer } from "@/server/jobapply/offer";
 import { ErrorState } from "@/components/page";
 import { CvWorkspace } from "./workspace";
 
@@ -34,7 +35,10 @@ export default async function CvPreviewPage({ params }: { params: Promise<{ id: 
   const palette = Array.from(
     new Set([...(aiAccent ? [aiAccent] : []), ...tpl.tokens.palette.map((c) => c.toLowerCase()), design.accentColor]),
   );
-  const profile = await db.candidateProfile.findUnique({ where: { userId: viewer.id }, select: { avatarEnc: true } });
+  const [profile, offer] = await Promise.all([
+    db.candidateProfile.findUnique({ where: { userId: viewer.id }, select: { avatarEnc: true } }),
+    cv.jobSlug ? loadApplyOffer(viewer.id, cv.jobSlug) : null,
+  ]);
   return (
     <CvWorkspace
       cvId={cv.id}
@@ -53,6 +57,7 @@ export default async function CvPreviewPage({ params }: { params: Promise<{ id: 
         supportsPhoto: tpl.manifest.supportsPhoto && Boolean(profile?.avatarEnc),
       }}
       templateName={tpl.name}
+      offer={offer}
       report={(cv.matchReport as MatchReport | null) ?? null}
     />
   );

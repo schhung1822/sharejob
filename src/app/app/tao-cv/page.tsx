@@ -40,6 +40,7 @@ export default async function CreateCvPage({ searchParams }: { searchParams: Pro
             key={job?.slug ?? "moi"}
             maxChars={ai.maxJdChars}
             initialText={job ? jobToJdText(job).slice(0, ai.maxJdChars) : ""}
+            jobSlug={job?.slug}
           />
         </Panel>
         <div className="flex flex-col gap-5">

@@ -1,6 +1,7 @@
 ---
 type: cookie
-version: 1.0.0
+version: 1.1.0
+summary: Bản 1.1.0 thêm cookie aicv_ref nhớ link giới thiệu của cộng tác viên khi bạn mở link đó.
 material: false
 ---
 
@@ -18,6 +19,7 @@ Cookie là tệp nhỏ lưu trên trình duyệt của bạn. Chúng tôi chia c
 | cookie_consent | Ghi nhớ lựa chọn cookie của bạn | 6 tháng |
 | aicv_next | Nhớ trang bạn đang muốn mở (ví dụ tạo CV theo một tin tuyển dụng) để đưa bạn tới đó sau khi đăng nhập | Tối đa 15 phút |
 | aicv_src | Ghi nhận nguồn bạn đến website (tham số UTM, trang giới thiệu, trang đầu tiên) để biết kênh đăng ký. Không chứa thông tin định danh | Đến khi đóng trình duyệt; 30 ngày nếu bạn đồng ý Phân tích |
+| aicv_ref | Chỉ đặt khi bạn mở link giới thiệu của cộng tác viên: nhớ mã link theo từng tin để hỏi bạn có muốn ghi nhận người giới thiệu khi nộp hồ sơ. Không chứa thông tin của bạn | {{collaborator.attributionDays}} ngày |
 | Lưu trữ trình duyệt (localStorage) | Sáng/tối, thu gọn thanh bên, giảm trong suốt, lựa chọn cookie. Không gửi về máy chủ | Đến khi bạn xoá |
 
 ## 2. Phân tích (chỉ khi bạn đồng ý)

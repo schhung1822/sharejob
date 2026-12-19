@@ -62,6 +62,8 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   EMPLOYER_COMMITMENT: "Cam kết của doanh nghiệp khi xác minh",
   HOUSEHOLD_ID: "Lưu số CCCD của chủ hộ kinh doanh",
   COLLABORATOR_ID: "Lưu họ tên và số CCCD của cộng tác viên",
+  COLLABORATOR_PROGRAM: "Tham gia chương trình cộng tác viên",
+  REFERRAL_SHARE: "Cho người giới thiệu theo dõi trạng thái hồ sơ",
 };
 
 function StatusBadge({ status }: { status: CvStatus }) {

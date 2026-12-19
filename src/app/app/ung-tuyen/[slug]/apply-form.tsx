@@ -14,16 +14,26 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   APPLICATION_AI_NOTE,
   APPLICATION_MESSAGE_MAX,
+  CV_UPLOAD_MAX_BYTES,
+  CV_UPLOAD_MAX_PAGES,
   applicationShareNotes,
   buildApplicationConsent,
+  buildUploadConsent,
+  uploadFileTitle,
 } from "@/lib/job-application";
+import { buildReferralConsent } from "@/lib/collaborator";
+import { SCREENING_ANSWER_MAX } from "@/lib/hiring";
 import { cn } from "@/lib/utils";
-import { applyToJobAction } from "@/server/jobapply/actions";
+import { applyToJobAction, applyWithFileAction } from "@/server/jobapply/actions";
 
 export type ApplyCvOption = { id: string; title: string; templateName: string | null; createdLabel: string };
 
+/** Giá trị của lựa chọn "tải tệp" trong nhóm chọn CV (mã CV thật là cuid nên không trùng). */
+const UPLOAD = "upload";
+
 /**
- * Form nộp hồ sơ: chọn một CV (không chọn sẵn), lời nhắn tuỳ chọn, và MỘT ô đồng ý chia sẻ với đúng câu do
+ * Form nộp hồ sơ: chọn một CV đã tạo hoặc tải tệp PDF (không chọn sẵn, trừ khi đi từ trang của một CV sang hoặc chỉ
+ * có một cách nộp), lời nhắn tuỳ chọn, và MỘT ô đồng ý chia sẻ với đúng câu do
  * `buildApplicationConsent` dựng. Câu này được gửi kèm để máy chủ đối chiếu với bản nó tự dựng từ dữ liệu trong DB.
  * Máy chủ kiểm tra lại tất cả (CV phải là của bạn và đã sẵn sàng, tin còn nhận hồ sơ, đã đồng ý).
  */
@@ -34,6 +44,10 @@ export function ApplyForm({
   cvs,
   retentionDays,
   resubmit,
+  uploadEnabled = false,
+  initialCvId,
+  questions = [],
+  referrerName,
 }: {
   slug: string;
   jobTitle: string;
@@ -42,33 +56,109 @@ export function ApplyForm({
   retentionDays: number;
   /** Ứng viên đã rút hồ sơ cho tin này trước đó */
   resubmit: boolean;
+  /** Được nộp bằng tệp PDF có sẵn (công tắc bật và văn bản pháp lý đã công bố) */
+  uploadEnabled?: boolean;
+  /** CV chọn sẵn khi ứng viên bấm "Ứng tuyển việc này" ở trang của CV đó */
+  initialCvId?: string;
+  /** Câu hỏi sàng lọc của tin: phải trả lời hết mới nộp được */
+  questions?: string[];
+  /** Tên cộng tác viên đã gửi link: có thì hiện thêm ô đồng ý ghi nhận giới thiệu (không bắt buộc) */
+  referrerName?: string;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
-  // Không chọn sẵn CV nào: ứng viên phải tự chọn CV mình muốn chia sẻ
-  const [cvId, setCvId] = React.useState("");
+  // Không chọn sẵn CV nào: ứng viên phải tự chọn CV mình muốn chia sẻ. Ô đồng ý luôn để trống.
+  const [cvId, setCvId] = React.useState(initialCvId ?? (cvs.length === 0 && uploadEnabled ? UPLOAD : ""));
+  const [file, setFile] = React.useState<File | null>(null);
   const [message, setMessage] = React.useState("");
+  const [answers, setAnswers] = React.useState<string[]>(() => questions.map(() => ""));
+  const screening = questions.map((question, i) => ({ question, answer: answers[i] ?? "" }));
+  const missing = screening.filter((s) => !s.answer.trim()).length;
+  const unanswered = missing > 0;
   const [consent, setConsent] = React.useState(false);
+  const [share, setShare] = React.useState(false);
+  const referralConsent = referrerName ? buildReferralConsent({ collaboratorName: referrerName, company }) : null;
+  const referralText = share && referralConsent ? referralConsent : undefined;
   const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const uploading = cvId === UPLOAD;
   const chosen = cvs.find((c) => c.id === cvId);
   const consentText = chosen
-    ? buildApplicationConsent({ company, jobTitle, cvTitle: chosen.title, retentionDays })
-    : null;
-  const notes = applicationShareNotes({ company, retentionDays });
+    ? buildApplicationConsent({
+        company,
+        jobTitle,
+        cvTitle: chosen.title,
+        retentionDays,
+        questionCount: questions.length,
+      })
+    : uploading && file
+      ? buildUploadConsent({
+          company,
+          jobTitle,
+          fileName: uploadFileTitle(file.name),
+          retentionDays,
+          questionCount: questions.length,
+        })
+      : null;
+  const notes = applicationShareNotes({
+    company,
+    retentionDays,
+    upload: uploading,
+    questions: questions.length > 0,
+  });
+
+  function pickFile(next: File | null) {
+    // Câu đồng ý nêu tên tệp: đổi tệp thì phải đồng ý lại
+    setConsent(false);
+    setErrors(({ file: _fixed, ...rest }) => rest);
+    const problem = !next
+      ? null
+      : next.size > CV_UPLOAD_MAX_BYTES
+        ? "Tệp CV tối đa 5 MB."
+        : !/\.pdf$/i.test(next.name) && next.type !== "application/pdf"
+          ? "Chỉ nhận tệp PDF."
+          : null;
+    setFile(problem ? null : next);
+    if (problem) setErrors((e) => ({ ...e, file: problem }));
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pending) return;
     if (!consentText) return;
-    const r = await run(() => applyToJobAction({ slug, cvId, message, consentShare: consent, consentText }), {
-      refresh: false,
-    });
+    const r = await run(
+      () => {
+        if (!uploading)
+          return applyToJobAction({
+            slug,
+            cvId,
+            message,
+            consentShare: consent,
+            consentText,
+            ...(questions.length ? { screening } : {}),
+            ...(referralText ? { referralText } : {}),
+          });
+        const data = new FormData();
+        data.set("slug", slug);
+        data.set("message", message);
+        data.set("consentShare", String(consent));
+        data.set("consentText", consentText);
+        if (questions.length) data.set("screening", JSON.stringify(screening));
+        if (referralText) data.set("referralText", referralText);
+        if (file) data.set("file", file);
+        return applyWithFileAction(data);
+      },
+      { refresh: false },
+    );
     if (r.ok) {
       router.push("/app/ung-tuyen");
       router.refresh();
       return;
     }
-    setErrors(r.fieldErrors ?? {});
+    const fieldErrors = r.fieldErrors ?? {};
+    // Lỗi của câu trả lời từ schema có dạng "screening.0.answer": gom về ô của câu đó
+    setErrors(Object.fromEntries(Object.entries(fieldErrors).map(([k, v]) => [k.replace(/\.answer$/, ""), v])));
+    const first = Object.keys(fieldErrors).find((k) => k.startsWith("screening."));
+    if (first) window.setTimeout(() => document.getElementById(`answer-${first.split(".")[1]}`)?.focus(), 0);
   }
 
   return (
@@ -79,18 +169,29 @@ export function ApplyForm({
         </p>
       ) : null}
 
-      <Panel title="Chọn CV để nộp" description="Bản PDF của CV được chụp ngay lúc bạn bấm nộp.">
+      <Panel
+        title="Chọn CV để nộp"
+        description={
+          uploadEnabled
+            ? "Chọn một CV đã tạo ở đây (bản PDF chụp lúc nộp) hoặc tải tệp PDF của bạn."
+            : "Bản PDF của CV được chụp ngay lúc bạn bấm nộp."
+        }
+      >
         <div className="flex flex-col gap-2">
-          <p role="note" className="rounded-2xl bg-muted/60 p-3 text-sm text-muted-foreground">
-            {APPLICATION_AI_NOTE}
-          </p>
+          {cvs.length ? (
+            <p role="note" className="rounded-2xl bg-muted/60 p-3 text-sm text-muted-foreground">
+              {APPLICATION_AI_NOTE}
+            </p>
+          ) : null}
           <RadioGroup
             value={cvId}
             onValueChange={(v) => {
               setCvId(v);
               // Câu đồng ý nêu tên CV: đổi CV thì phải đồng ý lại
               setConsent(false);
-              setErrors(({ cvId: _fixed, ...rest }) => rest);
+              // Ô chọn tệp bị gỡ khỏi trang khi đổi lựa chọn: bỏ luôn tệp đã chọn để không gửi tệp người dùng không thấy
+              setFile(null);
+              setErrors(({ cvId: _fixed, file: _file, ...rest }) => rest);
             }}
             aria-label="CV để nộp"
             className="gap-2"
@@ -119,6 +220,46 @@ export function ApplyForm({
                 </Link>
               </div>
             ))}
+            {uploadEnabled ? (
+              <div
+                className={cn(
+                  "flex flex-col gap-3 rounded-2xl border p-4 text-sm leading-relaxed",
+                  uploading && "border-primary/40 bg-primary/5",
+                )}
+              >
+                <div className="flex items-start gap-3">
+                  <RadioGroupItem id="cv-upload" value={UPLOAD} className="mt-0.5" />
+                  <label htmlFor="cv-upload" className="min-w-0 flex-1 cursor-pointer">
+                    <strong className="block">Tải tệp CV có sẵn</strong>
+                    <span className="text-muted-foreground">
+                      PDF có chữ chọn được, tối đa 5 MB và {CV_UPLOAD_MAX_PAGES} trang. Xoá ảnh giấy tờ, số CCCD, hộ
+                      chiếu, thông tin sức khoẻ, tài khoản ngân hàng trước khi tải.
+                    </span>
+                  </label>
+                </div>
+                {uploading ? (
+                  <div className="flex flex-col gap-1.5 pl-7">
+                    <label htmlFor="cv-file" className="font-medium">
+                      Tệp PDF
+                    </label>
+                    <input
+                      id="cv-file"
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      aria-invalid={errors.file ? true : undefined}
+                      aria-describedby={errors.file ? "cv-file-error" : undefined}
+                      onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+                      className="w-full min-w-0 text-sm file:mr-3 file:rounded-4xl file:border file:border-input file:bg-card file:px-4 file:py-2 file:text-sm file:font-medium"
+                    />
+                    {errors.file ? (
+                      <p id="cv-file-error" role="alert" className="text-xs text-destructive">
+                        {errors.file}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </RadioGroup>
           {errors.cvId ? (
             <p role="alert" className="text-xs text-destructive">
@@ -134,6 +275,41 @@ export function ApplyForm({
           </p>
         </div>
       </Panel>
+
+      {questions.length ? (
+        <Panel
+          title="Câu hỏi của nhà tuyển dụng"
+          description="Trả lời hết rồi mới nộp được. Câu trả lời được gửi cùng hồ sơ cho nhà tuyển dụng."
+        >
+          <div className="flex flex-col gap-4">
+            <p role="note" className="text-sm text-muted-foreground">
+              Không ghi số CCCD, hộ chiếu, thông tin sức khoẻ, tài khoản ngân hàng hay thông tin cá nhân của người khác.
+              Gặp câu hỏi không liên quan tới công việc, bạn có thể không nộp và bấm Báo cáo tin này ở{" "}
+              <Link href={`/viec-lam/${slug}`} target="_blank" className="font-medium text-primary hover:underline">
+                trang tin
+              </Link>
+              .
+            </p>
+            {questions.map((q, i) => (
+              <TextAreaField
+                key={i}
+                id={`answer-${i}`}
+                label={q}
+                required
+                value={answers[i] ?? ""}
+                maxLength={SCREENING_ANSWER_MAX}
+                error={errors[`screening.${i}`]}
+                hint={`${(answers[i] ?? "").length}/${SCREENING_ANSWER_MAX} ký tự.`}
+                className="[&_label]:leading-snug [&_label]:break-words [&_textarea]:min-h-20"
+                onChange={(e) => {
+                  setAnswers((all) => all.map((a, j) => (j === i ? e.target.value : a)));
+                  setErrors(({ [`screening.${i}`]: _fixed, ...rest }) => rest);
+                }}
+              />
+            ))}
+          </div>
+        </Panel>
+      ) : null}
 
       <Panel
         title="Lời nhắn cho nhà tuyển dụng"
@@ -185,8 +361,11 @@ export function ApplyForm({
               disabled={!consentText}
               className="mt-0.5"
             />
-            <Label htmlFor="consentShare" className="block text-sm leading-relaxed font-normal">
-              {consentText ?? "Chọn một CV ở trên để xem câu đồng ý chia sẻ."}
+            <Label htmlFor="consentShare" className="block min-w-0 text-sm leading-relaxed font-normal wrap-anywhere">
+              {consentText ??
+                (uploading
+                  ? "Chọn tệp PDF ở trên để xem câu đồng ý chia sẻ."
+                  : "Chọn một CV ở trên để xem câu đồng ý chia sẻ.")}
             </Label>
           </div>
           <p className="pl-6.5 text-sm text-muted-foreground">
@@ -206,6 +385,22 @@ export function ApplyForm({
             </p>
           ) : null}
         </div>
+        {referralConsent ? (
+          <div className="flex flex-col gap-1.5 rounded-xl border border-dashed bg-card p-3">
+            <p className="text-sm font-semibold">Người giới thiệu (không bắt buộc)</p>
+            <div className="flex items-start gap-2.5">
+              <Checkbox
+                id="referral"
+                checked={share}
+                onCheckedChange={(v) => setShare(v === true)}
+                className="mt-0.5"
+              />
+              <Label htmlFor="referral" className="block min-w-0 text-sm leading-relaxed font-normal wrap-anywhere">
+                {referralConsent}
+              </Label>
+            </div>
+          </div>
+        ) : null}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-start gap-2 text-sm text-muted-foreground">
             <Icon icon={InformationCircleIcon} size={18} className="mt-0.5 shrink-0" />
@@ -213,10 +408,21 @@ export function ApplyForm({
               Bạn không phải trả phí để ứng tuyển. Nhà tuyển dụng là bên quyết định, sharejob.vn không đảm bảo kết quả.
             </span>
           </p>
-          <Button type="submit" variant="brand" size="lg" disabled={pending || !consent || !consentText}>
+          <Button
+            type="submit"
+            variant="brand"
+            size="lg"
+            aria-describedby={unanswered ? "unanswered" : undefined}
+            disabled={pending || !consent || !consentText || unanswered}
+          >
             <Icon icon={SentIcon} /> {pending ? "Đang nộp..." : "Nộp hồ sơ"}
           </Button>
         </div>
+        {unanswered ? (
+          <p id="unanswered" className="text-sm text-muted-foreground sm:text-right">
+            Còn {missing} câu hỏi của nhà tuyển dụng chưa trả lời.
+          </p>
+        ) : null}
       </section>
     </form>
   );

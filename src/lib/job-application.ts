@@ -71,8 +71,33 @@ export const applyInputSchema = z.object({
    * chỉ nhận khi trùng khớp: bằng chứng đồng ý (mã băm) luôn là của đúng câu người dùng đã đọc.
    */
   consentText: z.string().max(2000),
+  /**
+   * Câu hỏi sàng lọc đúng như ứng viên đã thấy và câu trả lời của họ. Máy chủ đối chiếu câu hỏi với tin trong DB và bắt
+   * trả lời đủ; câu trả lời là ô văn bản tự do nên không được có số giấy tờ.
+   */
+  screening: z
+    .array(
+      z.object({
+        question: z.string().max(200),
+        answer: z
+          .string()
+          .trim()
+          .max(500, "Mỗi câu trả lời tối đa 500 ký tự.")
+          .refine((v) => !containsIdNumber(v), ID_NUMBER_MESSAGE),
+      }),
+    )
+    .max(10)
+    .default([]),
+  /**
+   * Câu đồng ý chia sẻ với người giới thiệu (`buildReferralConsent`) - chỉ có khi ứng viên tích ô riêng, không bắt buộc.
+   * Máy chủ dựng lại và chỉ ghi nhận khi trùng khớp.
+   */
+  referralText: z.string().max(2000).optional(),
 });
 export type ApplyInput = z.infer<typeof applyInputSchema>;
+
+/** Nộp bằng tệp tải lên: như nộp CV đã tạo nhưng không có mã CV (tệp đi kèm trong FormData). */
+export const applyUploadSchema = applyInputSchema.omit({ cvId: true });
 
 /** Bản Điều khoản và Chính sách bảo mật tối thiểu (đã công bố) để nhận hồ sơ: bản này có mục 4b.7 và 4c về hồ sơ ứng viên. */
 export const APPLICATION_MIN_DOC_VERSION = "1.4.0";
@@ -118,33 +143,82 @@ export function buildApplicationConsent(input: {
   jobTitle: string;
   cvTitle: string;
   retentionDays: number;
+  /** Số câu hỏi sàng lọc ứng viên trả lời khi nộp */
+  questionCount?: number;
 }): string {
+  const questions = input.questionCount ?? 0;
+  const what = questions
+    ? `(bản PDF chụp lúc nộp), lời nhắn của tôi (nếu có) và câu trả lời của tôi cho ${questions} câu hỏi của nhà tuyển dụng`
+    : "(bản PDF chụp lúc nộp) và lời nhắn của tôi (nếu có)";
   return (
-    `Tôi đồng ý chia sẻ CV "${oneLine(input.cvTitle)}" (bản PDF chụp lúc nộp) và lời nhắn của tôi (nếu có) với người đăng ` +
+    `Tôi đồng ý chia sẻ CV "${oneLine(input.cvTitle)}" ${what} với người đăng ` +
     `tin "${oneLine(input.jobTitle)}", nhân danh ${oneLine(input.company)}, để họ xét tuyển cho vị trí này. ` +
-    `sharejob.vn giữ bản đã gửi khi tin còn hiển thị và tối đa ${input.retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn.`
+    `sharejob.vn giữ ${questions ? "bản đã gửi và câu trả lời" : "bản đã gửi"} khi tin còn hiển thị và tối đa ${input.retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn.`
   );
 }
 
+/** Câu đồng ý khi nộp bằng tệp PDF tải lên - cùng cách dùng với `buildApplicationConsent`, nêu đúng tên tệp. */
+export function buildUploadConsent(input: {
+  company: string;
+  jobTitle: string;
+  fileName: string;
+  retentionDays: number;
+  questionCount?: number;
+}): string {
+  const questions = input.questionCount ?? 0;
+  const what = questions
+    ? `họ tên trong tài khoản của tôi, lời nhắn (nếu có) và câu trả lời của tôi cho ${questions} câu hỏi của nhà tuyển dụng`
+    : "họ tên trong tài khoản của tôi và lời nhắn (nếu có)";
+  return (
+    `Tôi đồng ý chia sẻ tệp CV "${oneLine(input.fileName)}" do tôi tải lên (toàn bộ nội dung trong tệp), ${what} ` +
+    `với người đăng tin "${oneLine(input.jobTitle)}", nhân danh ${oneLine(input.company)}, để họ xét tuyển cho vị trí này. ` +
+    `sharejob.vn giữ ${questions ? "tệp đã gửi và câu trả lời" : "tệp đã gửi"} khi tin còn hiển thị và tối đa ${input.retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn.`
+  );
+}
+
+/** Tệp CV tải lên (chấm hoặc nộp): PDF tối đa 5 MB, 15 trang. Server action nhận tối đa 8 MB mỗi lần gửi. */
+export const CV_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+export const CV_UPLOAD_MAX_PAGES = 15;
+/** Điều khoản và Chính sách bảo mật tối thiểu để nhận hồ sơ bằng tệp: bản này nói về tệp ứng viên tải lên. */
+export const UPLOAD_MIN_DOC_VERSION = "1.7.0";
+
+/** Tên tệp dùng để hiển thị và đưa vào câu đồng ý: bỏ đường dẫn, ký tự điều khiển; tối đa 120 ký tự. */
+export function uploadFileTitle(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? "";
+  const clean = oneLine(base.normalize("NFC").replace(/[\p{Cc}\p{Cf}"]/gu, " "));
+  if (!clean) return "CV.pdf";
+  if (clean.length <= 120) return clean;
+  const ext = /\.[a-z0-9]{2,5}$/i.exec(clean)?.[0] ?? "";
+  return `${clean.slice(0, 120 - ext.length).trimEnd()}${ext}`;
+}
+
 /** Bốn ý "Thông tin bạn sẽ chia sẻ" trên form nộp hồ sơ - một nguồn để form và test dùng chung. */
-export function applicationShareNotes(input: { company: string; retentionDays: number }) {
-  const { company, retentionDays } = input;
+export function applicationShareNotes(input: {
+  company: string;
+  retentionDays: number;
+  upload?: boolean;
+  questions?: boolean;
+}) {
+  const { company, retentionDays, upload, questions } = input;
+  const what = upload
+    ? "Đúng tệp PDF bạn tải lên, giữ nguyên mọi thứ trong tệp (họ tên, thông tin liên hệ, ảnh, thông tin ẩn của tệp như tên người soạn) - cùng tên tệp, họ tên trong hồ sơ tài khoản của bạn và lời nhắn (nếu có). sharejob.vn không quét virus và không sửa nội dung tệp."
+    : "CV bạn chọn dưới dạng bản PDF chụp ngay lúc nộp - gồm họ tên, email, số điện thoại, ảnh chân dung (nếu CV có) và mọi thông tin có trên CV - cùng lời nhắn của bạn (nếu có).";
   return [
     {
       label: "Gì",
-      text: "CV bạn chọn dưới dạng bản PDF chụp ngay lúc nộp - gồm họ tên, email, số điện thoại, ảnh chân dung (nếu CV có) và mọi thông tin có trên CV - cùng lời nhắn của bạn (nếu có).",
+      text: questions ? `${what} Kèm câu trả lời của bạn cho các câu hỏi ở trên.` : what,
     },
     {
       label: "Với ai",
-      text: `Người đăng tin này, nhân danh ${company}. sharejob.vn kiểm duyệt nội dung tin và quản trị viên đối chiếu mã số thuế, tên pháp lý họ khai với đăng ký kinh doanh, nhưng không bảo đảm người đăng là người đại diện hợp pháp của doanh nghiệp. Họ xem và tải được bản PDF, dùng email, số điện thoại trên CV để liên hệ bạn, và tự chịu trách nhiệm về dữ liệu họ nhận. Họ tên, tên CV và lời nhắn của bạn hiện trong danh sách hồ sơ của họ; mỗi lần họ mở xem hoặc tải CV đều được ghi lại và bạn thấy lần mở đầu cùng số lần tải; bạn nhận email khi họ đổi trạng thái hồ sơ. sharejob.vn không gửi CV của bạn cho AI.`,
+      text: `Người đăng tin này, nhân danh ${company}. sharejob.vn kiểm duyệt nội dung tin và quản trị viên đối chiếu mã số thuế, tên pháp lý họ khai với đăng ký kinh doanh, nhưng không bảo đảm người đăng là người đại diện hợp pháp của doanh nghiệp. Họ xem và tải được bản PDF, dùng email, số điện thoại trên CV để liên hệ bạn, và tự chịu trách nhiệm về dữ liệu họ nhận. ${questions ? "Họ tên, tên CV, lời nhắn và câu trả lời của bạn hiện trong hộp thư hồ sơ của họ" : "Họ tên, tên CV và lời nhắn của bạn hiện trong danh sách hồ sơ của họ"}; mỗi lần họ mở xem hoặc tải CV đều được ghi lại và bạn thấy lần mở đầu cùng số lần tải; bạn nhận email khi họ đổi trạng thái hồ sơ. sharejob.vn không gửi CV của bạn cho AI.`,
     },
     {
       label: "Bao lâu",
-      text: `sharejob.vn giữ bản CV đã gửi khi tin còn hiển thị và tối đa ${retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn, rồi xoá. Bản ${company} đã tải về hoặc lưu riêng do họ tự quản lý theo pháp luật và cam kết trong Điều khoản (mục 4b.7); sharejob.vn không quyết định được họ giữ bao lâu.`,
+      text: `sharejob.vn giữ ${questions ? "bản CV và câu trả lời đã gửi" : "bản CV đã gửi"} khi tin còn hiển thị và tối đa ${retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn, rồi xoá. Bản ${company} đã tải về hoặc lưu riêng do họ tự quản lý theo pháp luật và cam kết trong Điều khoản (mục 4b.7); sharejob.vn không quyết định được họ giữ bao lâu.`,
     },
     {
       label: "Rút lại",
-      text: "Bạn rút hồ sơ bất cứ lúc nào ở mục Việc đã ứng tuyển: bản CV đã gửi bị xoá khỏi sharejob.vn ngay, nhưng không thu hồi được bản nhà tuyển dụng đã tải về hoặc lưu riêng. Chúng tôi chỉ giữ dòng ghi nhận tối thiểu (tên tin, công ty, lúc bạn đồng ý và rút, nhật ký doanh nghiệp đã mở xem) để chứng minh tuân thủ. Bản sao lưu của chúng tôi hết hạn theo Chính sách bảo mật mục 7.",
+      text: `Bạn rút hồ sơ bất cứ lúc nào ở mục Việc đã ứng tuyển: ${questions ? "bản CV và câu trả lời đã gửi" : "bản CV đã gửi"} bị xoá khỏi sharejob.vn ngay, nhưng không thu hồi được bản nhà tuyển dụng đã tải về hoặc lưu riêng. Chúng tôi chỉ giữ dòng ghi nhận tối thiểu (tên tin, công ty, lúc bạn đồng ý và rút, nhật ký doanh nghiệp đã mở xem) để chứng minh tuân thủ. Bản sao lưu của chúng tôi hết hạn theo Chính sách bảo mật mục 7.`,
     },
   ] as const;
 }
@@ -163,7 +237,7 @@ export const CV_SHARING_FAQ_ANSWER =
 
 /** Câu trả lời FAQ "Tôi ứng tuyển bằng cách nào?" ở trang chủ. */
 export const APPLY_FAQ_ANSWER =
-  'Mở tin bạn quan tâm, bấm "Ứng tuyển qua sharejob.vn", chọn một CV bạn đã tạo rồi nộp. sharejob.vn chuyển hồ sơ tới nhà tuyển dụng của tin; bạn theo dõi trạng thái và rút hồ sơ ở mục Việc đã ứng tuyển. CV chỉ được chuyển khi chính bạn bấm nộp.';
+  'Mở tin bạn quan tâm, bấm "Ứng tuyển qua sharejob.vn", chọn một CV bạn đã tạo (hoặc tải tệp PDF có sẵn, khi form nộp có mục này) rồi nộp. sharejob.vn chuyển hồ sơ tới nhà tuyển dụng của tin; bạn theo dõi trạng thái và rút hồ sơ ở mục Việc đã ứng tuyển. CV chỉ được chuyển khi chính bạn bấm nộp.';
 
 /** Trạng thái các ô trên form nộp hồ sơ. */
 export type ApplyForm = { cvId: string; message: string; consentShare: boolean };
@@ -344,6 +418,11 @@ export const updateStatusInputSchema = z.object({
   /** Lịch phỏng vấn (chỉ dùng khi trạng thái là "Mời phỏng vấn"); kiểm tra chi tiết ở src/lib/interview.ts */
   interviewAt: z.string().trim().max(16, "Giờ hẹn không hợp lệ.").default(""),
   interviewPlace: z.string().trim().max(200, "Địa điểm tối đa 200 ký tự.").default(""),
+  /** Lý do khi "Chưa phù hợp": phải thuộc danh mục của Admin (action kiểm tra) */
+  rejectReason: z.string().trim().max(100, "Lý do tối đa 100 ký tự.").default(""),
+  /** Đề nghị làm việc (khi "Đã gửi đề nghị" / "Đã nhận việc"): triệu đồng/tháng và ngày đi làm yyyy-mm-dd */
+  offerSalary: z.string().trim().max(10, "Mức lương không hợp lệ.").default(""),
+  offerStartDate: z.string().trim().max(10, "Ngày đi làm không hợp lệ.").default(""),
 });
 export type UpdateStatusInput = z.infer<typeof updateStatusInputSchema>;
 
@@ -361,7 +440,7 @@ export function parseInboxFilter(value: string | undefined): ApplicationStatusKe
 export const EMPLOYER_HANDLING_NOTES = [
   "Hồ sơ là dữ liệu cá nhân của ứng viên. Bạn chỉ dùng để xét tuyển cho đúng tin này, giữ bảo mật và không chuyển cho bên khác.",
   "Không tải hàng loạt, không dựng cơ sở dữ liệu ứng viên, không dùng thông tin liên hệ để quảng cáo. Mỗi lần bạn mở xem hoặc tải CV đều được ghi lại; ứng viên thấy thời điểm bạn mở lần đầu và số lần bạn tải.",
-  "Khi ứng viên rút hồ sơ hoặc bạn hết nhu cầu tuyển, bạn xoá bản đã tải về hoặc lưu riêng. Nếu ứng viên rút hồ sơ sau khi bạn đã mở xem hoặc tải, chúng tôi báo cho bạn bằng email.",
+  "Khi ứng viên rút hồ sơ, khi bạn không tuyển họ (trừ khi họ đồng ý cho bạn lưu lại) hoặc hết nhu cầu tuyển, bạn xoá bản đã tải về hoặc lưu riêng. Nếu ứng viên rút hồ sơ sau khi bạn đã mở xem hoặc tải, chúng tôi báo cho bạn bằng email.",
   "CV có thể có phần do AI hỗ trợ trình bày (nội dung được hỗ trợ bởi AI) và do ứng viên tự chịu trách nhiệm. Bạn tự đánh giá hồ sơ, đừng chuyển CV cho công cụ AI bên ngoài khi chưa có đồng ý của ứng viên.",
 ] as const;
 

@@ -44,6 +44,13 @@ export async function checkRoleReset(userId: string, client: Client = db): Promi
         `Còn ${open} hồ sơ ứng tuyển chưa rút. Nhờ người dùng rút các hồ sơ đó ở mục Việc đã ứng tuyển trước (sau khi đổi vai trò họ không còn vào mục đó).`,
       );
   }
+  if (roles.includes("COLLABORATOR")) {
+    // Còn hoa hồng chưa chi thì gỡ vai trò sẽ làm người này không còn thấy khoản của mình
+    const owed = await client.placementMilestone.count({
+      where: { placement: { collaboratorId: userId }, paidAt: null, cancelledAt: null, payoutVnd: { gt: 0 } },
+    });
+    if (owed) blockers.push(`Còn ${owed} khoản hoa hồng cộng tác viên chưa chi. Xử lý ở Cộng tác viên trước.`);
+  }
   return { roles, blockers };
 }
 
@@ -135,6 +142,19 @@ export async function resetRoles(input: {
     // Việc đã lưu chỉ dùng ở khu ứng viên: gỡ vai trò thì người này không còn vào đó để bỏ lưu, nên xoá luôn
     if (check.roles.includes("CANDIDATE")) await tx.savedJob.deleteMany({ where: { userId } });
     if (check.roles.includes("COLLABORATOR")) {
+      // Rời chương trình cộng tác viên: xoá hồ sơ chương trình, link và các lượt giới thiệu (khoản đã chốt vẫn giữ)
+      const program = await tx.collaborator.deleteMany({ where: { userId } });
+      if (program.count)
+        await tx.consentRecord.create({
+          data: {
+            userId,
+            subjectRef: subjectRef(userId),
+            type: "COLLABORATOR_PROGRAM",
+            granted: false,
+            channel: "admin",
+            refId: "program",
+          },
+        });
       // Danh tính cộng tác viên (họ tên + số CCCD) xoá ngay khi gỡ vai trò: không còn mục đích giữ
       const res = await tx.collaboratorIdentity.deleteMany({ where: { userId } });
       if (res.count)

@@ -24,7 +24,9 @@ import { CompanyAvatar, JobCard, SampleDataNotice } from "@/components/jobs/job-
 import { ReportJobDialog } from "@/components/jobs/report-job";
 import { SaveJobButton } from "@/components/jobs/saved-jobs";
 import { RichBlocks } from "@/components/jobs/rich-blocks";
-import { formatDate, formatNumber, formatSalaryRange } from "@/lib/format";
+import { formatDate, formatNumber, formatPercent, formatSalaryRange } from "@/lib/format";
+import { RESPONSE_WINDOW_DAYS, responseTimeLabel, type ResponseStats } from "@/lib/hiring";
+import { StickyApply } from "./sticky-apply";
 import {
   JOB_LEVEL_LABELS,
   JOB_TYPE_LABELS,
@@ -72,8 +74,10 @@ function HowToApply({
   job,
   reportEmail,
   applyHref,
+  response,
 }: {
   job: Job;
+  response: ResponseStats | null;
   reportEmail: string | null;
   /** Đường dẫn nộp hồ sơ qua sharejob.vn; null = tin này không nhận hồ sơ (tin cũ chưa cập nhật, hết hạn) */
   applyHref: string | null;
@@ -90,12 +94,24 @@ function HowToApply({
             <p className="flex gap-2.5">
               <Icon icon={SentIcon} size={18} className="mt-1 shrink-0 text-muted-foreground" />
               <span className="min-w-0">
-                Chọn một CV bạn đã tạo rồi nộp ở{" "}
+                Chọn CV của bạn rồi nộp ở{" "}
                 <a href={applyHref} className="font-medium text-primary hover:underline">
                   trang ứng tuyển
                 </a>
                 . Bạn đăng nhập, xem rõ thông tin được chia sẻ rồi mới bấm nộp. sharejob.vn chuyển hồ sơ tới {company},
                 bạn theo dõi trạng thái ở mục “Việc đã ứng tuyển”.
+              </span>
+            </p>
+          ) : null}
+          {applyHref && response ? (
+            <p className="flex gap-2.5">
+              <Icon icon={Clock01Icon} size={18} className="mt-1 shrink-0 text-muted-foreground" />
+              <span className="min-w-0">
+                Trong {RESPONSE_WINDOW_DAYS} ngày qua, {company} đã phản hồi{" "}
+                <strong className="font-semibold">{formatPercent(response.rate)}</strong> hồ sơ nộp qua sharejob.vn
+                {response.medianHours === null ? "" : `, thường ${responseTimeLabel(response.medianHours)}`}. Số liệu từ{" "}
+                {formatNumber(response.total)} hồ sơ. Phản hồi nghĩa là nhà tuyển dụng chuyển hồ sơ sang rút gọn, phỏng
+                vấn, đề nghị, nhận việc hoặc chưa phù hợp; không phải cam kết cho hồ sơ của bạn.
               </span>
             </p>
           ) : null}
@@ -125,10 +141,13 @@ export function JobDetailView({
   sample,
   reportEmail = null,
   applyOnline = false,
+  response = null,
 }: {
   job: Job;
   related: JobSummary[];
   sample: boolean;
+  /** Tỉ lệ phản hồi hồ sơ của nhà tuyển dụng (Admin bật mới có). */
+  response?: ResponseStats | null;
   /** Hộp thư nhận báo cáo tin vi phạm. */
   reportEmail?: string | null;
   /** Tin nhận hồ sơ qua sharejob.vn (cách ứng tuyển duy nhất; tin minh hoạ, tin nhập sẵn và tin cũ chưa cập nhật thì không). */
@@ -232,7 +251,7 @@ export function JobDetailView({
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {applyHref ? (
             <Button asChild variant="brand" size="lg" className="h-11 px-6 text-base">
-              <a href={applyHref}>
+              <a id="nut-ung-tuyen" href={applyHref}>
                 <Icon icon={SentIcon} /> Ứng tuyển qua sharejob.vn
               </a>
             </Button>
@@ -288,7 +307,7 @@ export function JobDetailView({
               <RichBlocks blocks={job.benefits} />
             </Panel>
           ) : null}
-          {sample ? null : <HowToApply job={job} reportEmail={reportEmail} applyHref={applyHref} />}
+          {sample ? null : <HowToApply job={job} reportEmail={reportEmail} applyHref={applyHref} response={response} />}
           <Panel title="Nơi làm việc và thời gian">
             <ul className="flex flex-col gap-3 text-[15px]">
               <li className="flex gap-2.5">
@@ -376,6 +395,20 @@ export function JobDetailView({
             ))}
           </div>
         </section>
+      ) : null}
+
+      {/* Màn hẹp: nút ứng tuyển luôn trong tầm tay khi đọc tin (màn rộng đã có ở đầu trang) */}
+      {applyHref ? (
+        <StickyApply watchId="nut-ung-tuyen">
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold">
+            {formatSalaryRange(job.salaryMin, job.salaryMax)}
+          </p>
+          <Button asChild variant="brand" size="lg" className="h-11 px-6 text-base">
+            <a href={applyHref}>
+              <Icon icon={SentIcon} /> Ứng tuyển ngay
+            </a>
+          </Button>
+        </StickyApply>
       ) : null}
     </div>
   );

@@ -12,7 +12,7 @@ import { getSetting } from "@/server/settings";
 /**
  * Email giao dịch quanh hồ sơ ứng tuyển. Không email nào mang tên, email, số điện thoại hay nội dung hồ sơ của ứng viên,
  * và không mang ghi chú của doanh nghiệp (ghi chú chỉ hiện trong tài khoản): chỉ tên vị trí, tên công ty, trạng thái và link.
- * Mẫu sửa ở Admin › Mẫu tin (application_received, application_status, application_withdrawn).
+ * Mẫu sửa ở Admin › Mẫu tin (application_received, application_status, application_withdrawn, application_pending).
  * Mọi hàm gửi KHÔNG BAO GIỜ ném lỗi: gửi lỗi không được làm hỏng thao tác nộp, đổi trạng thái hay rút hồ sơ.
  */
 
@@ -24,15 +24,30 @@ export type ApplicationNotice =
   | { kind: "received"; postingId: string; title: string }
   | { kind: "status"; title: string; company: string; status: ApplicationStatusKey; interviewAt?: Date | null }
   | { kind: "interview"; title: string; company: string; interviewAt: Date }
-  | { kind: "withdrawn"; postingId: string; title: string };
+  | { kind: "withdrawn"; postingId: string; title: string }
+  | { kind: "pending"; postingId: string; title: string; count: number };
 
 export function applicationNoticeMessage(
   base: string,
   notice: ApplicationNotice,
 ): {
-  key: "application_received" | "application_status" | "application_withdrawn" | "interview_reminder";
+  key:
+    | "application_received"
+    | "application_status"
+    | "application_withdrawn"
+    | "application_pending"
+    | "interview_reminder";
   vars: Record<string, string>;
 } | null {
+  if (notice.kind === "pending")
+    return {
+      key: "application_pending",
+      vars: {
+        jobTitle: ONE_LINE(notice.title),
+        count: String(notice.count),
+        link: `${base}${resumeHref(`/app/tin-tuyen-dung/${notice.postingId}/ho-so`)}`,
+      },
+    };
   if (notice.kind === "interview")
     // Chỉ giờ hẹn: địa điểm và ghi chú của doanh nghiệp chỉ hiện trong tài khoản, không đi qua email
     return {
@@ -136,6 +151,20 @@ export async function notifyApplicantOfStatus(
     });
   } catch (e) {
     console.error("[jobapply] không gửi được email báo trạng thái hồ sơ:", errorSummary(e));
+  }
+}
+
+/** Nhắc người đăng về số hồ sơ chưa được trả lời (đã đánh dấu "đã nhắc" trước khi gọi). Không ném lỗi. */
+export async function notifyEmployerOfPending(postingId: string, count: number): Promise<void> {
+  try {
+    const posting = await db.jobPosting.findUnique({
+      where: { id: postingId },
+      select: { title: true, employer: { select: { ownerId: true } } },
+    });
+    if (!posting) return;
+    await send(posting.employer.ownerId, { kind: "pending", postingId, title: posting.title, count });
+  } catch (e) {
+    console.error("[jobapply] không gửi được email nhắc hồ sơ chờ:", errorSummary(e));
   }
 }
 

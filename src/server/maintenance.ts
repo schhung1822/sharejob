@@ -202,6 +202,11 @@ export async function dailyMaintenance(): Promise<void> {
     const { sendInterviewReminders } = await import("@/server/jobapply/reminders");
     return sendInterviewReminders(now);
   });
+  // Nhắc người đăng về hồ sơ quá jobs.employerReminderHours giờ chưa được trả lời (0 = tắt)
+  const pendingReminders = await step("employer-pending-reminders", 0, async () => {
+    const { sendPendingReminders } = await import("@/server/jobapply/pending-reminders");
+    return sendPendingReminders(now);
+  });
   // Số CCCD của chủ hộ kinh doanh chờ xử lý quá hạn: xoá số, giữ hồ sơ
   const idNumbersExpired = await step("identity-expiry", 0, async () => {
     const cfg = await getSetting("identity");
@@ -278,6 +283,7 @@ export async function dailyMaintenance(): Promise<void> {
       idNumbersExpired,
       expiryNotices,
       interviewReminders,
+      pendingReminders,
       dsrOverdue: dsr.overdue,
       dsrDueSoon: dsr.dueSoon,
       ...(failures.length ? { failedSteps: failures } : {}),

@@ -156,6 +156,8 @@ export async function savePosting(
   id: string | undefined,
   maxPending: number,
   logo: LogoChange = { kind: "keep" },
+  /** false = câu hỏi sàng lọc đang đóng: giữ nguyên câu hỏi đã lưu, không nhận câu mới */
+  saveQuestions = true,
 ): Promise<{ id: string }> {
   const now = new Date();
   const existing = id ? await getOwnPosting(userId, id) : null;
@@ -196,6 +198,7 @@ export async function savePosting(
     workingTime: input.workingTime,
     skills: splitSkills(input.skills),
     sourceUrl: input.sourceUrl,
+    ...(saveQuestions ? { screeningQuestions: input.screeningQuestions ?? [] } : {}),
     // Mọi tin nhận hồ sơ qua sharejob.vn. Email và đường dẫn nhận hồ sơ riêng (tin gửi trước 16/12/2026) bị xoá khi người đăng sửa tin
     applyEmailEnc: null,
     applyUrl: null,

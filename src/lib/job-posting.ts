@@ -74,6 +74,12 @@ export const jobPostingInputSchema = z
     workingTime: longText(160),
     skills: longText(300),
     sourceUrl: optionalUrl("Đường dẫn tin cũ phải bắt đầu bằng https://."),
+    /** Câu hỏi sàng lọc cho ứng viên; nội dung được máy chủ kiểm tra thêm (`checkScreeningQuestion`). Ô trống bị bỏ. */
+    screeningQuestions: z
+      .array(z.string().trim().max(200, "Câu hỏi tối đa 200 ký tự."))
+      .max(10)
+      .default([])
+      .transform((list) => [...new Set(list.filter(Boolean))]),
     /**
      * Mọi tin nhận hồ sơ qua sharejob.vn (cách ứng tuyển duy nhất từ 16/12/2026, không còn email hay đường dẫn nhận hồ sơ riêng):
      * người đăng cam kết xử lý hồ sơ ứng viên đúng quy định, khai mã số thuế và tên pháp lý để quản trị viên xác minh.
@@ -152,6 +158,7 @@ export const EMPTY_POSTING_FORM: JobPostingForm = {
   workingTime: "",
   skills: "",
   sourceUrl: "",
+  screeningQuestions: [],
   receiverDuty: false,
   taxCode: "",
   legalName: "",
@@ -269,17 +276,40 @@ const RULES: Array<PostingWarning & { patterns: RegExp[] }> = [
 ];
 
 const SENIOR_LEVELS: JobLevel[] = ["senior", "lead", "manager"];
+const ENTRY_LEVELS: JobLevel[] = ["intern", "fresher"];
+
+/** Ngưỡng cảnh báo cấp bậc lệch lương / kinh nghiệm (Admin › Cài đặt › Tin tuyển dụng). */
+export type LevelThresholds = {
+  /** Triệu đồng/tháng: cấp cao mà lương trần thấp hơn mức này thì cảnh báo */
+  seniorMinSalary: number;
+  /** Triệu đồng/tháng: thực tập sinh mà lương sàn cao hơn mức này thì cảnh báo */
+  internMaxSalary: number;
+  /** Năm: thực tập sinh, mới tốt nghiệp mà yêu cầu nhiều kinh nghiệm hơn mức này thì cảnh báo */
+  entryMaxExperience: number;
+  /** Năm: cấp cao mà yêu cầu ít kinh nghiệm hơn mức này thì cảnh báo */
+  seniorMinExperience: number;
+};
+export const DEFAULT_LEVEL_THRESHOLDS: LevelThresholds = {
+  seniorMinSalary: 8,
+  internMaxSalary: 20,
+  entryMaxExperience: 1,
+  seniorMinExperience: 1,
+};
 
 /** Cảnh báo cho người đăng và người duyệt. Chỉ cảnh báo, không tự chặn hay tự từ chối. */
-export function findPostingWarnings(posting: {
-  title: string;
-  requirements: string;
-  description: string;
-  benefits: string;
-  level?: string;
-  salaryMin?: number | null;
-  salaryMax?: number | null;
-}): PostingWarning[] {
+export function findPostingWarnings(
+  posting: {
+    title: string;
+    requirements: string;
+    description: string;
+    benefits: string;
+    level?: string;
+    salaryMin?: number | null;
+    salaryMax?: number | null;
+    experienceYears?: number | null;
+  },
+  thresholds: LevelThresholds = DEFAULT_LEVEL_THRESHOLDS,
+): PostingWarning[] {
   // Dò trên chữ trơn: dấu **đậm** chen giữa các từ không được làm hụt cụm từ cần bắt
   const text = [
     posting.title,
@@ -294,18 +324,37 @@ export function findPostingWarnings(posting: {
     ({ key, label, message }) => ({ key, label, message }),
   );
   const top = posting.salaryMax ?? posting.salaryMin ?? null;
-  if (top !== null && posting.level && SENIOR_LEVELS.includes(posting.level as JobLevel) && top < 8)
+  if (
+    top !== null &&
+    posting.level &&
+    SENIOR_LEVELS.includes(posting.level as JobLevel) &&
+    top < thresholds.seniorMinSalary
+  )
     found.push({
       key: "salary-low",
       label: "Lương so với cấp bậc",
       message: "Mức lương thấp so với cấp bậc đã chọn - bạn kiểm tra lại đơn vị (triệu đồng/tháng).",
     });
-  if (posting.level === "intern" && (posting.salaryMin ?? 0) > 20)
+  if (posting.level === "intern" && (posting.salaryMin ?? 0) > thresholds.internMaxSalary)
     found.push({
       key: "salary-high",
       label: "Lương so với cấp bậc",
       message: "Mức lương cao bất thường cho thực tập sinh - bạn kiểm tra lại.",
     });
+  const years = posting.experienceYears;
+  if (typeof years === "number" && posting.level) {
+    const level = posting.level as JobLevel;
+    const tooMuch = ENTRY_LEVELS.includes(level) && years > thresholds.entryMaxExperience;
+    const tooLittle = SENIOR_LEVELS.includes(level) && years < thresholds.seniorMinExperience;
+    if (tooMuch || tooLittle)
+      found.push({
+        key: "experience-level",
+        label: "Kinh nghiệm so với cấp bậc",
+        message: tooMuch
+          ? "Vị trí cho thực tập sinh hoặc người mới tốt nghiệp nhưng yêu cầu nhiều năm kinh nghiệm."
+          : "Cấp bậc cao nhưng gần như không yêu cầu kinh nghiệm - bạn kiểm tra lại cấp bậc.",
+      });
+  }
   return found;
 }
 

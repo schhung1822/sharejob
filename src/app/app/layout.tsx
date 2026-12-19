@@ -27,6 +27,10 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
       : null,
   ]);
   const identity = viewer.roles.includes("COLLABORATOR") && (identityGate?.open === true || identityRow !== null);
+  // Link, người đã giới thiệu, hoa hồng chỉ hiện khi đã đăng ký chương trình (các trang đó cần bản đăng ký)
+  const referrals =
+    viewer.roles.includes("COLLABORATOR") &&
+    (await db.collaborator.findUnique({ where: { userId: viewer.id }, select: { userId: true } })) !== null;
   return (
     <AppShell
       area="app"
@@ -42,6 +46,7 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
         ...(cvReview.enabled ? ["cvReview"] : []),
         "applications",
         ...(identity ? ["identity"] : []),
+        ...(referrals ? ["referrals"] : []),
       ]}
     >
       <MaintenanceBanner />

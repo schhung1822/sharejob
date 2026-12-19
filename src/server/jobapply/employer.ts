@@ -2,9 +2,11 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { ActionError } from "@/lib/action";
 import { db } from "@/lib/db";
+import { readCvTitle } from "./title";
 import { decryptOptional } from "@/lib/crypto";
 import { startOfVnDay } from "@/lib/format";
 import { APPLICATION_STATUSES, type ApplicationStatusKey } from "@/lib/job-application";
+import { RESPONSE_STATUSES, parseOfferStored, parseScreening, type Offer, type ScreeningItem } from "@/lib/hiring";
 
 /**
  * Hộp thư hồ sơ của doanh nghiệp (người đăng tin): đọc danh sách, ghi nhật ký mở/tải CV, đổi trạng thái.
@@ -98,16 +100,24 @@ export type InboxItem = {
   /** Họ tên ghi trên CV; null khi hồ sơ cũ chưa lưu hoặc đã rút */
   applicantName: string | null;
   cvTitle: string;
+  /** Tệp ứng viên tự tải lên (không phải CV tạo trên sharejob.vn, hệ thống không quét virus) */
+  fromUpload: boolean;
   message: string | null;
   statusNote: string | null;
   /** Lịch phỏng vấn (chỉ có khi trạng thái là "Mời phỏng vấn") */
   interviewAt: Date | null;
   interviewPlace: string | null;
+  /** Câu hỏi sàng lọc và câu trả lời của ứng viên */
+  screening: ScreeningItem[];
+  rejectReason: string | null;
+  offer: Offer | null;
   createdAt: Date;
   statusAt: Date;
   viewedAt: Date | null;
   views: number;
   downloads: number;
+  /** Hồ sơ đến từ giới thiệu của cộng tác viên (phát sinh phí tuyển hộ khi nhận người) */
+  referred: boolean;
 };
 
 const INBOX_PAGE = 200;
@@ -188,13 +198,18 @@ async function readInbox(where: Prisma.JobApplicationWhereInput): Promise<InboxI
       status: true,
       applicantNameEnc: true,
       cvTitle: true,
+      fromUpload: true,
       messageEnc: true,
       statusNoteEnc: true,
       interviewAt: true,
       interviewPlaceEnc: true,
+      screeningEnc: true,
+      rejectReasonEnc: true,
+      offerEnc: true,
       createdAt: true,
       statusAt: true,
       viewedAt: true,
+      referral: { select: { revokedAt: true } },
     },
   });
   if (!rows.length) return [];
@@ -211,16 +226,21 @@ async function readInbox(where: Prisma.JobApplicationWhereInput): Promise<InboxI
     postingTitle: r.postingTitle || r.posting.title,
     status: r.status,
     applicantName: decryptOptional(r.applicantNameEnc),
-    cvTitle: r.cvTitle,
+    cvTitle: readCvTitle(r.cvTitle, r.fromUpload),
+    fromUpload: r.fromUpload,
     message: decryptOptional(r.messageEnc),
     statusNote: decryptOptional(r.statusNoteEnc),
     interviewAt: r.interviewAt,
     interviewPlace: decryptOptional(r.interviewPlaceEnc),
+    screening: parseScreening(decryptOptional(r.screeningEnc)),
+    rejectReason: decryptOptional(r.rejectReasonEnc),
+    offer: parseOfferStored(decryptOptional(r.offerEnc)),
     createdAt: r.createdAt,
     statusAt: r.statusAt,
     viewedAt: r.viewedAt,
     views: count(r.id, "VIEW"),
     downloads: count(r.id, "DOWNLOAD"),
+    referred: Boolean(r.referral && !r.referral.revokedAt),
   }));
 }
 
@@ -235,6 +255,8 @@ export function getApplicationForEmployer(id: string) {
       statusNoteEnc: true,
       interviewAt: true,
       interviewPlaceEnc: true,
+      rejectReasonEnc: true,
+      offerEnc: true,
       postingTitle: true,
       companyName: true,
       applicant: { select: { status: true } },
@@ -292,7 +314,10 @@ export async function setApplicationStatus(
   id: string,
   status: ApplicationStatusKey,
   statusNoteEnc: string | null,
-  interview: { at: Date | null; placeEnc: string | null } = { at: null, placeEnc: null },
+  details: { at: Date | null; placeEnc: string | null; rejectReasonEnc?: string; offerEnc?: string } = {
+    at: null,
+    placeEnc: null,
+  },
   now: Date = new Date(),
 ): Promise<void> {
   const res = await db.jobApplication.updateMany({
@@ -302,10 +327,15 @@ export async function setApplicationStatus(
       status,
       statusNoteEnc,
       statusAt: now,
-      interviewAt: interview.at,
-      interviewPlaceEnc: interview.placeEnc,
+      interviewAt: details.at,
+      interviewPlaceEnc: details.placeEnc,
       interviewRemindedAt: null,
+      rejectReasonEnc: details.rejectReasonEnc ?? null,
+      offerEnc: details.offerEnc ?? null,
     },
   });
   if (!res.count) throw new ActionError("Ứng viên đã rút hồ sơ này nên bạn không cập nhật được.");
+  // Mốc trả lời đầu tiên, dùng cho tỉ lệ phản hồi: chỉ ghi một lần
+  if (RESPONSE_STATUSES.includes(status))
+    await db.jobApplication.updateMany({ where: { id, firstResponseAt: null }, data: { firstResponseAt: now } });
 }

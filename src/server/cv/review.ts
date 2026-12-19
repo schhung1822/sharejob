@@ -280,3 +280,130 @@ export function reviewProfile(profile: ReviewInput, rules: ReviewRules, target: 
     lineCount: bullets.length,
   };
 }
+
+// ── Chấm tệp CV tải lên ────────────────────────────────────────────────────────
+// Tệp chỉ cho ra chữ, không có trường dữ liệu, nên chấm ít tiêu chí và thô hơn chấm hồ sơ.
+
+export type TextCriterionKey = "contact" | "sections" | "evidence" | "outcome" | "language" | "length";
+export type TextCriterion = Omit<ReviewCriterion, "key"> & { key: TextCriterionKey };
+export type TextReview = Omit<CvReview, "criteria"> & { criteria: TextCriterion[] };
+
+const BULLET = /^(?:[•●○◦▪▫■□‣⁃∙·➢➤✓✔\-–—*+>]|\d{1,2}[.)])\s+/u;
+// Độ dài có chặn trên: dạng không chặn chạy theo bình phương độ dài khi chuỗi không có "@"
+const EMAIL = /[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}/i;
+/** Dòng và ý dài hơn mức này được cắt trước khi dò (một gạch đầu dòng thật ngắn hơn nhiều). */
+const MAX_TEXT_LINE = 600;
+const PHONE = /(?<!\d)(?:\+84|0)(?:[\s.-]?\d){9}(?!\d)/;
+const LINK = /https?:\/\/|www\./i;
+
+const SECTIONS: Array<{ label: string; terms: string[] }> = [
+  { label: "Mục tiêu / giới thiệu", terms: ["muc tieu", "gioi thieu", "tom tat", "objective", "summary", "profile"] },
+  { label: "Kinh nghiệm hoặc dự án", terms: ["kinh nghiem", "du an", "experience", "projects", "employment"] },
+  { label: "Học vấn", terms: ["hoc van", "trinh do", "dao tao", "education"] },
+  { label: "Kỹ năng", terms: ["ky nang", "skills"] },
+];
+
+/** Dòng mô tả trong chữ trích từ tệp: ưu tiên dòng có gạch đầu dòng, không có thì lấy các câu đủ dài. */
+function textBullets(lines: string[]): string[] {
+  const marked: string[] = [];
+  let open = false;
+  for (const line of lines) {
+    if (BULLET.test(line)) {
+      marked.push(line.replace(BULLET, ""));
+      open = true;
+    } else if (open && /^\p{Ll}/u.test(line)) {
+      // Câu dài bị ngắt dòng trong PDF: nối vào dòng trước
+      marked[marked.length - 1] += ` ${line}`;
+    } else open = false;
+  }
+  if (marked.length >= 3) return marked;
+  return lines.filter((l) => words(l).length >= 7 && !EMAIL.test(l) && !PHONE.test(l) && !LINK.test(l));
+}
+
+export function reviewCvText(text: string, rules: ReviewRules, pages: number | null = null): TextReview {
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim().slice(0, MAX_TEXT_LINE))
+    .filter(Boolean);
+  const bullets = textBullets(lines).map((line) => ({ where: "Trong tệp", line: line.slice(0, MAX_TEXT_LINE) }));
+  const headings = lines.filter((l) => words(l).length <= 6).map((l) => ` ${norm(l)} `);
+  const missing = SECTIONS.filter((s) => !headings.some((h) => s.terms.some((t) => containsTerm(h.trim(), t))));
+  const hasEmail = EMAIL.test(text);
+  const hasPhone = PHONE.test(text);
+  const wordCount = words(text).length;
+  const long = wordCount > 900 || (pages ?? 0) > 3;
+
+  const parts: Array<[TextCriterionKey, string, Part]> = [
+    [
+      "contact",
+      "Thông tin liên hệ",
+      {
+        score: (hasEmail ? 50 : 0) + (hasPhone ? 50 : 0),
+        summary: hasEmail && hasPhone ? "Có email và số điện thoại." : "Chưa thấy đủ email và số điện thoại.",
+        tips: [...(hasEmail ? [] : ["Ghi email ở đầu CV."]), ...(hasPhone ? [] : ["Ghi số điện thoại ở đầu CV."])],
+      },
+    ],
+    [
+      "sections",
+      "Đủ mục cơ bản",
+      {
+        score: clamp(((SECTIONS.length - missing.length) / SECTIONS.length) * 100),
+        summary: `Thấy ${SECTIONS.length - missing.length}/${SECTIONS.length} mục qua tiêu đề trong tệp.`,
+        tips: missing.length
+          ? [`Đặt tiêu đề rõ cho: ${missing.map((s) => s.label).join(", ")}. Bỏ qua nếu tệp đã có mà máy đọc không ra.`]
+          : [],
+      },
+    ],
+    [
+      "evidence",
+      CRITERIA_TITLES.evidence,
+      share(bullets, hasMetric, 0.6, "có con số", "Thêm số vào các dòng chính: bao nhiêu, trong bao lâu."),
+    ],
+    [
+      "outcome",
+      CRITERIA_TITLES.outcome,
+      share(
+        bullets,
+        (l) => hasResult(l, rules),
+        0.5,
+        "nêu kết quả",
+        "Viết cả kết quả, không chỉ việc được giao: tăng, giảm, đạt hay hoàn thành điều gì.",
+      ),
+    ],
+    ["language", CRITERIA_TITLES.language, language(bullets, rules)],
+    [
+      "length",
+      "Độ dài",
+      {
+        score: long ? 60 : clamp((wordCount / 200) * 100),
+        summary: `Khoảng ${wordCount} từ${pages ? `, ${pages} trang` : ""}.`,
+        tips: long
+          ? ["Rút còn 1-2 trang, giữ phần liên quan nhất tới vị trí bạn nộp."]
+          : wordCount < 200
+            ? ["CV còn ngắn. Kể rõ hơn việc đã làm và kết quả."]
+            : [],
+      },
+    ],
+  ];
+  const criteria = parts.map(([key, title, part]) => ({ key, title, ...part }));
+  const flagged = bullets
+    .map(({ where, line }) => ({
+      where,
+      line,
+      issues: [
+        ...(hasMetric(line) ? [] : ["Chưa có con số"]),
+        ...(hasResult(line, rules) ? [] : ["Chưa nêu kết quả"]),
+        ...languageIssues(line, rules),
+      ],
+      suggestion: suggest(line, rules),
+    }))
+    .filter((l) => l.issues.length)
+    .sort((a, b) => b.issues.length - a.issues.length)
+    .slice(0, MAX_LINES);
+  return {
+    total: clamp(criteria.reduce((s, c) => s + c.score, 0) / criteria.length),
+    criteria,
+    lines: flagged,
+    lineCount: bullets.length,
+  };
+}

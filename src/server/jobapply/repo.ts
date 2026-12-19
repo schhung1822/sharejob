@@ -1,8 +1,10 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { readCvTitle } from "./title";
 import { ActionError } from "@/lib/action";
 import { decryptOptional } from "@/lib/crypto";
 import { startOfVnDay } from "@/lib/format";
+import { parseOfferStored, parseScreening, type Offer, type ScreeningItem } from "@/lib/hiring";
 import type { ApplicationStatusKey } from "@/lib/job-application";
 import { getPublishedDoc, recordConsent } from "@/server/legal";
 
@@ -24,6 +26,8 @@ export type ApplyTarget = {
   ownerStatus: string;
   /** Doanh nghiệp đăng tin đã được quản trị viên xác minh */
   employerVerified: boolean;
+  /** Câu hỏi sàng lọc của tin */
+  screeningQuestions?: string[];
 };
 
 /** Tin để nộp hồ sơ (theo slug) cùng thông tin cần cho `canApply`. Chưa kiểm tra tin có đang hiển thị hay không. */
@@ -37,6 +41,7 @@ export async function getApplyTarget(slug: string): Promise<ApplyTarget | null> 
       status: true,
       deadline: true,
       acceptApplications: true,
+      screeningQuestions: true,
       employer: { select: { name: true, ownerId: true, verifiedAt: true, owner: { select: { status: true } } } },
     },
   });
@@ -52,6 +57,7 @@ export async function getApplyTarget(slug: string): Promise<ApplyTarget | null> 
     ownerId: row.employer.ownerId,
     ownerStatus: row.employer.owner.status,
     employerVerified: row.employer.verifiedAt !== null,
+    screeningQuestions: row.screeningQuestions ?? [],
   };
 }
 
@@ -74,24 +80,34 @@ export async function listReadyCvs(userId: string): Promise<CvOption[]> {
 }
 
 /** Hồ sơ của ứng viên cho một tin (kể cả đã rút) - để biết đã nộp chưa. */
-export function getOwnApplicationFor(userId: string, postingId: string) {
-  return db.jobApplication.findUnique({
+export async function getOwnApplicationFor(userId: string, postingId: string) {
+  const row = await db.jobApplication.findUnique({
     where: { postingId_applicantId: { postingId, applicantId: userId } },
-    select: { id: true, status: true, cvTitle: true, createdAt: true, statusAt: true },
+    select: { id: true, status: true, cvTitle: true, fromUpload: true, createdAt: true, statusAt: true },
   });
+  return row && { ...row, cvTitle: readCvTitle(row.cvTitle, row.fromUpload) };
 }
 
 export type OwnApplication = {
+  /** Tên cộng tác viên đang được thấy trạng thái hồ sơ này (ứng viên đã đồng ý và chưa rút) */
+  referrerName: string | null;
   id: string;
   status: ApplicationStatusKey;
-  /** Rỗng khi hồ sơ đã rút (tên CV bị xoá cùng bản PDF) */
+  /** Rỗng khi hồ sơ đã rút (tên CV bị xoá cùng bản PDF); là tên tệp khi `fromUpload` */
   cvTitle: string;
+  fromUpload: boolean;
   message: string | null;
   /** Ghi chú của doanh nghiệp về trạng thái */
   statusNote: string | null;
   /** Lịch phỏng vấn do doanh nghiệp đặt (chỉ khi đang "Mời phỏng vấn") */
   interviewAt: Date | null;
   interviewPlace: string | null;
+  /** Câu hỏi sàng lọc và câu trả lời bạn đã gửi */
+  screening: ScreeningItem[];
+  /** Lý do "Chưa phù hợp" doanh nghiệp đã chọn */
+  rejectReason: string | null;
+  /** Lương đề nghị và ngày đi làm doanh nghiệp ghi nhận */
+  offer: Offer | null;
   createdAt: Date;
   statusAt: Date;
   /** Còn bản PDF đã gửi để xem (hồ sơ đã rút thì không còn) */
@@ -113,17 +129,22 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
       id: true,
       status: true,
       cvTitle: true,
+      fromUpload: true,
       postingTitle: true,
       companyName: true,
       messageEnc: true,
       statusNoteEnc: true,
       interviewAt: true,
       interviewPlaceEnc: true,
+      screeningEnc: true,
+      rejectReasonEnc: true,
+      offerEnc: true,
       createdAt: true,
       statusAt: true,
       file: { select: { applicationId: true } },
       viewedAt: true,
       _count: { select: { accesses: { where: { kind: "DOWNLOAD" } } } },
+      referral: { select: { revokedAt: true, collaborator: { select: { displayNameEnc: true } } } },
       posting: {
         select: {
           slug: true,
@@ -138,16 +159,21 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
   return rows.map((r) => ({
     id: r.id,
     status: r.status,
-    cvTitle: r.cvTitle,
+    cvTitle: readCvTitle(r.cvTitle, r.fromUpload),
+    fromUpload: r.fromUpload,
     message: decryptOptional(r.messageEnc),
     statusNote: decryptOptional(r.statusNoteEnc),
     interviewAt: r.interviewAt,
     interviewPlace: decryptOptional(r.interviewPlaceEnc),
+    screening: parseScreening(decryptOptional(r.screeningEnc)),
+    rejectReason: decryptOptional(r.rejectReasonEnc),
+    offer: parseOfferStored(decryptOptional(r.offerEnc)),
     createdAt: r.createdAt,
     statusAt: r.statusAt,
     hasFile: r.file !== null,
     viewedAt: r.viewedAt,
     downloads: r._count.accesses,
+    referrerName: r.referral && !r.referral.revokedAt ? decryptOptional(r.referral.collaborator.displayNameEnc) : null,
     posting: {
       slug: r.posting.slug,
       // Tên tin và công ty tại lúc ứng viên đồng ý (người nhận), không đổi theo các lần sửa tin sau đó
@@ -171,14 +197,15 @@ export function countApplicationsToday(userId: string, now: Date = new Date()): 
  * Hồ sơ kèm bản PDF mã hoá, chỉ để route tải file; người gọi phải kiểm tra quyền xem bằng `applicationViewerRole`
  * (kèm thông tin chủ tin và xác minh doanh nghiệp lấy ở đây).
  */
-export function getApplicationWithFile(id: string) {
-  return db.jobApplication.findUnique({
+export async function getApplicationWithFile(id: string) {
+  const row = await db.jobApplication.findUnique({
     where: { id },
     select: {
       id: true,
       applicantId: true,
       status: true,
       cvTitle: true,
+      fromUpload: true,
       applicant: { select: { status: true } },
       file: { select: { dataEnc: true } },
       posting: {
@@ -189,6 +216,7 @@ export function getApplicationWithFile(id: string) {
       },
     },
   });
+  return row && { ...row, cvTitle: readCvTitle(row.cvTitle, row.fromUpload) };
 }
 
 const isUniqueViolation = (e: unknown) =>
@@ -206,11 +234,16 @@ const ALREADY_APPLIED = "Bạn đã nộp hồ sơ cho tin này rồi. Bạn xem
 export async function saveApplication(input: {
   userId: string;
   postingId: string;
-  cvId: string;
+  /** null khi nộp bằng tệp tải lên */
+  cvId: string | null;
+  /** Tên CV; khi `fromUpload` là tên tệp ĐÃ MÃ HOÁ */
   cvTitle: string;
+  fromUpload: boolean;
   messageEnc: string | null;
   /** Họ tên ghi trên CV (mã hoá), để doanh nghiệp nhận ra hồ sơ trong danh sách */
   applicantNameEnc: string | null;
+  /** Câu hỏi và câu trả lời sàng lọc (JSON mã hoá) */
+  screeningEnc?: string | null;
   fileEnc: string;
   postingTitle: string;
   companyName: string;
@@ -233,6 +266,7 @@ export async function saveApplication(input: {
         const data = {
           cvId: input.cvId,
           cvTitle: input.cvTitle,
+          fromUpload: input.fromUpload,
           postingTitle: input.postingTitle,
           companyName: input.companyName,
           recipientId: input.recipientId,
@@ -246,6 +280,11 @@ export async function saveApplication(input: {
           interviewAt: null,
           interviewPlaceEnc: null,
           interviewRemindedAt: null,
+          screeningEnc: input.screeningEnc ?? null,
+          rejectReasonEnc: null,
+          offerEnc: null,
+          firstResponseAt: null,
+          pendingReminderAt: null,
           statusAt: now,
           viewedAt: null,
           consentAt: now,
@@ -313,6 +352,10 @@ export async function withdrawApplication(
         interviewAt: null,
         interviewPlaceEnc: null,
         interviewRemindedAt: null,
+        screeningEnc: null,
+        rejectReasonEnc: null,
+        offerEnc: null,
+        firstResponseAt: null,
         viewedAt: null,
       },
     });
@@ -326,6 +369,22 @@ export async function withdrawApplication(
       tx,
       id,
     );
+    // Rút hồ sơ thì người giới thiệu cũng không còn được thấy gì về hồ sơ này
+    const shared = await tx.referral.findFirst({
+      where: { applicationId: id, revokedAt: null },
+      select: { consentHash: true },
+    });
+    if (shared) {
+      await tx.referral.updateMany({ where: { applicationId: id, revokedAt: null }, data: { revokedAt: now } });
+      await recordConsent(
+        userId,
+        "REFERRAL_SHARE",
+        false,
+        privacy ? { version: privacy.version, contentHash: shared.consentHash } : null,
+        tx,
+        id,
+      );
+    }
   });
   return { postingId: app.postingId, employerOpened: app._count.accesses > 0 };
 }
