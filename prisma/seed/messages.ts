@@ -20,6 +20,8 @@ import type { PrismaClient } from "@prisma/client";
  * {{interviewAt}} (giờ Việt Nam) {{link}}. Không có địa điểm hay ghi chú của doanh nghiệp (ứng viên xem trong tài khoản).
  * Nhắc hồ sơ chờ (application_pending, gửi người đăng khi hồ sơ quá `jobs.employerReminderHours` giờ chưa được trả lời, xem
  * src/server/jobapply/pending-reminders.ts): {{jobTitle}} {{count}} {{link}}. Chỉ có số hồ sơ, không tên ứng viên.
+ * Tuyển hộ (src/server/recruiting/notify.ts): recruit_update (gửi doanh nghiệp) {{jobTitle}} {{company}} {{statusText}} {{link}};
+ * recruit_request (gửi hộp thư hỗ trợ) {{jobTitle}} {{company}} {{link}}. Không tên ứng viên, không mức phí.
  * Mẫu mới thêm vào đây chỉ vào CSDL khi chạy `pnpm db:seed` (mẫu đã có không bị ghi đè, admin sửa tự do ở Admin › Mẫu tin).
  */
 const button = (label: string) =>
@@ -182,6 +184,24 @@ ${button("Xem hồ sơ")}
 <p>Bạn mở hộp thư hồ sơ, xem CV và chọn trạng thái. Ứng viên nhận được câu trả lời sớm, kể cả khi chưa phù hợp, sẽ quay lại với tin sau của bạn.</p>
 ${button("Trả lời hồ sơ")}
 <p style="color:#6f6461;font-size:13px;">Mỗi hồ sơ chỉ được nhắc một lần.</p>`,
+  },
+  {
+    key: "recruit_update",
+    name: "Tuyển hộ - báo doanh nghiệp",
+    subject: 'Tin "{{jobTitle}}" {{statusText}}',
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Tin tuyển dụng <strong>{{jobTitle}}</strong> của <strong>{{company}}</strong> {{statusText}}.</p>
+<p>Bạn mở tài khoản để xem chi tiết và làm bước tiếp theo.</p>
+${button("Xem chi tiết")}
+<p style="color:#6f6461;font-size:13px;">Mức phí chỉ có hiệu lực khi bạn đã đồng ý. Ứng viên không phải trả khoản phí nào.</p>`,
+  },
+  {
+    key: "recruit_request",
+    name: "Tuyển hộ - đề nghị mới (gửi hộp thư hỗ trợ)",
+    subject: "Đề nghị tuyển hộ mới: {{jobTitle}}",
+    bodyHtml: `<p><strong>{{company}}</strong> đề nghị tuyển hộ cho tin <strong>{{jobTitle}}</strong>.</p>
+<p>Vào khu quản trị, mục Cộng tác viên, tab Yêu cầu tuyển hộ để duyệt.</p>
+${button("Xem đề nghị")}`,
   },
   {
     key: "application_status",

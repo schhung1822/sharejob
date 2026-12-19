@@ -6,8 +6,10 @@ import {
   RECONSENT_MESSAGE,
   VIEW_DISABLED_MESSAGE,
   VIEW_LIMIT_MESSAGE,
+  applicationCode,
   applicationViewerRole,
 } from "@/lib/job-application";
+import { can } from "@/server/auth/rbac";
 import { getViewer } from "@/server/auth/session";
 import { countAccessToday, recordAccess } from "@/server/jobapply/employer";
 import { needsReconsent } from "@/server/legal";
@@ -23,7 +25,8 @@ const WITHDRAWN = { error: "Hồ sơ này đã được rút nên bản CV đã 
 /**
  * Bản PDF của CV đã gửi kèm hồ sơ ứng tuyển - đúng bản chụp lúc nộp, không đổi khi ứng viên sửa hay xoá CV gốc.
  * Quyền xem: `applicationViewerRole` (src/lib/job-application.ts) - ứng viên đã nộp, hoặc chủ tài khoản đăng tin khi doanh
- * nghiệp đã được xác minh và công tắc xem hồ sơ đang bật; người khác (kể cả quản trị viên) không xem được. Ứng viên xem
+ * nghiệp đã được xác minh và công tắc xem hồ sơ đang bật; tin sharejob.vn nhận thay (doanh nghiệp chưa có tài khoản) thì
+ * quản trị viên có quyền `applications.handle`; người khác không xem được. Ứng viên xem
  * lại được cả khi công tắc nhận hồ sơ đang tắt.
  * Mỗi lần doanh nghiệp mở xem (?xem=1) hoặc tải đều bị giới hạn theo ngày và ghi vào nhật ký (ứng viên thấy lần mở đầu và số lần tải);
  * lần mở đầu tiên chuyển hồ sơ sang "Nhà tuyển dụng đã xem". Không có đường xuất hàng loạt.
@@ -46,8 +49,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       employerVerified: employer.verifiedAt !== null,
       viewEnabled: cfg.applicationViewEnabled,
       applicantActive: app.applicant.status === "ACTIVE",
+      platformManaged: employer.managed,
+      viewerHandles: can(viewer.admin?.role, "applications.handle"),
     },
   );
+  // Người xem thay doanh nghiệp (chủ tin, hoặc quản trị viên nhận thay): bị hạn mức và ghi nhật ký như nhau
+  const onBehalf = role === "employer" || role === "platform";
   if (!role) {
     // Chỉ chủ tin mới được biết lý do cụ thể; người khác luôn thấy "không tìm thấy" như hồ sơ không tồn tại
     if (employer.ownerId === viewer.id) {
@@ -64,7 +71,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     return NextResponse.json({ error: RECONSENT_MESSAGE }, { status: 403 });
   const inline = new URL(req.url).searchParams.get("xem") === "1";
 
-  if (role === "employer" && (await countAccessToday(viewer.id)) >= cfg.applicationViewMaxPerDay)
+  if (onBehalf && (await countAccessToday(viewer.id)) >= cfg.applicationViewMaxPerDay)
     return NextResponse.json({ error: VIEW_LIMIT_MESSAGE(cfg.applicationViewMaxPerDay) }, { status: 429 });
 
   let pdf: Buffer;
@@ -74,7 +81,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     console.error("[jobapply] file_decrypt_failed");
     return NextResponse.json({ error: "Không đọc được bản CV đã gửi. Bạn thử lại sau nhé." }, { status: 500 });
   }
-  if (role === "employer") {
+  if (onBehalf) {
     // Ghi nhật ký TRƯỚC khi trả file: không ghi được thì không cho xem
     try {
       await recordAccess(app.id, viewer.id, inline ? "VIEW" : "DOWNLOAD");
@@ -84,7 +91,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: "Chưa mở được hồ sơ. Bạn thử lại sau ít phút nhé." }, { status: 500 });
     }
   }
-  const name = `Ho-so-ung-tuyen-${
+  // Bản sharejob.vn gửi cho doanh nghiệp mang mã hồ sơ để khớp với email báo rút
+  const code = role === "platform" ? `${applicationCode(app.id)}-` : "";
+  const name = `Ho-so-ung-tuyen-${code}${
     normalizeVi(app.cvTitle)
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "")

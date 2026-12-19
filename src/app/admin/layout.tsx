@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/shell/app-shell";
+import { SystemInbox } from "@/components/system-inbox";
 import { requireAdmin } from "@/server/auth/session";
 import { ROLE_PERMISSIONS, can } from "@/server/auth/rbac";
 import { activeAnnouncements } from "@/server/content/announcements";
@@ -27,6 +28,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       announcements={announcements}
     >
       {children}
+      {/* Màn hẹp: nằm trên thanh tab ở đáy */}
+      <SystemInbox audience="ADMIN" className="bottom-24" />
     </AppShell>
   );
 }

@@ -11,6 +11,7 @@ import { emailHash } from "@/lib/crypto";
 import { slugify } from "@/lib/utils";
 import { audit } from "@/server/audit";
 import { importedJobSlug } from "@/server/jobboard/imported";
+import { notPlatformUser } from "@/server/recruiting/platform";
 import { getSetting, setSetting } from "@/server/settings";
 import { FIELDS } from "../prisma/seed/catalog";
 import { IMPORTED_JOBS } from "../prisma/seed/iconnex-jobs";
@@ -38,7 +39,11 @@ async function findOwnerId(email: string | undefined): Promise<string | null> {
     select: { userId: true },
   });
   if (owner) return owner.userId;
-  const users = await db.user.findMany({ where: { status: "ACTIVE" }, select: { id: true }, take: 2 });
+  const users = await db.user.findMany({
+    where: { status: "ACTIVE", ...notPlatformUser() },
+    select: { id: true },
+    take: 2,
+  });
   return users.length === 1 ? users[0]!.id : null;
 }
 

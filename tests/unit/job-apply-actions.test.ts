@@ -569,7 +569,7 @@ describe("withdrawApplicationAction - rút hồ sơ", () => {
   it("doanh nghiệp đã mở xem hoặc tải CV: báo họ xoá bản đã tải về (Điều khoản mục 4b.7)", async () => {
     mocks.withdrawApplication.mockResolvedValue({ postingId: "post1", employerOpened: true });
     expect((await withdrawApplicationAction("app1")).ok).toBe(true);
-    expect(mocks.notifyEmployerOfWithdrawal).toHaveBeenCalledWith("post1");
+    expect(mocks.notifyEmployerOfWithdrawal).toHaveBeenCalledWith("post1", "app1");
   });
 
   it("chưa đăng nhập: không rút được", async () => {

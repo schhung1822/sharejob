@@ -29,6 +29,7 @@ import { hitRateLimit, refundRateLimit } from "@/server/rate-limit";
 import { buildReferralConsent } from "@/lib/collaborator";
 import { attachReferral, resolveReferrer, type Referrer } from "@/server/collaborator/referral";
 import { getProfile } from "@/server/profile/repo";
+import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { getSetting, type Settings } from "@/server/settings";
 import { loadApplicationDocs, uploadDocsReady } from "./docs";
 import { hiringDocsReady, type ScreeningItem } from "@/lib/hiring";
@@ -73,6 +74,9 @@ async function openApplication(viewer: Viewer, slug: string): Promise<ApplyConte
     applicantId: viewer.id,
   });
   if (!check.ok) throw new ActionError(check.message);
+  // Tin sharejob.vn nhận thay: công tắc và văn bản riêng của tuyển hộ phải đang mở
+  if (target.managed && !(await loadRecruitingGate()).onBehalfOpen)
+    throw new ActionError("Tin này đang tạm ngừng nhận hồ sơ. Bạn quay lại sau nhé.");
   const existing = await getOwnApplicationFor(viewer.id, target.id);
   if (existing && existing.status !== "WITHDRAWN")
     throw new ActionError("Bạn đã nộp hồ sơ cho tin này rồi. Bạn xem trạng thái ở mục Việc đã ứng tuyển nhé.");
@@ -228,6 +232,7 @@ export async function applyToJobAction(input: unknown) {
       cvTitle: cv.title,
       retentionDays: ctx.cfg.retentionDays,
       questionCount: ctx.questions.length,
+      viaPlatform: ctx.target.managed,
     });
     if (value.consentText !== consentText) throw new ActionError(APPLICATION_CONSENT_CHANGED_MESSAGE);
     const screening = readScreening(ctx, value.screening);
@@ -283,6 +288,7 @@ export async function applyWithFileAction(formData: FormData) {
       fileName,
       retentionDays: ctx.cfg.retentionDays,
       questionCount: ctx.questions.length,
+      viaPlatform: ctx.target.managed,
     });
     if (value.consentText !== consentText) throw new ActionError(APPLICATION_CONSENT_CHANGED_MESSAGE);
     const screening = readScreening(ctx, value.screening);
@@ -354,7 +360,7 @@ export async function withdrawApplicationAction(id: string) {
       meta: { postingId },
     });
     // Doanh nghiệp đã mở xem hoặc tải CV thì nhắc họ xoá bản đã tải về hoặc lưu riêng (Điều khoản mục 4b.7)
-    if (employerOpened) await notifyEmployerOfWithdrawal(postingId);
+    if (employerOpened) await notifyEmployerOfWithdrawal(postingId, applicationId);
     revalidatePath("/app/ung-tuyen");
     revalidatePath(`/app/tin-tuyen-dung/${postingId}/ho-so`);
   }, "Đã rút hồ sơ. Bản CV đã gửi được xoá.");

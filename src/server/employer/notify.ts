@@ -43,10 +43,10 @@ export async function notifyEmployerOwner(
   try {
     const employer = await db.employer.findUnique({
       where: { id: employerId },
-      select: { id: true, name: true, ownerId: true, owner: { select: { status: true } } },
+      select: { id: true, name: true, ownerId: true, managed: true, owner: { select: { status: true } } },
     });
     // Tài khoản đã khoá thì không gửi thêm email
-    if (!employer || employer.owner.status !== "ACTIVE") return;
+    if (!employer || employer.managed || employer.owner.status !== "ACTIVE") return;
     const notice: EmployerNotice =
       what.kind === "verified"
         ? { kind: "verified", id: employer.id, company: employer.name }

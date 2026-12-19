@@ -74,6 +74,8 @@ export const jobPostingInputSchema = z
     workingTime: longText(160),
     skills: longText(300),
     sourceUrl: optionalUrl("Đường dẫn tin cũ phải bắt đầu bằng https://."),
+    /** Người đăng đã dùng "AI viết nháp": tin hiện nhãn "Nội dung được hỗ trợ bởi AI" (Luật AI 134/2025). */
+    aiAssisted: z.boolean().default(false),
     /** Câu hỏi sàng lọc cho ứng viên; nội dung được máy chủ kiểm tra thêm (`checkScreeningQuestion`). Ô trống bị bỏ. */
     screeningQuestions: z
       .array(z.string().trim().max(200, "Câu hỏi tối đa 200 ký tự."))
@@ -158,6 +160,7 @@ export const EMPTY_POSTING_FORM: JobPostingForm = {
   workingTime: "",
   skills: "",
   sourceUrl: "",
+  aiAssisted: false,
   screeningQuestions: [],
   receiverDuty: false,
   taxCode: "",

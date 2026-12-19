@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { audit } from "@/server/audit";
 import { getSetting } from "@/server/settings";
+import { notPlatformUser } from "@/server/recruiting/platform";
+import { purgeOldServiceOrders } from "@/server/orders/expiry";
 import { scheduleErase } from "@/server/privacy/erase";
 import { OPEN_DSR } from "@/server/privacy/dsr";
 import { appBaseUrl } from "@/server/mcp/url";
@@ -67,6 +69,7 @@ export function warnedBeforeDeletion(
  *    duyệt cũng bị xoá khi lần gửi hoặc sửa cuối đã quá số ngày đó; `retentionDays` ≤ 0 thì bỏ qua bước này.
  * 10. Số CCCD của chủ hộ kinh doanh chưa được xử lý quá `identity.householdMaxDays` ngày kể từ lúc gửi: xoá số (giữ mã
  *    băm một chiều và hồ sơ; người đăng nhập lại số khi gửi xác minh lại).
+ * 11. Đơn đặt tuyển dụng khu công nghiệp quá hạn ghi trên đơn (`recruiting.orderRetentionDays` lúc gửi): xoá hẳn.
  *
  * Mỗi bước độc lập: lỗi một bước không chặn các bước còn lại; cuối cùng ghi AuditLog rồi mới ném lỗi
  * (job hiện "failed" trong hàng đợi). Job lập lịch không retry nên không gửi cảnh báo trùng.
@@ -123,6 +126,8 @@ export async function dailyMaintenance(): Promise<void> {
   const warnCut = addDays(inactiveCut, 30);
   const inactiveBefore = (d: Date) => ({
     status: "ACTIVE" as const,
+    // Chủ tin hệ thống không bao giờ đăng nhập: xoá nó là xoá mọi tin và hồ sơ sharejob.vn đang nhận thay
+    ...notPlatformUser(),
     admin: null,
     OR: [{ lastLoginAt: { lt: d } }, { lastLoginAt: null, createdAt: { lt: d } }],
   });
@@ -192,6 +197,8 @@ export async function dailyMaintenance(): Promise<void> {
   const jobPostings = await step("job-postings", { postings: 0, employers: 0 }, async () =>
     purgeOldJobPostings(now, (await getSetting("jobs")).retentionDays),
   );
+  // Đơn đặt khu công nghiệp quá hạn ghi lúc gửi: xoá (kèm thông tin liên hệ)
+  const serviceOrdersDeleted = await step("service-orders", 0, async () => purgeOldServiceOrders(now));
   // Email nhắc người đăng khi tin sắp hết hạn (jobs.expiryNoticeDays; 0 = tắt)
   const expiryNotices = await step("job-expiry-notices", 0, async () => {
     const { sendExpiryNotices } = await import("@/server/jobposting/expiry");
@@ -280,6 +287,7 @@ export async function dailyMaintenance(): Promise<void> {
       stuckSendingFailed,
       jobPostingsDeleted: jobPostings.postings,
       jobEmployersDeleted: jobPostings.employers,
+      serviceOrdersDeleted,
       idNumbersExpired,
       expiryNotices,
       interviewReminders,

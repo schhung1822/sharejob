@@ -5,7 +5,7 @@ import { Icon } from "@/components/icon";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatRelative } from "@/lib/format";
-import { APPLICATION_STATUS_LABELS, APPLICATION_STATUS_TONES, APPLICATION_WITHDRAW_NOTE } from "@/lib/job-application";
+import { APPLICATION_STATUS_TONES, APPLICATION_WITHDRAW_NOTE, applicantStatusLabel } from "@/lib/job-application";
 import { OFFER_STATUSES, offerLabels } from "@/lib/hiring";
 import { requireUser } from "@/server/auth/session";
 import { listOwnApplications } from "@/server/jobapply/repo";
@@ -69,7 +69,7 @@ export default async function MyApplicationsPage() {
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  <ToneBadge tone={APPLICATION_STATUS_TONES[a.status]}>{APPLICATION_STATUS_LABELS[a.status]}</ToneBadge>
+                  <ToneBadge tone={APPLICATION_STATUS_TONES[a.status]}>{applicantStatusLabel(a.status, a.managed)}</ToneBadge>
                   {a.status !== "SUBMITTED" ? (
                     <span className="text-xs text-muted-foreground">Cập nhật {formatRelative(a.statusAt)}</span>
                   ) : null}
@@ -111,7 +111,7 @@ export default async function MyApplicationsPage() {
               ) : null}
               {a.statusNote && a.status !== "WITHDRAWN" ? (
                 <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm">
-                  <span className="font-medium">Ghi chú từ nhà tuyển dụng:</span> {a.statusNote}
+                  <span className="font-medium">Ghi chú từ {a.managed ? "sharejob.vn" : "nhà tuyển dụng"}:</span> {a.statusNote}
                   {reportEmail ? (
                     <>
                       {" "}
@@ -127,7 +127,7 @@ export default async function MyApplicationsPage() {
               ) : null}
               {a.status !== "WITHDRAWN" && (a.viewedAt || a.downloads > 0) ? (
                 <p className="text-sm text-muted-foreground">
-                  Nhà tuyển dụng đã mở xem CV của bạn
+                  {a.managed ? "sharejob.vn (nhận hồ sơ thay công ty)" : "Nhà tuyển dụng"} đã mở xem CV của bạn
                   {a.viewedAt ? ` lúc ${formatDateTime(a.viewedAt)}` : ""}
                   {a.downloads > 0 ? ` và đã bấm tải CV ${a.downloads} lần` : ""}.
                 </p>

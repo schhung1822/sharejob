@@ -45,6 +45,9 @@ export type PostingItem = {
   acceptApplications: boolean;
   /** Số hồ sơ ứng tuyển còn hiệu lực của tin (người duyệt chỉ thấy số, không xem được hồ sơ) */
   applications: number;
+  /** Tin của doanh nghiệp chưa có tài khoản: sửa và đăng lại, mở hộp thư nhận thay (null = không áp dụng / không có quyền) */
+  editHref?: string | null;
+  inboxHref?: string | null;
   /** Doanh nghiệp đăng tin: thông tin người đăng khai để đối chiếu và tình trạng xác minh */
   employer: { id: string; taxCode: string; legalName: string; verifiedAt: string | null; status: EmployerStatus };
 };
@@ -215,6 +218,24 @@ function PostingDetail({ item }: { item: PostingItem }) {
             </div>
           ))}
         </dl>
+        {item.inboxHref || item.editHref ? (
+          <div className="flex flex-wrap gap-2">
+            {item.inboxHref ? (
+              <Button asChild size="sm" variant="secondary">
+                <Link href={item.inboxHref} prefetch={false}>
+                  Hộp thư hồ sơ · {item.applications}
+                </Link>
+              </Button>
+            ) : null}
+            {item.editHref ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={item.editHref} prefetch={false}>
+                  Sửa và đăng lại
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         <EmployerVerification item={item} />
         {item.publicHref ? (
           <a

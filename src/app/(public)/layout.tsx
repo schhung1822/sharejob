@@ -3,6 +3,7 @@ import { CookieBanner } from "@/components/cookie-banner";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { PublicFooter } from "@/components/public-footer";
 import { PublicHeader } from "@/components/public-header";
+import { SystemInbox } from "@/components/system-inbox";
 import { getSetting } from "@/server/settings";
 import { getAuthState } from "@/server/auth/session";
 import { SavedJobsProvider } from "@/components/jobs/saved-jobs";
@@ -43,6 +44,7 @@ export default async function PublicLayout({ children }: { children: React.React
         showFees={partner.showFees}
         showMap={map.showInNav}
       />
+      <SystemInbox audience="ALL" />
       <CookieBanner />
       <AnimatedContent />
     </div>

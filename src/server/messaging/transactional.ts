@@ -19,6 +19,8 @@ export type TransactionalKey =
   | "application_withdrawn"
   | "application_pending"
   | "interview_reminder"
+  | "recruit_update"
+  | "recruit_request"
   | "dsr_received"
   | "dsr_completed"
   | "account_deleted"

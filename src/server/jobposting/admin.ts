@@ -4,13 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ActionError, runAction } from "@/lib/action";
 import { db } from "@/lib/db";
-import { addDays } from "@/lib/format";
 import { parseCoordinates } from "@/lib/job-posting";
 import { ID_NUMBER_MESSAGE, containsIdNumber } from "@/lib/sensitive-id";
 import { assertAdmin } from "@/server/auth/session";
 import { audit } from "@/server/audit";
-import { getSetting, setSetting } from "@/server/settings";
+import { getSetting } from "@/server/settings";
 import { notifyPoster } from "./notify";
+import { disableSampleJobs, publishPosting } from "./publish";
 
 /** Duyệt tin tuyển dụng (quyền jobs.moderate). */
 
@@ -42,7 +42,7 @@ export async function approveJobPostingAction(input: { id: string; version: stri
       throw new ActionError("Toạ độ chưa đúng.", {
         coordinates: "Nhập vĩ độ, kinh độ trong Việt Nam, ví dụ 21.0285, 105.8542.",
       });
-    const { postingDays, requireVerifiedEmployer } = await getSetting("jobs");
+    const { requireVerifiedEmployer } = await getSetting("jobs");
     const before = await db.jobPosting.findUnique({
       where: { id },
       select: { acceptApplications: true, employer: { select: { verifiedAt: true } } },
@@ -62,31 +62,11 @@ export async function approveJobPostingAction(input: { id: string; version: stri
       throw new ActionError(
         "Tin nhận hồ sơ qua sharejob.vn nên cần xác minh doanh nghiệp trước khi duyệt. Bạn xử lý hồ sơ ở Admin › Xác minh doanh nghiệp.",
       );
-    const now = new Date();
-    const res = await db.jobPosting.updateMany({
-      where: { id, status: "PENDING", updatedAt: new Date(version) },
-      data: {
-        status: "PUBLISHED",
-        publishedAt: now,
-        deadline: addDays(now, postingDays),
-        // Hạn mới: cho phép nhắc "sắp hết hạn" lại từ đầu
-        expiryNoticeAt: null,
-        reviewedById: admin.id,
-        reviewedAt: now,
-        rejectReason: null,
-        ...(point ? { lat: point.lat, lng: point.lng } : {}),
-      },
-    });
-    if (!res.count) throw new ActionError(STALE);
-    await audit({ actorId: admin.id, action: "jobposting.approve", targetType: "jobPosting", targetId: id });
+    const done = await publishPosting({ id, adminId: admin.id, updatedAt: new Date(version), point });
+    if (!done) throw new ActionError(STALE);
     // Báo người đăng (email giao dịch). Lỗi gửi không làm hỏng việc duyệt.
     await notifyPoster(id, { kind: "approved" });
-    // Đã có tin thật thì tắt hẳn tin minh hoạ, kẻo tin thật hết hạn là tin tự sinh (mang tên thương hiệu thật) hiện lại
-    const jobs = await getSetting("jobs");
-    if (jobs.sampleWhenEmpty) {
-      await setSetting("jobs", { ...jobs, sampleWhenEmpty: false }, admin.id);
-      await audit({ actorId: admin.id, action: "settings.update", targetType: "setting", targetId: "jobs" });
-    }
+    await disableSampleJobs(admin.id);
     refresh();
   }, "Đã duyệt. Tin đang hiển thị trên trang việc làm.");
 }

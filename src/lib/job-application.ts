@@ -19,6 +19,13 @@ export const APPLICATION_STATUSES = [
 ] as const;
 export type ApplicationStatusKey = (typeof APPLICATION_STATUSES)[number];
 
+/** Mã ngắn để quản trị viên khớp bản CV đã gửi cho doanh nghiệp với email báo rút hồ sơ. */
+export const applicationCode = (id: string) => id.slice(-8).toUpperCase();
+
+/** Nhãn trạng thái ở phía ứng viên: hồ sơ sharejob.vn nhận thay thì người mở xem không phải nhà tuyển dụng. */
+export const applicantStatusLabel = (status: ApplicationStatusKey, managed: boolean) =>
+  managed && status === "VIEWED" ? "sharejob.vn đã xem" : APPLICATION_STATUS_LABELS[status];
+
 export const APPLICATION_STATUS_LABELS: Record<ApplicationStatusKey, string> = {
   SUBMITTED: "Đã nộp",
   VIEWED: "Nhà tuyển dụng đã xem",
@@ -133,6 +140,14 @@ export function isDocVersionAtLeast(version: string | null | undefined, min = AP
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** Ai nhận hồ sơ. Câu cho tin thường giữ nguyên từng chữ như các bản đã ghi mã băm. */
+function recipientClause(input: { company: string; jobTitle: string; viaPlatform?: boolean }): string {
+  const company = oneLine(input.company);
+  return input.viaPlatform
+    ? `với sharejob.vn, đơn vị nhận hồ sơ thay ${company} cho tin "${oneLine(input.jobTitle)}", để sharejob.vn xem, sàng lọc và gửi cho ${company} xét tuyển cho vị trí này.`
+    : `với người đăng tin "${oneLine(input.jobTitle)}", nhân danh ${company}, để họ xét tuyển cho vị trí này.`;
+}
+
 /**
  * Câu đồng ý chia sẻ CV, đúng từng chữ: form hiển thị câu này, máy chủ dựng lại từ dữ liệu trong DB (tên tin, tên công ty
  * của tin, tên CV đã chọn, thời hạn lưu hiện hành) rồi lưu mã băm SHA-256 làm bằng chứng. Chỉ một mục đích: chia sẻ gì
@@ -145,14 +160,15 @@ export function buildApplicationConsent(input: {
   retentionDays: number;
   /** Số câu hỏi sàng lọc ứng viên trả lời khi nộp */
   questionCount?: number;
+  /** sharejob.vn nhận hồ sơ thay doanh nghiệp chưa có tài khoản */
+  viaPlatform?: boolean;
 }): string {
   const questions = input.questionCount ?? 0;
   const what = questions
     ? `(bản PDF chụp lúc nộp), lời nhắn của tôi (nếu có) và câu trả lời của tôi cho ${questions} câu hỏi của nhà tuyển dụng`
     : "(bản PDF chụp lúc nộp) và lời nhắn của tôi (nếu có)";
   return (
-    `Tôi đồng ý chia sẻ CV "${oneLine(input.cvTitle)}" ${what} với người đăng ` +
-    `tin "${oneLine(input.jobTitle)}", nhân danh ${oneLine(input.company)}, để họ xét tuyển cho vị trí này. ` +
+    `Tôi đồng ý chia sẻ CV "${oneLine(input.cvTitle)}" ${what} ${recipientClause(input)} ` +
     `sharejob.vn giữ ${questions ? "bản đã gửi và câu trả lời" : "bản đã gửi"} khi tin còn hiển thị và tối đa ${input.retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn.`
   );
 }
@@ -164,6 +180,7 @@ export function buildUploadConsent(input: {
   fileName: string;
   retentionDays: number;
   questionCount?: number;
+  viaPlatform?: boolean;
 }): string {
   const questions = input.questionCount ?? 0;
   const what = questions
@@ -171,7 +188,7 @@ export function buildUploadConsent(input: {
     : "họ tên trong tài khoản của tôi và lời nhắn (nếu có)";
   return (
     `Tôi đồng ý chia sẻ tệp CV "${oneLine(input.fileName)}" do tôi tải lên (toàn bộ nội dung trong tệp), ${what} ` +
-    `với người đăng tin "${oneLine(input.jobTitle)}", nhân danh ${oneLine(input.company)}, để họ xét tuyển cho vị trí này. ` +
+    `${recipientClause(input)} ` +
     `sharejob.vn giữ ${questions ? "tệp đã gửi và câu trả lời" : "tệp đã gửi"} khi tin còn hiển thị và tối đa ${input.retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn.`
   );
 }
@@ -198,8 +215,9 @@ export function applicationShareNotes(input: {
   retentionDays: number;
   upload?: boolean;
   questions?: boolean;
+  viaPlatform?: boolean;
 }) {
-  const { company, retentionDays, upload, questions } = input;
+  const { company, retentionDays, upload, questions, viaPlatform } = input;
   const what = upload
     ? "Đúng tệp PDF bạn tải lên, giữ nguyên mọi thứ trong tệp (họ tên, thông tin liên hệ, ảnh, thông tin ẩn của tệp như tên người soạn) - cùng tên tệp, họ tên trong hồ sơ tài khoản của bạn và lời nhắn (nếu có). sharejob.vn không quét virus và không sửa nội dung tệp."
     : "CV bạn chọn dưới dạng bản PDF chụp ngay lúc nộp - gồm họ tên, email, số điện thoại, ảnh chân dung (nếu CV có) và mọi thông tin có trên CV - cùng lời nhắn của bạn (nếu có).";
@@ -210,15 +228,17 @@ export function applicationShareNotes(input: {
     },
     {
       label: "Với ai",
-      text: `Người đăng tin này, nhân danh ${company}. sharejob.vn kiểm duyệt nội dung tin và quản trị viên đối chiếu mã số thuế, tên pháp lý họ khai với đăng ký kinh doanh, nhưng không bảo đảm người đăng là người đại diện hợp pháp của doanh nghiệp. Họ xem và tải được bản PDF, dùng email, số điện thoại trên CV để liên hệ bạn, và tự chịu trách nhiệm về dữ liệu họ nhận. ${questions ? "Họ tên, tên CV, lời nhắn và câu trả lời của bạn hiện trong hộp thư hồ sơ của họ" : "Họ tên, tên CV và lời nhắn của bạn hiện trong danh sách hồ sơ của họ"}; mỗi lần họ mở xem hoặc tải CV đều được ghi lại và bạn thấy lần mở đầu cùng số lần tải; bạn nhận email khi họ đổi trạng thái hồ sơ. sharejob.vn không gửi CV của bạn cho AI.`,
+      text: viaPlatform
+        ? `sharejob.vn nhận hồ sơ thay ${company} vì doanh nghiệp này chưa có tài khoản. Quản trị viên được phân quyền của sharejob.vn xem, tải bản PDF, sàng lọc và gửi cho ${company}; ${company} có thể dùng email, số điện thoại trên CV để liên hệ bạn và tự chịu trách nhiệm về bản họ nhận. Mỗi lần sharejob.vn mở xem hoặc tải CV đều được ghi lại và bạn thấy lần mở đầu cùng số lần tải; bạn nhận email khi trạng thái hồ sơ đổi. sharejob.vn không gửi CV của bạn cho AI.`
+        : `Người đăng tin này, nhân danh ${company}. sharejob.vn kiểm duyệt nội dung tin và quản trị viên đối chiếu mã số thuế, tên pháp lý họ khai với đăng ký kinh doanh, nhưng không bảo đảm người đăng là người đại diện hợp pháp của doanh nghiệp. Họ xem và tải được bản PDF, dùng email, số điện thoại trên CV để liên hệ bạn, và tự chịu trách nhiệm về dữ liệu họ nhận. ${questions ? "Họ tên, tên CV, lời nhắn và câu trả lời của bạn hiện trong hộp thư hồ sơ của họ" : "Họ tên, tên CV và lời nhắn của bạn hiện trong danh sách hồ sơ của họ"}; mỗi lần họ mở xem hoặc tải CV đều được ghi lại và bạn thấy lần mở đầu cùng số lần tải; bạn nhận email khi họ đổi trạng thái hồ sơ. sharejob.vn không gửi CV của bạn cho AI.`,
     },
     {
       label: "Bao lâu",
-      text: `sharejob.vn giữ ${questions ? "bản CV và câu trả lời đã gửi" : "bản CV đã gửi"} khi tin còn hiển thị và tối đa ${retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn, rồi xoá. Bản ${company} đã tải về hoặc lưu riêng do họ tự quản lý theo pháp luật và cam kết trong Điều khoản (mục 4b.7); sharejob.vn không quyết định được họ giữ bao lâu.`,
+      text: `sharejob.vn giữ ${questions ? "bản CV và câu trả lời đã gửi" : "bản CV đã gửi"} khi tin còn hiển thị và tối đa ${retentionDays} ngày sau khi tin đóng, bị từ chối hoặc hết hạn, rồi xoá. ${viaPlatform ? `Bản đã gửi cho ${company} do họ tự quản lý theo pháp luật` : `Bản ${company} đã tải về hoặc lưu riêng do họ tự quản lý theo pháp luật và cam kết trong Điều khoản (mục 4b.7)`}; sharejob.vn không quyết định được họ giữ bao lâu.`,
     },
     {
       label: "Rút lại",
-      text: `Bạn rút hồ sơ bất cứ lúc nào ở mục Việc đã ứng tuyển: ${questions ? "bản CV và câu trả lời đã gửi" : "bản CV đã gửi"} bị xoá khỏi sharejob.vn ngay, nhưng không thu hồi được bản nhà tuyển dụng đã tải về hoặc lưu riêng. Chúng tôi chỉ giữ dòng ghi nhận tối thiểu (tên tin, công ty, lúc bạn đồng ý và rút, nhật ký doanh nghiệp đã mở xem) để chứng minh tuân thủ. Bản sao lưu của chúng tôi hết hạn theo Chính sách bảo mật mục 7.`,
+      text: `Bạn rút hồ sơ bất cứ lúc nào ở mục Việc đã ứng tuyển: ${questions ? "bản CV và câu trả lời đã gửi" : "bản CV đã gửi"} bị xoá khỏi sharejob.vn ngay, nhưng không thu hồi được bản ${viaPlatform ? `đã gửi cho ${company}` : "nhà tuyển dụng đã tải về hoặc lưu riêng"}. Chúng tôi chỉ giữ dòng ghi nhận tối thiểu (tên tin, công ty, lúc bạn đồng ý và rút, nhật ký ${viaPlatform ? "sharejob.vn" : "doanh nghiệp"} đã mở xem) để chứng minh tuân thủ. Bản sao lưu của chúng tôi hết hạn theo Chính sách bảo mật mục 7.`,
     },
   ] as const;
 }
@@ -302,9 +322,15 @@ export type ApplicationViewContext = {
    * nữa - cửa sổ chờ job không được kéo dài quyền xem.
    */
   applicantActive: boolean;
+  /**
+   * Tin của doanh nghiệp chưa có tài khoản: sharejob.vn nhận hồ sơ thay (`Employer.managed`). Khi đó chủ tin là tài khoản
+   * hệ thống và chỉ quản trị viên có quyền `applications.handle` (`viewerHandles`) được xem.
+   */
+  platformManaged?: boolean;
+  viewerHandles?: boolean;
 };
 
-export type ApplicationViewerRole = "applicant" | "employer";
+export type ApplicationViewerRole = "applicant" | "employer" | "platform";
 
 /**
  * Ai đang xem bản PDF của hồ sơ, và có được xem không? Một chỗ duy nhất quyết định quyền xem hồ sơ (route tải file,
@@ -312,7 +338,9 @@ export type ApplicationViewerRole = "applicant" | "employer";
  * - ứng viên đã nộp: luôn xem lại được hồ sơ của mình;
  * - doanh nghiệp: chỉ chủ tài khoản đăng tin đó, khi doanh nghiệp đã được xác minh, tài khoản đăng tin và tài khoản ứng viên
  *   còn hoạt động, công tắc xem hồ sơ đang bật và hồ sơ chưa rút;
- * - người khác (kể cả quản trị viên): không.
+ * - sharejob.vn nhận thay (`platformManaged`): chỉ quản trị viên được phân quyền, cùng các điều kiện còn lại; ứng viên đã
+ *   đồng ý câu nói rõ việc này khi nộp;
+ * - người khác (kể cả quản trị viên, với tin không nhận thay): không.
  * Không có `ctx` thì chỉ ứng viên.
  */
 export function applicationViewerRole(
@@ -321,17 +349,16 @@ export function applicationViewerRole(
   ctx?: ApplicationViewContext,
 ): ApplicationViewerRole | null {
   if (application.applicantId === viewerId) return "applicant";
-  if (
+  const open =
     ctx &&
-    ctx.posterId === viewerId &&
     ctx.posterActive &&
     ctx.employerVerified &&
     ctx.viewEnabled &&
     ctx.applicantActive &&
-    application.status !== "WITHDRAWN"
-  )
-    return "employer";
-  return null;
+    application.status !== "WITHDRAWN";
+  if (!open) return null;
+  if (ctx.platformManaged) return ctx.viewerHandles ? "platform" : null;
+  return ctx.posterId === viewerId ? "employer" : null;
 }
 
 export function canViewApplicationFile(

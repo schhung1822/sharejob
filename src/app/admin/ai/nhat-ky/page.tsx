@@ -20,6 +20,7 @@ const TASK_LABEL: Record<string, string> = {
   jd_analysis: "Phân tích JD",
   cv_blueprint: "Lập khung CV",
   knowledge_extract: "Nhập liệu tri thức",
+  job_draft: "Viết nháp tin tuyển dụng",
   health_check: "Kiểm tra kết nối",
 };
 const ERROR_LABEL: Record<string, string> = {

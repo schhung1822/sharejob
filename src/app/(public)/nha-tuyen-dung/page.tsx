@@ -6,6 +6,7 @@ import { order, ScrollProgress } from "@/components/landing/effects";
 import { HeroTiles } from "@/components/landing/hero-backgrounds";
 import { HeroMotion } from "@/components/landing/hero-motion";
 import { PostingGuide, WhereItShows } from "@/components/landing/employer";
+import { OrderForm } from "@/components/landing/order-form";
 import { FeeEstimator } from "@/components/landing/fee-estimator";
 import { FeeSchedule } from "@/components/landing/fee-schedule";
 import { CtaBand, Eyebrow, Faq, Section, SectionHeading, Steps, type FaqItem } from "@/components/landing/parts";
@@ -15,6 +16,8 @@ import { formatNumber } from "@/lib/format";
 import { resumeHref } from "@/lib/resume-path";
 import { trialLink } from "@/lib/trial-link";
 import { cn } from "@/lib/utils";
+import { getJobCatalog } from "@/server/jobboard";
+import { loadOrderGate } from "@/server/orders/gate";
 import { getSetting } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +32,7 @@ const n = (value: number) => formatNumber(value, 1);
 const range = (min: number, max: number) => (min === max ? n(min) : `${n(min)} - ${n(max)}`);
 const POST_HREF = resumeHref("/app/tin-tuyen-dung/moi");
 
-type Plan = { name: string; price: string; unit: string; lines: string[] };
+type Plan = { name: string; price: string; unit: string; lines: string[]; order?: "worker" | "technician" };
 
 function CheckList({ items }: { items: readonly string[] }) {
   return (
@@ -48,6 +51,9 @@ function CheckList({ items }: { items: readonly string[] }) {
 export default async function ForEmployersPage() {
   const [jobs, fee, company] = await Promise.all([getSetting("jobs"), getSetting("partner"), getSetting("company")]);
   const open = jobs.postingEnabled;
+  // Form đặt đơn khu công nghiệp: chỉ hiện khi đang bật và Chính sách bảo mật đã nói về dữ liệu của đơn
+  const orderGate = await loadOrderGate();
+  const orderProvinces = orderGate.open ? (await getJobCatalog()).provinces.filter((p) => !p.isRemote) : [];
   const trial = trialLink(fee.trialUrl, company.email);
   // Mốc thu phí và chi hoa hồng: cùng một nguồn với trang cộng tác viên (src/lib/fee-schedule.ts)
   const schedule = buildFeeSchedule(fee);
@@ -101,6 +107,7 @@ export default async function ForEmployersPage() {
     },
     {
       name: "Lao động phổ thông khu công nghiệp",
+      order: "worker",
       price: `${range(fee.workerFeeMinMillion, fee.workerFeeMaxMillion)} triệu`,
       unit: "mỗi người",
       lines: [
@@ -111,6 +118,7 @@ export default async function ForEmployersPage() {
     },
     {
       name: "Kỹ thuật viên khu công nghiệp",
+      order: "technician",
       price: `${range(fee.technicianFeeMonthsMin, fee.technicianFeeMonthsMax)} tháng lương`,
       unit: "mỗi người",
       lines: [
@@ -352,6 +360,13 @@ export default async function ForEmployersPage() {
                   <div className={cn("border-t pt-3 text-sm [&_ul]:text-sm")}>
                     <CheckList items={p.lines} />
                   </div>
+                  {p.order && orderGate.open ? (
+                    <Button asChild variant="outline" className="mt-auto w-fit">
+                      <a href="#dat-don" data-order-plan={p.order}>
+                        Đặt đơn
+                      </a>
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -368,6 +383,22 @@ export default async function ForEmployersPage() {
             <FeeSchedule plans={schedule} />
           </Section>
         </>
+      ) : null}
+
+      {orderGate.open ? (
+        <Section labelledBy="dat-don">
+          <SectionHeading
+            id="dat-don"
+            eyebrow="Khu công nghiệp"
+            title="Đăng ký đặt đơn tuyển số lượng lớn"
+            description={`Lao động phổ thông từ ${formatNumber(orderGate.minHeads.worker)} người, kỹ thuật viên từ ${formatNumber(orderGate.minHeads.technician)} người. Gửi đơn chưa phải ký hợp đồng và chưa phát sinh phí.`}
+          />
+          <OrderForm
+            provinces={orderProvinces.map((p) => ({ slug: p.slug, name: p.name }))}
+            minHeads={orderGate.minHeads}
+            consentText={orderGate.consentText}
+          />
+        </Section>
       ) : null}
 
       <Faq items={faq} />

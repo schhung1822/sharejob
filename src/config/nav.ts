@@ -269,6 +269,7 @@ export const ADMIN_NAV: NavGroup[] = [
         badgeKey: "pendingEmployers",
       },
       { title: "Cộng tác viên", href: "/admin/cong-tac-vien", icon: UserMultipleIcon, permission: "referrals.view" },
+      { title: "Đơn đặt tuyển dụng", href: "/admin/dat-don", icon: InboxIcon, permission: "jobs.view" },
     ],
   },
   {

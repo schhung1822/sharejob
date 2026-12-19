@@ -26,6 +26,7 @@ const WITH_EMPLOYER = {
       verifiedAt: true,
       verifyStatus: true,
       businessType: true,
+      managed: true,
     },
   },
 } as const;
@@ -76,6 +77,9 @@ export function getOwnPosting(userId: string, id: string): Promise<OwnPostingRow
 
 export const COMPANY_LOCKED_MESSAGE =
   "Tin này đã có hồ sơ ứng tuyển nên không đổi được tên công ty. Bạn đóng tin này và đăng tin mới với tên công ty khác.";
+
+export const SERVICED_MESSAGE =
+  "Tin đã mở tuyển hộ nên không xoá hay đổi tên công ty được (còn mức phí và lượt giới thiệu gắn với tin). Bạn đóng tin này và đăng tin mới.";
 
 const shortId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 8);
 
@@ -172,6 +176,9 @@ export async function savePosting(
   if (existing && existing.employer.name !== input.companyName) {
     const live = await db.jobApplication.count({ where: { postingId: existing.id, status: { not: "WITHDRAWN" } } });
     if (live > 0) throw new ActionError(COMPANY_LOCKED_MESSAGE, { companyName: COMPANY_LOCKED_MESSAGE });
+    // Mức phí và mốc trả là thoả thuận với đúng công ty này
+    const serviced = await db.referralJob.findUnique({ where: { postingId: existing.id }, select: { postingId: true } });
+    if (serviced) throw new ActionError(SERVICED_MESSAGE, { companyName: SERVICED_MESSAGE });
   }
   const employer = await ensureEmployer(userId, input.companyName);
   await syncEmployerIdentity(userId, employer, input);
@@ -198,6 +205,7 @@ export async function savePosting(
     workingTime: input.workingTime,
     skills: splitSkills(input.skills),
     sourceUrl: input.sourceUrl,
+    aiAssisted: input.aiAssisted ?? false,
     ...(saveQuestions ? { screeningQuestions: input.screeningQuestions ?? [] } : {}),
     // Mọi tin nhận hồ sơ qua sharejob.vn. Email và đường dẫn nhận hồ sơ riêng (tin gửi trước 16/12/2026) bị xoá khi người đăng sửa tin
     applyEmailEnc: null,
@@ -287,7 +295,13 @@ export async function closePosting(userId: string, id: string): Promise<void> {
 }
 
 export async function deletePosting(userId: string, id: string): Promise<void> {
-  const res = await db.jobPosting.deleteMany({ where: { id, employer: { ownerId: userId } } });
-  if (!res.count) throw new ActionError("Không tìm thấy tin này.");
+  // Xoá tin là xoá theo cả thoả thuận phí và lượt giới thiệu nên tin đã mở tuyển hộ chỉ đóng được
+  const res = await db.jobPosting.deleteMany({
+    where: { id, employer: { ownerId: userId }, referralJob: { is: null } },
+  });
+  if (!res.count) {
+    const kept = await db.jobPosting.count({ where: { id, employer: { ownerId: userId } } });
+    throw new ActionError(kept ? SERVICED_MESSAGE : "Không tìm thấy tin này.");
+  }
   await dropEmptyEmployers(userId);
 }

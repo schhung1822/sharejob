@@ -111,6 +111,8 @@ export function readContact(enc: string | null): EmployerContact | null {
       title: typeof v.title === "string" ? v.title : "",
       email: typeof v.email === "string" ? v.email : "",
       phone: typeof v.phone === "string" ? v.phone : "",
+      // Chỉ có ở doanh nghiệp được đăng tin hộ (quản trị viên ghi bằng chứng đồng ý)
+      ...(typeof v.consent?.ref === "string" ? { consent: v.consent } : {}),
     };
   } catch {
     return null;

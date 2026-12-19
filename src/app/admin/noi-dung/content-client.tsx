@@ -42,7 +42,7 @@ export function AnnouncementsTab({ rows }: { rows: Ann[] }) {
     <section className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Tối đa 5 thông báo đang hiệu lực hiển thị cùng lúc, nối bằng dấu chấm giữa.
+          Hiện trong trung tâm thông báo (nút góc phải của web). Khu thành viên và quản trị còn chạy 5 thông báo mới nhất trên thanh đầu trang. Khách chưa đăng nhập chỉ thấy thông báo gửi cho “Mọi người”.
         </p>
         <Button variant="brand" size="lg" onClick={() => setEdit(blank)}>
           <Icon icon={Add01Icon} /> Thêm thông báo

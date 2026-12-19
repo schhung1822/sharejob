@@ -88,11 +88,23 @@ describe("notifyEmployerOfApplication - có hồ sơ mới", () => {
     expect(mocks.sendTransactional).not.toHaveBeenCalled();
   });
 
-  it("cài đặt tắt: không đọc DB, không gửi", async () => {
+  it("cài đặt tắt: không giữ chỗ, không gửi", async () => {
     mocks.getSetting.mockResolvedValue({ applicationNotifyEmployer: false });
     await notifyEmployerOfApplication("post1", NOW);
-    expect(mocks.postingFindUnique).not.toHaveBeenCalled();
+    expect(mocks.postingUpdateMany).not.toHaveBeenCalled();
     expect(mocks.sendTransactional).not.toHaveBeenCalled();
+  });
+
+  it("tin sharejob.vn nhận hồ sơ thay: cài đặt tắt vẫn báo, vì không ai khác biết có hồ sơ", async () => {
+    mocks.getSetting.mockResolvedValue({ applicationNotifyEmployer: false, supportEmail: "hotro@sharejob.example" });
+    mocks.postingFindUnique.mockResolvedValue(posting({ managed: true }));
+    await notifyEmployerOfApplication("post1", NOW);
+    expect(mocks.sendTransactional).toHaveBeenCalledWith(
+      "employer",
+      "application_received",
+      { jobTitle: "Kế toán tổng hợp", link: "https://sharejob.example/admin/tin-tuyen-dung/post1/ho-so" },
+      { toEmail: "hotro@sharejob.example" },
+    );
   });
 
   it.each([

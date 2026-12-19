@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { z } from "zod";
+import { DEFAULT_POST_TEMPLATES } from "@/lib/referral-post";
 import { db } from "@/lib/db";
 import { hasDatabase } from "@/lib/runtime";
 import { DEFAULT_REJECT_REASONS, SCREENING_MAX_LIMIT, findPersonalTopic, parseRejectReasons } from "@/lib/hiring";
@@ -21,6 +22,15 @@ export const settingSchemas = {
         "Xem việc làm theo tỉnh/thành trên bản đồ, lọc theo ngành và mức lương, rồi tạo CV khớp vị trí bằng AI. AI chỉ đọc JD, không nhận dữ liệu cá nhân của bạn.",
       ),
     supportEmail: z.string().default("support@noti.vn"),
+    /** Liên hệ hỗ trợ ở trung tâm thông báo và icon mạng xã hội ở chân trang; để trống thì nút / icon không bấm được */
+    hotline: z.string().max(30).default(""),
+    supportZaloUrl: z.string().max(300).default(""),
+    facebookUrl: z.string().max(300).default(""),
+    youtubeUrl: z.string().max(300).default(""),
+    tiktokUrl: z.string().max(300).default(""),
+    threadsUrl: z.string().max(300).default(""),
+    zaloUrl: z.string().max(300).default(""),
+    linkedinUrl: z.string().max(300).default(""),
   }),
   company: z.object({
     name: z.string().default("[Tên pháp nhân]"),
@@ -111,6 +121,9 @@ export const settingSchemas = {
   }),
   /** Tin tuyển dụng do doanh nghiệp đăng - Admin › Cài đặt › Tin tuyển dụng. */
   jobs: z.object({
+    /** Người đăng nhờ AI viết nháp nội dung tin (chỉ thông tin công việc đi tới AI) */
+    aiDraftEnabled: z.boolean().default(true),
+    aiDraftMaxPerDay: z.number().int().min(1).max(200).default(10),
     postingEnabled: z.boolean().default(true),
     /** Số tin chờ duyệt tối đa của một tài khoản - chặn đăng dồn dập. */
     maxPendingPerUser: z.number().int().min(1).max(50).default(5),
@@ -226,12 +239,23 @@ export const settingSchemas = {
     workerMinHeads: z.number().int().min(1).default(50),
     technicianFeeMonthsMin: z.number().min(0).max(12).default(0.5),
     technicianFeeMonthsMax: z.number().min(0).max(12).default(1),
-    technicianMinHeads: z.number().int().min(1).default(5),
+    technicianMinHeads: z.number().int().min(1).default(50),
     commissionBronze: z.number().min(0).max(100).default(35),
     commissionSilver: z.number().min(0).max(100).default(40),
     commissionGold: z.number().min(0).max(100).default(45),
     commissionPlatinum: z.number().min(0).max(100).default(52),
     commissionDiamond: z.number().min(0).max(100).default(60),
+  }),
+  /** Dịch vụ tuyển hộ - Admin › Cài đặt › Tuyển hộ. Cả hai còn cần Điều khoản và Chính sách bảo mật đủ mới. */
+  recruiting: z.object({
+    /** Doanh nghiệp bấm "Đăng ký tuyển hộ" trên tin của mình */
+    requestEnabled: z.boolean().default(false),
+    /** Quản trị viên đăng tin hộ doanh nghiệp (kể cả nhận hồ sơ thay doanh nghiệp chưa có tài khoản) */
+    onBehalfEnabled: z.boolean().default(false),
+    /** Form đặt đơn khu công nghiệp ở trang Nhà tuyển dụng; còn cần Chính sách bảo mật đủ mới */
+    orderEnabled: z.boolean().default(true),
+    /** Số ngày giữ đơn đặt trước khi tự xoá (nêu trong câu đồng ý và Chính sách bảo mật) */
+    orderRetentionDays: z.number().int().min(7).max(730).default(90),
   }),
   /** Chương trình cộng tác viên - Admin › Cài đặt › Cộng tác viên. Hoa hồng theo hạng nằm ở nhóm "partner". */
   collaborator: z.object({
@@ -243,6 +267,10 @@ export const settingSchemas = {
     /** Ứng viên đã được một cộng tác viên giới thiệu vào công ty thì người khác không được tính trong số ngày này */
     ownershipDays: z.number().min(0).max(730).default(180),
     linksPerJob: z.number().min(1).max(50).default(10),
+    /** Bài đăng mẫu cho link giới thiệu; biến: xem POST_VARIABLES ở src/lib/referral-post.ts. Để trống = mẫu mặc định. */
+    postTemplateFacebook: z.string().max(2000).default(DEFAULT_POST_TEMPLATES.facebook),
+    postTemplateZalo: z.string().max(2000).default(DEFAULT_POST_TEMPLATES.zalo),
+    postTemplateLinkedin: z.string().max(2000).default(DEFAULT_POST_TEMPLATES.linkedin),
     /** Cửa sổ tính điểm hạng */
     windowDays: z.number().min(30).max(365).default(90),
     silverScore: z.number().min(1).max(100000).default(50),

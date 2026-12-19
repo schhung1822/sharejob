@@ -50,7 +50,7 @@ export default async function CollaboratorLinksPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {recording && l.active ? null : <ToneBadge tone="warning">Ngừng ghi nhận</ToneBadge>}
-                  <LinkActions id={l.id} url={l.url} label={l.label} canCopy={recording && l.active} />
+                  <LinkActions id={l.id} url={l.url} label={l.label} canCopy={recording && l.active} posts={l.posts} />
                 </div>
               </div>
               <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">

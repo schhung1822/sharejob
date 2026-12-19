@@ -12,6 +12,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DISPLAY_NAME_MAX, LINK_LABEL_MAX, collaboratorTermsText } from "@/lib/collaborator";
+import type { ReferralPost } from "@/lib/referral-post";
+import { ShareKit } from "./share-kit";
 import { createLinkAction, deleteLinkAction, joinProgramAction } from "@/server/collaborator/actions";
 
 export function JoinForm({ defaultName }: { defaultName: string }) {
@@ -114,17 +116,21 @@ export function LinkActions({
   url,
   label,
   canCopy = true,
+  posts,
 }: {
   id: string;
   url: string;
   label: string;
   /** false khi link không còn ghi nhận được: chỉ còn nút xoá */
   canCopy?: boolean;
+  /** Bài đăng mẫu; có thì hiện nút "QR và bài đăng" */
+  posts?: ReferralPost[];
 }) {
   const [open, setOpen] = React.useState(false);
   const { run } = useAction();
   return (
-    <div className="flex shrink-0 gap-2">
+    <div className="flex flex-wrap gap-2">
+      {canCopy && posts ? <ShareKit url={url} label={label} posts={posts} /> : null}
       {canCopy ? (
         <Button
           variant="outline"

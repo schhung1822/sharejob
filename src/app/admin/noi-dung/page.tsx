@@ -38,7 +38,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       />
       <nav aria-label="Loại nội dung" className="flex w-fit gap-1 rounded-4xl bg-muted p-1">
         {[
-          { id: "thong-bao", label: "Thông báo (ticker)" },
+          { id: "thong-bao", label: "Thông báo hệ thống" },
           { id: "huong-dan", label: "Hướng dẫn theo trang" },
         ].map((t) => (
           <Link

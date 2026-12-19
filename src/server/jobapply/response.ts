@@ -41,8 +41,12 @@ export async function loadResponseBadge(slug: string, now: Date = new Date()): P
   if (!cfg.responseBadgeEnabled) return null;
   const docs = await loadApplicationDocs();
   if (!docs.ok || !hiringDocsReady(docs)) return null;
-  const posting = await db.jobPosting.findUnique({ where: { slug }, select: { employerId: true } });
-  if (!posting) return null;
+  const posting = await db.jobPosting.findUnique({
+    where: { slug },
+    select: { employerId: true, employer: { select: { managed: true } } },
+  });
+  // Tin nhận thay: thao tác là của sharejob.vn, không được gắn số đo đó cho công ty
+  if (!posting || posting.employer?.managed) return null;
   const rows = await readRows({ employerId: posting.employerId }, now);
   return responseStats(rows, now, {
     graceHours: cfg.employerReminderHours || DEFAULT_GRACE_HOURS,

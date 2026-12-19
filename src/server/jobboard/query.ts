@@ -34,6 +34,8 @@ export function toSummary(job: Job): JobSummary {
     headcount: _h,
     address: _a,
     acceptApplications: _ac,
+    receivedByPlatform: _rp,
+    aiAssisted: _ai,
     ...summary
   } = job;
   return summary;

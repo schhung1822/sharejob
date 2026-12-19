@@ -16,7 +16,7 @@ export async function sendExpiryNotices(now: Date, days: number): Promise<number
     status: "PUBLISHED" as const,
     deadline: { gt: range.from, lte: range.to },
     expiryNoticeAt: null,
-    employer: { verifiedAt: { not: null }, owner: { status: "ACTIVE" as const } },
+    employer: { managed: false, verifiedAt: { not: null }, owner: { status: "ACTIVE" as const } },
   };
   const rows = await db.jobPosting.findMany({ where: due, select: { id: true }, take: 500 });
   let sent = 0;

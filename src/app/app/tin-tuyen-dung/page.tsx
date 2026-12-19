@@ -12,6 +12,8 @@ import {
 import { requireUser } from "@/server/auth/session";
 import { applicationCountsByPosting } from "@/server/jobapply/employer";
 import { listOwnPostings } from "@/server/jobposting/repo";
+import { loadRecruitingGate } from "@/server/recruiting/gate";
+import { serviceStatesByPosting } from "@/server/recruiting/requests";
 import { getSetting } from "@/server/settings";
 import { PostingRow } from "./posting-row";
 
@@ -24,10 +26,12 @@ export default async function MyPostingsPage({
 }) {
   const viewer = await requireUser();
   const filter = parsePostingFilter((await searchParams)["trang-thai"]);
-  const [postings, cfg, appCounts] = await Promise.all([
+  const [postings, cfg, appCounts, services, recruiting] = await Promise.all([
     listOwnPostings(viewer.id),
     getSetting("jobs"),
     applicationCountsByPosting(viewer.id),
+    serviceStatesByPosting(viewer.id),
+    loadRecruitingGate(),
   ]);
   const now = new Date();
   const counts = Object.fromEntries(POSTING_FILTERS.map((f) => [f, 0])) as Record<
@@ -120,6 +124,15 @@ export default async function MyPostingsPage({
                   now={now}
                   postingEnabled={cfg.postingEnabled}
                   extendWindowDays={cfg.extendWindowDays}
+                  service={
+                    services.get(p.id) ??
+                    (recruiting.requestOpen &&
+                    p.acceptApplications &&
+                    p.employer.verifiedAt &&
+                    postingFilterOf(p, now) === "live"
+                      ? "none"
+                      : null)
+                  }
                 />
               ))}
             </ul>

@@ -24,6 +24,8 @@ import { updateApplicationStatusAction } from "@/server/jobapply/employer-action
 /** Dữ liệu thuần của một hồ sơ trên hộp thư (đã định dạng ngày giờ ở máy chủ). */
 export type InboxRow = {
   id: string;
+  /** Mã hồ sơ, chỉ hiện ở hộp thư sharejob.vn nhận thay */
+  code?: string;
   status: ApplicationStatusKey;
   tone: Tone;
   /** Họ tên ghi trên CV; rỗng = chưa có (hồ sơ nộp trước khi hệ thống lưu tên) */
@@ -294,6 +296,7 @@ export function Inbox({
                     ) : null}
                   </span>
                   <span className="truncate text-sm text-muted-foreground">
+                    {r.code ? `Mã ${r.code} · ` : ""}
                     {withdrawn
                       ? `${r.postingTitle ? `${r.postingTitle} · ` : ""}Rút ${r.statusAt}`
                       : `${r.postingTitle ? `${r.postingTitle} · ` : ""}${r.cvTitle} · Nộp ${r.submittedAt}`}
@@ -337,6 +340,7 @@ export function Inbox({
         description={
           row ? (
             <span className="wrap-anywhere">
+              {row.code ? `Mã ${row.code} · ` : ""}
               {row.postingTitle ? `${row.postingTitle} · ` : ""}
               {row.cvTitle} · Nộp {row.submittedAt}
             </span>

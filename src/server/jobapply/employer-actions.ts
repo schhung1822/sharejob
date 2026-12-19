@@ -13,6 +13,7 @@ import {
 } from "@/lib/job-application";
 import { OFFER_STATUSES, parseOfferInput, parseOfferStored, sameOffer, serializeOffer, type Offer } from "@/lib/hiring";
 import { checkInterviewAt, checkInterviewPlace, parseInterviewLocal } from "@/lib/interview";
+import { can } from "@/server/auth/rbac";
 import { assertUser } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { needsReconsent } from "@/server/legal";
@@ -106,8 +107,11 @@ export async function updateApplicationStatusAction(input: unknown) {
     const viewer = await assertUser();
     const value = updateStatusInputSchema.parse(input);
     const app = await getApplicationForEmployer(value.id);
-    // Hồ sơ của tin người khác: báo "không tìm thấy" như hồ sơ không tồn tại
-    if (!app || app.posting.employer.ownerId !== viewer.id) throw new ActionError(NOT_FOUND);
+    // Hồ sơ của tin người khác: báo "không tìm thấy" như hồ sơ không tồn tại. Tin sharejob.vn nhận thay thì người xử lý
+    // là quản trị viên được phân quyền, không phải chủ tin (tài khoản hệ thống)
+    const managed = app?.posting.employer.managed ?? false;
+    const handles = can(viewer.admin?.role, "applications.handle");
+    if (!app || (managed ? !handles : app.posting.employer.ownerId !== viewer.id)) throw new ActionError(NOT_FOUND);
     if (app.posting.employer.verifiedAt === null) throw new ActionError(EMPLOYER_UNVERIFIED_MESSAGE);
     const cfg = await getSetting("jobs");
     if (!cfg.applicationViewEnabled) throw new ActionError(VIEW_DISABLED_MESSAGE);
@@ -121,10 +125,12 @@ export async function updateApplicationStatusAction(input: unknown) {
         employerVerified: true,
         viewEnabled: true,
         applicantActive: app.applicant.status === "ACTIVE",
+        platformManaged: managed,
+        viewerHandles: handles,
       },
     );
-    if (role !== "employer") throw new ActionError(NOT_FOUND);
-    if ((await needsReconsent(viewer.id)).length > 0) throw new ActionError(RECONSENT_MESSAGE);
+    if (role !== "employer" && role !== "platform") throw new ActionError(NOT_FOUND);
+    if (role === "employer" && (await needsReconsent(viewer.id)).length > 0) throw new ActionError(RECONSENT_MESSAGE);
 
     // Lịch phỏng vấn chỉ có ở trạng thái "Mời phỏng vấn"; đổi sang trạng thái khác thì xoá lịch
     const now = new Date();
@@ -182,6 +188,7 @@ export async function updateApplicationStatusAction(input: unknown) {
         value.status,
       );
     revalidatePath(`/app/tin-tuyen-dung/${app.posting.id}/ho-so`);
+    revalidatePath(`/admin/tin-tuyen-dung/${app.posting.id}/ho-so`);
     revalidatePath("/app/ung-tuyen");
     revalidatePath("/app/doanh-nghiep/ho-so");
     revalidatePath("/app/tin-tuyen-dung");

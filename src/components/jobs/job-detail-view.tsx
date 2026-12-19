@@ -23,6 +23,7 @@ import { ApplyButton } from "@/components/jobs/apply-button";
 import { CompanyAvatar, JobCard, SampleDataNotice } from "@/components/jobs/job-card";
 import { ReportJobDialog } from "@/components/jobs/report-job";
 import { SaveJobButton } from "@/components/jobs/saved-jobs";
+import { ShareButtons } from "@/components/share-buttons";
 import { RichBlocks } from "@/components/jobs/rich-blocks";
 import { formatDate, formatNumber, formatPercent, formatSalaryRange } from "@/lib/format";
 import { RESPONSE_WINDOW_DAYS, responseTimeLabel, type ResponseStats } from "@/lib/hiring";
@@ -142,6 +143,7 @@ export function JobDetailView({
   reportEmail = null,
   applyOnline = false,
   response = null,
+  shareUrl = null,
 }: {
   job: Job;
   related: JobSummary[];
@@ -152,6 +154,8 @@ export function JobDetailView({
   reportEmail?: string | null;
   /** Tin nhận hồ sơ qua sharejob.vn (cách ứng tuyển duy nhất; tin minh hoạ, tin nhập sẵn và tin cũ chưa cập nhật thì không). */
   applyOnline?: boolean;
+  /** Địa chỉ đầy đủ của tin để chia sẻ; null = không hiện nút (tin minh hoạ). */
+  shareUrl?: string | null;
 }) {
   const expired = new Date(job.deadline).getTime() < Date.now();
   const applyHref = applyOnline && !expired && !sample ? resumeHref(`/app/ung-tuyen/${job.slug}`) : null;
@@ -195,207 +199,239 @@ export function JobDetailView({
 
       {sample ? <SampleDataNotice /> : null}
 
-      <header className="flex flex-col gap-5 rounded-3xl border bg-card p-5 md:p-7">
-        <div className="flex gap-4">
-          <CompanyAvatar
-            name={job.company.name}
-            logo={job.company.logo}
-            mark={job.company.mark}
-            size={72}
-            className="hidden sm:flex"
-          />
-          <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex flex-wrap gap-1.5">
-              {job.featured ? (
-                <Badge className="bg-brand-blue/10 text-brand-blue-foreground">
-                  <Icon icon={StarIcon} /> Nổi bật
-                </Badge>
-              ) : null}
-              {job.urgent ? (
-                <Badge className="bg-warning/20 text-warning-foreground">
-                  <Icon icon={FireIcon} /> Tuyển gấp
-                </Badge>
-              ) : null}
-              <Badge variant="secondary">{JOB_TYPE_LABELS[job.type]}</Badge>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-balance break-words md:text-[28px]">
-              {job.title}
-            </h1>
-            <p className="text-[15px] text-muted-foreground">
-              <Link
-                href={jobsHref({ company: job.company.slug })}
-                prefetch={false}
-                className="font-medium text-foreground hover:text-primary"
-              >
-                {job.company.name}
-              </Link>{" "}
-              · Đăng ngày {formatDate(job.postedAt)}
-            </p>
+      {/* Màn rộng: cột nút chia sẻ đứng bên trái và trượt theo khi đọc; màn hẹp: hàng ngang ở đầu tin */}
+      <div className={shareUrl ? "xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:gap-4" : undefined}>
+        {shareUrl ? (
+          <div className="sticky top-24 hidden self-start xl:block">
+            <ShareButtons url={shareUrl} title={job.title} vertical />
           </div>
-        </div>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KeyFact
-            icon={Money03Icon}
-            label="Mức lương"
-            value={formatSalaryRange(job.salaryMin, job.salaryMax)}
-            note={salaryNote}
-          />
-          <KeyFact icon={Location01Icon} label="Nơi làm việc" value={jobLocationLabel(job.provinces)} />
-          <KeyFact icon={Briefcase01Icon} label="Kinh nghiệm" value={experienceLabel(job.experienceYears)} />
-          <KeyFact
-            icon={Calendar03Icon}
-            label="Hạn nộp hồ sơ"
-            value={expired ? "Đã hết hạn" : formatDate(job.deadline)}
-          />
-        </dl>
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          {applyHref ? (
-            <Button asChild variant="brand" size="lg" className="h-11 px-6 text-base">
-              <a id="nut-ung-tuyen" href={applyHref}>
-                <Icon icon={SentIcon} /> Ứng tuyển qua sharejob.vn
-              </a>
-            </Button>
-          ) : sample ? (
-            <ApplyButton className="h-11 px-6 text-base" />
-          ) : (
-            <p
-              role="note"
-              className="flex items-start gap-2 rounded-2xl border border-dashed bg-card/60 px-4 py-3 text-sm text-muted-foreground"
-            >
-              <Icon icon={InformationCircleIcon} size={18} className="mt-0.5 shrink-0" />
-              <span>
-                {expired
-                  ? "Tin đã hết hạn nộp hồ sơ."
-                  : "Tin này chưa nhận hồ sơ trên sharejob.vn. Bạn xem thêm các việc khác nhé."}
-              </span>
-            </p>
-          )}
-          <Button asChild variant="outline" size="lg" className="h-11 px-5 text-base">
-            <a href={resumeHref(`/app/tao-cv?viec=${job.slug}`)}>
-              <Icon icon={SparklesIcon} /> Tạo CV theo việc này
-            </a>
-          </Button>
-          <SaveJobButton jobId={job.id} slug={job.slug} title={job.title} variant="full" />
-        </div>
-      </header>
-
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="reveal-grid flex min-w-0 flex-col gap-5">
-          {job.description.length ? (
-            <Panel title="Mô tả công việc">
-              <RichBlocks blocks={job.description} />
-            </Panel>
-          ) : null}
-          {job.requirements.length || job.skills.length ? (
-            <Panel title="Yêu cầu ứng viên">
-              <div className="flex flex-col gap-4">
-                {job.requirements.length ? <RichBlocks blocks={job.requirements} /> : null}
-                {job.skills.length ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {job.skills.map((s) => (
-                      <Badge key={s} variant="secondary" className="h-6 px-2.5">
-                        {s}
-                      </Badge>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            </Panel>
-          ) : null}
-          {job.benefits.length ? (
-            <Panel title="Quyền lợi">
-              <RichBlocks blocks={job.benefits} />
-            </Panel>
-          ) : null}
-          {sample ? null : <HowToApply job={job} reportEmail={reportEmail} applyHref={applyHref} response={response} />}
-          <Panel title="Nơi làm việc và thời gian">
-            <ul className="flex flex-col gap-3 text-[15px]">
-              <li className="flex gap-2.5">
-                <Icon icon={Location01Icon} size={18} className="mt-1 text-muted-foreground" />
-                <span>
-                  <span className="sr-only">Nơi làm việc: </span>
-                  {[job.address, job.provinces.map((p) => p.name).join(", ")].filter(Boolean).join(" · ")}
-                </span>
-              </li>
-              {job.workingTime ? (
-                <li className="flex gap-2.5">
-                  <Icon icon={Clock01Icon} size={18} className="mt-1 text-muted-foreground" />
-                  <span>
-                    <span className="sr-only">Thời gian làm việc: </span>
-                    {job.workingTime}
-                  </span>
-                </li>
-              ) : null}
-            </ul>
-          </Panel>
-        </div>
-
-        <aside className="reveal-grid flex flex-col gap-5 lg:sticky lg:top-24">
-          <Panel title="Thông tin chung">
-            <dl className="flex flex-col gap-3 text-sm">
-              {info.map(([label, value]) => (
-                <div key={label} className="flex items-baseline justify-between gap-4">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="text-right font-medium">{value}</dd>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-5">
+          <header className="flex flex-col gap-5 rounded-3xl border bg-card p-5 md:p-7">
+            <div className="flex gap-4">
+              <CompanyAvatar
+                name={job.company.name}
+                logo={job.company.logo}
+                mark={job.company.mark}
+                size={72}
+                className="hidden sm:flex"
+              />
+              <div className="flex min-w-0 flex-col gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {job.featured ? (
+                    <Badge className="bg-brand-blue/10 text-brand-blue-foreground">
+                      <Icon icon={StarIcon} /> Nổi bật
+                    </Badge>
+                  ) : null}
+                  {job.urgent ? (
+                    <Badge className="bg-warning/20 text-warning-foreground">
+                      <Icon icon={FireIcon} /> Tuyển gấp
+                    </Badge>
+                  ) : null}
+                  <Badge variant="secondary">{JOB_TYPE_LABELS[job.type]}</Badge>
                 </div>
-              ))}
+                <h1 className="text-2xl font-semibold tracking-tight text-balance break-words md:text-[28px]">
+                  {job.title}
+                </h1>
+                <p className="text-[15px] text-muted-foreground">
+                  <Link
+                    href={jobsHref({ company: job.company.slug })}
+                    prefetch={false}
+                    className="font-medium text-foreground hover:text-primary"
+                  >
+                    {job.company.name}
+                  </Link>{" "}
+                  · Đăng ngày {formatDate(job.postedAt)}
+                </p>
+              </div>
+            </div>
+            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <KeyFact
+                icon={Money03Icon}
+                label="Mức lương"
+                value={formatSalaryRange(job.salaryMin, job.salaryMax)}
+                note={salaryNote}
+              />
+              <KeyFact icon={Location01Icon} label="Nơi làm việc" value={jobLocationLabel(job.provinces)} />
+              <KeyFact icon={Briefcase01Icon} label="Kinh nghiệm" value={experienceLabel(job.experienceYears)} />
+              <KeyFact
+                icon={Calendar03Icon}
+                label="Hạn nộp hồ sơ"
+                value={expired ? "Đã hết hạn" : formatDate(job.deadline)}
+              />
             </dl>
-          </Panel>
-          {sample || !reportEmail ? null : (
-            <Panel title="Tin này có vấn đề?" description="Thu phí, thông tin sai lệch, giả mạo hay dấu hiệu lừa đảo.">
-              <ReportJobDialog slug={job.slug} title={job.title} email={reportEmail} />
-            </Panel>
-          )}
-          <Panel title="Về công ty">
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center gap-3">
-                <CompanyAvatar name={job.company.name} logo={job.company.logo} mark={job.company.mark} size={52} />
-                <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold">{job.company.name}</p>
-                  <p className="truncate text-sm text-muted-foreground">{job.company.fieldName}</p>
-                </div>
+            {job.receivedByPlatform ? (
+              <p role="note" className="rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+                sharejob.vn đăng tin này theo đề nghị của {job.company.name} và nhận hồ sơ thay. Hồ sơ của bạn được
+                sharejob.vn xem rồi gửi cho {job.company.name}.
+              </p>
+            ) : null}
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              {applyHref ? (
+                <Button asChild variant="brand" size="lg" className="h-11 px-6 text-base">
+                  <a id="nut-ung-tuyen" href={applyHref}>
+                    <Icon icon={SentIcon} /> Ứng tuyển qua sharejob.vn
+                  </a>
+                </Button>
+              ) : sample ? (
+                <ApplyButton className="h-11 px-6 text-base" />
+              ) : (
+                <p
+                  role="note"
+                  className="flex items-start gap-2 rounded-2xl border border-dashed bg-card/60 px-4 py-3 text-sm text-muted-foreground"
+                >
+                  <Icon icon={InformationCircleIcon} size={18} className="mt-0.5 shrink-0" />
+                  <span>
+                    {expired
+                      ? "Tin đã hết hạn nộp hồ sơ."
+                      : "Tin này chưa nhận hồ sơ trên sharejob.vn. Bạn xem thêm các việc khác nhé."}
+                  </span>
+                </p>
+              )}
+              <Button asChild variant="outline" size="lg" className="h-11 px-5 text-base">
+                <a href={resumeHref(`/app/tao-cv?viec=${job.slug}`)}>
+                  <Icon icon={SparklesIcon} /> Tạo CV theo việc này
+                </a>
+              </Button>
+              <SaveJobButton jobId={job.id} slug={job.slug} title={job.title} variant="full" />
+            </div>
+            {shareUrl ? (
+              <div className="flex items-center gap-3 xl:hidden">
+                <span className="text-sm text-muted-foreground">Chia sẻ</span>
+                <ShareButtons url={shareUrl} title={job.title} />
               </div>
-              {job.company.about ? <p className="text-sm text-muted-foreground">{job.company.about}</p> : null}
-              {job.company.size ? (
-                <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <Icon icon={UserMultipleIcon} size={15} /> {job.company.size}
+            ) : null}
+          </header>
+
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="reveal-grid flex min-w-0 flex-col gap-5">
+              {job.description.length ? (
+                <Panel title="Mô tả công việc">
+                  <RichBlocks blocks={job.description} />
+                </Panel>
+              ) : null}
+              {job.requirements.length || job.skills.length ? (
+                <Panel title="Yêu cầu ứng viên">
+                  <div className="flex flex-col gap-4">
+                    {job.requirements.length ? <RichBlocks blocks={job.requirements} /> : null}
+                    {job.skills.length ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {job.skills.map((s) => (
+                          <Badge key={s} variant="secondary" className="h-6 px-2.5">
+                            {s}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </Panel>
+              ) : null}
+              {job.benefits.length ? (
+                <Panel title="Quyền lợi">
+                  <RichBlocks blocks={job.benefits} />
+                </Panel>
+              ) : null}
+              {job.aiAssisted ? (
+                <p className="-mt-2 text-xs text-muted-foreground">
+                  Nội dung được hỗ trợ bởi AI · người đăng tin đã đọc lại và chịu trách nhiệm về nội dung.
                 </p>
               ) : null}
-              {job.company.website ? (
-                <a
-                  href={job.company.website}
-                  target="_blank"
-                  rel="noopener noreferrer nofollow ugc"
-                  className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground hover:text-primary"
-                >
-                  <Icon icon={Globe02Icon} size={15} className="shrink-0" />
-                  <span className="truncate">{job.company.website.replace(/^https?:\/\/(www\.)?/i, "")}</span>
-                </a>
-              ) : null}
-              <Link
-                href={jobsHref({ company: job.company.slug })}
-                prefetch={false}
-                className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
-              >
-                Xem việc khác của công ty <Icon icon={ArrowRight01Icon} />
-              </Link>
+              {sample ? null : (
+                <HowToApply job={job} reportEmail={reportEmail} applyHref={applyHref} response={response} />
+              )}
+              <Panel title="Nơi làm việc và thời gian">
+                <ul className="flex flex-col gap-3 text-[15px]">
+                  <li className="flex gap-2.5">
+                    <Icon icon={Location01Icon} size={18} className="mt-1 text-muted-foreground" />
+                    <span>
+                      <span className="sr-only">Nơi làm việc: </span>
+                      {[job.address, job.provinces.map((p) => p.name).join(", ")].filter(Boolean).join(" · ")}
+                    </span>
+                  </li>
+                  {job.workingTime ? (
+                    <li className="flex gap-2.5">
+                      <Icon icon={Clock01Icon} size={18} className="mt-1 text-muted-foreground" />
+                      <span>
+                        <span className="sr-only">Thời gian làm việc: </span>
+                        {job.workingTime}
+                      </span>
+                    </li>
+                  ) : null}
+                </ul>
+              </Panel>
             </div>
-          </Panel>
-        </aside>
-      </div>
 
-      {related.length ? (
-        <section aria-labelledby="viec-tuong-tu" className="flex flex-col gap-4 pt-4">
-          <h2 id="viec-tuong-tu" className="reveal px-1 text-xl font-semibold tracking-tight">
-            Việc làm tương tự
-          </h2>
-          <div className="reveal-grid grid gap-3 md:grid-cols-2">
-            {related.map((j) => (
-              <JobCard key={j.id} job={j} />
-            ))}
+            <aside className="reveal-grid flex flex-col gap-5 lg:sticky lg:top-24">
+              <Panel title="Thông tin chung">
+                <dl className="flex flex-col gap-3 text-sm">
+                  {info.map(([label, value]) => (
+                    <div key={label} className="flex items-baseline justify-between gap-4">
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="text-right font-medium">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Panel>
+              {sample || !reportEmail ? null : (
+                <Panel
+                  title="Tin này có vấn đề?"
+                  description="Thu phí, thông tin sai lệch, giả mạo hay dấu hiệu lừa đảo."
+                >
+                  <ReportJobDialog slug={job.slug} title={job.title} email={reportEmail} />
+                </Panel>
+              )}
+              <Panel title="Về công ty">
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center gap-3">
+                    <CompanyAvatar name={job.company.name} logo={job.company.logo} mark={job.company.mark} size={52} />
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-semibold">{job.company.name}</p>
+                      <p className="truncate text-sm text-muted-foreground">{job.company.fieldName}</p>
+                    </div>
+                  </div>
+                  {job.company.about ? <p className="text-sm text-muted-foreground">{job.company.about}</p> : null}
+                  {job.company.size ? (
+                    <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                      <Icon icon={UserMultipleIcon} size={15} /> {job.company.size}
+                    </p>
+                  ) : null}
+                  {job.company.website ? (
+                    <a
+                      href={job.company.website}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow ugc"
+                      className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground hover:text-primary"
+                    >
+                      <Icon icon={Globe02Icon} size={15} className="shrink-0" />
+                      <span className="truncate">{job.company.website.replace(/^https?:\/\/(www\.)?/i, "")}</span>
+                    </a>
+                  ) : null}
+                  <Link
+                    href={jobsHref({ company: job.company.slug })}
+                    prefetch={false}
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                  >
+                    Xem việc khác của công ty <Icon icon={ArrowRight01Icon} />
+                  </Link>
+                </div>
+              </Panel>
+            </aside>
           </div>
-        </section>
-      ) : null}
+
+          {related.length ? (
+            <section aria-labelledby="viec-tuong-tu" className="flex flex-col gap-4 pt-4">
+              <h2 id="viec-tuong-tu" className="reveal px-1 text-xl font-semibold tracking-tight">
+                Việc làm tương tự
+              </h2>
+              <div className="reveal-grid grid gap-3 md:grid-cols-2">
+                {related.map((j) => (
+                  <JobCard key={j.id} job={j} />
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </div>
 
       {/* Màn hẹp: nút ứng tuyển luôn trong tầm tay khi đọc tin (màn rộng đã có ở đầu trang) */}
       {applyHref ? (

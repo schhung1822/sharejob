@@ -5,7 +5,8 @@ import { ArrowLeft01Icon, ArrowRight01Icon, SparklesIcon } from "@hugeicons/core
 import { Icon } from "@/components/icon";
 import { NavLink } from "@/components/nav-link";
 import { ArticleBody } from "@/components/article/article-body";
-import { ArticleToc, MobileToc, ReadingProgress, ShareButtons } from "@/components/handbook/article-client";
+import { ArticleToc, MobileToc, ReadingProgress } from "@/components/handbook/article-client";
+import { ShareButtons } from "@/components/share-buttons";
 import { ArticleCard, ArticleCover, ArticleMeta } from "@/components/handbook/parts";
 import { extractToc, handbookHref, toHandbookSummary, type HandbookSummary } from "@/lib/handbook";
 import { getHandbookArticle, getHandbookNeighbours } from "@/server/handbook";

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Agreement01Icon, Briefcase01Icon, Money03Icon, UserMultipleIcon } from "@hugeicons/core-free-icons";
 import { EmptyState, PageHeader } from "@/components/page";
 import {
-  AGREED_BY_LABELS,
   PAYOUT_STATE_LABELS,
   REFERRAL_MIN_COOKIE_VERSION,
   REFERRAL_MIN_DOC_VERSION,
@@ -11,6 +10,7 @@ import {
   type Tier,
 } from "@/lib/collaborator";
 import { formatCurrency, formatNumber, toDateInputValue } from "@/lib/format";
+import { agreedByLabel } from "@/lib/recruiting";
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import {
@@ -20,6 +20,7 @@ import {
   adminReferralPostings,
 } from "@/server/collaborator/admin-data";
 import { loadCollaboratorGate } from "@/server/collaborator/gate";
+import { adminServiceRequests, countPendingRequests } from "@/server/recruiting/requests";
 import { ToneBadge, type Tone } from "../_components/ui";
 import {
   CloseReferralButton,
@@ -30,12 +31,14 @@ import {
   PayButton,
   ReviewButtons,
 } from "./controls";
+import { ApproveRequestButton, RejectRequestButton } from "./request-controls";
 
 export const metadata = { title: "Cộng tác viên" };
 export const dynamic = "force-dynamic";
 
 const TABS = [
   { id: "ctv", label: "Cộng tác viên" },
+  { id: "yeu-cau", label: "Yêu cầu tuyển hộ" },
   { id: "tin", label: "Tin tuyển hộ" },
   { id: "chot", label: "Chờ chốt đi làm" },
   { id: "hoa-hong", label: "Hoa hồng" },
@@ -67,7 +70,7 @@ export default async function AdminCollaboratorsPage({
   const canManage = can(admin.admin.role, "referrals.manage");
   const canPay = can(admin.admin.role, "referrals.payout");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
-  const gate = await loadCollaboratorGate();
+  const [gate, waiting] = await Promise.all([loadCollaboratorGate(), countPendingRequests()]);
 
   return (
     <>
@@ -92,10 +95,12 @@ export default async function AdminCollaboratorsPage({
             className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${tab === t.id ? "bg-foreground text-background" : "border bg-card"}`}
           >
             {t.label}
+            {t.id === "yeu-cau" && waiting > 0 ? ` · ${formatNumber(waiting)}` : ""}
           </Link>
         ))}
       </nav>
       {tab === "ctv" ? <Collaborators canManage={canManage} seesPii={seesPii} /> : null}
+      {tab === "yeu-cau" ? <ServiceRequests canManage={canManage} /> : null}
       {tab === "tin" ? <Postings canManage={canManage} /> : null}
       {tab === "chot" ? <Pending canManage={canManage} seesPii={seesPii} /> : null}
       {tab === "hoa-hong" ? <Commissions canManage={canManage} canPay={canPay} seesPii={seesPii} /> : null}
@@ -144,6 +149,61 @@ async function Collaborators({ canManage, seesPii }: { canManage: boolean; seesP
   );
 }
 
+async function ServiceRequests({ canManage }: { canManage: boolean }) {
+  const rows = await adminServiceRequests();
+  if (!rows.length)
+    return (
+      <Empty
+        icon={Agreement01Icon}
+        title="Không có đề nghị nào đang chờ"
+        description="Khi doanh nghiệp bấm Đăng ký tuyển hộ ở tin của họ, đề nghị hiện ở đây."
+      />
+    );
+  return (
+    <ul className={LIST}>
+      {rows.map((r) => (
+        <li key={r.postingId} className={ROW}>
+          <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+            <Link
+              prefetch={false}
+              href={`/viec-lam/${r.slug}`}
+              className="font-semibold break-words underline-offset-4 hover:underline"
+            >
+              {r.title}
+            </Link>
+            <p className="text-sm text-muted-foreground wrap-anywhere">{r.company}</p>
+            <p className="text-xs text-muted-foreground">
+              {r.planName} · {r.agreedFeeVnd > 0 ? `Đã đồng ý ${formatCurrency(r.agreedFeeVnd)}` : "Chưa có mức phí"}
+              {r.quotedFeeVnd ? ` · Đã báo lại ${formatCurrency(r.quotedFeeVnd)}` : ""} · Gửi {r.requestedAt}
+            </p>
+          </div>
+          {r.status === "CONFIRM" ? (
+            <ToneBadge>Chờ doanh nghiệp đồng ý</ToneBadge>
+          ) : (
+            <ToneBadge tone="warning">Chờ duyệt</ToneBadge>
+          )}
+          {r.ready ? null : <ToneBadge tone="danger">Tin chưa đủ điều kiện</ToneBadge>}
+          {canManage ? (
+            <div className="flex flex-wrap gap-2">
+              {r.ready ? (
+                <ApproveRequestButton
+                  postingId={r.postingId}
+                  title={r.title}
+                  feeMillion={r.feeMillion}
+                  agreedMillion={r.agreedFeeVnd / 1_000_000}
+                  company={r.company}
+                  quotedMillion={r.quotedFeeVnd ? r.quotedFeeVnd / 1_000_000 : null}
+                />
+              ) : null}
+              <RejectRequestButton postingId={r.postingId} title={`${r.title} · ${r.company}`} />
+            </div>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 async function Postings({ canManage }: { canManage: boolean }) {
   const rows = await adminReferralPostings();
   if (!rows.length)
@@ -169,9 +229,8 @@ async function Postings({ canManage }: { canManage: boolean }) {
             <p className="text-sm text-muted-foreground wrap-anywhere">{r.company}</p>
             {r.open ? (
               <p className="text-xs text-muted-foreground">
-                {r.open.planLabel} · Phí {formatCurrency(r.open.feeVnd)} · Đồng ý qua{" "}
-                {AGREED_BY_LABELS[r.open.agreedBy as keyof typeof AGREED_BY_LABELS] ?? r.open.agreedBy} · Mở{" "}
-                {r.open.openedAt}
+                {r.open.planLabel} · Phí {formatCurrency(r.open.feeVnd)} · Đồng ý qua {agreedByLabel(r.open.agreedBy)} ·
+                Mở {r.open.openedAt}
               </p>
             ) : null}
           </div>

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
   APPLICATION_DOCS_OUTDATED_MESSAGE,
-  APPLICATION_STATUS_LABELS,
+  applicantStatusLabel,
   APPLICATION_STATUS_TONES,
   canApply,
 } from "@/lib/job-application";
@@ -19,6 +19,7 @@ import { hiringDocsReady } from "@/lib/hiring";
 import { getApplyTarget, getOwnApplicationFor, listReadyCvs } from "@/server/jobapply/repo";
 import { getSetting } from "@/server/settings";
 import { resolveReferrer } from "@/server/collaborator/referral";
+import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { ApplyForm } from "./apply-form";
 
 export const metadata = { title: "Ứng tuyển" };
@@ -88,7 +89,7 @@ export default async function ApplyPage({
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-3">
               <ToneBadge tone={APPLICATION_STATUS_TONES[existing.status]}>
-                {APPLICATION_STATUS_LABELS[existing.status]}
+                {applicantStatusLabel(existing.status, Boolean(target.managed))}
               </ToneBadge>
               <span className="min-w-0 text-sm text-muted-foreground wrap-anywhere">
                 Nộp {formatDateTime(existing.createdAt)} · {existing.fromUpload ? "Tệp" : "CV"} &quot;{existing.cvTitle}
@@ -132,6 +133,21 @@ export default async function ApplyPage({
     );
   }
 
+  // Tin sharejob.vn nhận thay còn cần công tắc và văn bản của tuyển hộ (máy chủ cũng chặn khi nộp)
+  if (target.managed && !(await loadRecruitingGate()).onBehalfOpen) {
+    return (
+      <>
+        {header}
+        <section className="max-w-3xl rounded-2xl border bg-card">
+          <EmptyState
+            icon={InformationCircleIcon}
+            title="Chưa nộp hồ sơ được"
+            description="Tin này đang tạm ngừng nhận hồ sơ. Bạn quay lại sau nhé."
+          />
+        </section>
+      </>
+    );
+  }
   const uploadEnabled = cfg.cvUploadEnabled && uploadDocsReady(docs);
   if (cvs.length === 0 && !uploadEnabled) {
     return (
@@ -176,6 +192,7 @@ export default async function ApplyPage({
         }
         initialCvId={cvs.find((c) => c.id === wanted)?.id}
         referrerName={referrer?.name}
+        viaPlatform={target.managed}
       />
     </>
   );

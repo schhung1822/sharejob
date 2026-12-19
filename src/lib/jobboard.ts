@@ -137,12 +137,24 @@ export type Job = {
    * Tin minh hoạ, tin nhập sẵn và tin đăng trước đó luôn false - các tin này hiện ghi chưa nhận hồ sơ.
    */
   acceptApplications: boolean;
+  /** sharejob.vn nhận hồ sơ thay doanh nghiệp chưa có tài khoản (phải nói rõ trên trang tin) */
+  receivedByPlatform?: boolean;
+  /** Người đăng đã dùng AI để viết nháp nội dung tin: trang tin phải ghi nhãn (Luật AI 134/2025). */
+  aiAssisted?: boolean;
 };
 
 /** Bản rút gọn cho thẻ việc làm - không mang nội dung mô tả. */
 export type JobSummary = Omit<
   Job,
-  "description" | "requirements" | "benefits" | "workingTime" | "headcount" | "address" | "acceptApplications"
+  | "description"
+  | "requirements"
+  | "benefits"
+  | "workingTime"
+  | "headcount"
+  | "address"
+  | "acceptApplications"
+  | "receivedByPlatform"
+  | "aiAssisted"
 >;
 
 /** Một dòng trong bảng "nhu cầu tuyển dụng": ngành hoặc tỉnh/thành kèm số việc đang tuyển. */

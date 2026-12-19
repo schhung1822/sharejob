@@ -7,6 +7,7 @@ import { VN_PHONE } from "@/server/profile/schema";
 import { isDayKey, vnDayEnd, vnDayStart } from "@/lib/format";
 import { SENIORITIES } from "@/server/knowledge/schema";
 import { getSetting } from "@/server/settings";
+import { notPlatformUser } from "@/server/recruiting/platform";
 import { ACCOUNT_ROLES } from "@/lib/account-role";
 import { jobSeekingCutoff } from "./interest";
 
@@ -99,7 +100,10 @@ export function hasInterestFilter(f: CandidateFilter): boolean {
 
 export async function buildCandidateWhere(input: CandidateFilter): Promise<Prisma.UserWhereInput> {
   const f = candidateFilterSchema.parse(input);
-  const and: Prisma.UserWhereInput[] = [{ status: { in: f.status?.length ? f.status : ["ACTIVE", "LOCKED"] } }];
+  const and: Prisma.UserWhereInput[] = [
+    { status: { in: f.status?.length ? f.status : ["ACTIVE", "LOCKED"] } },
+    notPlatformUser(),
+  ];
 
   if (f.q) {
     const q = f.q.trim();

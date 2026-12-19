@@ -106,7 +106,14 @@ export function employerCommitmentText(): string {
 }
 
 /** Người liên hệ - lưu mã hoá nguyên khối ở `Employer.contactEnc`. */
-export type EmployerContact = { name: string; title: string; email: string; phone: string };
+export type EmployerContact = {
+  name: string;
+  title: string;
+  email: string;
+  phone: string;
+  /** Bằng chứng người liên hệ đã đồng ý (chỉ doanh nghiệp được đăng tin hộ) */
+  consent?: { ref: string; at?: string; by?: string };
+};
 
 // ---- Kiểm tra dữ liệu hồ sơ ------------------------------------------------------------------------------------------
 

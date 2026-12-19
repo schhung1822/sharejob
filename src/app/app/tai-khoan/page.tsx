@@ -64,6 +64,8 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   COLLABORATOR_ID: "Lưu họ tên và số CCCD của cộng tác viên",
   COLLABORATOR_PROGRAM: "Tham gia chương trình cộng tác viên",
   REFERRAL_SHARE: "Cho người giới thiệu theo dõi trạng thái hồ sơ",
+  REFERRAL_SERVICE: "Đề nghị sharejob.vn tuyển hộ và đồng ý mức phí",
+  SERVICE_ORDER: "Đặt đơn tuyển dụng khu công nghiệp",
 };
 
 function StatusBadge({ status }: { status: CvStatus }) {

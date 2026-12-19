@@ -30,6 +30,8 @@ const h = vi.hoisted(() => {
       updateMany: vi.fn(async (_arg: { data: Record<string, unknown> }) => ({ count: 1 })),
     },
     setting: { findUnique: vi.fn(async () => null) },
+    jobPosting: { findUnique: vi.fn(async (): Promise<unknown> => null) },
+    referralJob: { upsert: vi.fn(async () => ({})) },
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(h.db)),
   };
   return { state, db, recordConsent: vi.fn(async () => undefined), audit: vi.fn(async () => undefined) };
@@ -80,7 +82,12 @@ vi.mock("@/server/auth/session", async () => {
 });
 
 import { joinProgramAction } from "@/server/collaborator/actions";
-import { confirmPlacementAction, markPaidAction, reviewCollaboratorAction } from "@/server/collaborator/admin";
+import {
+  confirmPlacementAction,
+  markPaidAction,
+  openReferralJobAction,
+  reviewCollaboratorAction,
+} from "@/server/collaborator/admin";
 import {
   attachReferral,
   parseReferralCookie,
@@ -288,6 +295,42 @@ describe("thao tác quản trị", () => {
     h.state.milestone = milestone(new Date("2026-10-02"));
     expect((await markPaidAction({ milestoneId: MILESTONE, code: "123456" })).ok).toBe(true);
     expect(h.db.placementMilestone.updateMany.mock.calls[0]![0].data).toMatchObject({ taxVnd: 1_350_000 });
+  });
+
+  it("tin đang có đề nghị tuyển hộ thì không mở tay được (tránh đè mức doanh nghiệp đang xem)", async () => {
+    const target = { postingId: "cposting000001", plan: "pro", feeMillion: 20, agreedBy: "EMAIL" };
+    for (const status of ["PENDING", "CONFIRM"]) {
+      h.db.jobPosting.findUnique.mockResolvedValueOnce({
+        status: "PUBLISHED",
+        acceptApplications: true,
+        employer: { verifiedAt: new Date() },
+        referralRequest: { status },
+      });
+      expect(await openReferralJobAction(target)).toMatchObject({ ok: false, error: expect.stringContaining("đề nghị") });
+    }
+    expect(h.db.referralJob.upsert).not.toHaveBeenCalled();
+  });
+
+  it("phí chốt khác mức doanh nghiệp đã thoả thuận thì không chốt", async () => {
+    h.state.referral = {
+      collaboratorId: CTV,
+      revokedAt: null,
+      consentAt: new Date("2026-10-01"),
+      placement: null,
+      application: {
+        status: "HIRED",
+        postingTitle: "T",
+        companyName: "C",
+        posting: { referralJob: { plan: "pro", feeVnd: 30_000_000 } },
+      },
+    };
+    const r = await confirmPlacementAction({
+      referralId: "referral0000000000001",
+      feeMillion: 60,
+      startDate: "2026-10-05",
+    });
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("thoả thuận") });
+    expect(h.db.placement.create).not.toHaveBeenCalled();
   });
 
   it("doanh nghiệp chưa đánh dấu nhận việc thì không chốt được", async () => {

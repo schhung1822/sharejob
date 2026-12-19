@@ -79,7 +79,7 @@ export async function Market({ userId }: { userId: string }) {
                         </span>
                         <span className="font-mono text-xs break-all text-muted-foreground select-all">{l.url}</span>
                       </span>
-                      <LinkActions id={l.id} url={l.url} label={l.label} />
+                      <LinkActions id={l.id} url={l.url} label={l.label} posts={l.posts} />
                     </li>
                   ))}
                 </ul>

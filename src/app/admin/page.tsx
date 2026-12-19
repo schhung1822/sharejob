@@ -17,6 +17,7 @@ import {
 import { OPEN_DSR } from "@/server/privacy/dsr";
 import { getSetting } from "@/server/settings";
 import { jobSeekingCutoff } from "@/server/candidates/interest";
+import { notPlatformUser } from "@/server/recruiting/platform";
 import { TrendChart } from "./_components/trend-chart";
 import { ToneBadge } from "./_components/ui";
 
@@ -59,7 +60,7 @@ export default async function AdminDashboard() {
   const d30 = startOfVnDay(addDays(now, -29));
   const today = startOfVnDay(now);
   const in3 = addDays(now, 3);
-  const active = { status: { in: ["ACTIVE" as const, "LOCKED" as const] } };
+  const active = { status: { in: ["ACTIVE" as const, "LOCKED" as const] }, ...notPlatformUser() };
 
   const [
     total,

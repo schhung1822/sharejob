@@ -133,7 +133,25 @@ export async function GET() {
     // Tin tuyển dụng do bạn đăng
     db.employer.findMany({
       where: { ownerId: viewer.id },
-      include: { postings: { orderBy: { createdAt: "desc" } } },
+      include: {
+        postings: {
+          orderBy: { createdAt: "desc" },
+          include: {
+            referralJob: { select: { plan: true, feeVnd: true, agreedBy: true, openedAt: true, closedAt: true } },
+            referralRequest: {
+              select: {
+                status: true,
+                plan: true,
+                agreedFeeVnd: true,
+                quotedFeeVnd: true,
+                note: true,
+                requestedAt: true,
+                decidedAt: true,
+              },
+            },
+          },
+        },
+      },
     }),
     // Hồ sơ ứng tuyển bạn đã nộp qua sharejob.vn (không kèm nội dung PDF - bạn xem lại ở mục Việc đã ứng tuyển)
     db.jobApplication.findMany({
@@ -364,11 +382,12 @@ export async function GET() {
       };
     }),
     jobPostings: employers.flatMap((e) =>
-      e.postings.map(({ applyEmailEnc, employerId: _e, reviewedById: _r, ...p }) => ({
+      e.postings.map(({ applyEmailEnc, employerId: _e, reviewedById: _r, createdByAdminId, ...p }) => ({
         company: e.name,
         companyTaxCode: e.taxCode,
         companyLegalName: e.legalName,
         companyVerifiedAt: e.verifiedAt,
+        postedByAdminOnYourRequest: createdByAdminId !== null,
         ...p,
         applyEmail: decryptOptional(applyEmailEnc),
       })),

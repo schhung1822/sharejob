@@ -5,6 +5,7 @@ import { formatSalaryRange } from "@/lib/format";
 import { jobLocationLabel } from "@/lib/jobboard";
 import { jobPostingHasValidLocation, jobPostingJsonLd, jsonForScript } from "@/lib/job-export";
 import { loadApplicationDocs } from "@/server/jobapply/docs";
+import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { appBaseUrl } from "@/server/mcp/url";
 import { getJobBySlug, getRelatedJobs, jobsAreSample } from "@/server/jobboard";
 import { loadResponseBadge } from "@/server/jobapply/response";
@@ -33,7 +34,10 @@ export default async function JobDetailPage({ params }: { params: Params }) {
   if (!job) notFound();
   const [related, sample, site] = await Promise.all([getRelatedJobs(job, 4), jobsAreSample(), getSetting("site")]);
   // Chỉ tin nhận hồ sơ mới cần tra văn bản pháp lý; chưa công bố đủ phiên bản thì ẩn nút (trang nộp hồ sơ cũng chặn)
-  const applyOnline = job.acceptApplications && (await loadApplicationDocs()).ok;
+  const applyOnline =
+    job.acceptApplications &&
+    (await loadApplicationDocs()).ok &&
+    (!job.receivedByPlatform || (await loadRecruitingGate()).onBehalfOpen);
   // Tỉ lệ phản hồi của nhà tuyển dụng: chỉ khi Admin bật và đủ số hồ sơ
   const response = applyOnline ? await loadResponseBadge(job.slug) : null;
   const expired = new Date(job.deadline).getTime() < Date.now();
@@ -42,6 +46,8 @@ export default async function JobDetailPage({ params }: { params: Params }) {
     applyOnline && hasDatabase()
       ? await resolveReferrer({ slug: job.slug, applicantId: (await getViewer())?.id })
       : null;
+  // Tin minh hoạ không chia sẻ được: đó không phải việc có thật
+  const shareUrl = sample ? null : `${await appBaseUrl()}/viec-lam/${job.slug}`;
   // Dữ liệu có cấu trúc cho Google for Jobs: chỉ tin thật và có địa điểm hợp lệ (xem jobPostingHasValidLocation)
   const jsonLd =
     sample || !jobPostingHasValidLocation(job)
@@ -68,6 +74,7 @@ export default async function JobDetailPage({ params }: { params: Params }) {
         reportEmail={site.supportEmail.trim() || null}
         applyOnline={applyOnline}
         response={response}
+        shareUrl={shareUrl}
       />
     </>
   );

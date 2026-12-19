@@ -15,6 +15,7 @@ import {
   withholdingVnd,
 } from "@/lib/collaborator";
 import { buildFeeSchedule } from "@/lib/fee-schedule";
+import { readSchedule } from "@/lib/recruiting";
 import { startOfVnDay } from "@/lib/format";
 import { db } from "@/lib/db";
 import { audit } from "@/server/audit";
@@ -63,12 +64,22 @@ export async function openReferralJobAction(input: unknown) {
     const value = openReferralJobSchema.parse(input);
     const posting = await db.jobPosting.findUnique({
       where: { id: value.postingId },
-      select: { status: true, acceptApplications: true, employer: { select: { verifiedAt: true } } },
+      select: {
+        status: true,
+        acceptApplications: true,
+        employer: { select: { verifiedAt: true } },
+        referralRequest: { select: { status: true } },
+      },
     });
     if (posting?.status !== "PUBLISHED" || !posting.acceptApplications || !posting.employer.verifiedAt)
       throw new ActionError("Chỉ mở tuyển hộ cho tin đang hiển thị, có nhận hồ sơ và của doanh nghiệp đã xác minh.");
+    const waiting = posting.referralRequest?.status;
+    if (waiting === "PENDING" || waiting === "CONFIRM")
+      throw new ActionError("Tin này đang có đề nghị tuyển hộ. Bạn xử lý ở tab Yêu cầu tuyển hộ.");
+    const schedule = buildFeeSchedule(await getSetting("partner")).find((p) => p.id === value.plan);
     const data = {
       plan: value.plan,
+      ...(schedule ? { schedule } : {}),
       feeVnd: Math.round(value.feeMillion * 1_000_000),
       agreedBy: value.agreedBy,
       openedById: admin.id,
@@ -122,7 +133,7 @@ export async function confirmPlacementAction(input: unknown) {
             status: true,
             postingTitle: true,
             companyName: true,
-            posting: { select: { referralJob: { select: { plan: true } } } },
+            posting: { select: { referralJob: { select: { plan: true, schedule: true, feeVnd: true } } } },
           },
         },
       },
@@ -133,18 +144,26 @@ export async function confirmPlacementAction(input: unknown) {
       throw new ActionError('Doanh nghiệp chưa đánh dấu "Đã nhận việc" cho hồ sơ này.');
     const plan = referral.application.posting.referralJob?.plan;
     if (!plan) throw new ActionError("Tin này chưa từng mở tuyển hộ.");
+    const feeVnd = Math.round(value.feeMillion * 1_000_000);
+    const agreedFee = referral.application.posting.referralJob?.feeVnd;
+    if (agreedFee && agreedFee !== feeVnd)
+      throw new ActionError("Phí khác mức doanh nghiệp đã thoả thuận cho tin này.", {
+        feeMillion: `Mức đã thoả thuận: ${agreedFee / 1_000_000} triệu.`,
+      });
     const startDate = vnDate(value.startDate);
     const now = new Date();
     if (Number.isNaN(startDate.getTime()) || startDate > now || startDate < startOfVnDay(referral.consentAt))
       throw new ActionError("Ngày đi làm phải từ ngày nộp hồ sơ tới hôm nay.", { startDate: "Chọn lại ngày." });
 
     const partner = await getSetting("partner");
-    const schedule = buildFeeSchedule(partner).find((p) => p.id === plan);
+    // Lịch đã thoả thuận lúc mở tuyển hộ; tin mở trước khi có việc lưu lịch thì dùng cài đặt hiện hành
+    const schedule =
+      readSchedule(referral.application.posting.referralJob?.schedule) ??
+      buildFeeSchedule(partner).find((p) => p.id === plan);
     if (!schedule) throw new ActionError("Nhóm phí của tin không còn hợp lệ. Bạn mở lại tuyển hộ rồi chốt.");
     // Hạng tính trên kết quả trước lần đi làm này
     const { tier } = await loadRank(referral.collaboratorId, now);
     const ratePct = rateFor(tier, partner);
-    const feeVnd = Math.round(value.feeMillion * 1_000_000);
     const placement = await db.placement.create({
       data: {
         referralId: value.referralId,

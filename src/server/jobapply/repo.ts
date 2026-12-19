@@ -28,6 +28,8 @@ export type ApplyTarget = {
   employerVerified: boolean;
   /** Câu hỏi sàng lọc của tin */
   screeningQuestions?: string[];
+  /** sharejob.vn nhận hồ sơ thay doanh nghiệp chưa có tài khoản */
+  managed?: boolean;
 };
 
 /** Tin để nộp hồ sơ (theo slug) cùng thông tin cần cho `canApply`. Chưa kiểm tra tin có đang hiển thị hay không. */
@@ -42,7 +44,9 @@ export async function getApplyTarget(slug: string): Promise<ApplyTarget | null> 
       deadline: true,
       acceptApplications: true,
       screeningQuestions: true,
-      employer: { select: { name: true, ownerId: true, verifiedAt: true, owner: { select: { status: true } } } },
+      employer: {
+        select: { name: true, ownerId: true, verifiedAt: true, managed: true, owner: { select: { status: true } } },
+      },
     },
   });
   if (!row) return null;
@@ -58,6 +62,7 @@ export async function getApplyTarget(slug: string): Promise<ApplyTarget | null> 
     ownerStatus: row.employer.owner.status,
     employerVerified: row.employer.verifiedAt !== null,
     screeningQuestions: row.screeningQuestions ?? [],
+    managed: row.employer.managed,
   };
 }
 
@@ -89,6 +94,8 @@ export async function getOwnApplicationFor(userId: string, postingId: string) {
 }
 
 export type OwnApplication = {
+  /** Tin do sharejob.vn nhận hồ sơ thay doanh nghiệp */
+  managed: boolean;
   /** Tên cộng tác viên đang được thấy trạng thái hồ sơ này (ứng viên đã đồng ý và chưa rút) */
   referrerName: string | null;
   id: string;
@@ -151,7 +158,7 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
           title: true,
           status: true,
           deadline: true,
-          employer: { select: { name: true, owner: { select: { status: true } } } },
+          employer: { select: { name: true, managed: true, owner: { select: { status: true } } } },
         },
       },
     },
@@ -174,6 +181,7 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
     viewedAt: r.viewedAt,
     downloads: r._count.accesses,
     referrerName: r.referral && !r.referral.revokedAt ? decryptOptional(r.referral.collaborator.displayNameEnc) : null,
+    managed: r.posting.employer.managed,
     posting: {
       slug: r.posting.slug,
       // Tên tin và công ty tại lúc ứng viên đồng ý (người nhận), không đổi theo các lần sửa tin sau đó
@@ -211,7 +219,7 @@ export async function getApplicationWithFile(id: string) {
       posting: {
         select: {
           id: true,
-          employer: { select: { ownerId: true, verifiedAt: true, owner: { select: { status: true } } } },
+          employer: { select: { ownerId: true, verifiedAt: true, managed: true, owner: { select: { status: true } } } },
         },
       },
     },

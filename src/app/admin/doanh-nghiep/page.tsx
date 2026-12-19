@@ -174,10 +174,13 @@ export default async function AdminEmployersPage({
       commitmentAt: commit
         ? `${formatDateTime(commit.createdAt)} (Chính sách bảo mật ${commit.documentVersion ?? "-"})`
         : null,
-      owner: {
-        label: seesPii ? ownerEmail : maskEmail(ownerEmail),
-        href: `/admin/ung-vien/${r.owner.id}`,
-      },
+      // Doanh nghiệp chưa có tài khoản: chủ hồ sơ là tài khoản hệ thống, không có trang người dùng để mở
+      owner: r.managed
+        ? { label: "sharejob.vn (đăng tin và nhận hồ sơ thay)", href: "/admin/tin-tuyen-dung?status=PUBLISHED" }
+        : {
+            label: seesPii ? ownerEmail : maskEmail(ownerEmail),
+            href: `/admin/ung-vien/${r.owner.id}`,
+          },
       postings: r._count.postings,
       pendingPostings: pendingPostings.find((p) => p.employerId === r.id)?._count._all ?? 0,
       activeApplications: activeApps.get(r.id) ?? 0,

@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { notPlatformUser } from "@/server/recruiting/platform";
 import { toDateInputValue } from "@/lib/format";
 import { SERVER_VISITOR } from "./collect";
 
@@ -73,7 +74,7 @@ export async function overview(r: DateRange): Promise<Overview> {
            COALESCE(SUM(eng), 0)::float8 AS eng
     FROM s`);
   const [signups, cvs] = await Promise.all([
-    db.user.count({ where: { createdAt: { gte: r.from, lt: r.to } } }),
+    db.user.count({ where: { createdAt: { gte: r.from, lt: r.to }, ...notPlatformUser() } }),
     db.cvDocument.count({ where: { createdAt: { gte: r.from, lt: r.to } } }),
   ]);
   const users = base?.users ?? 0;
@@ -227,7 +228,7 @@ export type FunnelStep = { key: string; label: string; value: number };
 export async function funnel(r: DateRange): Promise<FunnelStep[]> {
   const [visitors] = await db.$queryRaw<Array<{ n: number }>>(Prisma.sql`
     SELECT COUNT(DISTINCT e."visitorId")::int AS n FROM "AnalyticsEvent" e WHERE ${inRange(r)} AND e.name = 'page_view'`);
-  const cohort = { createdAt: { gte: r.from, lt: r.to } };
+  const cohort = { createdAt: { gte: r.from, lt: r.to }, ...notPlatformUser() };
   const [signups, profiles, withCv, downloads] = await Promise.all([
     db.user.count({ where: cohort }),
     db.user.count({ where: { ...cohort, profile: { isComplete: true } } }),

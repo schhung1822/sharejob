@@ -3,11 +3,13 @@ import Link from "next/link";
 import { Call02Icon, Location01Icon, Mail01Icon } from "@hugeicons/core-free-icons";
 import { Logo } from "@/components/brand/logo";
 import { Icon, type IconType } from "@/components/icon";
+import { SocialLinks } from "@/components/social-links";
 import { AUDIENCES } from "@/lib/audience";
 import { footerPartners, partnerAlt, partnerLinkLabel } from "@/lib/handbook";
 import { jobsHref } from "@/lib/jobboard";
 import { resumeHref } from "@/lib/resume-path";
 import { isFilled } from "@/lib/setting-filled";
+import { socialLinks, type SocialKey } from "@/lib/support-links";
 import { cn } from "@/lib/utils";
 import { getFieldStats, getProvinceStats } from "@/server/jobboard";
 import { LEGAL_META } from "@/server/legal";
@@ -91,7 +93,7 @@ export async function PublicFooter({
   showFees,
   showMap,
 }: {
-  site: { name: string; tagline: string };
+  site: { name: string; tagline: string } & Partial<Record<SocialKey, string>>;
   company: {
     name: string;
     taxCode: string;
@@ -150,6 +152,7 @@ export async function PublicFooter({
                 </ContactRow>
               ) : null}
             </ul>
+            <SocialLinks links={socialLinks(site)} siteName={site.name} />
           </div>
           <Group
             title="Dành cho ứng viên"

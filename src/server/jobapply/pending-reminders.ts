@@ -30,7 +30,8 @@ export async function sendPendingReminders(now: Date): Promise<number> {
     },
     pendingReminderAt: null,
     applicant: { status: "ACTIVE" as const },
-    posting: { employer: { verifiedAt: { not: null }, owner: { status: "ACTIVE" as const } } },
+    // Tin sharejob.vn nhận thay do quản trị viên theo dõi ở khu quản trị, không có người đăng để nhắc
+    posting: { employer: { managed: false, verifiedAt: { not: null }, owner: { status: "ACTIVE" as const } } },
   };
   const rows = await db.jobApplication.findMany({ where: due, select: { id: true, postingId: true }, take: 1000 });
   const byPosting = new Map<string, string[]>();

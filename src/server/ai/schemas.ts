@@ -278,5 +278,5 @@ export type ExtractedCriteria = z.infer<typeof extractedCriteriaSchema>;
 export type ExtractedGuideline = z.infer<typeof extractedGuidelineSchema>;
 
 /** Tác vụ AI hệ thống hỗ trợ - mỗi tác vụ có prompt riêng trong bảng Prompt. */
-export const AI_TASKS = ["jd_analysis", "cv_blueprint", "knowledge_extract"] as const;
+export const AI_TASKS = ["jd_analysis", "cv_blueprint", "knowledge_extract", "job_draft"] as const;
 export type AiTask = (typeof AI_TASKS)[number] | "health_check";

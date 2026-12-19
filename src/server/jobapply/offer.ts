@@ -1,6 +1,7 @@
 import "server-only";
 import { canApply } from "@/lib/job-application";
 import { loadApplicationDocs } from "./docs";
+import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { getApplyTarget, getOwnApplicationFor } from "./repo";
 
 export type ApplyOffer = { slug: string; title: string; company: string; state: "open" | "applied" };
@@ -23,5 +24,6 @@ export async function loadApplyOffer(userId: string, slug: string): Promise<Appl
     applicantId: userId,
   });
   if (!check.ok || !(await loadApplicationDocs()).ok) return null;
+  if (target.managed && !(await loadRecruitingGate()).onBehalfOpen) return null;
   return { ...base, state: "open" };
 }

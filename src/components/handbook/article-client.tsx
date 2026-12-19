@@ -1,9 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
-import { Facebook01Icon, Link01Icon, Linkedin01Icon } from "@hugeicons/core-free-icons";
-import { Icon } from "@/components/icon";
 import { cn } from "@/lib/utils";
 import type { TocItem } from "@/lib/handbook";
 
@@ -227,53 +224,5 @@ export function MobileToc({ toc, className }: { toc: TocItem[]; className?: stri
         />
       </div>
     </details>
-  );
-}
-
-const shareButton =
-  "flex size-10 items-center justify-center rounded-full border bg-card text-muted-foreground outline-none transition-colors hover:border-primary/50 hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50";
-
-/** Chia sẻ bài viết. `url` là địa chỉ đầy đủ do server dựng - link vẫn đúng khi chưa tải JavaScript. */
-export function ShareButtons({ url, className }: { url: string; className?: string }) {
-  const encoded = encodeURIComponent(url);
-  return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <a
-        href={`https://www.facebook.com/sharer/sharer.php?u=${encoded}`}
-        target="_blank"
-        rel="noreferrer"
-        aria-label="Chia sẻ lên Facebook"
-        title="Chia sẻ lên Facebook"
-        className={shareButton}
-      >
-        <Icon icon={Facebook01Icon} size={18} />
-      </a>
-      <a
-        href={`https://www.linkedin.com/sharing/share-offsite/?url=${encoded}`}
-        target="_blank"
-        rel="noreferrer"
-        aria-label="Chia sẻ lên LinkedIn"
-        title="Chia sẻ lên LinkedIn"
-        className={shareButton}
-      >
-        <Icon icon={Linkedin01Icon} size={18} />
-      </a>
-      <button
-        type="button"
-        aria-label="Sao chép liên kết"
-        title="Sao chép liên kết"
-        className={shareButton}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(url);
-            toast.success("Đã sao chép liên kết");
-          } catch {
-            toast.error("Chưa sao chép được. Bạn sao chép từ thanh địa chỉ nhé.");
-          }
-        }}
-      >
-        <Icon icon={Link01Icon} size={18} />
-      </button>
-    </div>
   );
 }

@@ -5,6 +5,7 @@ import { EMPLOYER_STATUS_LABELS, type EmployerStatus } from "@/lib/employer-veri
 import { formatDate } from "@/lib/format";
 import { POSTING_STATUS_LABELS, type PostingStatus } from "@/lib/job-posting";
 import { daysLeft, type ExtendCheck } from "@/lib/posting-lifecycle";
+import type { ServiceState } from "@/server/recruiting/requests";
 import { PostingActions } from "./posting-actions";
 
 const TONES: Record<PostingStatus, "warning" | "success" | "danger" | "neutral"> = {
@@ -20,6 +21,13 @@ const VERIFY_LINK_LABELS: Record<EmployerStatus, string> = {
   NEEDS_INFO: "Bổ sung hồ sơ",
   VERIFIED: "Xem hồ sơ",
   REJECTED: "Xem lý do",
+};
+
+const SERVICE_LABELS: Record<ServiceState, string> = {
+  none: "Đăng ký tuyển hộ",
+  pending: "Tuyển hộ: chờ duyệt",
+  confirm: "Đồng ý mức phí",
+  open: "Đang tuyển hộ",
 };
 
 /** Link tới đúng hồ sơ xác minh của doanh nghiệp của tin (nhãn theo việc người đăng cần làm). */
@@ -57,6 +65,7 @@ export function PostingRow({
   now,
   postingEnabled,
   extendWindowDays,
+  service = null,
 }: {
   p: PostingRowData;
   apps: { total: number; fresh: number };
@@ -64,6 +73,8 @@ export function PostingRow({
   now: Date;
   postingEnabled: boolean;
   extendWindowDays: number;
+  /** Tình trạng tuyển hộ của tin; null = không hiện nút (dịch vụ đang đóng hoặc tin chưa đủ điều kiện) */
+  service?: ServiceState | null;
 }) {
   const expired = p.status === "PUBLISHED" && p.deadline !== null && p.deadline < now;
   const live = p.status === "PUBLISHED" && !expired;
@@ -116,6 +127,18 @@ export function PostingRow({
             <Link href={`/app/tin-tuyen-dung/${p.id}/ho-so`} prefetch={false}>
               Hồ sơ · {apps.total}
               {apps.fresh > 0 ? ` (${apps.fresh} mới)` : ""}
+            </Link>
+          </Button>
+        ) : null}
+        {service ? (
+          <Button
+            asChild
+            variant={service === "open" ? "secondary" : "outline"}
+            size="sm"
+            className={service === "confirm" ? "border-warning/60 bg-warning/10 max-md:h-10" : "max-md:h-10"}
+          >
+            <Link href={`/app/tin-tuyen-dung/${p.id}/tuyen-ho`} prefetch={false}>
+              {SERVICE_LABELS[service]}
             </Link>
           </Button>
         ) : null}

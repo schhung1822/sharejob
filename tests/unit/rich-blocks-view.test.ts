@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/server/jobposting/actions", () => ({ saveJobPostingAction: vi.fn() }));
+vi.mock("@/server/jobposting/draft", () => ({ draftJobContentAction: vi.fn() }));
 
 import { PostingForm } from "@/app/app/tin-tuyen-dung/posting-form";
 import { RichBlocks } from "@/components/jobs/rich-blocks";

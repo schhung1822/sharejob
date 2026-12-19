@@ -62,6 +62,18 @@ const GROUPS: GroupDef[] = [
       { key: "seoTitle", label: "Tiêu đề SEO" },
       { key: "seoDescription", label: "Mô tả SEO", type: "textarea" },
       { key: "supportEmail", label: "Email hỗ trợ", type: "email" },
+      { key: "hotline", label: "Hotline hỗ trợ", hint: "Hiện trong trung tâm thông báo. Để trống thì dùng số của pháp nhân." },
+      {
+        key: "supportZaloUrl",
+        label: "Link Zalo hỗ trợ",
+        hint: "Địa chỉ https, ví dụ https://zalo.me/... Để trống thì dùng link Zalo ở dưới.",
+      },
+      { key: "facebookUrl", label: "Link Facebook", hint: "Địa chỉ https. Để trống thì icon ở chân trang không bấm được." },
+      { key: "youtubeUrl", label: "Link YouTube" },
+      { key: "tiktokUrl", label: "Link TikTok" },
+      { key: "threadsUrl", label: "Link Threads" },
+      { key: "zaloUrl", label: "Link Zalo OA" },
+      { key: "linkedinUrl", label: "Link LinkedIn" },
     ],
   },
   {
@@ -185,6 +197,13 @@ const GROUPS: GroupDef[] = [
     title: "Tin tuyển dụng",
     description: "Tin do doanh nghiệp đăng. Duyệt tin tại mục Tin tuyển dụng.",
     fields: [
+      {
+        key: "aiDraftEnabled",
+        label: "Cho người đăng nhờ AI viết nháp nội dung tin",
+        type: "bool",
+        hint: "Chỉ thông tin về công việc đi tới AI. Cần ít nhất một nhà cung cấp AI đang bật. Prompt sửa ở Admin › AI › Prompt.",
+      },
+      { key: "aiDraftMaxPerDay", label: "Số lượt viết nháp mỗi ngày cho một tài khoản", type: "number" },
       { key: "postingEnabled", label: "Nhận tin tuyển dụng mới", type: "bool" },
       { key: "postingDays", label: "Số ngày hiển thị sau khi duyệt", type: "number", hint: "Từ 7 đến 180." },
       {
@@ -397,6 +416,14 @@ const GROUPS: GroupDef[] = [
         type: "bool",
         hint: "Mặc định tắt. Bật rồi vẫn chỉ mở khi Điều khoản và Chính sách bảo mật đã công bố từ bản 1.8.0, Chính sách cookie từ bản 1.1.0.",
       },
+      {
+        key: "postTemplateFacebook",
+        label: "Bài đăng mẫu cho Facebook",
+        type: "textarea",
+        hint: "Biến dùng được: {{viTri}}, {{congTy}}, {{luong}}, {{noiLam}}, {{han}}, {{link}}. Dòng thiếu dữ liệu bị bỏ; câu \"Mình là cộng tác viên... có thể nhận hoa hồng\" luôn được thêm vào cuối.",
+      },
+      { key: "postTemplateZalo", label: "Bài đăng mẫu cho Zalo", type: "textarea" },
+      { key: "postTemplateLinkedin", label: "Bài đăng mẫu cho LinkedIn", type: "textarea" },
       { key: "requireApproval", label: "Cộng tác viên mới phải được duyệt", type: "bool" },
       { key: "attributionDays", label: "Số ngày nhớ link giới thiệu", type: "number" },
       {
@@ -433,6 +460,38 @@ const GROUPS: GroupDef[] = [
         hint: "Cần kế toán hoặc luật sư xác nhận trước khi chi thật.",
       },
       { key: "taxThresholdMillion", label: "Khấu trừ khi một lần chi từ (triệu)", type: "number" },
+    ],
+  },
+  {
+    id: "recruiting",
+    title: "Tuyển hộ",
+    description:
+      "Doanh nghiệp đăng ký tuyển hộ và quản trị viên đăng tin hộ: chỉ mở khi Điều khoản và Chính sách bảo mật đã công bố từ bản 2.0.0. Form đặt đơn khu công nghiệp: chỉ mở khi Chính sách bảo mật đã công bố từ bản 2.1.0. Mức phí, số người tối thiểu và mốc thu sửa ở nhóm Phí và hoa hồng.",
+    fields: [
+      {
+        key: "requestEnabled",
+        label: "Cho doanh nghiệp đăng ký tuyển hộ",
+        type: "bool",
+        hint: "Mặc định tắt. Doanh nghiệp thấy nút Đăng ký tuyển hộ trên tin đang hiển thị.",
+      },
+      {
+        key: "onBehalfEnabled",
+        label: "Cho quản trị viên đăng tin hộ doanh nghiệp",
+        type: "bool",
+        hint: "Mặc định tắt. Gồm cả việc sharejob.vn nhận hồ sơ thay doanh nghiệp chưa có tài khoản.",
+      },
+      {
+        key: "orderEnabled",
+        label: "Nhận đơn đặt khu công nghiệp",
+        type: "bool",
+        hint: "Form ở trang Nhà tuyển dụng, không cần đăng nhập. Xem đơn ở Đơn đặt tuyển dụng.",
+      },
+      {
+        key: "orderRetentionDays",
+        label: "Giữ đơn đặt trong (ngày)",
+        type: "number",
+        hint: "Quá số ngày này đơn và thông tin liên hệ bị xoá. Số này hiện trong câu đồng ý và Chính sách bảo mật.",
+      },
     ],
   },
   {

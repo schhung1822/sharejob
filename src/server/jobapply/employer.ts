@@ -264,7 +264,15 @@ export function getApplicationForEmployer(id: string) {
         select: {
           id: true,
           title: true,
-          employer: { select: { name: true, ownerId: true, verifiedAt: true, owner: { select: { status: true } } } },
+          employer: {
+            select: {
+              name: true,
+              ownerId: true,
+              verifiedAt: true,
+              managed: true,
+              owner: { select: { status: true } },
+            },
+          },
         },
       },
     },

@@ -21,6 +21,9 @@ const ALLOWED = [
   /^\/viec-lam\/[a-z0-9-]{1,140}$/,
   // Nút đăng ký ở hai trang giới thiệu doanh nghiệp và cộng tác viên
   /^\/app\/(doanh-nghiep|cong-tac-vien)$/,
+  // Link trong email tuyển hộ (src/server/recruiting/notify.ts)
+  /^\/app\/tin-tuyen-dung\/[a-z0-9]{10,40}\/tuyen-ho$/,
+  /^\/app\/doanh-nghiep\/xac-minh$/,
   // Link trong email báo kết quả xác minh doanh nghiệp (src/server/employer/notify.ts)
   /^\/app\/doanh-nghiep\/xac-minh\/[a-z0-9]{10,40}$/,
 ];

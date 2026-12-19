@@ -175,7 +175,7 @@ export async function eraseUserJob(userId: string, requestId?: string): Promise<
   // Lấy danh sách tin TRƯỚC khi xoá (hồ sơ bị xoá theo tài khoản), gửi SAU khi xoá xong.
   const openedBy = await postingsWithOpenedApplications(userId);
   await db.user.delete({ where: { id: userId } });
-  for (const n of openedBy) await notifyEmployerOfWithdrawal(n.postingId);
+  for (const n of openedBy) await notifyEmployerOfWithdrawal(n.postingId, n.applicationId);
 
   if (requestId) {
     await db.dataSubjectRequest.updateMany({

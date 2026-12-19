@@ -236,6 +236,7 @@ export function ConfirmPlacementButton({
           <TextField
             id="placementFee"
             label="Phí doanh nghiệp trả (triệu đồng)"
+            hint="Theo mức đã thoả thuận khi mở tuyển hộ."
             type="number"
             min={0}
             step="0.5"

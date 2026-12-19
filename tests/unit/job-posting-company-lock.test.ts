@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   postingUpdate: vi.fn(),
   postingCreate: vi.fn(),
   applicationCount: vi.fn(),
+  referralJobFindUnique: vi.fn(),
+  postingDeleteMany: vi.fn(),
   employerFindUnique: vi.fn(),
   employerCreate: vi.fn(),
   employerUpdate: vi.fn(),
@@ -24,7 +26,9 @@ vi.mock("@/lib/db", () => ({
       count: mocks.postingCount,
       update: mocks.postingUpdate,
       create: mocks.postingCreate,
+      deleteMany: mocks.postingDeleteMany,
     },
+    referralJob: { findUnique: mocks.referralJobFindUnique },
     jobApplication: { count: mocks.applicationCount },
     employer: {
       findUnique: mocks.employerFindUnique,
@@ -35,7 +39,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { COMPANY_LOCKED_MESSAGE, savePosting } from "@/server/jobposting/repo";
+import { COMPANY_LOCKED_MESSAGE, SERVICED_MESSAGE, deletePosting, savePosting } from "@/server/jobposting/repo";
 
 const input = (patch: Record<string, unknown> = {}) =>
   jobPostingInputSchema.parse({
@@ -75,6 +79,7 @@ beforeEach(() => {
   mocks.postingUpdate.mockResolvedValue({ id: "post1" });
   mocks.postingCreate.mockResolvedValue({ id: "post-new" });
   mocks.applicationCount.mockResolvedValue(0);
+  mocks.referralJobFindUnique.mockResolvedValue(null);
   mocks.employerFindUnique.mockResolvedValue(null);
   mocks.employerCreate.mockImplementation(async ({ data }: { data: { name: string } }) => ({
     id: "emp2",
@@ -120,6 +125,22 @@ describe("savePosting - tên công ty (người nhận hồ sơ) không đổi k
     });
     expect(mocks.applicationCount).not.toHaveBeenCalled();
     expect(mocks.postingUpdate).toHaveBeenCalled();
+  });
+
+  it("tin đã mở tuyển hộ: không đổi được tên công ty dù chưa có hồ sơ", async () => {
+    mocks.referralJobFindUnique.mockResolvedValue({ postingId: "post1" });
+    const err = await savePosting("u1", input({ companyName: "Công ty Khác" }), "post1", 5).catch((e: unknown) => e);
+    expect((err as ActionError).message).toBe(SERVICED_MESSAGE);
+    expect(mocks.postingUpdate).not.toHaveBeenCalled();
+  });
+
+  it("tin đã mở tuyển hộ: không xoá được, chỉ đóng", async () => {
+    mocks.postingDeleteMany.mockResolvedValue({ count: 0 });
+    mocks.postingCount.mockResolvedValue(1);
+    await expect(deletePosting("u1", "post1")).rejects.toThrow(SERVICED_MESSAGE);
+    expect(mocks.postingDeleteMany).toHaveBeenCalledWith({
+      where: { id: "post1", employer: { ownerId: "u1" }, referralJob: { is: null } },
+    });
   });
 
   it("đăng tin mới không bị ảnh hưởng", async () => {

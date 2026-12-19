@@ -213,6 +213,7 @@ const catalog = {
 
 const row = (patch: Partial<PostingRow> = {}): PostingRow => ({
   screeningQuestions: [],
+  aiAssisted: false,
   id: "p1",
   employerId: "e1",
   employer: { slug: "cong-ty-vi-du", name: "Công ty Ví Dụ", taxCode: null, legalName: null, verifiedAt: null },

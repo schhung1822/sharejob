@@ -1,8 +1,10 @@
 import "server-only";
 import type { Audience } from "@prisma/client";
 import { db } from "@/lib/db";
+import { hasDatabase } from "@/lib/runtime";
 
-export async function activeAnnouncements(audience: Audience) {
+export async function activeAnnouncements(audience: Audience, take = 5) {
+  if (!hasDatabase()) return [];
   const now = new Date();
   const rows = await db.announcement.findMany({
     where: {
@@ -14,7 +16,12 @@ export async function activeAnnouncements(audience: Audience) {
       ],
     },
     orderBy: { createdAt: "desc" },
-    take: 5,
+    take,
   });
-  return rows.map((r) => ({ id: r.id, message: r.message, level: r.level }));
+  return rows.map((r) => ({
+    id: r.id,
+    message: r.message,
+    level: r.level,
+    date: (r.startsAt ?? r.createdAt).toISOString(),
+  }));
 }

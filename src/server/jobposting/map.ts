@@ -15,10 +15,10 @@ import {
 } from "@/lib/jobboard";
 import { importedLogo } from "@/server/jobboard/imported";
 
-export type PostingRow = JobPosting & {
+export type PostingRow = Omit<JobPosting, "createdByAdminId"> & {
   // businessType chỉ cần ở form sửa tin; nơi chỉ đọc để hiển thị không phải lấy
   employer: Pick<Employer, "slug" | "name" | "taxCode" | "legalName" | "verifiedAt"> &
-    Partial<Pick<Employer, "businessType">>;
+    Partial<Pick<Employer, "businessType" | "managed">>;
 };
 
 /** Tin của chính người đăng (trang quản lý tin): kèm mã và trạng thái xác minh của doanh nghiệp để dẫn tới đúng hồ sơ. */
@@ -77,6 +77,8 @@ export function postingToJob(
     address: p.address,
     // Chỉ doanh nghiệp đã được xác minh mới nhận hồ sơ qua sharejob.vn (cùng điều kiện với `canApply`)
     acceptApplications: p.acceptApplications && p.employer.verifiedAt !== null,
+    ...(p.employer.managed ? { receivedByPlatform: true } : {}),
+    ...(p.aiAssisted ? { aiAssisted: true } : {}),
   };
 }
 
@@ -103,6 +105,7 @@ export function postingToForm(p: PostingRow): JobPostingForm {
     workingTime: p.workingTime,
     skills: p.skills.join(", "),
     sourceUrl: p.sourceUrl,
+    aiAssisted: p.aiAssisted,
     screeningQuestions: p.screeningQuestions ?? [],
     // Mỗi lần gửi tin phải xác nhận lại cam kết (như ô xác nhận quyền đăng tin)
     receiverDuty: false,

@@ -1,7 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
-import { STATUS_NOTICE_TEXT, STATUS_NOTIFY_STATUSES, type ApplicationStatusKey } from "@/lib/job-application";
+import {
+  STATUS_NOTICE_TEXT,
+  STATUS_NOTIFY_STATUSES,
+  applicationCode,
+  type ApplicationStatusKey,
+} from "@/lib/job-application";
 import { resumeHref } from "@/lib/resume-path";
 import { errorSummary } from "@/lib/utils";
 import { appBaseUrl } from "@/server/mcp/url";
@@ -91,21 +96,34 @@ async function send(userId: string, notice: ApplicationNotice) {
   if (message) await sendTransactional(userId, message.key, message.vars);
 }
 
+/** Tin sharejob.vn nhận hồ sơ thay: báo về hộp thư hỗ trợ, link mở hộp hồ sơ ở khu quản trị. */
+async function sendToPlatform(ownerId: string, notice: Extract<ApplicationNotice, { postingId: string }>) {
+  const to = (await getSetting("site")).supportEmail.trim();
+  if (!to) return;
+  const base = await appBaseUrl();
+  const message = applicationNoticeMessage(base, notice);
+  if (!message) return;
+  const link = `${base}/admin/tin-tuyen-dung/${notice.postingId}/ho-so`;
+  await sendTransactional(ownerId, message.key, { ...message.vars, link }, { toEmail: to });
+}
+
 /**
  * Báo người đăng có hồ sơ mới: chỉ khi doanh nghiệp đã xác minh (xem được hồ sơ), tài khoản còn hoạt động, cài đặt bật,
  * và tối đa một email mỗi giờ cho mỗi tin (đánh dấu nguyên tử trong DB nên nhiều hồ sơ cùng lúc chỉ gửi một email).
  */
 export async function notifyEmployerOfApplication(postingId: string, now: Date = new Date()): Promise<void> {
   try {
-    if (!(await getSetting("jobs")).applicationNotifyEmployer) return;
+    const enabled = (await getSetting("jobs")).applicationNotifyEmployer;
     const posting = await db.jobPosting.findUnique({
       where: { id: postingId },
       select: {
         title: true,
-        employer: { select: { ownerId: true, verifiedAt: true, owner: { select: { status: true } } } },
+        employer: { select: { ownerId: true, verifiedAt: true, managed: true, owner: { select: { status: true } } } },
       },
     });
     if (!posting || posting.employer.verifiedAt === null || posting.employer.owner.status !== "ACTIVE") return;
+    // Tin sharejob.vn nhận thay luôn báo: không báo thì không ai biết có hồ sơ để gửi đi
+    if (!enabled && !posting.employer.managed) return;
     const claimed = await db.jobPosting.updateMany({
       where: {
         id: postingId,
@@ -114,7 +132,9 @@ export async function notifyEmployerOfApplication(postingId: string, now: Date =
       data: { lastApplicationNoticeAt: now },
     });
     if (!claimed.count) return;
-    await send(posting.employer.ownerId, { kind: "received", postingId, title: posting.title });
+    const notice = { kind: "received", postingId, title: posting.title } as const;
+    if (posting.employer.managed) await sendToPlatform(posting.employer.ownerId, notice);
+    else await send(posting.employer.ownerId, notice);
   } catch (e) {
     console.error("[jobapply] không gửi được email báo hồ sơ mới:", errorSummary(e));
   }
@@ -191,20 +211,28 @@ export async function notifyApplicantOfInterview(a: {
  * Báo người đăng khi ứng viên rút hồ sơ (hoặc xoá tài khoản) SAU KHI họ đã mở xem hoặc tải CV: nhắc xoá bản đã tải về hoặc
  * lưu riêng (Điều khoản mục 4b.7). Chưa mở thì không có gì để xoá nên không báo.
  */
-export async function notifyEmployerOfWithdrawal(postingId: string): Promise<void> {
+export async function notifyEmployerOfWithdrawal(postingId: string, applicationId?: string): Promise<void> {
   try {
     const posting = await db.jobPosting.findUnique({
       where: { id: postingId },
-      select: { title: true, employer: { select: { ownerId: true, owner: { select: { status: true } } } } },
+      select: {
+        title: true,
+        employer: { select: { ownerId: true, managed: true, owner: { select: { status: true } } } },
+      },
     });
     if (!posting || posting.employer.owner.status !== "ACTIVE") return;
-    await send(posting.employer.ownerId, { kind: "withdrawn", postingId, title: posting.title });
+    const notice = { kind: "withdrawn", postingId, title: posting.title } as const;
+    // sharejob.vn đã nhận thay thì phải biết hồ sơ nào để báo doanh nghiệp xoá bản đã gửi
+    const code = applicationId ? ` · mã hồ sơ ${applicationCode(applicationId)}` : "";
+    if (posting.employer.managed)
+      await sendToPlatform(posting.employer.ownerId, { ...notice, title: `${posting.title}${code}` });
+    else await send(posting.employer.ownerId, notice);
   } catch (e) {
     console.error("[jobapply] không gửi được email báo ứng viên rút hồ sơ:", errorSummary(e));
   }
 }
 
-export type WithdrawalNotice = { postingId: string };
+export type WithdrawalNotice = { postingId: string; applicationId: string };
 
 /**
  * Trước khi xoá tài khoản ứng viên: các tin mà doanh nghiệp đã mở xem hoặc tải hồ sơ của họ (hồ sơ còn hiệu lực).
@@ -213,7 +241,10 @@ export type WithdrawalNotice = { postingId: string };
 export async function postingsWithOpenedApplications(applicantId: string): Promise<WithdrawalNotice[]> {
   const rows = await db.jobApplication.findMany({
     where: { applicantId, status: { not: "WITHDRAWN" }, accesses: { some: {} } },
-    select: { postingId: true },
+    select: { id: true, postingId: true },
   });
-  return [...new Set(rows.map((r) => r.postingId))].map((postingId) => ({ postingId }));
+  return [...new Map(rows.map((r) => [r.postingId, r.id]))].map(([postingId, applicationId]) => ({
+    postingId,
+    applicationId,
+  }));
 }

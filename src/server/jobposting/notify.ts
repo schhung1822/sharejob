@@ -71,11 +71,11 @@ export async function notifyPoster(
         slug: true,
         title: true,
         deadline: true,
-        employer: { select: { ownerId: true, owner: { select: { status: true } } } },
+        employer: { select: { ownerId: true, managed: true, owner: { select: { status: true } } } },
       },
     });
-    // Tài khoản đã khoá thì không gửi thêm email
-    if (!posting || posting.employer.owner.status !== "ACTIVE") return;
+    // Tài khoản đã khoá thì không gửi thêm email; tin sharejob.vn đăng hộ doanh nghiệp chưa có tài khoản thì không có ai nhận
+    if (!posting || posting.employer.managed || posting.employer.owner.status !== "ACTIVE") return;
     let notice: PostingNotice;
     if (what.kind === "approved" || what.kind === "expiring") {
       if (!posting.deadline) return;

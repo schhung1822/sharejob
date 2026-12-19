@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Briefcase01Icon } from "@hugeicons/core-free-icons";
-import { EmptyState, PageHeader } from "@/components/page";
+import { Briefcase01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { db } from "@/lib/db";
 import { decrypt, maskEmail } from "@/lib/crypto";
 import { formatDate, formatDateTime, formatSalaryRange } from "@/lib/format";
@@ -18,7 +18,9 @@ import {
 } from "@/lib/jobboard";
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
+import { readContact } from "@/server/employer/repo";
 import { getJobCatalog } from "@/server/jobboard";
+import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { loadLevelThresholds } from "@/server/jobposting/level-checks";
 import { Pagination, parsePage } from "../_components/ui";
 import { PostingList, type PostingItem } from "./posting-list";
@@ -64,6 +66,8 @@ export default async function AdminPostingsPage({
             legalName: true,
             verifiedAt: true,
             verifyStatus: true,
+            managed: true,
+            contactEnc: true,
             owner: { select: { id: true, emailEnc: true } },
           },
         },
@@ -78,12 +82,22 @@ export default async function AdminPostingsPage({
     where: { postingId: { in: rows.map((r) => r.id) }, status: { not: "WITHDRAWN" } },
     _count: { _all: true },
   });
-  const thresholds = await loadLevelThresholds();
+  const [thresholds, gate] = await Promise.all([loadLevelThresholds(), loadRecruitingGate()]);
   const countOf = (s: PostingStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
   const canModerate = can(admin.admin.role, "jobs.moderate");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
   const email = (value: string | null) => (value ? (seesPii ? value : maskEmail(value)) : null);
   const free = (text: string) => (seesPii ? text : redactText(text));
+  const canReceive = can(admin.admin.role, "applications.handle");
+  const canCreate = gate.onBehalfOpen && canModerate && can(admin.admin.role, "referrals.manage");
+  const canOnBehalf = canCreate && canReceive;
+  const contactLine = (enc: string | null) => {
+    const c = readContact(enc);
+    if (!c) return "-";
+    return [seesPii ? c.name : "(ẩn họ tên)", c.title, email(c.email), seesPii ? c.phone : ""]
+      .filter(Boolean)
+      .join(" · ");
+  };
 
   const items: PostingItem[] = rows.map((r) => {
     const places = r.provinceSlugs.map((s) => resolveProvinces([s], catalog.provinces)[0]?.name ?? s);
@@ -92,11 +106,14 @@ export default async function AdminPostingsPage({
     const title = free(r.title);
     const fields = (
       [
-        {
-          label: "Người đăng",
-          text: email(decrypt(r.employer.owner.emailEnc)) ?? "-",
-          href: `/admin/ung-vien/${r.employer.owner.id}`,
-        },
+        r.employer.managed
+          ? { label: "Người đăng", text: "Quản trị viên đăng hộ, sharejob.vn nhận hồ sơ thay" }
+          : {
+              label: r.createdByAdminId ? "Tài khoản doanh nghiệp (quản trị viên đăng hộ)" : "Người đăng",
+              text: email(decrypt(r.employer.owner.emailEnc)) ?? "-",
+              href: `/admin/ung-vien/${r.employer.owner.id}`,
+            },
+        r.employer.managed ? { label: "Gửi hồ sơ cho", text: contactLine(r.employer.contactEnc) } : null,
         { label: "Website công ty", text: r.companyWebsite, href: r.companyWebsite, external: true },
         // Logo do người đăng tải lên: người duyệt xem trước khi cho hiển thị công khai (ảnh đã chuẩn hoá khi tải lên)
         r.logoAt
@@ -160,6 +177,8 @@ export default async function AdminPostingsPage({
       fields,
       blocks,
       acceptApplications: r.acceptApplications,
+      editHref: r.employer.managed && canOnBehalf ? `/admin/tin-tuyen-dung/tao?sua=${r.id}` : null,
+      inboxHref: r.employer.managed && canReceive ? `/admin/tin-tuyen-dung/${r.id}/ho-so` : null,
       applications: appCounts.find((c) => c.postingId === r.id)?._count._all ?? 0,
       employer: {
         id: r.employer.id,
@@ -176,6 +195,13 @@ export default async function AdminPostingsPage({
       <PageHeader
         title="Tin tuyển dụng"
         description="Bấm một tin để xem chi tiết, kiểm tra website công ty rồi duyệt hoặc từ chối."
+        action={
+          canCreate ? (
+            <PrimaryLink href="/admin/tin-tuyen-dung/tao" icon={PlusSignIcon}>
+              Tạo tin tuyển hộ
+            </PrimaryLink>
+          ) : null
+        }
       />
       <nav aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
         {POSTING_STATUSES.map((s) => (

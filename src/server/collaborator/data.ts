@@ -15,6 +15,9 @@ import { buildFeeSchedule } from "@/lib/fee-schedule";
 import { decryptOptional } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { appBaseUrl } from "@/server/mcp/url";
+import { resolveProvinces } from "@/lib/jobboard";
+import { buildPosts } from "@/lib/referral-post";
+import { getJobCatalog } from "@/server/jobboard";
 import { getSetting } from "@/server/settings";
 
 /**
@@ -164,12 +167,19 @@ export async function listReferred(userId: string) {
   });
 }
 
+async function loadPostTemplates() {
+  const cfg = await getSetting("collaborator");
+  return { facebook: cfg.postTemplateFacebook, zalo: cfg.postTemplateZalo, linkedin: cfg.postTemplateLinkedin };
+}
+
 /** Tin đang nhận giới thiệu, kèm hoa hồng ước tính theo hạng hiện tại của người xem và link của họ. */
 export async function listMarket(userId: string, now = new Date()) {
-  const [rank, partner, origin, jobs] = await Promise.all([
+  const [rank, partner, origin, templates, catalog, jobs] = await Promise.all([
     loadRank(userId, now),
     getSetting("partner"),
     appBaseUrl(),
+    loadPostTemplates(),
+    getJobCatalog(),
     db.referralJob.findMany({
       where: {
         closedAt: null,
@@ -233,7 +243,22 @@ export async function listMarket(userId: string, now = new Date()) {
         referrals: links.reduce((sum, l) => sum + l._count.referrals, 0),
         links: links
           .filter((l) => l.collaboratorId === userId)
-          .map((l) => ({ id: l.id, label: l.label, clicks: l.clicks, url: `${origin}/gt/${l.code}` })),
+          .map((l) => {
+            const url = `${origin}/gt/${l.code}`;
+            const posts = buildPosts(
+              templates,
+              {
+                title: j.posting.title,
+                company: j.posting.employer.name,
+                salaryMin: j.posting.salaryMin,
+                salaryMax: j.posting.salaryMax,
+                places: resolveProvinces(j.posting.provinceSlugs, catalog.provinces).map((p) => p.name),
+                deadline: j.posting.deadline,
+              },
+              url,
+            );
+            return { id: l.id, label: l.label, clicks: l.clicks, url, posts };
+          }),
       };
     }),
   };
@@ -241,7 +266,7 @@ export async function listMarket(userId: string, now = new Date()) {
 
 /** Hiệu quả từng link: lượt bấm → ứng tuyển → rút gọn → phỏng vấn → đi làm. */
 export async function listLinks(userId: string, now = new Date()) {
-  const origin = await appBaseUrl();
+  const [origin, templates, catalog] = await Promise.all([appBaseUrl(), loadPostTemplates(), getJobCatalog()]);
   const rows = await db.referralLink.findMany({
     where: { collaboratorId: userId },
     orderBy: { createdAt: "desc" },
@@ -257,6 +282,9 @@ export async function listLinks(userId: string, now = new Date()) {
           title: true,
           status: true,
           deadline: true,
+          salaryMin: true,
+          salaryMax: true,
+          provinceSlugs: true,
           referralJob: { select: { closedAt: true } },
           employer: { select: { name: true } },
         },
@@ -266,9 +294,22 @@ export async function listLinks(userId: string, now = new Date()) {
   });
   return rows.map((l) => {
     const reached = (stage: string) => l.referrals.filter((r) => stageIndex(r.stage) >= stageIndex(stage)).length;
+    const url = `${origin}/gt/${l.code}`;
     return {
       id: l.id,
-      url: `${origin}/gt/${l.code}`,
+      url,
+      posts: buildPosts(
+        templates,
+        {
+          title: l.posting.title,
+          company: l.posting.employer.name,
+          salaryMin: l.posting.salaryMin,
+          salaryMax: l.posting.salaryMax,
+          places: resolveProvinces(l.posting.provinceSlugs, catalog.provinces).map((p) => p.name),
+          deadline: l.posting.deadline,
+        },
+        url,
+      ),
       label: l.label,
       postingTitle: l.posting.title,
       company: l.posting.employer.name,

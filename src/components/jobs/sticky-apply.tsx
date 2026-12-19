@@ -18,6 +18,8 @@ export function StickyApply({ watchId, children }: { watchId: string; children: 
   }, [watchId]);
   return (
     <div
+      // Trung tâm thông báo (nút góc phải) đọc thuộc tính này để nhích lên trên thanh
+      data-sticky-apply={show ? "" : undefined}
       className={cn(
         "glass sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-4xl p-2 pl-4 lg:hidden",
         !show && "invisible",

@@ -48,6 +48,7 @@ export function ApplyForm({
   initialCvId,
   questions = [],
   referrerName,
+  viaPlatform = false,
 }: {
   slug: string;
   jobTitle: string;
@@ -64,6 +65,8 @@ export function ApplyForm({
   questions?: string[];
   /** Tên cộng tác viên đã gửi link: có thì hiện thêm ô đồng ý ghi nhận giới thiệu (không bắt buộc) */
   referrerName?: string;
+  /** sharejob.vn nhận hồ sơ thay doanh nghiệp: câu đồng ý và phần thông tin chia sẻ nói rõ việc này */
+  viaPlatform?: boolean;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
@@ -89,6 +92,7 @@ export function ApplyForm({
         cvTitle: chosen.title,
         retentionDays,
         questionCount: questions.length,
+        viaPlatform,
       })
     : uploading && file
       ? buildUploadConsent({
@@ -97,6 +101,7 @@ export function ApplyForm({
           fileName: uploadFileTitle(file.name),
           retentionDays,
           questionCount: questions.length,
+          viaPlatform,
         })
       : null;
   const notes = applicationShareNotes({
@@ -104,6 +109,7 @@ export function ApplyForm({
     retentionDays,
     upload: uploading,
     questions: questions.length > 0,
+    viaPlatform,
   });
 
   function pickFile(next: File | null) {

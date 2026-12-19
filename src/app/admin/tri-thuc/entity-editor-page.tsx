@@ -149,6 +149,7 @@ function EditorChrome({
       </PageHeader>
       {children}
       <div
+        data-bottom-bar=""
         className={cn(
           "glass sticky bottom-[calc(env(safe-area-inset-bottom)+4rem)] z-10 flex flex-wrap items-center justify-end gap-2 rounded-4xl p-2 md:bottom-4",
           !dirty && "md:hidden",

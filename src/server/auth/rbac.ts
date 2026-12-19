@@ -27,6 +27,8 @@ export const PERMISSIONS = [
   "mcp.manage",
   "jobs.view",
   "jobs.moderate",
+  /** Xem và xử lý CV của tin sharejob.vn nhận hồ sơ thay doanh nghiệp chưa có tài khoản (mỗi lần xem ghi nhật ký) */
+  "applications.handle",
   "surveys.view",
   "surveys.manage",
   /** Cộng tác viên: xem; duyệt, mở tuyển hộ, chốt đi làm; ghi nhận tiền (cần mã 2FA khi chi) */

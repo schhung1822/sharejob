@@ -6,6 +6,7 @@ import { getSetting } from "@/server/settings";
 import { CookieBanner } from "@/components/cookie-banner";
 import { ACCOUNT_ROLES } from "@/lib/account-role";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
+import { SystemInbox } from "@/components/system-inbox";
 import { loadIdentityGate } from "@/server/identity/gate";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,11 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
     >
       <MaintenanceBanner />
       {children}
+      {/* Màn hẹp: nằm trên thanh tab ở đáy */}
+      <SystemInbox
+        audience={viewer.admin || viewer.roles.includes("CANDIDATE") ? "CANDIDATE" : "ALL"}
+        className="bottom-24"
+      />
       <CookieBanner aboveTabs />
     </AppShell>
   );

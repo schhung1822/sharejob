@@ -27,7 +27,9 @@ import {
   type FieldOption,
   type ProvinceOption,
 } from "@/lib/jobboard";
+import { AiDraftBox } from "./ai-draft-box";
 import { saveJobPostingAction } from "@/server/jobposting/actions";
+import type { saveOnBehalfPostingAction } from "@/server/recruiting/managed";
 
 /** Ô đi cùng nhau: lỗi của một ô có thể do ô kia (mức lương thấp nhất / cao nhất). */
 const LINKED_ERRORS: Partial<Record<keyof JobPostingForm, string[]>> = {
@@ -113,6 +115,21 @@ function CheckRow({
   );
 }
 
+export type PostingFormAdmin = {
+  /** Action đăng tin hộ, do trang quản trị truyền vào để form của người đăng không kéo theo mã quản trị. */
+  save: typeof saveOnBehalfPostingAction;
+  /** Khối riêng của quản trị viên, đặt đầu cột lớn. `fill` để điền sẵn ô của tin từ doanh nghiệp đã có. */
+  panels: (ctx: {
+    errors: Record<string, string>;
+    form: JobPostingForm;
+    fill: (patch: Partial<JobPostingForm>) => void;
+    /** Sửa một ô trong khối của quản trị viên thì bỏ lỗi đỏ của ô đó */
+    clearError: (key: string) => void;
+  }) => React.ReactNode;
+  /** Dữ liệu phần đăng hộ gửi kèm */
+  values: (form: JobPostingForm) => Record<string, unknown>;
+};
+
 /** Form đăng tin: phần bắt buộc ngắn gọn, mô tả chi tiết để tuỳ chọn. */
 export function PostingForm({
   initial,
@@ -124,7 +141,9 @@ export function PostingForm({
   currentLogo = null,
   copyFrom,
   screeningMax = 0,
+  aiDraft = false,
   thresholds,
+  admin,
 }: {
   initial: JobPostingForm;
   postingId?: string;
@@ -140,10 +159,15 @@ export function PostingForm({
   /** Số câu hỏi sàng lọc tối đa; 0 = không dùng (đóng ở Admin hoặc văn bản pháp lý chưa công bố). */
   screeningMax?: number;
   /** Ngưỡng cảnh báo cấp bậc lệch lương / kinh nghiệm theo Admin › Cài đặt. */
+  /** Hiện ô "AI viết nháp" (đang bật và có nhà cung cấp AI) */
+  aiDraft?: boolean;
   thresholds?: LevelThresholds;
+  /** Quản trị viên đăng tin hộ doanh nghiệp: thêm khối riêng, không có ô cam kết của người đăng. */
+  admin?: PostingFormAdmin;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
+  const [draftVersion, setDraftVersion] = React.useState(0);
   const [form, setForm] = React.useState(initial);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   // Logo: file vừa chọn (chỉ xem trước ở trình duyệt, máy chủ mới chuẩn hoá) hoặc đánh dấu xoá logo đã lưu
@@ -225,9 +249,13 @@ export function PostingForm({
       fd.set("logo", logo.file);
     } else if (removeLogo) fd.set("logoChange", "remove");
     else if (!postingId && copyFrom) fd.set("copyLogoFrom", copyFrom);
-    const r = await run(() => saveJobPostingAction(fd), { refresh: false });
+    if (admin) fd.set("behalf", JSON.stringify(admin.values(form)));
+    const r = await run(() => (admin ? admin.save(fd) : saveJobPostingAction(fd)), { refresh: false });
     if (r.ok) {
-      router.push("/app/tin-tuyen-dung");
+      // Đăng hộ: tin chờ doanh nghiệp xác minh nằm ở tab Chờ duyệt, không phải tab Đang hiển thị
+      const waiting = r.data && typeof r.data === "object" && "published" in r.data && r.data.published === false;
+      const adminList = `/admin/tin-tuyen-dung?status=${waiting ? "PENDING" : "PUBLISHED"}`;
+      router.push(admin ? adminList : "/app/tin-tuyen-dung");
       router.refresh();
       return;
     }
@@ -251,6 +279,15 @@ export function PostingForm({
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
         {/* Cột lớn: tên tin, nội dung, cách nộp hồ sơ. Thứ tự trong mã = thứ tự Tab = thứ tự đọc. */}
         <div className="flex min-w-0 flex-col gap-5">
+          {admin?.panels({
+            errors,
+            form,
+            fill: (patch) => {
+              setForm((f) => ({ ...f, ...patch }));
+              setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !(k in patch))));
+            },
+            clearError: (key) => setErrors(({ [key]: _fixed, ...rest }) => rest),
+          })}
           <Panel title="Vị trí cần tuyển">
             <div className="flex flex-col gap-4">
               <Field id="title" label="Tên vị trí" error={errors.title}>
@@ -270,7 +307,11 @@ export function PostingForm({
                   label="Website hoặc fanpage công ty"
                   placeholder="https://..."
                   inputMode="url"
-                  hint="Hiển thị công khai trên tin và dùng để xác minh công ty trước khi duyệt."
+                  hint={
+                    admin
+                      ? "Hiển thị công khai trên tin."
+                      : "Hiển thị công khai trên tin và dùng để xác minh công ty trước khi duyệt."
+                  }
                   {...text("companyWebsite")}
                 />
               </div>
@@ -282,7 +323,34 @@ export function PostingForm({
             description="Không bắt buộc, nhưng tin rõ ràng được ứng viên quan tâm hơn. Bấm nút trên thanh công cụ để in đậm, tạo tiêu đề nhỏ hoặc danh sách. Giới hạn ký tự tính cả ký hiệu định dạng."
           >
             <div className="flex flex-col gap-6">
+              {aiDraft ? (
+                <AiDraftBox
+                  job={{
+                    title: form.title,
+                    fieldSlug: form.fieldSlug,
+                    level: form.level,
+                    type: form.type,
+                    provinceSlugs: form.provinceSlugs,
+                    experienceYears: form.experienceYears,
+                  }}
+                  hasContent={Boolean(form.description.trim() || form.requirements.trim())}
+                  used={Boolean(form.aiAssisted)}
+                  onDraft={(draft) => {
+                    setForm((f) => ({
+                      ...f,
+                      description: draft.description || f.description,
+                      requirements: draft.requirements || f.requirements,
+                      benefits: draft.benefits || f.benefits,
+                      aiAssisted: true,
+                    }));
+                    // Trình soạn thảo chỉ đọc giá trị lúc mở: mở lại để hiện bản nháp
+                    setDraftVersion((v) => v + 1);
+                    setErrors(({ description: _d, requirements: _r, benefits: _b, ...rest }) => rest);
+                  }}
+                />
+              ) : null}
               <RichTextEditor
+                key={`description-${draftVersion}`}
                 id="description"
                 label="Mô tả công việc"
                 placeholder="Công việc hằng ngày, phạm vi phụ trách, người làm việc cùng..."
@@ -293,6 +361,7 @@ export function PostingForm({
                 error={errors.description}
               />
               <RichTextEditor
+                key={`requirements-${draftVersion}`}
                 id="requirements"
                 label="Yêu cầu ứng viên"
                 placeholder="Kinh nghiệm, kỹ năng, bằng cấp cần có..."
@@ -302,6 +371,7 @@ export function PostingForm({
                 error={errors.requirements}
               />
               <RichTextEditor
+                key={`benefits-${draftVersion}`}
                 id="benefits"
                 label="Quyền lợi"
                 placeholder="Lương thưởng, bảo hiểm, đào tạo, môi trường làm việc..."
@@ -314,14 +384,20 @@ export function PostingForm({
           </Panel>
 
           <Panel
-            title="Hồ sơ ứng viên gửi về sharejob.vn"
-            description="Ứng viên nộp CV ngay trên tin của bạn. sharejob.vn chuyển hồ sơ vào Hộp thư hồ sơ và báo cho bạn qua email."
+            title={admin ? "Pháp nhân của doanh nghiệp" : "Hồ sơ ứng viên gửi về sharejob.vn"}
+            description={
+              admin
+                ? "Ghi đúng theo giấy đăng ký kinh doanh. Ứng viên nộp CV ngay trên tin."
+                : "Ứng viên nộp CV ngay trên tin của bạn. sharejob.vn chuyển hồ sơ vào Hộp thư hồ sơ và báo cho bạn qua email."
+            }
           >
             <div className="flex flex-col gap-4">
               <p className="text-sm text-muted-foreground">
-                Hồ sơ chứa dữ liệu cá nhân của ứng viên, bạn chỉ dùng để tuyển dụng cho đúng tin này.
+                {admin
+                  ? "Hồ sơ chứa dữ liệu cá nhân của ứng viên, chỉ dùng để tuyển dụng cho đúng tin này."
+                  : "Hồ sơ chứa dữ liệu cá nhân của ứng viên, bạn chỉ dùng để tuyển dụng cho đúng tin này."}
               </p>
-              {householdOpen || form.businessType === "HOUSEHOLD" ? (
+              {!admin && (householdOpen || form.businessType === "HOUSEHOLD") ? (
                 <fieldset className="flex flex-col gap-2">
                   <legend className="mb-1 text-sm font-medium">Loại hình</legend>
                   <RadioGroup
@@ -379,30 +455,32 @@ export function PostingForm({
                   </Link>
                   , không nhập ở đây. Chỉ hộ kinh doanh đã xác minh mới nhận và xem được hồ sơ ứng viên.
                 </p>
-              ) : (
+              ) : admin ? null : (
                 <p className="text-xs text-muted-foreground">
                   Quản trị viên đối chiếu hai thông tin này với đăng ký kinh doanh. Chỉ doanh nghiệp đã xác minh mới
                   nhận và xem được hồ sơ ứng viên; đổi mã số thuế hoặc tên pháp lý thì phải xác minh lại.
                 </p>
               )}
-              <CheckRow
-                id="receiverDuty"
-                checked={form.receiverDuty}
-                onChange={(v) => set("receiverDuty", v)}
-                error={errors.receiverDuty}
-              >
-                Tôi hiểu hồ sơ ứng viên là dữ liệu cá nhân. Tôi chỉ dùng để xét tuyển cho đúng tin này, giữ bảo mật,
-                không chuyển cho bên khác, không dùng để quảng cáo hay bán lại, xoá khi hết nhu cầu hoặc khi ứng viên
-                rút hồ sơ, và báo ngay cho sharejob.vn khi để lộ dữ liệu. Tôi đã đọc mục 4b.7 và 4c{" "}
-                <Link
-                  href="/dieu-khoan#4b-dang-tin-tuyen-dung"
-                  target="_blank"
-                  className="font-medium text-primary hover:underline"
+              {admin ? null : (
+                <CheckRow
+                  id="receiverDuty"
+                  checked={form.receiverDuty}
+                  onChange={(v) => set("receiverDuty", v)}
+                  error={errors.receiverDuty}
                 >
-                  Điều khoản dịch vụ
-                </Link>
-                .
-              </CheckRow>
+                  Tôi hiểu hồ sơ ứng viên là dữ liệu cá nhân. Tôi chỉ dùng để xét tuyển cho đúng tin này, giữ bảo mật,
+                  không chuyển cho bên khác, không dùng để quảng cáo hay bán lại, xoá khi hết nhu cầu hoặc khi ứng viên
+                  rút hồ sơ, và báo ngay cho sharejob.vn khi để lộ dữ liệu. Tôi đã đọc mục 4b.7 và 4c{" "}
+                  <Link
+                    href="/dieu-khoan#4b-dang-tin-tuyen-dung"
+                    target="_blank"
+                    className="font-medium text-primary hover:underline"
+                  >
+                    Điều khoản dịch vụ
+                  </Link>
+                  .
+                </CheckRow>
+              )}
             </div>
           </Panel>
 
@@ -477,8 +555,8 @@ export function PostingForm({
                 </div>
                 <p id="screening-hint" className="text-xs text-muted-foreground">
                   Chỉ hỏi về công việc: kinh nghiệm, kỹ năng, thời gian đi làm. Không hỏi giới tính, tuổi, ngoại hình,
-                  hôn nhân, con cái, sức khoẻ, tôn giáo, quê quán, giấy tờ hay tài khoản ngân hàng. Câu hỏi được duyệt
-                  cùng nội dung tin.
+                  hôn nhân, con cái, sức khoẻ, tôn giáo, quê quán, giấy tờ hay tài khoản ngân hàng.{" "}
+                  {admin ? "Đọc kỹ từng câu trước khi đăng." : "Câu hỏi được duyệt cùng nội dung tin."}
                 </p>
               </div>
             </Panel>
@@ -636,7 +714,11 @@ export function PostingForm({
 
           <Panel
             title="Logo công ty"
-            description="Không bắt buộc. Hiển thị công khai cùng tin sau khi được duyệt."
+            description={
+              admin
+                ? "Không bắt buộc. Hiển thị công khai cùng tin."
+                : "Không bắt buộc. Hiển thị công khai cùng tin sau khi được duyệt."
+            }
             bodyClassName="p-5"
           >
             <div className="flex flex-col gap-3">
@@ -689,21 +771,25 @@ export function PostingForm({
                 </p>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                Chỉ dùng logo của công ty, không dùng ảnh chân dung. Bạn xác nhận có quyền sử dụng logo này khi tích ô
-                xác nhận ở cuối form.
+                Chỉ dùng logo của công ty, không dùng ảnh chân dung.{" "}
+                {admin
+                  ? "Chỉ tải logo do chính doanh nghiệp cung cấp."
+                  : "Bạn xác nhận có quyền sử dụng logo này khi tích ô xác nhận ở cuối form."}
               </p>
             </div>
           </Panel>
 
-          <Panel title="Dành cho người duyệt" bodyClassName="p-5">
-            <TextField
-              label="Link tin tuyển dụng cũ"
-              placeholder="https://..."
-              inputMode="url"
-              hint="Đã đăng ở nơi khác? Dán link để người duyệt đối chiếu."
-              {...text("sourceUrl")}
-            />
-          </Panel>
+          {admin ? null : (
+            <Panel title="Dành cho người duyệt" bodyClassName="p-5">
+              <TextField
+                label="Link tin tuyển dụng cũ"
+                placeholder="https://..."
+                inputMode="url"
+                hint="Đã đăng ở nơi khác? Dán link để người duyệt đối chiếu."
+                {...text("sourceUrl")}
+              />
+            </Panel>
+          )}
         </div>
       </div>
 
@@ -713,7 +799,11 @@ export function PostingForm({
           <section className="flex gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-5 text-sm">
             <Icon icon={Alert02Icon} size={20} className="mt-0.5 shrink-0 text-warning-foreground" />
             <div className="flex flex-col gap-1.5">
-              <p className="font-semibold">Bạn nên xem lại trước khi gửi - tin như vậy có thể bị từ chối</p>
+              <p className="font-semibold">
+                {admin
+                  ? "Kiểm tra lại trước khi đăng: tin của doanh nghiệp đã xác minh hiển thị ngay"
+                  : "Bạn nên xem lại trước khi gửi - tin như vậy có thể bị từ chối"}
+              </p>
               <ul className="flex list-disc flex-col gap-1 pl-5">
                 {warnings.map((w) => (
                   <li key={w.key}>
@@ -727,42 +817,48 @@ export function PostingForm({
       </div>
 
       <div className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
-        <CheckRow
-          id="confirmed"
-          checked={form.confirmed}
-          onChange={(v) => set("confirmed", v)}
-          error={errors.confirmed}
-        >
-          Tôi có quyền đăng tin cho công ty này, thông tin là đúng sự thật và không thu bất kỳ khoản phí nào của ứng
-          viên. Nếu có tải logo, tôi có quyền sử dụng logo đó. Nội dung tin không có email, số điện thoại hay thông tin
-          cá nhân của người khác khi họ chưa đồng ý. Tôi đã đọc{" "}
-          <Link
-            href="/dieu-khoan#4b-dang-tin-tuyen-dung"
-            target="_blank"
-            className="font-medium text-primary hover:underline"
-          >
-            mục 4b của Điều khoản dịch vụ
-          </Link>
-          .
-        </CheckRow>
-        <CheckRow
-          id="publicConsent"
-          checked={form.publicConsent}
-          onChange={(v) => set("publicConsent", v)}
-          error={errors.publicConsent}
-        >
-          Tôi đồng ý để nội dung tin, gồm logo (nếu có), hiển thị công khai trên internet theo{" "}
-          <Link href="/bao-mat" target="_blank" className="font-medium text-primary hover:underline">
-            Chính sách bảo mật
-          </Link>
-          .
-        </CheckRow>
+        {admin ? null : (
+          <>
+            <CheckRow
+              id="confirmed"
+              checked={form.confirmed}
+              onChange={(v) => set("confirmed", v)}
+              error={errors.confirmed}
+            >
+              Tôi có quyền đăng tin cho công ty này, thông tin là đúng sự thật và không thu bất kỳ khoản phí nào của ứng
+              viên. Nếu có tải logo, tôi có quyền sử dụng logo đó. Nội dung tin không có email, số điện thoại hay thông
+              tin cá nhân của người khác khi họ chưa đồng ý. Tôi đã đọc{" "}
+              <Link
+                href="/dieu-khoan#4b-dang-tin-tuyen-dung"
+                target="_blank"
+                className="font-medium text-primary hover:underline"
+              >
+                mục 4b của Điều khoản dịch vụ
+              </Link>
+              .
+            </CheckRow>
+            <CheckRow
+              id="publicConsent"
+              checked={form.publicConsent}
+              onChange={(v) => set("publicConsent", v)}
+              error={errors.publicConsent}
+            >
+              Tôi đồng ý để nội dung tin, gồm logo (nếu có), hiển thị công khai trên internet theo{" "}
+              <Link href="/bao-mat" target="_blank" className="font-medium text-primary hover:underline">
+                Chính sách bảo mật
+              </Link>
+              .
+            </CheckRow>
+          </>
+        )}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
-            Đăng tin miễn phí. Sau khi được duyệt, tin hiển thị {postingDays} ngày.
+            {admin
+              ? `Doanh nghiệp đã xác minh thì tin hiển thị ngay, trong ${postingDays} ngày.`
+              : `Đăng tin miễn phí. Sau khi được duyệt, tin hiển thị ${postingDays} ngày.`}
           </p>
           <Button type="submit" variant="brand" size="lg" disabled={pending}>
-            <Icon icon={SentIcon} /> {pending ? "Đang gửi..." : "Gửi duyệt tin"}
+            <Icon icon={SentIcon} /> {pending ? "Đang gửi..." : admin ? "Đăng tin tuyển hộ" : "Gửi duyệt tin"}
           </Button>
         </div>
       </div>

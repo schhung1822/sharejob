@@ -655,6 +655,8 @@ enum ConsentType {
   COLLABORATOR_ID // cộng tác viên đồng ý để sharejob.vn lưu họ tên và số CCCD nhằm đối chiếu danh tính trước khi chi trả
   COLLABORATOR_PROGRAM // cộng tác viên đồng ý quy tắc chương trình và việc hiển thị tên cho người mở link
   REFERRAL_SHARE // ứng viên đồng ý cho người gửi link biết họ tên, tin đã nộp và trạng thái hồ sơ
+  REFERRAL_SERVICE // doanh nghiệp đề nghị tuyển hộ và đồng ý mức phí, mốc thu của một tin
+  SERVICE_ORDER // người liên hệ đồng ý để sharejob.vn lưu thông tin và liên hệ về đơn đặt tuyển dụng khu công nghiệp
 }
 
 model ConsentRecord {
@@ -1197,6 +1199,8 @@ model Employer {
   slug         String    @unique
   name         String
   /// Mã số thuế doanh nghiệp (10 hoặc 13 số) và tên pháp lý theo đăng ký kinh doanh - người đăng khai khi nhận hồ sơ qua sharejob.vn
+  /// true = doanh nghiệp chưa có tài khoản: sharejob.vn đăng hộ và nhận hồ sơ thay (chủ tin là tài khoản hệ thống)
+  managed      Boolean   @default(false)
   taxCode      String?
   legalName    String?
   /// Quản trị viên đã đối chiếu mã số thuế và tên pháp lý với đăng ký kinh doanh: chỉ doanh nghiệp đã xác minh mới nhận và xem
@@ -1342,6 +1346,11 @@ model JobPosting {
   savedBy                 SavedJob[]
   referralJob             ReferralJob?
   referralLinks           ReferralLink[]
+  referralRequest         ReferralRequest?
+  /// Người đăng đã dùng "AI viết nháp": trang tin ghi nhãn nội dung được hỗ trợ bởi AI
+  aiAssisted              Boolean          @default(false)
+  /// Quản trị viên đã tạo tin này hộ doanh nghiệp (null = người đăng tự tạo)
+  createdByAdminId        String?
   /// Câu hỏi sàng lọc người đăng đặt cho ứng viên (nội dung tin, duyệt cùng tin)
   screeningQuestions      String[]         @default([])
   /// Lần gần nhất gửi email "có hồ sơ mới" cho người đăng - để gộp, không gửi mỗi hồ sơ một email
@@ -1556,8 +1565,10 @@ model ReferralJob {
   /// Nhóm phí và mốc thu chi: pro | early | worker | technician (src/lib/fee-schedule.ts)
   plan       String
   feeVnd     Int
-  /// Cách doanh nghiệp đã đồng ý mức phí: EMAIL | PHONE | CONTRACT
+  /// Cách doanh nghiệp đã đồng ý mức phí: EMAIL | PHONE | CONTRACT | ONLINE (tự tích trên trang)
   agreedBy   String
+  /// Lịch mốc của nhóm phí tại lúc mở (SchedulePlan): đổi cài đặt sau đó không đổi lịch đã thoả thuận
+  schedule   Json?
   openedById String
   openedAt   DateTime   @default(now())
   closedAt   DateTime?
@@ -1583,6 +1594,39 @@ model ReferralLink {
 
 /// Một hồ sơ ứng tuyển được tính cho người giới thiệu - chỉ tạo khi ứng viên tích ô đồng ý riêng lúc nộp.
 /// Cộng tác viên chỉ thấy họ tên, tin, công ty và trạng thái; không đọc CV, liên hệ hay lời nhắn.
+enum ReferralRequestStatus {
+  PENDING // chờ sharejob.vn xem
+  CONFIRM // sharejob.vn báo mức phí khác, chờ doanh nghiệp đồng ý
+  APPROVED // đã mở tuyển hộ
+  REJECTED
+  CANCELLED // doanh nghiệp huỷ
+}
+
+/// Đề nghị tuyển hộ của doanh nghiệp cho một tin (mỗi tin một dòng; bằng chứng đồng ý nằm ở ConsentRecord)
+model ReferralRequest {
+  postingId     String                @id
+  posting       JobPosting            @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  status        ReferralRequestStatus @default(PENDING)
+  plan          String
+  /// Lịch mốc doanh nghiệp đã đọc khi gửi đề nghị (SchedulePlan)
+  schedule      Json
+  /// Mức phí doanh nghiệp đã đồng ý; 0 = chưa có mức, chờ sharejob.vn báo
+  agreedFeeVnd  Int
+  /// Mức phí sharejob.vn đề nghị khi trạng thái là CONFIRM
+  quotedFeeVnd  Int?
+  /// Lý do từ chối của quản trị viên
+  note          String?
+  /// Nguyên văn câu doanh nghiệp đã tích đồng ý (tên công ty, tên tin, phí, mốc; không có dữ liệu ứng viên)
+  consentText   String?
+  requestedById String
+  requestedAt   DateTime              @default(now())
+  decidedById   String?
+  decidedAt     DateTime?
+  updatedAt     DateTime              @updatedAt
+
+  @@index([status, requestedAt])
+}
+
 model Referral {
   id             String            @id @default(cuid())
   applicationId  String            @unique
@@ -1650,4 +1694,36 @@ model PlacementMilestone {
   cancelledAt DateTime?
 
   @@unique([placementId, seq])
+}
+
+enum ServiceOrderStatus {
+  NEW
+  CONTACTED
+  CLOSED
+}
+
+/// Đơn đặt tuyển dụng khu công nghiệp gửi từ trang "Nhà tuyển dụng" (không cần tài khoản). Tự xoá sau
+/// recruiting.orderRetentionDays ngày; bằng chứng đồng ý nằm ở ConsentRecord (refId = id đơn).
+model ServiceOrder {
+  id             String             @id @default(cuid())
+  /// worker | technician
+  plan           String
+  companyName    String
+  headcount      Int
+  provinceSlug   String
+  /// Họ tên, số điện thoại, email người liên hệ (JSON mã hoá)
+  contactEnc     String
+  /// Khu công nghiệp, vị trí cần tuyển, thời gian cần người (mã hoá)
+  detailEnc      String?
+  status         ServiceOrderStatus @default(NEW)
+  privacyVersion String
+  createdAt      DateTime           @default(now())
+  /// Hạn xoá ghi lúc gửi, theo số ngày trong câu đồng ý
+  expiresAt      DateTime
+  handledAt      DateTime?
+  handledById    String?
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([expiresAt])
 }
