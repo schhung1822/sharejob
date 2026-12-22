@@ -41,7 +41,7 @@
 **Hồ sơ đánh giá tác động xử lý dữ liệu (DPIA) & chuyển dữ liệu ra nước ngoài (CTIA)**
 - Mẫu 09, 10 NĐ 356; nộp Cục A05 - Bộ Công an, thẩm định trước; cập nhật định kỳ 6 tháng khi đổi mục đích/bên tham gia, trong 10 ngày khi tái cơ cấu/đổi nhà cung cấp dịch vụ BVDL/đổi ngành nghề.
 - **Miễn trừ**: hộ kinh doanh, DN siêu nhỏ miễn hoàn toàn; DN nhỏ và DN khởi nghiệp miễn 5 năm từ 01/01/2026. **Không miễn** nếu: kinh doanh dịch vụ xử lý dữ liệu, xử lý trực tiếp dữ liệu nhạy cảm, hoặc tổng số chủ thể đạt **≥ 100.000**.
-- → Admin dashboard hiển thị số chủ thể dữ liệu tích luỹ và cảnh báo khi tiến gần 100.000. Nếu máy chủ/kho lưu trữ đặt ngoài Việt Nam → coi là chuyển dữ liệu ra nước ngoài; ưu tiên hosting tại Việt Nam để đơn giản hoá. Kiến trúc "không gửi PII lên AI" giúp nhà cung cấp AI nước ngoài **không** nhận dữ liệu cá nhân.
+- → Admin dashboard hiển thị số chủ thể dữ liệu tích luỹ và cảnh báo khi tiến gần 100.000. Nếu máy chủ/kho lưu trữ đặt ngoài Việt Nam → coi là chuyển dữ liệu ra nước ngoài; ưu tiên hosting tại Việt Nam để đơn giản hoá. Kiến trúc "không gửi PII lên AI" giúp nhà cung cấp AI nước ngoài **không** nhận dữ liệu cá nhân của ứng viên. Ngoại lệ (từ bản 2.2.0): chữ trên trang web do người đăng tin dán để AI viết nháp có thể còn tên riêng hoặc thông tin của bên thứ ba dù đã bỏ các dòng liên hệ - cần luật sư kết luận có phải chuyển dữ liệu xuyên biên giới và có phải nộp hồ sơ đánh giá tác động không (câu hỏi Q3 trong rà pháp lý 22/12/2026).
 
 **Nhân sự bảo vệ dữ liệu**: chỉ định bộ phận/nhân sự (nội bộ hoặc thuê ngoài) đạt tiêu chuẩn NĐ 356 khi hết miễn trừ. Chính sách bảo mật vẫn nên nêu đầu mối liên hệ về dữ liệu ngay từ đầu.
 

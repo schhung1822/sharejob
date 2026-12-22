@@ -14,9 +14,11 @@ import { Button } from "@/components/ui/button";
 import { buildFeeSchedule, collectSummary } from "@/lib/fee-schedule";
 import { formatNumber } from "@/lib/format";
 import { resumeHref } from "@/lib/resume-path";
+import { hasDatabase } from "@/lib/runtime";
 import { trialLink } from "@/lib/trial-link";
 import { cn } from "@/lib/utils";
 import { getJobCatalog } from "@/server/jobboard";
+import { canDraftFromLink } from "@/server/jobposting/draft-availability";
 import { loadOrderGate } from "@/server/orders/gate";
 import { getSetting } from "@/server/settings";
 
@@ -54,6 +56,9 @@ export default async function ForEmployersPage() {
   // Form đặt đơn khu công nghiệp: chỉ hiện khi đang bật và Chính sách bảo mật đã nói về dữ liệu của đơn
   const orderGate = await loadOrderGate();
   const orderProvinces = orderGate.open ? (await getJobCatalog()).provinces.filter((p) => !p.isRemote) : [];
+  // Chỉ nhắc "dán link, AI viết giúp" khi tính năng thật sự mở (công tắc, nhà cung cấp AI, Chính sách bảo mật đủ mới)
+  const aiLink = hasDatabase() ? await canDraftFromLink() : false;
+  const descMin = jobs.descriptionMinChars;
   const trial = trialLink(fee.trialUrl, company.email);
   // Mốc thu phí và chi hoa hồng: cùng một nguồn với trang cộng tác viên (src/lib/fee-schedule.ts)
   const schedule = buildFeeSchedule(fee);
@@ -70,7 +75,7 @@ export default async function ForEmployersPage() {
     {
       icon: SentIcon,
       title: "Điền tin trong vài phút",
-      text: "Cần tên và website công ty, vị trí, ngành, mức lương, nơi làm việc, mã số thuế và tên pháp lý của doanh nghiệp. Mô tả chi tiết không bắt buộc.",
+      text: `Cần tên và website công ty, vị trí, ngành, mức lương, nơi làm việc, mô tả công việc${descMin > 0 ? ` (tối thiểu ${formatNumber(descMin)} ký tự)` : ""}, mã số thuế và tên pháp lý của doanh nghiệp.${aiLink ? " Chưa có sẵn nội dung? Dán link website hoặc tin cũ, AI đọc và viết nháp để bạn sửa." : ""}`,
     },
     {
       icon: SecurityCheckIcon,
@@ -136,8 +141,16 @@ export default async function ForEmployersPage() {
     },
     {
       q: "Tôi cần chuẩn bị gì để đăng tin?",
-      a: "Một tài khoản Google để đăng nhập, tên và website (hoặc fanpage) công ty, vị trí cần tuyển, ngành, mức lương, nơi làm việc, mã số thuế và tên pháp lý của doanh nghiệp để chúng tôi xác minh.",
+      a: `Một tài khoản Google để đăng nhập, tên và website (hoặc fanpage) công ty, vị trí cần tuyển, ngành, mức lương, nơi làm việc, mô tả công việc, mã số thuế và tên pháp lý của doanh nghiệp để chúng tôi xác minh. Yêu cầu ứng viên và quyền lợi không bắt buộc nhưng giúp tin được quan tâm hơn.`,
     },
+    ...(aiLink
+      ? [
+          {
+            q: "Chưa có sẵn mô tả công việc thì sao?",
+            a: "Bạn dán link website hoặc tin tuyển dụng cũ của chính công ty vào ô \"AI viết nháp\" trong form đăng tin. Chúng tôi đọc phần chữ công khai của trang (đã che email, số điện thoại) để AI viết nháp mô tả, yêu cầu và quyền lợi. Bạn đọc lại, sửa và chịu trách nhiệm về nội dung trước khi gửi. Trang cần đăng nhập như Facebook, Zalo chưa đọc được: bạn sao chép nội dung dán vào ô ý chính.",
+          },
+        ]
+      : []),
     {
       q: "Bao lâu thì tin được hiển thị?",
       a: "Tin hiển thị sau khi chúng tôi xác minh doanh nghiệp (website, mã số thuế, tên pháp lý) và duyệt nội dung tin. Bạn xem trạng thái ở trang Tin tuyển dụng trong tài khoản.",

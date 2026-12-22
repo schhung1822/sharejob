@@ -56,6 +56,7 @@ export function ResponsiveDialog({
   footer,
   className,
   scrollBody = false,
+  onOpenAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -66,6 +67,8 @@ export function ResponsiveDialog({
   className?: string;
   /** Nội dung dài: tiêu đề và nút ở chân luôn hiện, chỉ phần thân cuộn (mặc định cả hộp cuộn). */
   scrollBody?: boolean;
+  /** Chỉ hộp thoại trên máy tính (bản bottom sheet không có): chặn mặc định để tự chọn ô nhận con trỏ. */
+  onOpenAutoFocus?: (e: Event) => void;
 }) {
   const small = useIsSmall();
   if (small) {
@@ -85,7 +88,10 @@ export function ResponsiveDialog({
   if (scrollBody) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className={cn("flex max-h-[90svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg", className)}>
+        <DialogContent
+          onOpenAutoFocus={onOpenAutoFocus}
+          className={cn("flex max-h-[90svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg", className)}
+        >
           <DialogHeader className="px-6 pt-6 pr-14 pb-4">
             <DialogTitle>{title}</DialogTitle>
             {description ? <DialogDescription>{description}</DialogDescription> : null}

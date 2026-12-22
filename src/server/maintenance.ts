@@ -247,10 +247,10 @@ export async function dailyMaintenance(): Promise<void> {
       dueSoon ? `${dueSoon} yêu cầu đến hạn trong 3 ngày` : null,
     ].filter(Boolean);
     const fresh: Prisma.AnnouncementCreateInput[] = [];
-    if (parts.length) fresh.push({ message: `${SLA_PREFIX}${parts.join(" · ")}`, level: "warning", audience: "ADMIN" });
+    if (parts.length) fresh.push({ title: `${SLA_PREFIX}${parts.join(" · ")}`, level: "warning", audience: "ADMIN" });
     if (soon > 0)
       fresh.push({
-        message: `${INACTIVE_PREFIX}${soon} tài khoản sẽ bị xoá trong 30 ngày tới do không hoạt động`,
+        title: `${INACTIVE_PREFIX}${soon} tài khoản sẽ bị xoá trong 30 ngày tới do không hoạt động`,
         level: "info",
         audience: "ADMIN",
       });
@@ -258,7 +258,7 @@ export async function dailyMaintenance(): Promise<void> {
       db.announcement.deleteMany({
         where: {
           audience: "ADMIN",
-          OR: [{ message: { startsWith: SLA_PREFIX } }, { message: { startsWith: INACTIVE_PREFIX } }],
+          OR: [{ title: { startsWith: SLA_PREFIX } }, { title: { startsWith: INACTIVE_PREFIX } }],
         },
       }),
       ...fresh.map((data) => db.announcement.create({ data })),

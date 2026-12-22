@@ -43,6 +43,7 @@ export function JdForm({
   maxChars = 15000,
   initialText = "",
   jobSlug,
+  templateId,
 }: {
   compact?: boolean;
   maxChars?: number;
@@ -50,6 +51,8 @@ export function JdForm({
   initialText?: string;
   /** Tin đã điền sẵn: gửi kèm để CV nhớ tin đó và hiện nút ứng tuyển */
   jobSlug?: string;
+  /** Mẫu đã chọn ở thư viện mẫu CV: gửi kèm để bước chọn mẫu mở sẵn đúng mẫu đó (máy chủ kiểm tra lại) */
+  templateId?: string;
 }) {
   const router = useRouter();
   const [text, setText] = React.useState(initialText);
@@ -121,6 +124,7 @@ export function JdForm({
     else if (fromImages) fd.set("origin", "image");
     // Đã thay bằng mô tả khác (gõ lại, dán tin khác, ảnh) thì CV không còn gắn với tin này
     if (jobSlug && !file && !fromImages && stillSameJd(initialText, text)) fd.set("viec", jobSlug);
+    if (templateId) fd.set("mau", templateId);
     const r = await createCvAction(fd);
     if (r.ok) {
       firePixels("jd_submitted", r.data.eventId);

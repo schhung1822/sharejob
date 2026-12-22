@@ -46,7 +46,7 @@ vi.mock("@/server/jobboard", () => ({
 }));
 vi.mock("@/server/settings", async (original) => {
   const real = await original<typeof import("@/server/settings")>();
-  return { ...real, getSetting: async () => real.settingSchemas.partner.parse({}) };
+  return { ...real, getSetting: async (key: "jobs" | "partner") => real.settingSchemas[key].parse({}) };
 });
 vi.mock("@/server/jobposting/repo", () => ({ savePosting: mocks.savePosting }));
 vi.mock("@/server/jobposting/publish", () => ({ publishPosting: mocks.publish, disableSampleJobs: vi.fn() }));
@@ -81,6 +81,7 @@ const posting = {
   salaryMax: "18",
   fieldSlug: "sales",
   provinceSlugs: ["ha-noi"],
+  description: "Phụ trách tìm kiếm và chăm sóc khách hàng doanh nghiệp, báo giá, theo dõi hợp đồng và phối hợp với bộ phận kỹ thuật để triển khai.",
   taxCode: "0312345678",
   legalName: "CÔNG TY TNHH KHÁCH",
 };

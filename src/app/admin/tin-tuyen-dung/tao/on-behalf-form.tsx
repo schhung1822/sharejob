@@ -121,6 +121,8 @@ export function OnBehalfForm({
   screeningMax,
   thresholds,
   aiDraft,
+  aiDraftLink,
+  descriptionMin,
   canReceive,
   plans,
   partner,
@@ -135,6 +137,8 @@ export function OnBehalfForm({
   screeningMax: number;
   thresholds: LevelThresholds;
   aiDraft: boolean;
+  aiDraftLink: boolean;
+  descriptionMin: number;
   /** Có quyền nhận hồ sơ thay (applications.handle) */
   canReceive: boolean;
   plans: Array<{ id: string; name: string }>;
@@ -166,6 +170,8 @@ export function OnBehalfForm({
       screeningMax={screeningMax}
       thresholds={thresholds}
       aiDraft={aiDraft}
+      aiDraftLink={aiDraftLink}
+      descriptionMin={descriptionMin}
       admin={{
         save: saveOnBehalfPostingAction,
         values: () => ({ ...behalf, feeMillion: Number(behalf.feeMillion.replace(",", ".")) }),

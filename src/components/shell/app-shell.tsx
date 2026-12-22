@@ -82,7 +82,7 @@ import { getHelpArticle } from "@/server/content/actions";
 import { cn } from "@/lib/utils";
 
 export type ShellUser = { name: string | null; email: string; imageUrl: string | null; isAdmin: boolean };
-export type ShellAnnouncement = { id: string; message: string; level: string };
+export type ShellAnnouncement = { id: string; title: string; level: string };
 
 /** "app" = khu người dùng (menu đổi theo vai trò đang xem) · "admin" = trang quản trị */
 type ShellArea = "app" | "admin";
@@ -525,7 +525,7 @@ function Ticker({ items }: { items: ShellAnnouncement[] }) {
         className={hasWarning ? "text-warning" : "text-brand-blue"}
       />
       <div className="relative min-w-0 flex-1 overflow-hidden">
-        <p className="truncate text-[13px] text-muted-foreground">{items.map((i) => i.message).join(" · ")}</p>
+        <p className="truncate text-[13px] text-muted-foreground">{items.map((i) => i.title).join(" · ")}</p>
       </div>
     </div>
   );

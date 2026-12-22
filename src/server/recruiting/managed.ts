@@ -7,7 +7,7 @@ import { emailHash, encryptOptional } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { buildFeeSchedule } from "@/lib/fee-schedule";
 import { checkScreeningQuestion } from "@/lib/hiring";
-import { jobPostingInputSchema, normalizeTaxCode, type JobPostingInput } from "@/lib/job-posting";
+import { normalizeTaxCode, parsePostingInput, type JobPostingInput } from "@/lib/job-posting";
 import { onBehalfSchema } from "@/lib/recruiting";
 import { ID_NUMBER_MESSAGE, findIdNumberPath } from "@/lib/sensitive-id";
 import { normalizeVnPhone } from "@/lib/employer-verify";
@@ -107,13 +107,17 @@ export async function lookupBusinessAccountAction(email: string) {
 /** Nội dung tin: các ô cam kết của người đăng không áp dụng cho quản trị viên nên máy chủ tự đặt. */
 async function parsePosting(input: unknown): Promise<JobPostingInput> {
   const base = typeof input === "object" && input !== null ? input : {};
-  const value = jobPostingInputSchema.parse({
-    ...base,
-    businessType: "COMPANY",
-    confirmed: true,
-    publicConsent: true,
-    receiverDuty: true,
-  });
+  const { descriptionMinChars } = await getSetting("jobs");
+  const value = parsePostingInput(
+    {
+      ...base,
+      businessType: "COMPANY",
+      confirmed: true,
+      publicConsent: true,
+      receiverDuty: true,
+    },
+    descriptionMinChars,
+  );
   const hit = findIdNumberPath(value, URL_FIELDS);
   if (hit !== null) throw new ActionError(ID_NUMBER_MESSAGE, { [hit.split(".")[0]]: ID_NUMBER_MESSAGE });
   const catalog = await getJobCatalog();

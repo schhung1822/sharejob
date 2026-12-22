@@ -9,7 +9,7 @@ import {
   type DesignTokens,
   type TemplateManifest,
 } from "./types";
-import { fontFaceCss, PAIRINGS } from "./fonts";
+import { fontFaceCss, fontFaceUrlCss, PAIRINGS } from "./fonts";
 import { renderCvHtml } from "./renderer";
 
 export type ParsedTemplate = {
@@ -100,7 +100,7 @@ export function renderWithTemplate(
   content: CvContent,
   design: CvDesignState,
   summaryIndex: number,
-  opts: { embedFonts?: boolean; title?: string } = {},
+  opts: { embedFonts?: boolean; fontUrls?: boolean; title?: string } = {},
 ): string {
   const fonts = PAIRINGS[design.fontPairing] ?? PAIRINGS.inter;
   return renderCvHtml({
@@ -109,7 +109,11 @@ export function renderWithTemplate(
     design,
     summaryIndex,
     fonts,
-    fontCss: opts.embedFonts === false ? "" : fontFaceCss(design.fontPairing),
+    fontCss: opts.fontUrls
+      ? fontFaceUrlCss(design.fontPairing)
+      : opts.embedFonts === false
+        ? ""
+        : fontFaceCss(design.fontPairing),
     title: opts.title,
   });
 }

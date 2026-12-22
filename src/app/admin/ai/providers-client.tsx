@@ -25,6 +25,12 @@ import {
   toggleAiProvider,
 } from "@/server/ai-config/actions";
 import { EmptyState, PageHeader, Panel } from "@/components/page";
+import {
+  ANTHROPIC_THINKING_MIN_TOKENS,
+  anthropicAcceptsTemperature,
+  anthropicThinksByDefault,
+  looksLikeClaudeModelId,
+} from "@/lib/ai-sampling";
 import { ConfirmDialog, MoreMenu, ReauthField, ResponsiveDialog, toastResult } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,7 +65,14 @@ export type ProviderRow = {
   circuitOpenUntil: string | null;
 };
 
-type Preset = { label: string; type: "OPENAI_COMPATIBLE" | "ANTHROPIC"; baseUrl: string; model: string };
+type Preset = {
+  label: string;
+  type: "OPENAI_COMPATIBLE" | "ANTHROPIC";
+  baseUrl: string;
+  model: string;
+  timeoutMs?: number;
+  maxTokens?: number;
+};
 
 const LOGO_TONES = [
   "bg-chart-3/15 text-chart-3",
@@ -205,6 +218,8 @@ function ProviderDialog({
                       type: p.type,
                       baseUrl: p.baseUrl || s.baseUrl,
                       model: p.model || s.model,
+                      timeoutMs: p.timeoutMs ? String(p.timeoutMs) : s.timeoutMs,
+                      maxTokens: p.maxTokens ? String(p.maxTokens) : s.maxTokens,
                     }))
                   }
                   className="rounded-4xl border px-3 py-1.5 text-sm hover:border-primary/40 hover:text-primary"
@@ -235,11 +250,24 @@ function ProviderDialog({
             htmlFor="p-url"
             error={errors.baseUrl}
             className="sm:col-span-2"
-            hint={f.type === "ANTHROPIC" ? "VD: https://api.anthropic.com" : "VD: https://api.deepseek.com/v1"}
+            hint={
+              f.type === "ANTHROPIC"
+                ? "VD: https://api.anthropic.com (không cần thêm /v1/messages)"
+                : "VD: https://api.deepseek.com/v1"
+            }
           >
             <Input id="p-url" value={f.baseUrl} onChange={(e) => up("baseUrl", e.target.value)} className="font-mono" />
           </Field>
-          <Field label="Model" htmlFor="p-model" error={errors.model}>
+          <Field
+            label="Model"
+            htmlFor="p-model"
+            error={errors.model}
+            hint={
+              f.type === "ANTHROPIC" && f.model.trim() && !looksLikeClaudeModelId(f.model)
+                ? "Tên model chưa đúng dạng Claude, VD claude-opus-5-5 hoặc claude-sonnet-5-5 (không thêm hậu tố ngày)."
+                : undefined
+            }
+          >
             <Input
               id="p-model"
               value={f.model}
@@ -267,7 +295,16 @@ function ProviderDialog({
               className="font-mono"
             />
           </Field>
-          <Field label="Thời gian chờ (ms)" htmlFor="p-timeout" error={errors.timeoutMs}>
+          <Field
+            label="Thời gian chờ (ms)"
+            htmlFor="p-timeout"
+            error={errors.timeoutMs}
+            hint={
+              f.type === "ANTHROPIC" && anthropicThinksByDefault(f.model) && Number(f.timeoutMs) < 90_000
+                ? "Claude này suy luận trước khi trả lời, nên đặt từ 90000 trở lên."
+                : undefined
+            }
+          >
             <Input
               id="p-timeout"
               inputMode="numeric"
@@ -290,7 +327,16 @@ function ProviderDialog({
               className="font-mono"
             />
           </Field>
-          <Field label="Temperature" htmlFor="p-temp" error={errors.temperature}>
+          <Field
+            label="Temperature"
+            htmlFor="p-temp"
+            error={errors.temperature}
+            hint={
+              f.type === "ANTHROPIC" && !anthropicAcceptsTemperature(f.model)
+                ? "Model Claude này không nhận temperature nên hệ thống không gửi giá trị này."
+                : undefined
+            }
+          >
             <Input
               id="p-temp"
               inputMode="decimal"
@@ -299,7 +345,16 @@ function ProviderDialog({
               className="font-mono"
             />
           </Field>
-          <Field label="Max tokens" htmlFor="p-maxtok" error={errors.maxTokens}>
+          <Field
+            label="Max tokens"
+            htmlFor="p-maxtok"
+            error={errors.maxTokens}
+            hint={
+              f.type === "ANTHROPIC" && anthropicThinksByDefault(f.model)
+                ? `Claude này luôn suy luận và phần suy luận tính vào Max tokens, nên hệ thống dùng tối thiểu ${formatNumber(ANTHROPIC_THINKING_MIN_TOKENS)}.`
+                : undefined
+            }
+          >
             <Input
               id="p-maxtok"
               inputMode="numeric"

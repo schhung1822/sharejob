@@ -18,6 +18,13 @@ hb.registerHelper("and", (...args: unknown[]) => args.slice(0, -1).every(Boolean
 hb.registerHelper("join", (arr: unknown, sep: unknown) =>
   Array.isArray(arr) ? arr.filter(Boolean).join(typeof sep === "string" ? sep : ", ") : "",
 );
+/** Bỏ "https://" và "www." phía trước đường dẫn để dòng liên hệ gọn hơn (chỉ để hiển thị). */
+hb.registerHelper("bare", (url: unknown) =>
+  String(url ?? "")
+    .trim()
+    .replace(/^https?:\/\/(www\.)?/i, "")
+    .replace(/\/$/, ""),
+);
 hb.registerHelper("initials", (name: unknown) =>
   String(name ?? "")
     .split(/\s+/)

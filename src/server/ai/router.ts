@@ -195,12 +195,36 @@ export async function callAi<T>(
         return { data: parsed.data, provider: provider.name };
       } catch (e) {
         const err = e instanceof AiError ? e : new AiError("server", e instanceof Error ? e.message : String(e));
+        // Lượt lỗi nhưng nhà cung cấp đã tính tiền (bị cắt vì max_tokens, chỉ có khối suy luận...): vẫn vào chi phí
+        const spent =
+          err.tokensIn || err.tokensOut
+            ? {
+                tokensIn: err.tokensIn ?? 0,
+                tokensOut: err.tokensOut ?? 0,
+                cost: costOf(provider, err.tokensIn ?? 0, err.tokensOut ?? 0),
+              }
+            : {};
+        if (err.kind === "bad_output" && attempt < maxSchemaTries - 1 && "cost" in spent) {
+          // Sẽ thử lại cùng nhà cung cấp: lượt này không đi qua nhánh ghi nhật ký bên dưới
+          await logCall({
+            provider,
+            task: input.task,
+            latencyMs: Date.now() - started,
+            ...spent,
+            status: "failed",
+            errorKind: err.kind,
+            errorMessage: err.message,
+            failoverFrom: previous,
+            cvDocumentId: opts.cvDocumentId,
+          });
+        }
         if (err.kind !== "bad_output" || attempt === maxSchemaTries - 1) {
           if (!(err.kind === "bad_output" && err.message.startsWith("Sai schema"))) {
             await logCall({
               provider,
               task: input.task,
               latencyMs: Date.now() - started,
+              ...spent,
               status: "failed",
               errorKind: err.kind,
               errorMessage: err.message,
@@ -239,9 +263,37 @@ export async function testProvider(
   });
   const started = Date.now();
   try {
-    const raw = await ADAPTERS[cfg.type].complete(input, { ...cfg, maxTokens: Math.min(cfg.maxTokens, 100) });
+    // diagnostic: đầu vào cố định, không có dữ liệu người dùng nên được kèm thông điệp lỗi của nhà cung cấp.
+    // maxTokens 100 đủ cho model thường; adapter Claude đời mới tự nâng sàn vì phần suy luận tính vào max_tokens.
+    const raw = await ADAPTERS[cfg.type].complete(input, {
+      ...cfg,
+      maxTokens: Math.min(cfg.maxTokens, 100),
+      diagnostic: true,
+    });
     const latencyMs = Date.now() - started;
-    const json = extractJson(raw.text) as { ok?: boolean };
+    const sample = raw.text.slice(0, 200);
+    // Kết nối, xác thực và đọc được JSON là đủ: không đòi model chép đúng từng chữ của câu lệnh thử
+    let json: unknown = null;
+    try {
+      json = extractJson(raw.text);
+    } catch {
+      /* xử lý bên dưới */
+    }
+    const ok = typeof json === "object" && json !== null && !Array.isArray(json);
+    if (!ok) {
+      const error = `Kết nối được nhưng phản hồi không phải JSON hợp lệ: ${sample || "(rỗng)"}`;
+      await logCall({
+        provider: cfg,
+        task: "health_check",
+        latencyMs,
+        tokensIn: raw.tokensIn,
+        tokensOut: raw.tokensOut,
+        status: "failed",
+        errorKind: "bad_output",
+        errorMessage: error,
+      });
+      return { ok: false, latencyMs, error, sample };
+    }
     await logCall({
       provider: cfg,
       task: "health_check",
@@ -250,7 +302,7 @@ export async function testProvider(
       tokensOut: raw.tokensOut,
       status: "success",
     });
-    return { ok: json?.ok === true, latencyMs, sample: raw.text.slice(0, 200) };
+    return { ok: true, latencyMs, sample };
   } catch (e) {
     const latencyMs = Date.now() - started;
     const err = e instanceof AiError ? e : new AiError("server", String(e));

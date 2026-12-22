@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { InformationCircleIcon } from "@hugeicons/core-free-icons";
+import { InformationCircleIcon, PaintBoardIcon } from "@hugeicons/core-free-icons";
 import { PageHeader, Panel } from "@/components/page";
 import { ClearResume } from "@/components/clear-resume";
 import { Icon } from "@/components/icon";
@@ -7,14 +7,25 @@ import { requireUser } from "@/server/auth/session";
 import { getSetting } from "@/server/settings";
 import { getJobBySlug } from "@/server/jobboard";
 import { jobToJdText } from "@/lib/job-export";
+import { isTemplateIdShape } from "@/lib/cv-template-library";
+import { getTemplate } from "@/server/cv/templates-repo";
+import { Button } from "@/components/ui/button";
 import { Stepper } from "../_components/stepper";
 import { JdForm } from "../_components/jd-form";
 
 export const metadata = { title: "Tạo CV" };
 
-export default async function CreateCvPage({ searchParams }: { searchParams: Promise<{ viec?: string | string[] }> }) {
+export default async function CreateCvPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ viec?: string | string[]; mau?: string | string[] }>;
+}) {
   const viewer = await requireUser();
-  const [ai, { viec }] = await Promise.all([getSetting("ai"), searchParams]);
+  const [ai, { viec, mau }] = await Promise.all([getSetting("ai"), searchParams]);
+  // ?mau=<mã mẫu>: mẫu chọn từ thư viện mẫu CV, chỉ nhận mẫu đang bật (máy chủ kiểm tra lại khi gửi JD)
+  const picked = isTemplateIdShape(mau) ? await getTemplate(mau) : null;
+  const template = picked?.isActive ? picked : null;
+  const clearHref = typeof viec === "string" ? `/app/tao-cv?viec=${encodeURIComponent(viec)}` : "/app/tao-cv";
   // ?viec=<slug tin tuyển dụng>: điền sẵn mô tả của tin đó
   const job = typeof viec === "string" && /^[a-z0-9-]{1,140}$/.test(viec) ? await getJobBySlug(viec) : null;
   return (
@@ -29,6 +40,40 @@ export default async function CreateCvPage({ searchParams }: { searchParams: Pro
         }
       />
       <Stepper current={1} />
+      {template ? (
+        <section
+          role="note"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
+        >
+          <p className="flex items-start gap-2.5">
+            <Icon icon={PaintBoardIcon} size={20} className="mt-0.5 shrink-0 text-primary" />
+            <span>
+              Mẫu đã chọn: <span className="font-semibold">{template.name}</span>. Sau khi phân tích JD, mẫu này được
+              chọn sẵn ở bước 2, bạn vẫn đổi được.
+            </span>
+          </p>
+          <span className="flex gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link prefetch={false} href="/app/mau-cv">
+                Đổi mẫu
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link prefetch={false} href={clearHref}>
+                Bỏ chọn
+              </Link>
+            </Button>
+          </span>
+        </section>
+      ) : typeof mau === "string" ? (
+        <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+          Mẫu CV này không còn khả dụng. Bạn chọn mẫu khác ở{" "}
+          <Link prefetch={false} href="/app/mau-cv" className="font-semibold text-primary underline underline-offset-4">
+            thư viện mẫu CV
+          </Link>{" "}
+          hoặc cứ gửi JD, hệ thống sẽ gợi ý mẫu.
+        </p>
+      ) : null}
       {typeof viec === "string" && !job ? (
         <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
           Tin tuyển dụng này không còn hiển thị. Bạn dán mô tả công việc vào ô bên dưới nhé.
@@ -41,6 +86,7 @@ export default async function CreateCvPage({ searchParams }: { searchParams: Pro
             maxChars={ai.maxJdChars}
             initialText={job ? jobToJdText(job).slice(0, ai.maxJdChars) : ""}
             jobSlug={job?.slug}
+            templateId={template?.id}
           />
         </Panel>
         <div className="flex flex-col gap-5">

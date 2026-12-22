@@ -40,6 +40,7 @@ const valid = {
   salaryMax: "18",
   fieldSlug: "sales",
   provinceSlugs: ["ha-noi"],
+  description: "Phụ trách tìm kiếm và chăm sóc khách hàng doanh nghiệp, báo giá, theo dõi hợp đồng và phối hợp với bộ phận kỹ thuật để triển khai.",
   confirmed: true,
   publicConsent: true,
   // Mọi tin nhận hồ sơ qua sharejob.vn: bắt buộc cam kết xử lý hồ sơ và khai danh tính doanh nghiệp (để quản trị viên xác minh)
@@ -56,7 +57,7 @@ const form = (patch: Record<string, unknown>) => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.assertUser.mockResolvedValue({ id: "u1" });
-  mocks.getSetting.mockResolvedValue({ postingEnabled: true, maxPendingPerUser: 5 });
+  mocks.getSetting.mockResolvedValue({ postingEnabled: true, maxPendingPerUser: 5, descriptionMinChars: 100 });
   mocks.getJobCatalog.mockResolvedValue({
     provinces: [{ slug: "ha-noi", name: "Hà Nội" }],
     fields: [{ slug: "sales", name: "Kinh doanh" }],
@@ -139,5 +140,21 @@ describe("lưu tin: cam kết của bên nhận hồ sơ (receiverDuty)", () => 
     expect(r.ok).toBe(true);
     expect(mocks.recordConsent).toHaveBeenCalledWith("u1", "APPLICATION_RECEIVER", true, TERMS_DOC, undefined, "post1");
     expect(mocks.recordConsent.mock.calls.map((c) => c[1])).toEqual(["JOB_POSTING_PUBLIC", "APPLICATION_RECEIVER"]);
+  });
+});
+
+describe("lưu tin: mô tả công việc tối thiểu", () => {
+  it("mô tả ngắn hơn mức tối thiểu thì không lưu và báo lỗi ở ô mô tả", async () => {
+    const r = await saveJobPostingAction(form({ description: "Bán hàng" }));
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.fieldErrors?.description).toMatch(/ít nhất 100 ký tự/);
+    expect(mocks.savePosting).not.toHaveBeenCalled();
+  });
+
+  it("để trống mô tả cũng bị chặn, tắt yêu cầu ở Admin (0) thì nhận", async () => {
+    expect((await saveJobPostingAction(form({ description: "" }))).ok).toBe(false);
+    mocks.getSetting.mockResolvedValue({ postingEnabled: true, maxPendingPerUser: 5, descriptionMinChars: 0 });
+    expect((await saveJobPostingAction(form({ description: "" }))).ok).toBe(true);
+    expect(mocks.savePosting).toHaveBeenCalledTimes(1);
   });
 });

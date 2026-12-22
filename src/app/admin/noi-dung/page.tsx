@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { formatRelative } from "@/lib/format";
 import { ADMIN_NAV, ROLE_NAV } from "@/config/nav";
 import { ACCOUNT_ROLES, ROLE_INFO } from "@/lib/account-role";
+import { noticeLevelOf, noticePhase, type NoticeAudience } from "@/lib/notice";
 import { AnnouncementsTab, HelpTab } from "./content-client";
 
 export const metadata = { title: "Thông báo & hướng dẫn" };
@@ -34,7 +35,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Thông báo & hướng dẫn"
-        description="Dòng thông báo chạy trên thanh trên cùng và nội dung panel Hướng dẫn theo từng trang."
+        description="Thông báo trong trung tâm thông báo (nút chuông) và nội dung panel Hướng dẫn theo từng trang."
       />
       <nav aria-label="Loại nội dung" className="flex w-fit gap-1 rounded-4xl bg-muted p-1">
         {[
@@ -58,12 +59,17 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         <AnnouncementsTab
           rows={(await db.announcement.findMany({ orderBy: { createdAt: "desc" } })).map((a) => ({
             id: a.id,
-            message: a.message,
-            level: a.level,
-            audience: a.audience,
+            title: a.title,
+            content: a.content,
+            level: noticeLevelOf(a.level),
+            audience: (a.audience === "CANDIDATE" || a.audience === "ADMIN"
+              ? a.audience
+              : "ALL") satisfies NoticeAudience,
             isActive: a.isActive,
             startsAt: a.startsAt?.toISOString() ?? null,
             endsAt: a.endsAt?.toISOString() ?? null,
+            createdAt: a.createdAt.toISOString(),
+            phase: noticePhase(a),
           }))}
         />
       ) : (

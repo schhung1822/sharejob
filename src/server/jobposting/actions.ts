@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ActionError, runAction } from "@/lib/action";
 import { checkScreeningQuestion } from "@/lib/hiring";
-import { jobPostingInputSchema } from "@/lib/job-posting";
+import { parsePostingInput } from "@/lib/job-posting";
 import { loadHiringGate } from "@/server/jobapply/hiring";
 import { ID_NUMBER_MESSAGE, findIdNumberPath } from "@/lib/sensitive-id";
 import { assertUser } from "@/server/auth/session";
@@ -46,8 +46,9 @@ export async function saveJobPostingAction(fd: FormData) {
     }
     const rawId = fd.get("id");
     const id = typeof rawId === "string" && rawId ? idSchema.parse(rawId) : undefined;
-    // Mọi tin nhận hồ sơ qua sharejob.vn: schema đã bắt buộc mã số thuế, tên pháp lý và cam kết xử lý hồ sơ (`receiverDuty`)
-    const value = jobPostingInputSchema.parse(input);
+    // Mọi tin nhận hồ sơ qua sharejob.vn: schema đã bắt buộc mã số thuế, tên pháp lý và cam kết xử lý hồ sơ (`receiverDuty`);
+    // mô tả công việc phải đủ số ký tự tối thiểu theo cài đặt
+    const value = parsePostingInput(input, cfg.descriptionMinChars);
     const hit = findIdNumberPath(value, SKIP_ID_CHECK);
     if (hit !== null) throw new ActionError(ID_NUMBER_MESSAGE, { [hit.split(".")[0]]: ID_NUMBER_MESSAGE });
     const catalog = await getJobCatalog();

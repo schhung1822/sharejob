@@ -33,6 +33,7 @@ import {
   GoogleIcon,
   UserMultipleIcon,
   Layers01Icon,
+  LayoutGridIcon,
   NoteEditIcon,
   Comment01Icon,
   ChartHistogramIcon,
@@ -98,6 +99,7 @@ export const CANDIDATE_NAV: NavGroup[] = [
     items: [
       { title: "Trang chủ", href: "/app", icon: Home01Icon, exact: true, helpKey: "candidate.home" },
       { title: "Tạo CV", href: "/app/tao-cv", icon: SparklesIcon, helpKey: "candidate.create" },
+      { title: "Thư viện mẫu CV", href: "/app/mau-cv", icon: LayoutGridIcon },
       { title: "CV của tôi", href: "/app/cv", icon: File01Icon, helpKey: "candidate.cvs", badgeKey: "cvCount" },
       { title: "Việc phù hợp", href: "/app/viec-phu-hop", icon: Target02Icon },
       { title: "Việc đã lưu", href: "/app/viec-da-luu", icon: Bookmark01Icon },

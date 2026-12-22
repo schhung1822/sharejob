@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { ActionError, runAction } from "@/lib/action";
+import { noticeInputSchema } from "@/lib/notice";
 import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { FEEDBACK_STATUSES, TAG_COLORS } from "./constants";
@@ -95,39 +96,56 @@ export async function setFeedbackStatus(input: { id: string; status: string }) {
 
 /* ---------- Thông báo (ticker) & hướng dẫn ---------- */
 
-const annSchema = z.object({
-  message: z.string().trim().min(3, "Nhập nội dung").max(240),
-  level: z.enum(["info", "warning"]).default("info"),
-  audience: z.enum(["CANDIDATE", "ADMIN", "ALL"]).default("ALL"),
-  isActive: z.boolean().default(true),
-  startsAt: z.string().optional().nullable(),
-  endsAt: z.string().optional().nullable(),
-});
-
 function toDate(v?: string | null) {
   if (!v) return null;
   const d = new Date(v.length <= 16 ? `${v}:00+07:00` : v);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export async function upsertAnnouncement(input: z.input<typeof annSchema> & { id?: string }) {
+/** Thông báo hiện ở trung tâm thông báo: tiêu đề + nội dung chi tiết (định dạng như tin tuyển dụng), xem `@/lib/notice`. */
+export async function upsertAnnouncement(input: z.input<typeof noticeInputSchema> & { id?: string }) {
   return runAction(async () => {
     const admin = await assertAdmin("content.manage");
-    const d = annSchema.parse(input);
+    const d = noticeInputSchema.parse(input);
     const id = optionalId.parse(input.id || undefined);
     const data = { ...d, startsAt: toDate(d.startsAt), endsAt: toDate(d.endsAt) };
     if (data.startsAt && data.endsAt && data.endsAt < data.startsAt)
-      throw new ActionError("Thời điểm kết thúc phải sau thời điểm bắt đầu.");
+      throw new ActionError("Thời điểm kết thúc phải sau thời điểm bắt đầu.", {
+        endsAt: "Phải sau thời điểm bắt đầu.",
+      });
     const row = id ? await db.announcement.update({ where: { id }, data }) : await db.announcement.create({ data });
     await audit({
       actorId: admin.id,
       action: id ? "announcement.update" : "announcement.create",
       targetType: "announcement",
       targetId: row.id,
+      // Không ghi tiêu đề hay nội dung: nhật ký chỉ cần biết ai sửa gì
+      meta: { level: d.level, audience: d.audience, hasContent: Boolean(d.content) },
     });
     revalidatePath("/admin/noi-dung");
     revalidatePath("/admin", "layout");
   }, "Đã lưu thông báo.");
+}
+
+/** Bật / tắt nhanh: chỉ đổi cờ hiển thị, không đụng tiêu đề hay nội dung (nên không phải kiểm tra lại dữ liệu cũ). */
+export async function setAnnouncementActive(input: { id: string; isActive: boolean }) {
+  return runAction(
+    async () => {
+      const admin = await assertAdmin("content.manage");
+      const { id, isActive } = z.object({ id: z.string().min(1).max(40), isActive: z.boolean() }).parse(input);
+      await db.announcement.update({ where: { id }, data: { isActive } });
+      await audit({
+        actorId: admin.id,
+        action: "announcement.toggle",
+        targetType: "announcement",
+        targetId: id,
+        meta: { isActive },
+      });
+      revalidatePath("/admin/noi-dung");
+      revalidatePath("/admin", "layout");
+    },
+    input?.isActive === true ? "Đã bật thông báo." : "Đã tắt thông báo.",
+  );
 }
 
 export async function deleteAnnouncement(input: { id: string }) {

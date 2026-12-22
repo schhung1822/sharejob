@@ -203,7 +203,19 @@ const GROUPS: GroupDef[] = [
         type: "bool",
         hint: "Chỉ thông tin về công việc đi tới AI. Cần ít nhất một nhà cung cấp AI đang bật. Prompt sửa ở Admin › AI › Prompt.",
       },
+      {
+        key: "aiDraftLinkEnabled",
+        label: "Cho dán link website hoặc tin cũ để AI đọc và viết nháp",
+        type: "bool",
+        hint: "Máy chủ tải trang người đăng dán, rút phần chữ công khai, bỏ các dòng có liên hệ hoặc số giấy tờ rồi đưa cho AI. Mặc định tắt: chỉ bật sau khi luật sư rà Điều khoản và Chính sách bảo mật 2.2.0 và đã công bố, nhà cung cấp AI đã có hợp đồng xử lý dữ liệu. Mỗi lần đọc trang tính một lượt viết nháp.",
+      },
       { key: "aiDraftMaxPerDay", label: "Số lượt viết nháp mỗi ngày cho một tài khoản", type: "number" },
+      {
+        key: "descriptionMinChars",
+        label: "Mô tả công việc: số ký tự tối thiểu",
+        type: "number",
+        hint: "Tin có mô tả ngắn hơn số này không gửi duyệt được (áp dụng cả khi quản trị viên đăng hộ). 0 = không bắt buộc. Từ 0 đến 1000.",
+      },
       { key: "postingEnabled", label: "Nhận tin tuyển dụng mới", type: "bool" },
       { key: "postingDays", label: "Số ngày hiển thị sau khi duyệt", type: "number", hint: "Từ 7 đến 180." },
       {

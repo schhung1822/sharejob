@@ -40,7 +40,7 @@ vi.mock("@/server/jobposting/repo", () => ({
 import { extendJobPostingAction, saveJobPostingAction } from "@/server/jobposting/actions";
 
 const DAY = 86_400_000;
-const CFG = { postingEnabled: true, postingDays: 30, extendWindowDays: 7, extendGraceDays: 30, maxPendingPerUser: 5 };
+const CFG = { postingEnabled: true, postingDays: 30, extendWindowDays: 7, extendGraceDays: 30, maxPendingPerUser: 5, descriptionMinChars: 100 };
 const posting = (over: Record<string, unknown> = {}) => ({
   id: "p1",
   status: "PUBLISHED",
@@ -114,6 +114,7 @@ const validForm = {
   salaryMax: "18",
   fieldSlug: "sales",
   provinceSlugs: ["ha-noi"],
+  description: "Phụ trách tìm kiếm và chăm sóc khách hàng doanh nghiệp, báo giá, theo dõi hợp đồng và phối hợp với bộ phận kỹ thuật để triển khai.",
   receiverDuty: true,
   taxCode: "0101234567",
   legalName: "Công ty TNHH Ví Dụ",

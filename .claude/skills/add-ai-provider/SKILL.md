@@ -27,4 +27,4 @@ Không cần code. Hướng dẫn người dùng vào **Admin › AI › Nhà cu
 7. Test: unit test adapter với HTTP mock (thành công, 429, 500, timeout, JSON hỏng) và test router failover chuỗi primary → backup1 → backup2.
 8. Gọi agent `pii-guardian`.
 
-Với Claude (Anthropic): dùng SDK `@anthropic-ai/sdk`; model, max_tokens lấy từ cấu hình admin, không hard-code. Tra skill `claude-api` nếu cần thông số model mới nhất.
+Với Claude (Anthropic): dùng SDK `@anthropic-ai/sdk`; model, max_tokens lấy từ cấu hình admin, không hard-code. Tra skill `claude-api` nếu cần thông số model mới nhất. Adapter hiện gọi thẳng `/v1/messages` bằng `fetch` (không dùng SDK); quy tắc `temperature`, sàn `max_tokens` cho model luôn suy luận và chế độ `diagnostic` của "Kiểm tra kết nối" nằm ở CLAUDE.md mục 5.

@@ -56,7 +56,7 @@ test.describe("Đăng tin tuyển dụng - ô soạn văn bản", () => {
     await expect(tool(page, "Mô tả công việc", "In đậm")).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.type("khách hàng lớn");
     await tool(page, "Mô tả công việc", "In đậm").click();
-    await page.keyboard.type(" khu vực phía Nam.");
+    await page.keyboard.type(" khu vực phía Nam, báo giá và theo dõi hợp đồng cùng bộ phận kỹ thuật cho đến khi bàn giao.");
     await page.keyboard.press("Enter");
     await tool(page, "Mô tả công việc", "Danh sách gạch đầu dòng").click();
     await page.keyboard.type("Chào hàng");
@@ -140,6 +140,12 @@ test.describe("Đăng tin tuyển dụng - ô soạn văn bản", () => {
     await page.getByRole("button", { name: "Gửi duyệt tin" }).click();
     await expect(page.locator("#title-error")).toBeVisible();
     await expect(page.locator("#title")).toBeFocused();
+    // Mô tả công việc bắt buộc: ô trống thì báo lỗi, ngắn hơn mức tối thiểu cũng báo, có hướng dẫn số ký tự còn thiếu
+    await expect(page.locator("#description-error")).toBeVisible();
+    await expect(page.locator("#description-hint")).toContainText("Bắt buộc, tối thiểu");
+    await page.locator("#description").click();
+    await page.keyboard.type("Bán hàng");
+    await expect(page.locator("#description-hint")).toContainText("còn thiếu");
 
     // Lỗi mức lương chỉ báo khi các ô khác đã hợp lệ. Nó hết khi người dùng làm theo gợi ý ở ô khác (tích "Thoả thuận")
     await page.fill("#title", "Nhân viên kinh doanh thử nghiệm");
@@ -147,6 +153,9 @@ test.describe("Đăng tin tuyển dụng - ô soạn văn bản", () => {
     await page.fill("#companyWebsite", "https://vidu-thu.vn");
     await pick(page, "provinceSlugs");
     await pick(page, "fieldSlug");
+    await page.locator("#description").click();
+    await page.keyboard.type(" - chăm sóc khách hàng doanh nghiệp, báo giá, theo dõi hợp đồng và phối hợp cùng bộ phận kỹ thuật khi triển khai.");
+    await expect(page.locator("#description-hint")).toContainText("đã đủ");
     await page.fill("#taxCode", "0312345678");
     await page.fill("#legalName", "CÔNG TY TNHH THỬ NGHIỆM");
     await page.locator("#receiverDuty").click();

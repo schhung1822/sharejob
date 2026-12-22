@@ -5,10 +5,13 @@ import { safeResumePath } from "@/lib/resume-path";
 import { blocksToLines } from "@/lib/rich-text";
 import {
   EMPTY_POSTING_FORM,
+  checkDescription,
+  descriptionLength,
   findPostingWarnings,
   jobPostingInputSchema,
   normalizeTaxCode,
   parseCoordinates,
+  parsePostingInput,
   splitLines,
   splitSkills,
 } from "@/lib/job-posting";
@@ -399,5 +402,46 @@ describe("quay lại sau đăng nhập", () => {
     undefined,
   ])("từ chối đích khác: %s", (path) => {
     expect(safeResumePath(path)).toBeNull();
+  });
+});
+
+describe("mô tả công việc tối thiểu", () => {
+  const long = "Phụ trách tìm kiếm và chăm sóc khách hàng doanh nghiệp, báo giá, theo dõi hợp đồng và phối hợp với bộ phận kỹ thuật.";
+
+  it("đo số ký tự chữ, bỏ ký hiệu định dạng, đầu dòng danh sách và khoảng trắng thừa", () => {
+    expect(descriptionLength("")).toBe(0);
+    expect(descriptionLength("**Phụ trách** khách hàng")).toBe("Phụ trách khách hàng".length);
+    expect(descriptionLength("- Chào hàng\n- Chăm sóc sau bán")).toBe("Chào hàng Chăm sóc sau bán".length);
+    expect(descriptionLength("1. Một ý\n2. Ý hai")).toBe("Một ý Ý hai".length);
+    expect(descriptionLength("  a \n\n\n  b  ")).toBe(3);
+  });
+
+  it("ngắn hơn mức tối thiểu thì có lời nhắc, đủ hoặc tắt (0) thì không", () => {
+    expect(checkDescription("", 100)).toMatch(/Viết mô tả công việc/);
+    expect(checkDescription("Bán hàng", 100)).toMatch(/cần ít nhất 100 ký tự, bạn mới viết 8/);
+    expect(checkDescription(long, 100)).toBeNull();
+    expect(checkDescription("", 0)).toBeNull();
+  });
+
+  it("parsePostingInput báo lỗi ở ô mô tả và gộp chung với các lỗi khác", () => {
+    const fieldsOf = (input: unknown) => {
+      try {
+        parsePostingInput(input, 100);
+        return [];
+      } catch (e) {
+        return (e as import("zod").ZodError).issues.map((i) => i.path.join("."));
+      }
+    };
+    expect(fieldsOf({ ...valid, description: "" })).toEqual(["description"]);
+    expect(fieldsOf({ ...valid, description: "Ngắn quá" })).toEqual(["description"]);
+    expect(fieldsOf({ ...valid, description: long })).toEqual([]);
+    // Còn lỗi khác (thiếu tên công ty) thì thấy cả hai một lượt
+    expect(fieldsOf({ ...valid, companyName: "", description: "" }).sort()).toEqual(["companyName", "description"]);
+  });
+
+  it("mô tả quá ngắn bị từ chối, tắt yêu cầu bằng 0 thì nhận như trước", () => {
+    expect(() => parsePostingInput({ ...valid, description: "" }, 100)).toThrow();
+    expect(parsePostingInput({ ...valid, description: "" }, 0).description).toBe("");
+    expect(parsePostingInput({ ...valid, description: long }, 100).description).toBe(long);
   });
 });

@@ -19,8 +19,8 @@ export const SAMPLE_CONTENT: CvContent = {
   headline: "Chuyên viên Digital Marketing · Quảng cáo & Phân tích",
   headlineTpl: "{{profile.targetTitle}}",
   summaries: [
-    "3 năm kinh nghiệm Digital Marketing, thế mạnh quảng cáo Facebook Ads và phân tích số liệu GA4.",
-    "Định hướng phát triển ở vị trí Chuyên viên Digital Marketing, có nền tảng Marketing.",
+    "Chuyên viên Digital Marketing với hơn 3 năm kinh nghiệm triển khai quảng cáo trả phí và nội dung đa kênh. Thế mạnh là tối ưu chi phí trên Facebook Ads, đọc số liệu GA4 và biến báo cáo thành quyết định cho đội ngũ. Mong muốn đóng góp vào đội marketing hướng tới tăng trưởng bền vững.",
+    "Định hướng phát triển ở vị trí Chuyên viên Digital Marketing, có nền tảng Marketing và kinh nghiệm chạy quảng cáo thực tế.",
   ],
   summaryTpls: [],
   sectionOrder: ["summary", "experience", "projects", "skills", "education", "certificates", "languages", "activities"],
@@ -37,34 +37,90 @@ export const SAMPLE_CONTENT: CvContent = {
   experience: [
     {
       company: "Công ty Mẫu A",
-      title: "Nhân viên Digital Marketing",
+      title: "Chuyên viên Digital Marketing",
       period: "07/2022 - nay",
       location: "Hà Nội",
       bullets: [
-        "Lên kế hoạch và chạy quảng cáo Facebook Ads cho nhiều nhãn hàng.",
-        "Theo dõi chỉ số trên GA4, làm báo cáo tuần bằng Looker Studio.",
-        "Phối hợp đội nội dung viết bài chuẩn SEO.",
+        "Lên kế hoạch và chạy quảng cáo Facebook Ads, Google Ads cho nhiều nhãn hàng thuộc nhóm tiêu dùng.",
+        "Theo dõi chỉ số trên GA4, làm báo cáo tuần bằng Looker Studio cho quản lý trực tiếp.",
+        "Phối hợp đội nội dung viết bài chuẩn SEO và chuẩn bị thông điệp cho từng chiến dịch.",
+        "Thử nghiệm A/B nhiều mẫu quảng cáo để chọn phương án hiệu quả nhất.",
       ],
     },
     {
       company: "Công ty Mẫu B",
+      title: "Nhân viên Marketing",
+      period: "01/2021 - 06/2022",
+      location: "Hà Nội",
+      bullets: [
+        "Triển khai chiến dịch email marketing và chăm sóc khách hàng cũ.",
+        "Tổng hợp số liệu đối thủ hằng tháng và đề xuất điều chỉnh kế hoạch nội dung.",
+        "Quản lý lịch đăng bài trên các kênh mạng xã hội của thương hiệu.",
+      ],
+    },
+    {
+      company: "Công ty Mẫu C",
       title: "Thực tập sinh Marketing",
-      period: "01/2022 - 06/2022",
+      period: "06/2020 - 12/2020",
       location: "",
-      bullets: ["Hỗ trợ triển khai chiến dịch email marketing.", "Tổng hợp số liệu đối thủ hằng tháng."],
+      bullets: [
+        "Hỗ trợ chuẩn bị tài liệu và số liệu cho các buổi họp kế hoạch.",
+        "Cập nhật dữ liệu khách hàng tiềm năng vào hệ thống.",
+      ],
     },
   ],
   projects: [
-    { name: "Dự án mẫu", role: "Thành viên", link: "", bullets: ["Xây dựng kế hoạch nội dung cho trang thương hiệu."] },
+    {
+      name: "Dự án mẫu: Ra mắt dòng sản phẩm mới",
+      role: "Thành viên",
+      link: "",
+      bullets: [
+        "Xây dựng kế hoạch nội dung cho trang thương hiệu trong giai đoạn ra mắt.",
+        "Phối hợp thiết kế và kinh doanh để thống nhất thông điệp trên mọi kênh.",
+      ],
+    },
+    {
+      name: "Dự án mẫu: Chương trình tri ân khách hàng",
+      role: "Phụ trách nội dung",
+      link: "",
+      bullets: ["Lên ý tưởng và theo dõi kết quả của chuỗi bài đăng theo chủ đề."],
+    },
   ],
   education: [
-    { school: "Trường Đại học Mẫu", major: "Marketing", degree: "Cử nhân", period: "2018 - 2022", gpa: "", honors: "" },
+    {
+      school: "Trường Đại học Mẫu",
+      major: "Marketing",
+      degree: "Cử nhân",
+      period: "2016 - 2020",
+      gpa: "",
+      honors: "",
+    },
+    {
+      school: "Trung tâm Đào tạo Mẫu",
+      major: "Digital Marketing",
+      degree: "Chứng nhận",
+      period: "2021",
+      gpa: "",
+      honors: "",
+    },
   ],
   skillGroups: [
-    { title: "Quảng cáo", items: ["Facebook Ads", "Google Ads"] },
+    { title: "Quảng cáo", items: ["Facebook Ads", "Google Ads", "TikTok Ads"] },
     { title: "Phân tích", items: ["GA4", "Looker Studio", "Excel"] },
+    { title: "Nội dung", items: ["SEO cơ bản", "Viết quảng cáo", "Email marketing"] },
+    { title: "Công cụ", items: ["Canva", "Notion", "Trello"] },
   ],
-  languages: [{ name: "Tiếng Anh", level: "Đọc hiểu tài liệu" }],
-  certificates: [{ name: "Chứng chỉ mẫu", issuer: "Tổ chức mẫu", year: "2023" }],
-  activities: [{ name: "Câu lạc bộ mẫu", role: "Thành viên", bullets: [] }],
+  languages: [
+    { name: "Tiếng Anh", level: "Đọc hiểu tài liệu chuyên ngành" },
+    { name: "Tiếng Trung", level: "Giao tiếp cơ bản" },
+  ],
+  certificates: [
+    { name: "Chứng chỉ mẫu về quảng cáo trả phí", issuer: "Tổ chức mẫu", year: "2023" },
+    { name: "Chứng chỉ mẫu về phân tích dữ liệu", issuer: "Tổ chức mẫu", year: "2022" },
+    { name: "Chứng chỉ mẫu về nội dung số", issuer: "Tổ chức mẫu", year: "2021" },
+  ],
+  activities: [
+    { name: "Câu lạc bộ mẫu", role: "Thành viên", bullets: ["Tổ chức hai buổi chia sẻ về marketing cho sinh viên."] },
+    { name: "Chương trình thiện nguyện mẫu", role: "Tình nguyện viên", bullets: [] },
+  ],
 };

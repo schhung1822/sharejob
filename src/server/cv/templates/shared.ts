@@ -24,6 +24,10 @@ export type TemplateSeed = Omit<TemplateSeedInput, "manifest"> & { manifest: Tem
 export const SAFE_PALETTE = ["#1e3a8a", "#0f766e", "#6b21a8", "#27272a", "#9a3412", "#9f1239", "#166534", "#1d4ed8"];
 export const FORMAL_PALETTE = ["#111827", "#1e3a8a", "#7f1d1d", "#14532d", "#3f3f46"];
 export const ALL_FONTS: DesignTokens["fonts"] = ["inter", "be-vietnam-pro", "roboto", "merriweather"];
+/** Cặp chữ không chân - hợp mẫu hiện đại (Plus Jakarta Sans: tiêu đề và thân cùng một họ, nét tròn trẻ trung). */
+export const SANS_FONTS: DesignTokens["fonts"] = ["inter", "be-vietnam-pro", "jakarta", "roboto"];
+/** Cặp chữ có chân tiêu đề - hợp mẫu trang trọng (Playfair Display + Inter, hoặc Merriweather toàn bài). */
+export const SERIF_FONTS: DesignTokens["fonts"] = ["playfair", "merriweather"];
 
 /** 8 mục chuẩn với giới hạn mặc định. */
 export function standardSections(
@@ -43,6 +47,49 @@ export function standardSections(
     activities: { maxItems: 3, maxBullets: 2 },
   };
   return order.map((key) => ({ key, ...defaults[key], ...(overrides[key] ?? {}) }));
+}
+
+const ic = (d: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+
+/** Biểu tượng nét 2px (SVG nội tuyến, tô bằng màu chữ hiện tại) cho dòng liên hệ. */
+export const ICON = {
+  mail: ic("M3 6h18v12H3z M3 7l9 6.5L21 7"),
+  phone: ic(
+    "M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 5.1 5.1l1.4-2.3L19 14.5V18a1 1 0 0 1-1 1A14 14 0 0 1 4 5a1 1 0 0 1 1-1z",
+  ),
+  pin: ic("M12 21s7-6 7-11.2A7 7 0 0 0 5 9.8C5 15 12 21 12 21z M12 12.2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z"),
+  link: ic("M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"),
+};
+
+function contactItems(wrap: (icon: string, text: string) => string): string {
+  return [
+    `{{#if profile.workEmail}}${wrap(ICON.mail, "{{profile.workEmail}}")}{{/if}}`,
+    `{{#if profile.phone}}${wrap(ICON.phone, "{{profile.phone}}")}{{/if}}`,
+    `{{#if profile.city}}${wrap(ICON.pin, "{{profile.city}}")}{{/if}}`,
+    `{{#if profile.links.linkedin}}${wrap(ICON.link, "{{bare profile.links.linkedin}}")}{{/if}}`,
+    `{{#if profile.links.portfolio}}${wrap(ICON.link, "{{bare profile.links.portfolio}}")}{{/if}}`,
+    `{{#if profile.links.github}}${wrap(ICON.link, "{{bare profile.links.github}}")}{{/if}}`,
+  ].join("\n");
+}
+
+/** Hàng liên hệ nằm ngang có biểu tượng (đầu trang). Class: .contacts.contacts-icons > .ct */
+export const CONTACT_INLINE = `<div class="contacts contacts-icons">${contactItems((i, t) => `<span class="ct">${i}<span>${t}</span></span>`)}</div>`;
+
+/** Danh sách liên hệ dọc có biểu tượng (cột bên). Class: ul.contact-list */
+export const CONTACT_LIST = `<ul class="contact-list">${contactItems((i, t) => `<li>${i}<span>${t}</span></li>`)}</ul>`;
+
+/** Dòng liên hệ thuần chữ (thân thiện ATS), mỗi mục một span cách nhau khoảng trắng. */
+export const CONTACT_PLAIN = `<div class="contacts">{{#each contacts}}<span>{{this}}</span> {{/each}}{{#each links}}<span>{{bare this}}</span> {{/each}}</div>`;
+
+/**
+ * Nền cột bên cao suốt trang, tràn sát mép giấy ở MỌI trang: vẽ bằng nền của <body>. Lề trang do PAGE_CSS tạo
+ * bằng padding của body (`box-decoration-break:clone` lặp lại lề ở từng trang) chứ không dùng @page margin, nên
+ * nền không bị cắt ở vùng lề; trên màn hình body rộng đúng 210mm nên khớp tờ giấy.
+ * Cột bên rộng đúng `widthMm` và template phải đặt .page{padding:0}.
+ */
+export function sidebarBackdrop(side: "left" | "right", widthMm: number, color: string): string {
+  const dir = side === "left" ? "90deg" : "270deg";
+  return `body{background:linear-gradient(${dir},${color} 0,${color} ${widthMm}mm,#fff ${widthMm}mm)}`;
 }
 
 type BodyOpts = {
@@ -137,29 +184,41 @@ export function sectionsLoop(
   return `{{#each ${list}}}<section class="sec sec-{{key}}">${h2}<div class="sec-body">${body}</div></section>{{/each}}`;
 }
 
-export const PAGE_CSS = `@page{size:A4;margin:12mm 0 14mm}
-@media screen{body{width:210mm;min-height:297mm;margin:0 auto;background:#fff;padding-top:12mm;padding-bottom:14mm}}
+export const PAGE_CSS = `@page{size:A4;margin:0}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{padding:12mm 0 14mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+@media screen{html{background:#fff}body{width:210mm;min-height:297mm;margin:0 auto;background:#fff}}
 .page{padding:0 14mm}
-ul{margin:calc(4px*var(--density)) 0 0;padding-left:16px}
-li{margin:calc(2px*var(--density)) 0}
+ul{margin:calc(4px*var(--density)) 0 0;padding-left:15px}
+li{margin:calc(2px*var(--density)) 0;color:#1f2937;orphans:2;widows:2}
+li::marker{color:var(--accent)}
 ul.plain{list-style:none;padding:0;margin:0}
-.item{break-inside:avoid;margin-bottom:calc(10px*var(--density))}
+ul.plain li{margin:calc(3px*var(--density)) 0}
+.item{break-inside:avoid;margin-bottom:calc(11px*var(--density))}
 .item-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
 .item-main{min-width:0}
-.item-title{font-weight:600;color:#111827}
-.item-sub{color:#374151}
-.item-date,.item-loc{color:#4b5563;white-space:nowrap;font-size:.92em}
-.item-note,.item-link{color:#4b5563;font-size:.92em;margin-top:2px;word-break:break-word}
-.skill-group{margin-bottom:calc(4px*var(--density))}
-.skill-title{font-weight:600}
-.summary{margin:0}
-.chips{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:2px}
-.chip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:#1f2937;font-size:.9em}
+.item-title{font-weight:700;color:#0f172a}
+.item-sub{color:#475569}
+.item-date,.item-loc{color:#64748b;white-space:nowrap;font-size:.88em;font-variant-numeric:tabular-nums}
+.item-date{font-weight:600}
+.item-note,.item-link{color:#64748b;font-size:.9em;margin-top:2px;word-break:break-word}
+.skill-group{margin-bottom:calc(5px*var(--density))}
+.skill-title{font-weight:700;color:#0f172a}
+.summary{margin:0;color:#334155;line-height:1.6}
+.chips{display:flex;flex-wrap:wrap;gap:5px 6px;margin-top:3px}
+.chip{display:inline-block;padding:2px 9px;border-radius:6px;background:color-mix(in srgb,var(--accent) 8%,#fff);border:1px solid color-mix(in srgb,var(--accent) 22%,#fff);color:#1e293b;font-size:.88em;line-height:1.35}
 .row{display:grid;grid-template-columns:var(--when,30mm) minmax(0,1fr);gap:10px;align-items:baseline}
-.row .when{color:#4b5563;font-size:.92em}
+.row .when{color:#64748b;font-size:.9em;font-weight:600;font-variant-numeric:tabular-nums}
 .kv .row{margin-bottom:calc(3px*var(--density))}
-.cols-list{columns:3;column-gap:14px;padding-left:16px}
+.cols-list{columns:3;column-gap:14px;padding-left:15px}
 .cols-list li{break-inside:avoid}
 .contacts,.links{word-break:break-word}
+.ic{width:1.05em;height:1.05em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.contacts-icons{display:flex;flex-wrap:wrap;align-items:center;gap:3px 15px}
+.ct{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.ct>span{overflow-wrap:anywhere}
+.contact-list{list-style:none;margin:0;padding:0}
+.contact-list li{display:flex;align-items:flex-start;gap:8px;margin:calc(6px*var(--density)) 0;overflow-wrap:anywhere;color:inherit}
+.contact-list .ic{margin-top:.2em}
 section{break-inside:auto}
 h2{break-after:avoid}`;

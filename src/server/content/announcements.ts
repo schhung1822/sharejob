@@ -20,7 +20,8 @@ export async function activeAnnouncements(audience: Audience, take = 5) {
   });
   return rows.map((r) => ({
     id: r.id,
-    message: r.message,
+    title: r.title,
+    content: r.content,
     level: r.level,
     date: (r.startsAt ?? r.createdAt).toISOString(),
   }));

@@ -25,7 +25,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       user={{ name: viewer.name, email: viewer.email, imageUrl: viewer.imageUrl, isAdmin: true }}
       permissions={Array.from(ROLE_PERMISSIONS[viewer.admin.role])}
       badges={{ dsrOpen, knowledgeDrafts, pendingJobs, pendingEmployers }}
-      announcements={announcements}
+      announcements={announcements.map(({ id, title, level }) => ({ id, title, level }))}
     >
       {children}
       {/* Màn hẹp: nằm trên thanh tab ở đáy */}

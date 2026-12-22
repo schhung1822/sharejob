@@ -58,7 +58,7 @@ export const CRITERIA_TYPES = [
   "tool",
 ] as const;
 
-export const FONT_PAIRINGS = ["inter", "be-vietnam-pro", "roboto", "merriweather"] as const;
+export const FONT_PAIRINGS = ["inter", "be-vietnam-pro", "roboto", "merriweather", "playfair", "jakarta"] as const;
 export const DENSITIES = ["compact", "normal", "airy"] as const;
 export const HEADER_STYLES = ["classic", "band", "minimal"] as const;
 

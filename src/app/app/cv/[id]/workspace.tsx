@@ -44,6 +44,8 @@ const FONT_LABELS: Record<string, string> = {
   "be-vietnam-pro": "Be Vietnam Pro",
   roboto: "Roboto",
   merriweather: "Merriweather (tiêu đề serif)",
+  playfair: "Playfair Display (tiêu đề serif thanh lịch)",
+  jakarta: "Plus Jakarta Sans",
 };
 const DENSITY_LABELS: Record<string, string> = { compact: "Gọn", normal: "Vừa", airy: "Thoáng" };
 const HEADER_LABELS: Record<string, string> = { classic: "Cổ điển", band: "Dải màu", minimal: "Tối giản" };

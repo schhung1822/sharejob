@@ -41,7 +41,7 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
       // Quản trị viên xem được mọi khu
       roles={viewer.admin ? [...ACCOUNT_ROLES] : viewer.roles}
       activeRole={viewer.activeRole}
-      announcements={announcements}
+      announcements={announcements.map(({ id, title, level }) => ({ id, title, level }))}
       features={[
         ...(mcp.enabled ? ["mcp"] : []),
         ...(cvReview.enabled ? ["cvReview"] : []),

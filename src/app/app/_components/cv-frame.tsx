@@ -29,6 +29,7 @@ export function CvFrame({
   fit = "width",
   className,
   title = "Bản xem trước CV",
+  focusable = true,
 }: {
   html?: string;
   /** Tải HTML từ URL thay vì nhúng chuỗi (trang danh sách nhẹ hơn nhiều). */
@@ -36,6 +37,11 @@ export function CvFrame({
   fit?: "width" | "page";
   className?: string;
   title?: string;
+  /**
+   * `fit="width"` cho phép Tab vào khung để cuộn bằng phím. Đặt `false` khi khung nằm trong hộp thoại: Radix tự focus
+   * phần tử Tab được đầu tiên, nếu là iframe thì phím Esc không tới được hộp thoại.
+   */
+  focusable?: boolean;
 }) {
   const wrap = React.useRef<HTMLDivElement>(null);
   const frame = React.useRef<HTMLIFrameElement>(null);
@@ -97,9 +103,13 @@ export function CvFrame({
           loading="lazy"
           sandbox="allow-same-origin"
           onLoad={measure}
-          className="absolute top-0 left-0 origin-top-left border-0 bg-white"
+          className={cn(
+            "absolute top-0 left-0 origin-top-left border-0 bg-white",
+            // Ảnh thu nhỏ chỉ để nhìn: bấm vào khung phải đi tới nút / liên kết bọc ngoài (iframe nuốt sự kiện chuột)
+            fit === "page" && "pointer-events-none",
+          )}
           style={{ width: A4_WIDTH, height: shownHeight, transform: `scale(${scale})` }}
-          tabIndex={fit === "page" ? -1 : 0}
+          tabIndex={fit === "page" || !focusable ? -1 : 0}
           aria-hidden={fit === "page" ? true : undefined}
         />
       ) : null}

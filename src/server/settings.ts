@@ -124,6 +124,18 @@ export const settingSchemas = {
     /** Người đăng nhờ AI viết nháp nội dung tin (chỉ thông tin công việc đi tới AI) */
     aiDraftEnabled: z.boolean().default(true),
     aiDraftMaxPerDay: z.number().int().min(1).max(200).default(10),
+    /**
+     * Cho người đăng dán đường dẫn website công ty hoặc tin cũ: máy chủ đọc phần chữ công khai của trang (đã che liên hệ)
+     * và đưa cho AI viết nháp. Cần thêm Chính sách bảo mật đã công bố từ bản 2.2.0 (`DRAFT_LINK_MIN_DOC_VERSION`).
+     * Mặc định TẮT như các tính năng có xử lý dữ liệu mới: chủ dịch vụ bật sau khi luật sư rà Điều khoản, Chính sách
+     * bảo mật 2.2.0 và hợp đồng với nhà cung cấp AI.
+     */
+    aiDraftLinkEnabled: z.boolean().default(false),
+    /**
+     * Số ký tự chữ tối thiểu của ô "Mô tả công việc" thì tin mới được gửi duyệt (không tính ký hiệu định dạng). 0 = không
+     * bắt buộc. Tin có mô tả quá ngắn khó thu hút ứng viên và khó duyệt.
+     */
+    descriptionMinChars: z.number().int().min(0).max(1000).default(100),
     postingEnabled: z.boolean().default(true),
     /** Số tin chờ duyệt tối đa của một tài khoản - chặn đăng dồn dập. */
     maxPendingPerUser: z.number().int().min(1).max(50).default(5),

@@ -783,7 +783,10 @@ enum Audience {
 
 model Announcement {
   id        String    @id @default(cuid())
-  message   String
+  /// Tiêu đề: hiện trong danh sách thông báo và là dòng chạy trên thanh đầu trang (cột cũ tên "message", giữ tên cột)
+  title     String    @map("message")
+  /// Nội dung đầy đủ, người xem bấm vào thông báo mới thấy. Markdown rút gọn như tin tuyển dụng (src/lib/rich-text.ts)
+  content   String    @default("")
   level     String    @default("info") // info | warning
   audience  Audience  @default(ALL)
   isActive  Boolean   @default(true)

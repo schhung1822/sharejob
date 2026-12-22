@@ -16,8 +16,9 @@ import { RichTextEditor } from "@/components/rich-text-editor";
 import { Field, TextField, useAction } from "@/app/admin/_components/client";
 import { BUSINESS_TYPE_LABELS, BUSINESS_TYPES, type BusinessType } from "@/lib/identity-id";
 import { LOGO_ACCEPT, LOGO_MAX_UPLOAD_BYTES, LOGO_TOO_BIG_MESSAGE } from "@/lib/job-logo";
+import { formatNumber } from "@/lib/format";
 import { SCREENING_QUESTION_MAX, checkScreeningQuestion } from "@/lib/hiring";
-import { findPostingWarnings, type JobPostingForm, type LevelThresholds } from "@/lib/job-posting";
+import { descriptionLength, findPostingWarnings, type JobPostingForm, type LevelThresholds } from "@/lib/job-posting";
 import {
   JOB_LEVELS,
   JOB_LEVEL_LABELS,
@@ -130,7 +131,7 @@ export type PostingFormAdmin = {
   values: (form: JobPostingForm) => Record<string, unknown>;
 };
 
-/** Form đăng tin: phần bắt buộc ngắn gọn, mô tả chi tiết để tuỳ chọn. */
+/** Form đăng tin: phần bắt buộc ngắn gọn; mô tả công việc cần đủ số ký tự tối thiểu, yêu cầu và quyền lợi để tuỳ chọn. */
 export function PostingForm({
   initial,
   postingId,
@@ -142,6 +143,8 @@ export function PostingForm({
   copyFrom,
   screeningMax = 0,
   aiDraft = false,
+  aiDraftLink = false,
+  descriptionMin = 0,
   thresholds,
   admin,
 }: {
@@ -161,6 +164,10 @@ export function PostingForm({
   /** Ngưỡng cảnh báo cấp bậc lệch lương / kinh nghiệm theo Admin › Cài đặt. */
   /** Hiện ô "AI viết nháp" (đang bật và có nhà cung cấp AI) */
   aiDraft?: boolean;
+  /** Trong ô "AI viết nháp" có thêm ô dán link website hoặc tin cũ (công tắc bật và Chính sách bảo mật đã nói về việc này). */
+  aiDraftLink?: boolean;
+  /** Số ký tự tối thiểu của mô tả công việc (Admin › Cài đặt › Tin tuyển dụng); 0 = không bắt buộc. Máy chủ kiểm tra lại. */
+  descriptionMin?: number;
   thresholds?: LevelThresholds;
   /** Quản trị viên đăng tin hộ doanh nghiệp: thêm khối riêng, không có ô cam kết của người đăng. */
   admin?: PostingFormAdmin;
@@ -273,6 +280,13 @@ export function PostingForm({
   }
 
   const chosen = resolveProvinces(form.provinceSlugs, provinces);
+  const descriptionHave = descriptionLength(form.description);
+  const descriptionHint =
+    descriptionMin > 0
+      ? descriptionHave >= descriptionMin
+        ? `Bắt buộc, tối thiểu ${formatNumber(descriptionMin)} ký tự (đã đủ).`
+        : `Bắt buộc, tối thiểu ${formatNumber(descriptionMin)} ký tự (còn thiếu ${formatNumber(descriptionMin - descriptionHave)}).`
+      : undefined;
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-5">
@@ -320,7 +334,11 @@ export function PostingForm({
 
           <Panel
             title="Nội dung tin"
-            description="Không bắt buộc, nhưng tin rõ ràng được ứng viên quan tâm hơn. Bấm nút trên thanh công cụ để in đậm, tạo tiêu đề nhỏ hoặc danh sách. Giới hạn ký tự tính cả ký hiệu định dạng."
+            description={
+              descriptionMin > 0
+                ? "Mô tả công việc là bắt buộc để tin đủ rõ cho ứng viên; yêu cầu và quyền lợi không bắt buộc nhưng giúp tin được quan tâm hơn. Bấm nút trên thanh công cụ để in đậm, tạo tiêu đề nhỏ hoặc danh sách. Giới hạn ký tự tính cả ký hiệu định dạng."
+                : "Không bắt buộc, nhưng tin rõ ràng được ứng viên quan tâm hơn. Bấm nút trên thanh công cụ để in đậm, tạo tiêu đề nhỏ hoặc danh sách. Giới hạn ký tự tính cả ký hiệu định dạng."
+            }
           >
             <div className="flex flex-col gap-6">
               {aiDraft ? (
@@ -333,6 +351,8 @@ export function PostingForm({
                     provinceSlugs: form.provinceSlugs,
                     experienceYears: form.experienceYears,
                   }}
+                  linkEnabled={aiDraftLink}
+                  companyWebsite={form.companyWebsite}
                   hasContent={Boolean(form.description.trim() || form.requirements.trim())}
                   used={Boolean(form.aiAssisted)}
                   onDraft={(draft) => {
@@ -354,6 +374,7 @@ export function PostingForm({
                 id="description"
                 label="Mô tả công việc"
                 placeholder="Công việc hằng ngày, phạm vi phụ trách, người làm việc cùng..."
+                hint={descriptionHint}
                 maxLength={5000}
                 minHeightClass="min-h-40"
                 value={form.description}

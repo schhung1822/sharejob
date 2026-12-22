@@ -15,7 +15,7 @@ import { loadLevelThresholds } from "@/server/jobposting/level-checks";
 import { postingToForm } from "@/server/jobposting/map";
 import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { getSetting } from "@/server/settings";
-import { canDraftJobContent } from "@/server/jobposting/draft-availability";
+import { canDraftFromLink, canDraftJobContent } from "@/server/jobposting/draft-availability";
 import { OnBehalfForm, type BehalfState } from "./on-behalf-form";
 
 export const metadata = { title: "Tạo tin tuyển hộ" };
@@ -130,6 +130,8 @@ export default async function OnBehalfPage({
         screeningMax={hiring.screeningMax}
         thresholds={thresholds}
         aiDraft={await canDraftJobContent()}
+        aiDraftLink={await canDraftFromLink()}
+        descriptionMin={cfg.descriptionMinChars}
         canReceive={canReceive}
         plans={buildFeeSchedule(partner)
           .filter((p) => (PLAN_IDS as readonly string[]).includes(p.id))

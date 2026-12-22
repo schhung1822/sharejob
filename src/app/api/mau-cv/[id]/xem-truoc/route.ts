@@ -26,14 +26,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const lang = url.searchParams.get("lang") === "en" ? "en" : "vi";
   const t = parseTemplate(row);
   const design = clampDesign(t, /^#[0-9a-fA-F]{6}$/.test(accent) ? { accentColor: accent } : {});
-  const html = renderWithTemplate(t, { ...SAMPLE_CONTENT, lang }, design, 0, { embedFonts: false });
+  const html = renderWithTemplate(t, { ...SAMPLE_CONTENT, lang }, design, 0, { fontUrls: true });
   return new Response(html, {
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "private, max-age=31536000, immutable",
       // Nội dung mẫu do admin soạn: không cho chạy script, không tải gì từ bên ngoài (giống khi xuất PDF)
       "content-security-policy":
-        "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; form-action 'none'; base-uri 'none'; sandbox allow-same-origin",
+        "default-src 'none'; style-src 'unsafe-inline'; font-src 'self' data:; img-src data: blob:; form-action 'none'; base-uri 'none'; sandbox allow-same-origin",
       "x-content-type-options": "nosniff",
     },
   });

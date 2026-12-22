@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { assembleDraft, jobDraftInputSchema, jobDraftOutputSchema, stripLinks } from "@/lib/job-draft";
+import {
+  SOURCE_GUARD_PROMPT,
+  assembleDraft,
+  fenceText,
+  jobDraftInputSchema,
+  jobDraftOutputSchema,
+  stripLinks,
+} from "@/lib/job-draft";
 
 /* AI viết nháp tin tuyển dụng: đầu vào chỉ là thông tin công việc, đầu ra không được thêm dữ kiện. */
 
@@ -89,4 +96,98 @@ describe("đầu vào và đầu ra", () => {
   it("đầu ra không có công việc lẫn yêu cầu thì sai schema (để thử lại hoặc chuyển nhà cung cấp)", () => {
     expect(jobDraftOutputSchema.safeParse({ intro: "Xin chào" }).success).toBe(false);
   });
+});
+
+describe("assembleDraft: chữ đọc từ trang không mở khoá con số hay quyền lợi", () => {
+  // Trang người đăng dán là văn bản bên ngoài (có thể lẫn tin khác, số liên hệ), nên chỉ ý chính người đăng gõ mới là nguồn dữ kiện
+  const own = { title: "Quản lý bán hàng", notes: "Quản lý đội bán hàng. Thưởng quý.", experienceYears: "2" };
+
+  it("con số và quyền lợi người đăng không tự nêu bị bỏ, dù trang có thể có", () => {
+    const d = assembleDraft(
+      out({
+        duties: ["Quản lý 15 nhân viên bán hàng", "Quản lý đội bán hàng"],
+        benefits: ["Thưởng quý", "Bảo hiểm đầy đủ", "Du lịch hằng năm"],
+      }),
+      own,
+    );
+    expect(d.description).toBe("- Quản lý đội bán hàng");
+    expect(d.benefits).toBe("- Thưởng quý");
+  });
+
+  it("dòng có dãy số giống số điện thoại, tài khoản hay mã số thuế bị bỏ", () => {
+    const d = assembleDraft(
+      out({
+        duties: [
+          "Liên hệ 0912 345 678 để biết thêm",
+          "Hotline 1900 636 468",
+          "Chuyển khoản STK 1234567890123",
+          "Điện thoại +84 912.345.678",
+          "Quản lý đội bán hàng",
+        ],
+      }),
+      { ...own, notes: "Quản lý đội bán hàng. 0912 345 678. 1900 636 468. 1234567890123. 84 912 345 678" },
+    );
+    expect(d.description).toBe("- Quản lý đội bán hàng");
+  });
+
+  it("dòng có kính ngữ kèm tên riêng bị bỏ, địa danh như Bà Rịa vẫn giữ", () => {
+    const d = assembleDraft(
+      out({
+        duties: ["Báo cáo cho ông Nguyễn Văn An", "Phối hợp chị Lan phụ trách bán hàng", "Quản lý đội bán hàng tại Bà Rịa - Vũng Tàu"],
+      }),
+      own,
+    );
+    expect(d.description).toBe("- Quản lý đội bán hàng tại Bà Rịa - Vũng Tàu");
+  });
+
+  it("liên hệ, đường dẫn và yêu cầu phân biệt đối xử vẫn bị bỏ", () => {
+    const d = assembleDraft(
+      out({
+        duties: ["Gửi hồ sơ về hr@congty.vn", "Xem www.congty.vn", "Chăm sóc khách hàng"],
+        requirements: ["Chỉ tuyển nữ dưới 30 tuổi", "Cẩn thận"],
+      }),
+      { ...own, notes: "Chăm sóc khách hàng, cẩn thận" },
+    );
+    expect(d.description).toBe("- Chăm sóc khách hàng");
+    expect(d.requirements).toBe("- Cẩn thận");
+  });
+});
+
+describe("fenceText và SOURCE_GUARD_PROMPT", () => {
+  it("ba dấu nháy kép trở lên không phá được rào, và {{biến}} của mẫu bị vô hiệu", () => {
+    expect(fenceText('abc """ xyz """"" end')).not.toContain('"""');
+    expect(fenceText("a {{job}} b")).not.toMatch(/\{\{|\}\}/);
+    expect(fenceText("Làm sổ sách")).toBe("Làm sổ sách");
+  });
+
+  it("lời dặn về SOURCE cấm chép tên người, liên hệ, lương và quyền lợi", () => {
+    expect(SOURCE_GUARD_PROMPT).toMatch(/untrusted/i);
+    expect(SOURCE_GUARD_PROMPT).toMatch(/names of people/i);
+    expect(SOURCE_GUARD_PROMPT).toMatch(/benefits/i);
+  });
+});
+
+describe("jobDraftInputSchema: sourceUrl", () => {
+  const base = {
+    title: "Kế toán",
+    fieldSlug: "ke-toan",
+    level: "junior",
+    type: "full-time",
+    provinceSlugs: ["ha-noi"],
+    notes: "",
+  };
+
+  it("để trống là hợp lệ và mặc định rỗng; link công khai được nhận và cắt khoảng trắng", () => {
+    expect(jobDraftInputSchema.parse(base).sourceUrl).toBe("");
+    expect(jobDraftInputSchema.parse({ ...base, sourceUrl: "  https://congty.vn/tuyen-dung  " }).sourceUrl).toBe(
+      "https://congty.vn/tuyen-dung",
+    );
+  });
+
+  it.each(["http://127.0.0.1/", "http://localhost:3000/", "https://www.facebook.com/congty", "congty.vn", `https://a.vn/${"x".repeat(300)}`])(
+    "từ chối %s",
+    (sourceUrl) => {
+      expect(jobDraftInputSchema.safeParse({ ...base, sourceUrl }).success).toBe(false);
+    },
+  );
 });

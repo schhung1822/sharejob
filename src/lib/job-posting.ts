@@ -127,6 +127,43 @@ export const jobPostingInputSchema = z
   });
 
 export type JobPostingInput = z.infer<typeof jobPostingInputSchema>;
+
+/** Số ký tự chữ của ô nội dung có định dạng: bỏ ký hiệu định dạng và đầu dòng danh sách, gộp khoảng trắng. */
+export function descriptionLength(rich: string): number {
+  return richTextToPlain(rich)
+    .replace(/^(?:•|\d+\.)[ \t]+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim().length;
+}
+
+/** Lời nhắc khi mô tả công việc ngắn hơn mức tối thiểu (Admin › Cài đặt › Tin tuyển dụng); null = đạt hoặc không bắt buộc. */
+export function checkDescription(description: string, min: number): string | null {
+  if (min <= 0) return null;
+  const length = descriptionLength(description);
+  if (length >= min) return null;
+  return length === 0
+    ? `Viết mô tả công việc (ít nhất ${formatNumber(min)} ký tự): công việc hằng ngày, phạm vi phụ trách.`
+    : `Mô tả công việc cần ít nhất ${formatNumber(min)} ký tự, bạn mới viết ${formatNumber(length)}. Thêm vài ý về công việc hằng ngày.`;
+}
+
+/**
+ * Kiểm tra dữ liệu form tin: schema chung, cộng thêm mô tả công việc tối thiểu theo cài đặt. Lỗi mô tả được gộp chung với
+ * các lỗi khác để người dùng thấy hết một lượt thay vì sửa từng lỗi một.
+ */
+export function parsePostingInput(input: unknown, descriptionMin: number): JobPostingInput {
+  const result = jobPostingInputSchema.safeParse(input);
+  const rawDescription =
+    typeof input === "object" && input !== null && "description" in input ? (input as { description: unknown }).description : "";
+  const problem = checkDescription(
+    result.success ? result.data.description : typeof rawDescription === "string" ? rawDescription.trim() : "",
+    descriptionMin,
+  );
+  if (result.success && !problem) return result.data;
+  const issues = result.success ? [] : [...result.error.issues];
+  if (problem) issues.push({ code: "custom", path: ["description"], message: problem, input: undefined });
+  throw new z.ZodError(issues);
+}
+
 /** Trạng thái các ô trên form (mọi ô số là chuỗi để người dùng gõ tự do). */
 export type JobPostingForm = Omit<
   JobPostingInput,

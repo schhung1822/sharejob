@@ -43,7 +43,10 @@ export async function createCvAction(formData: FormData) {
     // Liên kết với tin chỉ khi JD gửi bằng ô chữ (đã điền sẵn từ tin) và tin đó còn hiển thị
     const wanted = String(formData.get("viec") ?? "");
     const job = source !== "file" && /^[a-z0-9-]{1,140}$/.test(wanted) ? await getJobBySlug(wanted) : null;
-    const cvId = await createCvFromJd(viewer.id, jd, source, job?.slug ?? null);
+    // Mẫu chọn từ thư viện mẫu (?mau=): chỉ nhận mẫu đang bật, mẫu lạ hoặc đã tắt thì để hệ thống gợi ý như thường
+    const wantedTemplate = String(formData.get("mau") ?? "");
+    const picked = id.safeParse(wantedTemplate).success ? await getTemplate(wantedTemplate) : null;
+    const cvId = await createCvFromJd(viewer.id, jd, source, job?.slug ?? null, picked?.isActive ? picked.id : null);
     const eventId = await trackServerEvent("jd_submitted", { userId: viewer.id, props: { source } });
     revalidatePath("/app", "layout");
     return { id: cvId, eventId };

@@ -9,7 +9,7 @@ import { getOwnPosting } from "@/server/jobposting/repo";
 import { getSetting } from "@/server/settings";
 import { PostingForm } from "../posting-form";
 import { loadHiringGate } from "@/server/jobapply/hiring";
-import { canDraftJobContent } from "@/server/jobposting/draft-availability";
+import { canDraftFromLink, canDraftJobContent } from "@/server/jobposting/draft-availability";
 import { loadLevelThresholds } from "@/server/jobposting/level-checks";
 
 export const metadata = { title: "Sửa tin tuyển dụng" };
@@ -25,10 +25,11 @@ export default async function EditPostingPage({ params }: { params: Promise<{ id
   ]);
   if (!posting) notFound();
   if (!cfg.postingEnabled) redirect("/app/tin-tuyen-dung");
-  const [hiring, thresholds, aiDraft] = await Promise.all([
+  const [hiring, thresholds, aiDraft, aiDraftLink] = await Promise.all([
     loadHiringGate(),
     loadLevelThresholds(),
     canDraftJobContent(),
+    canDraftFromLink(),
   ]);
   return (
     <>
@@ -50,6 +51,8 @@ export default async function EditPostingPage({ params }: { params: Promise<{ id
         screeningMax={hiring.screeningMax}
         thresholds={thresholds}
         aiDraft={aiDraft}
+        aiDraftLink={aiDraftLink}
+        descriptionMin={cfg.descriptionMinChars}
         currentLogo={posting.logoAt ? jobLogoUrl(posting.slug, posting.logoAt) : null}
       />
     </>
