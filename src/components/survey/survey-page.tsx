@@ -15,6 +15,11 @@ const TITLES: Record<AccountRole, string> = {
   COLLABORATOR: "Khảo sát cộng tác viên",
 };
 
+/** Khảo sát là một cột hẹp đặt giữa trang (tiêu đề cùng cột với form), không dàn hết bề ngang khu quản trị. */
+function Column({ children }: { children: React.ReactNode }) {
+  return <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">{children}</div>;
+}
+
 /**
  * Trang khảo sát của một khu (ứng viên, doanh nghiệp, cộng tác viên dùng chung). Nằm trong khu của vai trò đó nên đã
  * qua `requireRole` ở layout của khu; ở đây chỉ nạp câu hỏi và câu trả lời của chính người xem.
@@ -26,7 +31,7 @@ export async function SurveyPage({ role, firstTime }: { role: AccountRole; first
 
   if (!docs.ok) {
     return (
-      <>
+      <Column>
         <PageHeader title={TITLES[role]} description="Vài câu hỏi ngắn để chúng tôi hiểu bạn cần gì." />
         <EmptyState
           icon={ClipboardIcon}
@@ -38,13 +43,13 @@ export async function SurveyPage({ role, firstTime }: { role: AccountRole; first
             </Button>
           }
         />
-      </>
+      </Column>
     );
   }
 
   if (questions.length === 0) {
     return (
-      <>
+      <Column>
         <PageHeader title={TITLES[role]} description="Vài câu hỏi ngắn để chúng tôi hiểu bạn cần gì." />
         <EmptyState
           icon={ClipboardIcon}
@@ -56,7 +61,7 @@ export async function SurveyPage({ role, firstTime }: { role: AccountRole; first
             </Button>
           }
         />
-      </>
+      </Column>
     );
   }
 
@@ -64,7 +69,7 @@ export async function SurveyPage({ role, firstTime }: { role: AccountRole; first
   const formVersion = surveyFormVersion(role, questions);
   const consentNeeded = await needsSurveyConsent(viewer.id, role, formVersion);
   return (
-    <>
+    <Column>
       <PageHeader
         title={TITLES[role]}
         description={
@@ -86,6 +91,6 @@ export async function SurveyPage({ role, firstTime }: { role: AccountRole; first
         consentNeeded={consentNeeded}
         consentLabel={SURVEY_CONSENT_LABEL}
       />
-    </>
+    </Column>
   );
 }

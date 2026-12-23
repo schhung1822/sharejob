@@ -48,6 +48,7 @@ import {
   BookEditIcon,
   Target02Icon,
   ClipboardIcon,
+  Wallet01Icon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { Permission } from "@/server/auth/rbac";
@@ -146,6 +147,13 @@ export const COLLABORATOR_NAV: NavGroup[] = [
         feature: "referrals",
       },
       { title: "Hoa hồng", href: "/app/cong-tac-vien/hoa-hong", icon: Money03Icon, feature: "referrals" },
+      {
+        title: "Ví hoa hồng",
+        href: "/app/cong-tac-vien/vi",
+        icon: Wallet01Icon,
+        feature: "referrals",
+        helpKey: "collaborator.wallet",
+      },
       // Chỉ hiện khi bước nhập CCCD đang mở (hoặc người dùng đã nhập, để còn xoá được)
       { title: "Xác minh danh tính", href: "/app/cong-tac-vien/danh-tinh", icon: ShieldUserIcon, feature: "identity" },
     ],

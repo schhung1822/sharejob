@@ -3,6 +3,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { decryptOptional } from "@/lib/crypto";
+import { activeTrackingIds, type ActiveTrackingIds } from "@/lib/tracking-ids";
 
 /**
  * Cấu hình theo dõi (Setting key "tracking"). Token CAPI/Events API lưu mã hoá.
@@ -12,6 +13,8 @@ export const TRACKING_KEY = "tracking";
 export const TRACKING_STATUS_KEY = "trackingStatus";
 
 export const trackingConfigSchema = z.object({
+  ga4Enabled: z.boolean().default(false),
+  ga4Id: z.string().trim().default(""),
   gtmEnabled: z.boolean().default(false),
   gtmId: z.string().trim().default(""),
   metaEnabled: z.boolean().default(false),
@@ -32,9 +35,7 @@ export const trackingConfigSchema = z.object({
 });
 export type TrackingConfig = z.infer<typeof trackingConfigSchema>;
 
-export const GTM_ID_RE = /^GTM-[A-Z0-9]{4,12}$/;
-export const META_PIXEL_RE = /^\d{8,20}$/;
-export const TIKTOK_PIXEL_RE = /^[A-Z0-9]{10,30}$/;
+export { GA4_ID_RE, GTM_ID_RE, META_PIXEL_RE, TIKTOK_PIXEL_RE } from "@/lib/tracking-ids";
 
 export const getTrackingConfig = cache(async (): Promise<TrackingConfig> => {
   const row = await db.setting.findUnique({ where: { key: TRACKING_KEY } });
@@ -52,22 +53,12 @@ export async function saveTrackingConfig(next: TrackingConfig, updatedBy?: strin
   return value;
 }
 
-export type PublicTrackingConfig = {
-  gtmId: string | null;
-  metaPixelId: string | null;
-  tiktokPixelId: string | null;
-  firstParty: boolean;
-};
+export type PublicTrackingConfig = ActiveTrackingIds & { firstParty: boolean };
 
 /** Chỉ id công khai - an toàn để gửi xuống client. */
 export async function getPublicTrackingConfig(): Promise<PublicTrackingConfig> {
   const c = await getTrackingConfig();
-  return {
-    gtmId: c.gtmEnabled && GTM_ID_RE.test(c.gtmId) ? c.gtmId : null,
-    metaPixelId: c.metaEnabled && META_PIXEL_RE.test(c.metaPixelId) ? c.metaPixelId : null,
-    tiktokPixelId: c.tiktokEnabled && TIKTOK_PIXEL_RE.test(c.tiktokPixelId) ? c.tiktokPixelId : null,
-    firstParty: c.firstPartyEnabled,
-  };
+  return { ...activeTrackingIds(c), firstParty: c.firstPartyEnabled };
 }
 
 /** Token đã giải mã - chỉ dùng phía server khi gửi sự kiện. */

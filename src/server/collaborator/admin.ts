@@ -22,10 +22,12 @@ import { audit } from "@/server/audit";
 import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { getSetting } from "@/server/settings";
 import { loadRank } from "./data";
+import { notifyCollaborator } from "./notify";
 
 /**
  * Quản trị chương trình cộng tác viên. Tiền chạy ở chế độ đối soát: hệ thống chỉ ghi nhận, việc thu phí và chuyển khoản
- * làm ngoài hệ thống, quản trị viên xác nhận từng mốc. Không lưu tài khoản ngân hàng.
+ * làm ngoài hệ thống, quản trị viên xác nhận từng mốc. Yêu cầu rút tiền và tài khoản nhận tiền của cộng tác viên xử lý
+ * ở `payout-admin.ts`; file này không đọc tài khoản ngân hàng.
  */
 
 const PATH = "/admin/cong-tac-vien";
@@ -54,6 +56,7 @@ export async function reviewCollaboratorAction(input: { userId: string; decision
       targetType: "user",
       targetId: value.userId,
     });
+    await notifyCollaborator(value.userId, { kind: value.decision === "approve" ? "approved" : "suspended" });
     refresh();
   }, "Đã cập nhật cộng tác viên.");
 }
@@ -187,6 +190,7 @@ export async function confirmPlacementAction(input: unknown) {
       targetId: placement.id,
       meta: { feeVnd, tier, ratePct },
     });
+    await notifyCollaborator(referral.collaboratorId, { kind: "placement" });
     refresh();
   }, "Đã chốt đi làm và lập lịch thu chi.");
 }
@@ -212,15 +216,33 @@ export async function markPaidAction(input: { milestoneId: string; code: string 
     await assertReauth(admin.id, value.code);
     const milestone = await db.placementMilestone.findUnique({
       where: { id: value.milestoneId },
-      include: { placement: { select: { startDate: true, milestones: true } } },
+      include: {
+        placement: {
+          select: {
+            startDate: true,
+            milestones: true,
+            collaborator: { select: { status: true, collaborator: { select: { status: true } } } },
+          },
+        },
+      },
     });
     if (!milestone) throw new ActionError("Không tìm thấy mốc này.");
+    // Rút tiền đang bật thì chỉ chi theo yêu cầu rút: đường đó mới kiểm tra tài khoản nhận tiền, danh tính và tính thuế
+    // trên cả lần chi như Điều khoản mục 4d.8 nêu
+    if ((await getSetting("payout")).enabled)
+      throw new ActionError("Rút tiền đang bật: khoản này được chi khi cộng tác viên gửi yêu cầu rút, ở tab Rút tiền.");
+    // Khoản đã nằm trong một yêu cầu rút thì chi ở tab Rút tiền, để một khoản không bị ghi chi hai nơi
+    if (milestone.withdrawalId)
+      throw new ActionError("Khoản này đang nằm trong một yêu cầu rút tiền. Bạn xử lý ở tab Rút tiền.");
+    const payee = milestone.placement.collaborator;
+    if (payee && (payee.status !== "ACTIVE" || payee.collaborator?.status === "SUSPENDED"))
+      throw new ActionError("Cộng tác viên này đang tạm khoá hoặc tài khoản không còn hoạt động nên chưa chi được.");
     const now = new Date();
     const { state } = payoutState(milestone, milestone.placement.milestones, milestone.placement.startDate, now);
     if (state !== "available") throw new ActionError("Khoản này chưa đủ điều kiện chi hoặc đã chi rồi.");
     const taxVnd = withholdingVnd(milestone.payoutVnd, await getSetting("collaborator"));
     const res = await db.placementMilestone.updateMany({
-      where: { id: milestone.id, paidAt: null, cancelledAt: null },
+      where: { id: milestone.id, paidAt: null, cancelledAt: null, withdrawalId: null },
       data: { paidAt: now, paidById: admin.id, taxVnd },
     });
     if (!res.count) throw new ActionError("Khoản này vừa được xử lý. Bạn tải lại trang nhé.");

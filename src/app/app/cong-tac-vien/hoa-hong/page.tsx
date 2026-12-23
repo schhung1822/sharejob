@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Briefcase01Icon, Money03Icon } from "@hugeicons/core-free-icons";
 import { EmptyState, KpiCard, KpiGrid, PageHeader, PrimaryLink } from "@/components/page";
 import { TIER_LABELS, dueDate, payoutState, walletTotals, type Tier } from "@/lib/collaborator";
@@ -27,7 +28,7 @@ export default async function CommissionPage() {
       />
       <KpiGrid>
         <KpiCard label="Đang chờ" value={money(wallet.waiting)} hint="Chưa tới mốc hoặc chờ phí" tone="warning" />
-        <KpiCard label="Khả dụng" value={money(wallet.available)} hint="Đủ điều kiện chi" tone="success" />
+        <KpiCard label="Khả dụng" value={money(wallet.available)} hint="Đủ điều kiện rút" tone="success" />
         <KpiCard label="Đã chi" value={money(wallet.paid)} hint="Trước thuế" />
         <KpiCard label="Lượt đi làm" value={formatNumber(placements.length)} />
       </KpiGrid>
@@ -72,7 +73,9 @@ export default async function CommissionPage() {
                             ? "Chờ doanh nghiệp trả phí"
                             : state === "cancelled"
                               ? "Khoản này đã huỷ, không được chi"
-                              : "Đủ điều kiện, chờ sharejob.vn chuyển khoản";
+                              : m.withdrawalId
+                                ? "Đang nằm trong yêu cầu rút, chờ sharejob.vn chuyển khoản"
+                                : "Đủ điều kiện, rút được ở mục Ví hoa hồng";
                     return (
                       <li key={m.id} className="flex flex-wrap items-center gap-3 rounded-xl border px-3 py-2 text-sm">
                         <span className="flex min-w-0 flex-1 basis-48 flex-col">
@@ -91,9 +94,13 @@ export default async function CommissionPage() {
         </ul>
       )}
       <p className="px-1 text-sm text-muted-foreground">
-        sharejob.vn chuyển khoản ngoài website rồi đánh dấu tại đây; website không lưu số tài khoản ngân hàng. Một lần
-        chi từ {formatNumber(cfg.taxThresholdMillion, 1)} triệu đồng được khấu trừ {formatNumber(cfg.taxRatePct, 1)}%
-        thuế thu nhập cá nhân.
+        Khoản khả dụng rút ở mục{" "}
+        <Link href="/app/cong-tac-vien/vi" className="font-medium text-primary underline underline-offset-4">
+          Ví hoa hồng
+        </Link>
+        : sharejob.vn chuyển khoản ở ngân hàng rồi ghi nhận tại đây. Một lần chi từ{" "}
+        {formatNumber(cfg.taxThresholdMillion, 1)} triệu đồng được khấu trừ {formatNumber(cfg.taxRatePct, 1)}% thuế thu
+        nhập cá nhân.
       </p>
     </>
   );

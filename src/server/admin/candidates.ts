@@ -13,7 +13,8 @@ import { invalidateKeyCache } from "@/server/mcp/keys";
 import { buildCandidateWhere, candidateFilterSchema, hasInterestFilter } from "@/server/candidates/filter";
 import { EraseBlocked, scheduleErase } from "@/server/privacy/erase";
 import { formatDate } from "@/lib/format";
-import { ROLE_RESET_METHODS } from "@/lib/account-role";
+import { ACCOUNT_ROLES, ROLE_RESET_METHODS } from "@/lib/account-role";
+import { grantRole, revokeRoleGrant } from "@/server/account/role-grant";
 import { resetRoles } from "@/server/account/role-reset";
 
 const ids = z.array(z.string().min(1)).min(1, "Chọn ít nhất 1 ứng viên").max(500);
@@ -201,9 +202,9 @@ export async function exportCandidatesCsv(input: { filter?: unknown; userIds?: s
 }
 
 /**
- * Cho phép tài khoản đổi vai trò: gỡ vai trò hiện có, người dùng tự chọn lại. Mỗi tài khoản chỉ có một vai trò nên đây là
- * đường duy nhất để đổi (người dùng liên hệ quản trị viên). Quản trị viên không chọn thay vai trò mới và không ghi được
- * xác nhận đủ 18 tuổi của cộng tác viên.
+ * Cho phép tài khoản đổi vai trò: gỡ vai trò hiện có, người dùng tự chọn lại (người dùng liên hệ sharejob.vn; muốn GIỮ
+ * vai trò cũ và có thêm vai trò khác thì dùng `grantCandidateRole`). Quản trị viên không chọn thay vai trò mới và không
+ * ghi được xác nhận đủ 18 tuổi của cộng tác viên.
  */
 export async function resetCandidateRoles(input: { userId: string; method: string }) {
   return runAction(async () => {
@@ -215,4 +216,35 @@ export async function resetCandidateRoles(input: { userId: string; method: strin
     revalidatePath(`/admin/ung-vien/${data.userId}`);
     return { removed: r.removed };
   }, "Đã gỡ vai trò. Người dùng chọn lại vai trò khi đăng nhập lần tới.");
+}
+
+/**
+ * Mở thêm một vai trò cho tài khoản đã có vai trò (người dùng tự đăng ký chỉ được một vai trò, muốn thêm thì liên hệ
+ * sharejob.vn). Chỉ ghi "được phép thêm"; chính người dùng xác nhận ở trang chọn vai trò thì vai trò mới có hiệu lực.
+ */
+export async function grantCandidateRole(input: { userId: string; role: string; method: string }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("candidates.edit");
+    const data = z
+      .object({ userId: z.string().min(1), role: z.enum(ACCOUNT_ROLES), method: z.enum(ROLE_RESET_METHODS) })
+      .parse(input);
+    // Quản trị viên vốn vào được mọi khu; không tự mở vai trò cho chính mình và không đụng tới tài khoản quản trị cấp trên
+    if (data.userId === admin.id) throw new ActionError("Bạn không tự mở vai trò cho chính mình được.");
+    await assertCanManageAdminTargets(admin.admin.role, [data.userId], "mở thêm vai trò cho");
+    await grantRole({ userId: data.userId, actorId: admin.id, role: data.role, method: data.method });
+    revalidatePath(`/admin/ung-vien/${data.userId}`);
+    return { role: data.role };
+  }, "Đã mở thêm vai trò. Người dùng xác nhận ở trang chọn vai trò thì vai trò mới có hiệu lực.");
+}
+
+/** Thu hồi vai trò đã mở mà người dùng chưa xác nhận. */
+export async function revokeCandidateRoleGrant(input: { userId: string; role: string }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("candidates.edit");
+    const data = z.object({ userId: z.string().min(1), role: z.enum(ACCOUNT_ROLES) }).parse(input);
+    await assertCanManageAdminTargets(admin.admin.role, [data.userId], "thu hồi vai trò đã mở của");
+    await revokeRoleGrant({ userId: data.userId, actorId: admin.id, role: data.role });
+    revalidatePath(`/admin/ung-vien/${data.userId}`);
+    return { role: data.role };
+  }, "Đã thu hồi vai trò đã mở.");
 }

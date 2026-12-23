@@ -69,10 +69,13 @@ export async function scheduleErase(
   });
   const heldCollaborator = await db.collaboratorIdentity.findUnique({ where: { userId }, select: { userId: true } });
   const joinedProgram = await db.collaborator.findUnique({ where: { userId }, select: { userId: true } });
+  // Tài khoản ngân hàng nhận hoa hồng: xoá ngay như số giấy tờ, yêu cầu rút đang chờ bị huỷ (không còn nơi nhận)
+  const heldPayee = await db.collaboratorPayee.findUnique({ where: { userId }, select: { userId: true } });
   const withdrawals = [
     ...(joinedProgram ? [{ type: "COLLABORATOR_PROGRAM" as const, refId: "program" }] : []),
     ...heldHouseholds.map((e) => ({ type: "HOUSEHOLD_ID" as const, refId: e.id })),
     ...(heldCollaborator ? [{ type: "COLLABORATOR_ID" as const, refId: "collaborator" }] : []),
+    ...(heldPayee ? [{ type: "COLLABORATOR_PAYEE" as const, refId: "payee" }] : []),
   ];
   // Khoá MCP ngừng hoạt động ngay (không chờ job xoá cứng); bỏ SĐT đã xác minh để số được dùng lại.
   // Nhu cầu tìm việc (JobInterest) xoá ngay - job xoá cứng còn cascade theo User.
@@ -89,6 +92,17 @@ export async function scheduleErase(
       data: { idNumberEnc: null, idHash: null, idSubmittedAt: null, idCheckedAt: null, idExpiresAt: null },
     }),
     db.collaboratorIdentity.deleteMany({ where: { userId } }),
+    db.placementMilestone.updateMany({
+      where: { withdrawal: { collaboratorId: userId, status: "PENDING" }, paidAt: null },
+      data: { withdrawalId: null },
+    }),
+    db.withdrawal.updateMany({
+      where: { collaboratorId: userId, status: "PENDING" },
+      data: { status: "CANCELLED", decidedAt: now },
+    }),
+    // Chứng từ đã chi được giữ (ẩn danh khi xoá cứng) nhưng không còn gợi ý ngân hàng và bốn số cuối
+    db.withdrawal.updateMany({ where: { collaboratorId: userId }, data: { payeeHint: null } }),
+    db.collaboratorPayee.deleteMany({ where: { userId } }),
     db.consentRecord.createMany({
       data: withdrawals.map((w) => ({
         userId,
@@ -108,6 +122,7 @@ export async function scheduleErase(
         verifiedPhoneEnc: null,
         verifiedPhoneHash: null,
         jobSeekingAt: null,
+        grantedRoles: [],
       },
     }),
   ]);

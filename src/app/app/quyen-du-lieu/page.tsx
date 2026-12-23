@@ -34,6 +34,7 @@ const CONSENT_LABELS: Record<string, string> = {
   EMPLOYER_COMMITMENT: "Cam kết khi xác minh doanh nghiệp",
   HOUSEHOLD_ID: "Lưu số CCCD chủ hộ kinh doanh (để xác minh)",
   COLLABORATOR_ID: "Lưu họ tên và số CCCD cộng tác viên",
+  COLLABORATOR_PAYEE: "Lưu tài khoản ngân hàng nhận hoa hồng",
   MARKETING_PERSONALIZED: "Gợi ý tin theo nhu cầu tìm việc",
 };
 

@@ -7,36 +7,38 @@ import { ActionError, runAction } from "@/lib/action";
 import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { appBaseUrl } from "@/server/mcp/url";
-import {
-  GTM_ID_RE,
-  META_PIXEL_RE,
-  TIKTOK_PIXEL_RE,
-  getServerSecrets,
-  getTrackingConfig,
-  recordSendStatus,
-  saveTrackingConfig,
-} from "./config";
+import { TRACKING_ID_HINT, isTrackingId, pickTrackingId, type TrackingIdKind } from "@/lib/tracking-ids";
+import { getServerSecrets, getTrackingConfig, recordSendStatus, saveTrackingConfig } from "./config";
 import { newId } from "./collect";
 import { sendMetaEvent } from "./meta-capi";
 import { sendTiktokEvent } from "./tiktok";
 
-const idOrEmpty = (re: RegExp, msg: string) =>
+/**
+ * Ô mã kết nối: nhận mã trần hoặc cả đoạn mã nhúng của nền tảng, chỉ giữ lại mã định danh (`pickTrackingId`).
+ * Đoạn mã được dán không bao giờ được lưu hay chạy.
+ */
+const idOrEmpty = (kind: TrackingIdKind) =>
   z
     .string()
-    .trim()
-    .toUpperCase()
-    .refine((v) => v === "" || re.test(v), msg);
+    .max(6000, "Đoạn mã dài quá. Bạn chỉ dán mã định danh nhé.")
+    .transform((raw, ctx) => {
+      const id = pickTrackingId(kind, raw);
+      if (raw.trim() !== "" && !isTrackingId(kind, id)) {
+        ctx.addIssue({ code: "custom", message: TRACKING_ID_HINT[kind] });
+        return z.NEVER;
+      }
+      return id;
+    });
 
 const generalSchema = z
   .object({
     firstPartyEnabled: z.boolean(),
+    ga4Enabled: z.boolean(),
+    ga4Id: idOrEmpty("ga4"),
     gtmEnabled: z.boolean(),
-    gtmId: idOrEmpty(GTM_ID_RE, "GTM ID dạng GTM-XXXXXXX"),
+    gtmId: idOrEmpty("gtm"),
     metaEnabled: z.boolean(),
-    metaPixelId: z
-      .string()
-      .trim()
-      .refine((v) => v === "" || META_PIXEL_RE.test(v), "Meta Pixel ID gồm 8-20 chữ số"),
+    metaPixelId: idOrEmpty("meta"),
     metaCapiEnabled: z.boolean(),
     metaTestEventCode: z.string().trim().max(40),
     metaApiVersion: z
@@ -44,12 +46,20 @@ const generalSchema = z
       .trim()
       .regex(/^v\d{2}\.\d$/, "Phiên bản Graph API dạng v23.0"),
     tiktokEnabled: z.boolean(),
-    tiktokPixelId: idOrEmpty(TIKTOK_PIXEL_RE, "TikTok Pixel ID gồm 10-30 ký tự chữ in hoa và số"),
+    tiktokPixelId: idOrEmpty("tiktok"),
     tiktokApiEnabled: z.boolean(),
     tiktokTestEventCode: z.string().trim().max(40),
     sendHashedIdentifiers: z.boolean(),
   })
   .superRefine((v, ctx) => {
+    if (v.ga4Enabled && !v.ga4Id) ctx.addIssue({ code: "custom", path: ["ga4Id"], message: "Nhập mã đo lường để bật" });
+    // GTM thường đã chứa thẻ GA4: chạy cả hai thì mọi lượt xem và sự kiện bị đếm đôi
+    if (v.ga4Enabled && v.gtmEnabled)
+      ctx.addIssue({
+        code: "custom",
+        path: ["ga4Id"],
+        message: "Chỉ bật một trong hai: GA4 gắn trực tiếp hoặc Google Tag Manager (đặt thẻ GA4 trong GTM).",
+      });
     if (v.gtmEnabled && !v.gtmId) ctx.addIssue({ code: "custom", path: ["gtmId"], message: "Nhập GTM ID để bật" });
     if (v.metaEnabled && !v.metaPixelId)
       ctx.addIssue({ code: "custom", path: ["metaPixelId"], message: "Nhập Pixel ID để bật" });
@@ -70,6 +80,7 @@ export async function saveTrackingGeneral(input: z.input<typeof generalSchema>) 
       targetType: "setting",
       targetId: "tracking",
       meta: {
+        ga4Enabled: data.ga4Enabled,
         gtmEnabled: data.gtmEnabled,
         metaEnabled: data.metaEnabled,
         metaCapiEnabled: data.metaCapiEnabled,

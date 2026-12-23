@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { z } from "zod";
 import { DEFAULT_POST_TEMPLATES } from "@/lib/referral-post";
+import { DEFAULT_BANKS, parseBanks } from "@/lib/payout";
 import { db } from "@/lib/db";
 import { hasDatabase } from "@/lib/runtime";
 import { DEFAULT_REJECT_REASONS, SCREENING_MAX_LIMIT, findPersonalTopic, parseRejectReasons } from "@/lib/hiring";
@@ -302,6 +303,27 @@ export const settingSchemas = {
     /** Khấu trừ thuế thu nhập cá nhân khi một lần chi từ ngưỡng này */
     taxRatePct: z.number().min(0).max(100).default(10),
     taxThresholdMillion: z.number().min(0).max(1000).default(5),
+  }),
+  /** Ví và rút tiền của cộng tác viên - Admin › Cài đặt › Ví và rút tiền. Tiền chuyển ở ngân hàng, website chỉ ghi nhận. */
+  payout: z.object({
+    /** Mặc định TẮT. Bật rồi vẫn cần Điều khoản và Chính sách bảo mật công bố từ bản nói về tài khoản nhận tiền. */
+    enabled: z.boolean().default(false),
+    /** Số tiền tối thiểu của một yêu cầu rút (nghìn đồng); 0 = không đặt mức */
+    minThousand: z.number().int().min(0).max(100000).default(100),
+    /** Ngày chi trong tháng, cách nhau bằng dấu phẩy (1-28). Trống = chi bất cứ ngày nào. */
+    payoutDays: z.string().max(60).default("10, 25"),
+    /** Bắt cộng tác viên nhập họ tên + số CCCD trước khi rút, và phải được đối chiếu trước khi chi */
+    requireIdentity: z.boolean().default(true),
+    /** Ngân hàng nhận chi, mỗi dòng một tên */
+    banks: z
+      .string()
+      .max(8000)
+      .default(DEFAULT_BANKS)
+      .refine((v) => parseBanks(v).length > 0, "Cần ít nhất một ngân hàng."),
+    /** Email báo cộng tác viên: được duyệt / tạm khoá, có người đi làm, yêu cầu rút đã chuyển hoặc không chi */
+    notifyCollaborator: z.boolean().default(true),
+    /** Email báo hộp thư hỗ trợ khi có yêu cầu rút mới */
+    notifyStaff: z.boolean().default(true),
   }),
   /** Chấm CV bằng quy tắc chạy trên máy chủ (không gọi AI) - Admin › Cài đặt › Chấm CV. */
   cvReview: z.object({

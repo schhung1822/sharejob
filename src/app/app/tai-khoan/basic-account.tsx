@@ -38,7 +38,7 @@ export async function BasicAccount({ viewer }: { viewer: Viewer }) {
             <SignOutButton />
           </div>
         </Panel>
-        <RolesPanel roles={viewer.roles} isAdmin={Boolean(viewer.admin)} />
+        <RolesPanel roles={viewer.roles} pending={viewer.pendingRoles} isAdmin={Boolean(viewer.admin)} />
         <PhonePanel viewer={viewer} />
         {links.map((l) => (
           <Panel

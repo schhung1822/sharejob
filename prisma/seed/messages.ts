@@ -22,6 +22,10 @@ import type { PrismaClient } from "@prisma/client";
  * src/server/jobapply/pending-reminders.ts): {{jobTitle}} {{count}} {{link}}. Chỉ có số hồ sơ, không tên ứng viên.
  * Tuyển hộ (src/server/recruiting/notify.ts): recruit_update (gửi doanh nghiệp) {{jobTitle}} {{company}} {{statusText}} {{link}};
  * recruit_request (gửi hộp thư hỗ trợ) {{jobTitle}} {{company}} {{link}}. Không tên ứng viên, không mức phí.
+ * Cộng tác viên (src/server/collaborator/notify.ts): collaborator_update {{statusText}} {{link}} (được duyệt, tạm khoá, có
+ * người đi làm); withdrawal_update {{statusText}} {{detail}} {{link}} (yêu cầu rút đã chuyển khoản / chưa được chi);
+ * payee_changed {{link}} (cảnh báo tài khoản nhận tiền vừa đổi, luôn gửi); withdrawal_request {{link}} (gửi hộp thư hỗ
+ * trợ). Không mẫu nào chứa số tiền, tài khoản ngân hàng, tên người được giới thiệu hay tên công việc.
  * Mẫu mới thêm vào đây chỉ vào CSDL khi chạy `pnpm db:seed` (mẫu đã có không bị ghi đè, admin sửa tự do ở Admin › Mẫu tin).
  */
 const button = (label: string) =>
@@ -202,6 +206,45 @@ ${button("Xem chi tiết")}
     bodyHtml: `<p><strong>{{company}}</strong> đề nghị tuyển hộ cho tin <strong>{{jobTitle}}</strong>.</p>
 <p>Vào khu quản trị, mục Cộng tác viên, tab Yêu cầu tuyển hộ để duyệt.</p>
 ${button("Xem đề nghị")}`,
+  },
+  {
+    key: "collaborator_update",
+    name: "Cộng tác viên - cập nhật chương trình",
+    subject: "Cập nhật về chương trình cộng tác viên trên {{siteName}}",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>{{statusText}}</p>
+${button("Mở khu cộng tác viên")}
+<p style="color:#6f6461;font-size:13px;">Email này không ghi tên người bạn giới thiệu hay số tiền. Bạn xem chi tiết trong tài khoản.</p>`,
+  },
+  {
+    key: "withdrawal_update",
+    name: "Cộng tác viên - kết quả yêu cầu rút tiền",
+    subject: "Yêu cầu rút hoa hồng của bạn {{statusText}}",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Yêu cầu rút hoa hồng của bạn trên {{siteName}} <strong>{{statusText}}</strong>.</p>
+<p>{{detail}}</p>
+${button("Mở Ví hoa hồng")}
+<p style="color:#6f6461;font-size:13px;">Email này không ghi số tiền hay số tài khoản. Nếu bạn không gửi yêu cầu rút nào, hãy trả lời email này để chúng tôi kiểm tra.</p>`,
+  },
+  {
+    key: "payee_changed",
+    name: "Cộng tác viên - tài khoản nhận tiền vừa thay đổi",
+    subject: "Tài khoản nhận hoa hồng của bạn vừa được thay đổi",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Tài khoản ngân hàng nhận hoa hồng trong tài khoản {{siteName}} của bạn vừa được lưu hoặc thay đổi.</p>
+<p>Nếu là bạn, bạn không cần làm gì. Nếu không phải bạn, hãy mở Ví hoa hồng để xoá tài khoản lạ, huỷ yêu cầu rút đang chờ và trả lời email này ngay.</p>
+${button("Kiểm tra Ví hoa hồng")}
+<p style="color:#6f6461;font-size:13px;">Đây là email bảo mật nên luôn được gửi. Email không ghi tên ngân hàng hay số tài khoản.</p>`,
+  },
+  {
+    key: "withdrawal_request",
+    name: "Cộng tác viên - có yêu cầu rút tiền mới (gửi hộp thư hỗ trợ)",
+    subject: "Có yêu cầu rút hoa hồng mới chờ chuyển khoản",
+    bodyHtml: `<p>Chào bạn,</p>
+<p>Một cộng tác viên vừa gửi yêu cầu rút hoa hồng trên {{siteName}}.</p>
+<p>Người có quyền chi hoa hồng mở tab Rút tiền, xem tài khoản nhận tiền (cần mã xác thực 2 bước), chuyển khoản rồi bấm Đã chuyển.</p>
+${button("Mở hàng chờ rút tiền")}
+<p style="color:#6f6461;font-size:13px;">Email này không ghi tên, số tiền hay tài khoản ngân hàng.</p>`,
   },
   {
     key: "application_status",

@@ -27,16 +27,16 @@ enum AccountRole {
 }
 
 model User {
-  id                  String       @id @default(cuid())
-  googleSub           String?      @unique
-  emailHash           String       @unique
+  id                  String        @id @default(cuid())
+  googleSub           String?       @unique
+  emailHash           String        @unique
   emailEnc            String
   nameEnc             String?
   imageUrl            String?
-  status              UserStatus   @default(ACTIVE)
-  marketingEmail      Boolean      @default(false)
-  marketingZns        Boolean      @default(false)
-  createdAt           DateTime     @default(now())
+  status              UserStatus    @default(ACTIVE)
+  marketingEmail      Boolean       @default(false)
+  marketingZns        Boolean       @default(false)
+  createdAt           DateTime      @default(now())
   lastLoginAt         DateTime?
   deletedAt           DateTime?
   needsReconsentAt    DateTime?
@@ -44,17 +44,19 @@ model User {
   emailVerifiedAt     DateTime?
   phoneVerifiedAt     DateTime?
   verifiedPhoneEnc    String?
-  verifiedPhoneHash   String?      @unique
+  verifiedPhoneHash   String?       @unique
   /// Tăng lên để thu hồi mọi phiên đăng nhập (JWT) hiện có: đổi mật khẩu, tắt 2FA, đổi quyền, khoá tài khoản
-  sessionVersion      Int          @default(0)
+  sessionVersion      Int           @default(0)
   /// Lần gần nhất người dùng tra cứu tiêu chí / bố cục / JD qua MCP → coi là "đang tìm việc"
   jobSeekingAt        DateTime?
   /// Người dùng đã bấm "Xoá và ngừng ghi nhận" nhu cầu tìm việc (quyền phản đối) - khác null thì không ghi nhận nữa
   jobInterestOptOutAt DateTime?
   /// Đồng ý riêng: chọn email/ZNS giới thiệu theo nhu cầu tìm việc (Luật 91/2025 Đ.28.8) - mặc định tắt
-  interestMarketing   Boolean      @default(false)
+  interestMarketing   Boolean       @default(false)
   /// Khu dùng gần nhất: quyết định nơi tới sau khi đăng nhập và menu ở các trang chung
   activeRole          AccountRole?
+  /// Vai trò được sharejob.vn hỗ trợ mở thêm theo yêu cầu, chờ chính người dùng xác nhận ở trang chọn vai trò
+  grantedRoles        AccountRole[] @default([])
 
   profile              CandidateProfile?
   admin                AdminMember?
@@ -76,6 +78,8 @@ model User {
   placements           Placement[]
   savedJobs            SavedJob[]
   collaboratorIdentity CollaboratorIdentity?
+  collaboratorPayee    CollaboratorPayee?
+  withdrawals          Withdrawal[]
   employers            Employer[]
   roles                UserRole[]
   surveyResponses      SurveyResponse[]
@@ -657,6 +661,7 @@ enum ConsentType {
   REFERRAL_SHARE // ứng viên đồng ý cho người gửi link biết họ tên, tin đã nộp và trạng thái hồ sơ
   REFERRAL_SERVICE // doanh nghiệp đề nghị tuyển hộ và đồng ý mức phí, mốc thu của một tin
   SERVICE_ORDER // người liên hệ đồng ý để sharejob.vn lưu thông tin và liên hệ về đơn đặt tuyển dụng khu công nghiệp
+  COLLABORATOR_PAYEE // cộng tác viên đồng ý để sharejob.vn lưu tài khoản ngân hàng nhận hoa hồng
 }
 
 model ConsentRecord {
@@ -1678,25 +1683,76 @@ model Placement {
 
 /// Một mốc thu phí (doanh nghiệp trả) và chi hoa hồng tương ứng.
 model PlacementMilestone {
-  id          String    @id @default(cuid())
-  placementId String
-  placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
-  seq         Int
+  id           String      @id @default(cuid())
+  placementId  String
+  placement    Placement   @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  seq          Int
   /// Số ngày kể từ ngày đi làm; không bao giờ quá 60
-  day         Int
-  label       String
-  collectVnd  Int
-  payoutVnd   Int
+  day          Int
+  label        String
+  collectVnd   Int
+  payoutVnd    Int
   /// Quản trị viên xác nhận doanh nghiệp đã trả mốc này
-  collectedAt DateTime?
+  collectedAt  DateTime?
   /// Đã chi hoa hồng (chuyển khoản ngoài hệ thống)
-  paidAt      DateTime?
-  paidById    String?
+  paidAt       DateTime?
+  paidById     String?
   /// Thuế thu nhập cá nhân khấu trừ lúc chi
-  taxVnd      Int?
-  cancelledAt DateTime?
+  taxVnd       Int?
+  cancelledAt  DateTime?
+  /// Yêu cầu rút tiền đang giữ mốc này (đang chờ hoặc đã chi). Yêu cầu bị huỷ / từ chối thì mốc được thả ra.
+  withdrawalId String?
+  withdrawal   Withdrawal? @relation(fields: [withdrawalId], references: [id], onDelete: SetNull)
 
   @@unique([placementId, seq])
+  @@index([withdrawalId])
+}
+
+/// Tài khoản ngân hàng nhận hoa hồng của cộng tác viên. Ngoại lệ có đồng ý riêng của quy tắc "không lưu tài khoản ngân
+/// hàng" (chủ dịch vụ chốt 23/12/2026). Mã hoá cấp trường; chỉ người có quyền chi hoa hồng xem được bằng mã 2FA và mỗi
+/// lần xem ghi nhật ký. Xoá khi người dùng gỡ, rời chương trình, đổi vai trò hoặc xoá tài khoản.
+model CollaboratorPayee {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// JSON { bank, number, holder } đã mã hoá
+  accountEnc  String
+  /// Mã băm câu đồng ý người dùng đã đọc lúc lưu
+  consentHash String
+  savedAt     DateTime @default(now())
+}
+
+enum WithdrawalStatus {
+  PENDING // chờ sharejob.vn chuyển khoản
+  PAID
+  REJECTED
+  CANCELLED // cộng tác viên tự huỷ, hoặc hệ thống huỷ khi tài khoản nhận tiền / tài khoản người dùng bị xoá
+}
+
+/// Yêu cầu rút hoa hồng: gom các mốc đang khả dụng thành một lần chi (thuế tính trên cả lần chi). Tiền chuyển ở ngân
+/// hàng, hệ thống chỉ ghi nhận. Là chứng từ tiền nên không xoá theo tài khoản (chỉ gỡ liên kết người dùng).
+model Withdrawal {
+  id             String           @id @default(cuid())
+  collaboratorId String?
+  collaborator   User?            @relation(fields: [collaboratorId], references: [id], onDelete: SetNull)
+  status         WithdrawalStatus @default(PENDING)
+  grossVnd       Int
+  taxVnd         Int
+  /// Số mốc hoa hồng gom trong yêu cầu (giữ lại sau khi mốc được thả khỏi yêu cầu bị huỷ / từ chối)
+  itemCount      Int
+  /// Tên ngân hàng và 4 số cuối tại lúc yêu cầu để người rút nhận ra; xoá khi tài khoản người dùng bị xoá
+  payeeHint      String?
+  requestedAt    DateTime         @default(now())
+  decidedAt      DateTime?
+  decidedById    String?
+  /// Mã giao dịch ngân hàng do người chi nhập (không bắt buộc)
+  bankRef        String?
+  /// Mã lý do không chi (danh sách cố định ở src/lib/payout.ts), không có chữ tự do
+  rejectReason   String?
+
+  milestones PlacementMilestone[]
+
+  @@index([status, requestedAt])
+  @@index([collaboratorId, requestedAt])
 }
 
 enum ServiceOrderStatus {

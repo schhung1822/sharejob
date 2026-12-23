@@ -11,25 +11,50 @@ import { IDENTITY_MIN_DOC_VERSION } from "@/lib/identity-id";
 import { identityCompanyName, loadIdentityGate } from "@/server/identity/gate";
 import { loadPhoneAccountGate, phoneDeploymentChecksSkipped } from "@/server/verification/account";
 import { otpTemplateProblem } from "@/server/verification/template-check";
-import { SettingsForm } from "./settings-form";
+import { getTrackingConfig } from "@/server/tracking/config";
+import { activeTrackingIds, maskTrackingId } from "@/lib/tracking-ids";
+import { SettingsForm, type TrackingSummary } from "./settings-form";
 
 export const metadata = { title: "Cài đặt" };
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   await requireAdmin("settings.manage");
-  const [settings, queue, phoneTemplate, privacy, phoneGate, terms, householdGate, collaboratorGate, identityCompany] =
-    await Promise.all([
-      getAllSettings(),
-      queueStats().catch(() => ({ mode: "unknown" as const })),
-      loadTemplate({ key: "phone_otp" }),
-      getPublishedDoc("PRIVACY"),
-      loadPhoneAccountGate(),
-      getPublishedDoc("TERMS"),
-      loadIdentityGate("household"),
-      loadIdentityGate("collaborator"),
-      identityCompanyName(),
-    ]);
+  const [
+    settings,
+    queue,
+    phoneTemplate,
+    privacy,
+    phoneGate,
+    terms,
+    householdGate,
+    collaboratorGate,
+    identityCompany,
+    trackingConfig,
+  ] = await Promise.all([
+    getAllSettings(),
+    queueStats().catch(() => ({ mode: "unknown" as const })),
+    loadTemplate({ key: "phone_otp" }),
+    getPublishedDoc("PRIVACY"),
+    loadPhoneAccountGate(),
+    getPublishedDoc("TERMS"),
+    loadIdentityGate("household"),
+    loadIdentityGate("collaborator"),
+    identityCompanyName(),
+    getTrackingConfig(),
+  ]);
+  const activeIds = activeTrackingIds(trackingConfig);
+  const platform = (name: string, enabled: boolean, raw: string, running: string | null): TrackingSummary[number] => ({
+    name,
+    state: running ? "running" : enabled ? "invalid" : "off",
+    id: raw ? maskTrackingId(raw) : null,
+  });
+  const tracking: TrackingSummary = [
+    platform("Google Analytics 4", trackingConfig.ga4Enabled, trackingConfig.ga4Id, activeIds.ga4Id),
+    platform("Google Tag Manager", trackingConfig.gtmEnabled, trackingConfig.gtmId, activeIds.gtmId),
+    platform("Meta Pixel", trackingConfig.metaEnabled, trackingConfig.metaPixelId, activeIds.metaPixelId),
+    platform("TikTok Pixel", trackingConfig.tiktokEnabled, trackingConfig.tiktokPixelId, activeIds.tiktokPixelId),
+  ];
   const phoneTemplateProblem = otpTemplateProblem(phoneTemplate, "ZNS");
   return (
     <>
@@ -38,6 +63,7 @@ export default async function SettingsPage() {
         description="Thông tin website, pháp nhân, gửi tin, lưu trữ dữ liệu và AI. Mọi thay đổi được ghi nhật ký."
       />
       <SettingsForm
+        tracking={tracking}
         initial={JSON.parse(JSON.stringify(settings))}
         queue={JSON.parse(JSON.stringify(queue))}
         phoneChecks={{

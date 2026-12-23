@@ -70,13 +70,22 @@ Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
   {
     routeKey: "collaborator.default",
     title: "Hướng dẫn cho cộng tác viên",
-    content: `Khu cộng tác viên đang ở bước **đăng ký trước**.
+    content: `- **Việc đang tuyển**: chọn việc có nhận giới thiệu, tạo link riêng cho từng kênh bạn chia sẻ.
+- **Người đã giới thiệu**: chỉ thấy người đã tự tích đồng ý ghi nhận bạn khi nộp hồ sơ.
+- **Hoa hồng**: lập theo mốc khi người bạn giới thiệu đi làm; một khoản chỉ khả dụng khi đã qua mốc và doanh nghiệp đã trả phí.
+- **Ví hoa hồng**: thêm tài khoản nhận tiền, gửi yêu cầu rút và xem các lần rút.
 
-- Bạn xem việc đang tuyển và sao chép liên kết để chia sẻ.
-- Liên kết là liên kết thường: hệ thống **chưa ghi nhận người giới thiệu** và **chưa tính hoa hồng**.
-- Điều kiện tham gia sẽ được công bố khi chương trình mở; bạn chỉ áp dụng khi đồng ý riêng.
+Chương trình chỉ chạy khi quản trị viên đã mở. Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
+  },
+  {
+    routeKey: "collaborator.wallet",
+    title: "Ví hoa hồng",
+    content: `1. **Thêm tài khoản nhận tiền**: tài khoản ngân hàng của chính bạn. Số tài khoản lưu mã hoá, trang chỉ hiện bốn số cuối.
+2. **Xác minh danh tính** (nếu được yêu cầu): nhập họ tên và số CCCD trước lần rút đầu tiên.
+3. **Rút tiền**: mỗi lần rút là toàn bộ số khả dụng. Hộp xác nhận ghi rõ số rút, thuế khấu trừ và số thực nhận.
+4. **Chờ chuyển khoản**: sharejob.vn chuyển khoản ở ngân hàng theo kỳ chi rồi ghi nhận; bạn nhận email khi xong.
 
-Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
+Đang có yêu cầu chờ thì chưa đổi được tài khoản nhận tiền: huỷ yêu cầu trước. Xoá tài khoản nhận tiền thì yêu cầu đang chờ bị huỷ, khoản hoa hồng vẫn còn trong ví.`,
   },
   {
     routeKey: "admin.default",
@@ -157,7 +166,10 @@ Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
   {
     routeKey: "admin.tracking",
     title: "Theo dõi & chuyển đổi",
-    content: `- **GTM** chỉ tải khi khách đồng ý cookie Phân tích hoặc Quảng cáo (Consent Mode v2).
+    content: `- Dán **mã kết nối** của từng nền tảng vào ô tương ứng: mã trần hoặc cả đoạn mã nhúng đều được, hệ thống chỉ giữ mã định danh và tự gắn script chuẩn.
+- **Google Analytics 4** gắn trực tiếp bằng mã đo lường \`G-...\`, chỉ tải khi khách đồng ý cookie Phân tích, không chạy ở khu quản trị. Chỉ bật một trong hai: GA4 trực tiếp hoặc GTM.
+- **GTM** chỉ tải khi khách đồng ý cookie Phân tích hoặc Quảng cáo (Consent Mode v2).
+- Sự kiện **nộp hồ sơ ứng tuyển** và **gửi tin tuyển dụng** chỉ được gửi cho Google, Meta, TikTok sau khi công bố Chính sách cookie và Chính sách bảo mật bản nêu chúng, và chỉ với người đã chọn cookie sau lúc đó; trước đó vẫn ghi vào thống kê nội bộ. Hai sự kiện này không kèm định danh đã băm.
 - **Meta Pixel / TikTok Pixel** chỉ tải khi khách đồng ý cookie Quảng cáo. Conversions API và Events API gửi cùng \`event_id\` để khử trùng lặp.
 - **Gửi định danh đã băm** (email, SĐT) mặc định TẮT. Chỉ bật khi Chính sách bảo mật đã nêu rõ việc chia sẻ này và đã được luật sư rà soát.
 - Dùng **mã sự kiện thử** để kiểm tra trong Events Manager trước khi chạy thật.`,

@@ -79,7 +79,7 @@ export function ResponsiveDialog({
             <DrawerTitle>{title}</DrawerTitle>
             {description ? <DrawerDescription>{description}</DrawerDescription> : null}
           </DrawerHeader>
-          <div className="overflow-y-auto px-4">{children}</div>
+          <div className="scroll-slim overflow-y-auto px-4">{children}</div>
           {footer ? <DrawerFooter className="flex-col-reverse gap-2">{footer}</DrawerFooter> : null}
         </DrawerContent>
       </Drawer>
@@ -96,7 +96,7 @@ export function ResponsiveDialog({
             <DialogTitle>{title}</DialogTitle>
             {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">{children}</div>
+          <div className="scroll-slim min-h-0 flex-1 overflow-y-auto px-6 pb-5">{children}</div>
           {footer ? <DialogFooter className="border-t px-6 py-4">{footer}</DialogFooter> : null}
         </DialogContent>
       </Dialog>

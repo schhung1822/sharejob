@@ -13,9 +13,10 @@ describe("CommandMenu", () => {
 
   it("bọc ô gõ và danh sách trong <Command> bên trong CommandDialog", () => {
     const dialogOpen = menu.indexOf("<CommandDialog");
-    const commandOpen = menu.indexOf("<Command>");
+    // Thẻ mở có thể mang className (bo góc, thanh cuộn mảnh) nên dò theo tên thẻ, không dò đúng chuỗi "<Command>"
+    const commandOpen = menu.search(/<Command[\s>]/);
     const input = menu.indexOf("<CommandInput");
-    const list = menu.indexOf("<CommandList>");
+    const list = menu.search(/<CommandList[\s>]/);
     const commandClose = menu.indexOf("</Command>");
     const dialogClose = menu.indexOf("</CommandDialog>");
     expect(dialogOpen).toBeGreaterThan(-1);

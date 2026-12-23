@@ -26,6 +26,7 @@ import { assertFileReadQuota } from "@/server/cv/upload-quota";
 import { readCvPdf } from "@/server/cv/upload";
 import { hashContent, needsReconsent } from "@/server/legal";
 import { hitRateLimit, refundRateLimit } from "@/server/rate-limit";
+import { trackSharedEvent } from "@/server/tracking/server-events";
 import { buildReferralConsent } from "@/lib/collaborator";
 import { attachReferral, resolveReferrer, type Referrer } from "@/server/collaborator/referral";
 import { getProfile } from "@/server/profile/repo";
@@ -157,7 +158,7 @@ async function sendApplication(
     referral: { referrer: Referrer; consentHash: string } | null;
     build: () => Promise<ApplyPayload>;
   },
-): Promise<{ id: string }> {
+): Promise<{ id: string; eventId: string | null }> {
   const { viewer, cfg, target, docs } = ctx;
   // Hạn mức: số hồ sơ đã nộp hôm nay (bền, lấy từ DB) và số lần dựng tệp hôm nay (bộ đếm nguyên tử, chặn bấm dồn dập)
   if ((await countApplicationsToday(viewer.id)) >= cfg.applicationMaxPerDay)
@@ -198,7 +199,13 @@ async function sendApplication(
     revalidatePath("/app/ung-tuyen");
     // Báo người đăng có hồ sơ mới (gộp theo giờ, không kèm thông tin ứng viên). Lỗi gửi không làm hỏng việc nộp.
     await notifyEmployerOfApplication(target.id);
-    return { id: saved.id };
+    // Đo lường chuyển đổi: chỉ tên sự kiện và mã sự kiện, không mã tin, đường dẫn của tin hay nội dung hồ sơ
+    // (đường dẫn ghi lại là trang danh sách chung). Nộp lại sau khi rút không tính lần hai. Hàm không ném lỗi;
+    // `eventId` là null khi sự kiện chưa được phép gửi cho bên thứ ba.
+    const eventId = saved.resubmitted
+      ? null
+      : await trackSharedEvent("application_submitted", { userId: viewer.id, path: "/app/ung-tuyen" });
+    return { id: saved.id, eventId };
   } catch (e) {
     // Chưa nộp được thì không tính vào hạn mức ngày của người dùng
     await refundRateLimit(quotaKey, "day");

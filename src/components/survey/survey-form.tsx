@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ROLE_INFO, type AccountRole } from "@/lib/account-role";
-import { SURVEY_LIMITS, validateAnswers, type SurveyQuestionView } from "@/lib/survey";
+import { SURVEY_LIMITS, SURVEY_NOTICE_TITLE, validateAnswers, type SurveyQuestionView } from "@/lib/survey";
 import { cn, foldVi } from "@/lib/utils";
 import { skipSurveyAction, submitSurveyAction } from "@/server/survey/actions";
 
@@ -20,6 +20,18 @@ type Answers = Record<string, string | string[]>;
 
 /** Từ ngần này đáp án trở lên thì MULTI có ô tìm và danh sách cuộn. */
 const SEARCH_FROM = 12;
+
+/**
+ * Đáp án dạng chip gọn, xếp hàng ngang và tự xuống dòng. Vẫn giữ ô tròn / ô vuông của Radix bên trong để phân biệt câu
+ * chọn một với câu chọn nhiều và để bàn phím, trình đọc màn hình dùng như cũ. Không đổi độ đậm chữ khi chọn (chip đổi
+ * bề ngang sẽ làm cả hàng nhảy). `relative`: ô ẩn của Radix (position absolute) phải bám vào chip, nếu không nó thoát khỏi
+ * vùng cuộn của danh sách dài và kéo dài cả trang. `group/field-label` tắt vòng focus của ô bên trong, chip tự vẽ vòng.
+ */
+/** Chip không bấm được: đã chọn đủ số lượng, hoặc quản trị viên đang xem thử. */
+const CHIP_OFF = "cursor-not-allowed opacity-55";
+const CHIP =
+  "group/field-label relative inline-flex min-h-9 max-w-full items-center gap-2 rounded-4xl border bg-background px-3.5 py-1.5 text-sm transition-colors has-[:focus-visible]:border-ring has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 max-md:min-h-10";
+const CHIP_ON = "border-primary/50 bg-primary/10 text-primary";
 
 function Required() {
   return (
@@ -34,7 +46,7 @@ function Required() {
 
 /** Câu chọn đáp án gắn nhãn bằng aria-labelledby; chỉ ô nhập đường dẫn mới có <label> thật. */
 function QuestionLabel({ q, index }: { q: SurveyQuestionView; index: number }) {
-  const cls = "text-base leading-snug font-semibold";
+  const cls = "block text-[15px] leading-snug font-semibold";
   const content = (
     <>
       <span className="mr-1.5 text-muted-foreground tabular-nums">{index + 1}.</span>
@@ -57,12 +69,15 @@ function SingleChoice({
   q,
   value,
   invalid,
+  locked,
   describedBy,
   onChange,
 }: {
   q: SurveyQuestionView;
   value: string;
   invalid: boolean;
+  /** Đang xem thử, không trả lời được */
+  locked: boolean;
   describedBy?: string;
   onChange: (v: string) => void;
 }) {
@@ -73,15 +88,16 @@ function SingleChoice({
       aria-labelledby={`q-${q.key}-label`}
       aria-describedby={describedBy}
       aria-invalid={invalid || undefined}
-      className="grid gap-2 sm:grid-cols-2"
+      className="flex flex-wrap gap-2"
     >
       {q.options.map((o) => (
         <label
           key={o.value}
           htmlFor={`q-${q.key}-${o.value}`}
           className={cn(
-            "flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-2.5 text-sm transition-colors hover:bg-muted/50",
-            value === o.value && "border-primary/50 bg-primary/5",
+            CHIP,
+            locked ? CHIP_OFF : "cursor-pointer",
+            value === o.value ? CHIP_ON : !locked && "hover:bg-muted/60",
           )}
         >
           <RadioGroupItem id={`q-${q.key}-${o.value}`} value={o.value} />
@@ -95,11 +111,13 @@ function SingleChoice({
 function MultiChoice({
   q,
   value,
+  locked,
   describedBy,
   onChange,
 }: {
   q: SurveyQuestionView;
   value: string[];
+  locked: boolean;
   describedBy?: string;
   onChange: (v: string[]) => void;
 }) {
@@ -114,7 +132,7 @@ function MultiChoice({
 
   return (
     <div
-      className="flex flex-col gap-2.5"
+      className="flex flex-col gap-2"
       role="group"
       aria-labelledby={`q-${q.key}-label`}
       aria-describedby={describedBy}
@@ -123,7 +141,7 @@ function MultiChoice({
         Đã chọn {value.length}/{max}
         {atMax ? ". Bạn đã chọn đủ, bỏ một mục để chọn mục khác." : ""}
       </p>
-      {value.length ? (
+      {big && value.length ? (
         <ul className="flex flex-wrap gap-1.5" aria-label="Đã chọn">
           {value.map((v) => (
             <li key={v}>
@@ -131,7 +149,7 @@ function MultiChoice({
                 type="button"
                 onClick={() => toggle(v, false)}
                 aria-label={`Bỏ chọn ${labelOf(v)}`}
-                className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-4xl bg-primary/10 pr-2 pl-3 text-sm font-medium text-primary hover:bg-primary/15 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:h-10"
+                className="inline-flex h-7 max-w-full items-center gap-1 rounded-4xl bg-primary/10 pr-1.5 pl-2.5 text-xs font-medium text-primary hover:ring-1 hover:ring-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:h-10 max-md:text-sm"
               >
                 <span className="truncate">{labelOf(v)}</span>
                 <Icon icon={Cancel01Icon} size={14} />
@@ -163,23 +181,21 @@ function MultiChoice({
       ) : null}
       <ul
         className={cn(
-          "grid gap-2 sm:grid-cols-2",
-          big && "max-h-64 overflow-y-auto rounded-2xl border p-2 sm:grid-cols-2",
+          "flex flex-wrap gap-2",
+          big && "scroll-slim max-h-52 overflow-y-auto rounded-xl border bg-muted/30 p-2.5",
         )}
       >
         {shown.map((o) => {
           const checked = value.includes(o.value);
-          const disabled = !checked && atMax;
+          const disabled = locked || (!checked && atMax);
           return (
-            <li key={o.value}>
+            <li key={o.value} className="max-w-full">
               <label
                 htmlFor={`q-${q.key}-${o.value}`}
                 className={cn(
-                  "flex min-h-11 items-center gap-3 rounded-2xl border px-4 py-2.5 text-sm transition-colors",
-                  disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted/50",
-                  checked && "border-primary/50 bg-primary/5",
-                  big && "border-transparent",
-                  big && checked && "border-primary/30",
+                  CHIP,
+                  disabled ? CHIP_OFF : "cursor-pointer",
+                  checked ? CHIP_ON : !disabled && "hover:bg-muted/60",
                 )}
               >
                 <Checkbox
@@ -194,7 +210,7 @@ function MultiChoice({
           );
         })}
         {shown.length === 0 ? (
-          <li role="status" className="px-2 py-3 text-sm text-muted-foreground">
+          <li role="status" className="w-full px-1 py-2 text-sm text-muted-foreground">
             Không có kết quả khớp.
           </li>
         ) : null}
@@ -243,6 +259,8 @@ export function SurveyForm({
   const [answers, setAnswers] = React.useState<Answers>(initial);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [consent, setConsent] = React.useState(false);
+  // "Để sau" cũng chạy qua `run`: tách cờ để nút lưu không hiện "Đang lưu..." khi người dùng bấm bỏ qua
+  const [skipping, setSkipping] = React.useState(false);
   const formRef = React.useRef<HTMLFormElement>(null);
 
   function set(key: string, value: string | string[]) {
@@ -284,6 +302,7 @@ export function SurveyForm({
 
   async function skip() {
     if (pending || !canAnswer) return;
+    setSkipping(true);
     const r = await run(() => skipSurveyAction({ role, firstTime }), {
       refresh: false,
       success: "Bạn có thể trả lời sau.",
@@ -291,7 +310,7 @@ export function SurveyForm({
     if (r.ok) {
       router.push(r.data.redirectTo);
       router.refresh();
-    }
+    } else setSkipping(false);
   }
 
   const answeredCount = questions.filter((q) => {
@@ -300,98 +319,119 @@ export function SurveyForm({
   }).length;
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate className="flex max-w-3xl flex-col gap-5">
-      <section
-        aria-labelledby="survey-notice"
-        className="flex flex-col gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-5"
-      >
-        <h2 id="survey-notice" className="flex items-center gap-2 text-base font-semibold">
-          <Icon icon={InformationCircleIcon} size={20} className="text-primary" /> Câu trả lời của bạn dùng để làm gì
-        </h2>
-        <p className="text-sm leading-relaxed">{notice}</p>
-        <p className="text-sm text-muted-foreground">
-          Chi tiết xem ở{" "}
-          <Link href="/bao-mat" target="_blank" className="font-medium text-primary hover:underline">
-            Chính sách bảo mật
-          </Link>
-          .
-        </p>
+    <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <section aria-labelledby="survey-notice" className="flex gap-3 rounded-2xl bg-primary/5 px-4 py-3.5 md:px-5">
+        <Icon icon={InformationCircleIcon} size={18} className="mt-0.5 shrink-0 text-primary" />
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 id="survey-notice" className="text-sm font-semibold">
+            {SURVEY_NOTICE_TITLE}
+          </h2>
+          <p className="text-[13px] leading-relaxed text-pretty text-muted-foreground">
+            {notice} Chi tiết xem ở{" "}
+            <Link href="/bao-mat" target="_blank" className="font-medium text-primary hover:underline">
+              Chính sách bảo mật
+            </Link>
+            .
+          </p>
+        </div>
       </section>
 
       {!canAnswer ? (
-        <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+        <p role="note" className="rounded-2xl border border-dashed px-4 py-2.5 text-[13px] text-muted-foreground">
           Bạn đang xem thử với tư cách quản trị viên. Tài khoản chưa có vai trò này nên không lưu được câu trả lời.
         </p>
       ) : prefilled ? (
-        <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+        <p role="note" className="rounded-2xl border border-dashed px-4 py-2.5 text-[13px] text-muted-foreground">
           Một số câu được điền sẵn từ hồ sơ CV của bạn. Bạn sửa lại nếu chưa đúng.
         </p>
       ) : null}
 
       <fieldset disabled={!canAnswer} className="m-0 min-w-0 border-0 p-0">
         <legend className="sr-only">Các câu hỏi khảo sát</legend>
-        <ol className="flex flex-col gap-4">
-          {questions.map((q, i) => {
-            const error = errors[q.key];
-            const hintId = q.hint ? `q-${q.key}-hint` : undefined;
-            const errorId = error ? `q-${q.key}-error` : undefined;
-            const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
-            const value = answers[q.key];
-            return (
-              <li key={q.key} className="rounded-2xl border bg-card p-5 md:p-6">
-                {/* tabIndex=-1: nhận focus khi có lỗi để người đọc màn hình nghe được thông báo lỗi */}
-                <div id={`q-${q.key}`} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-3 outline-none">
-                  <div className="flex flex-col gap-1">
-                    <QuestionLabel q={q} index={i} />
-                    {q.hint ? (
-                      <p id={hintId} className="text-sm text-muted-foreground">
-                        {q.hint}
+        <div className="overflow-hidden rounded-2xl border bg-card">
+          <div className="flex items-center gap-3 border-b px-5 py-3 md:px-6">
+            <div
+              role="progressbar"
+              aria-label="Số câu đã trả lời"
+              aria-valuemin={0}
+              aria-valuemax={questions.length}
+              aria-valuenow={answeredCount}
+              className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
+            >
+              <div
+                className="h-full rounded-full bg-brand-gradient transition-[width] duration-300 motion-reduce:transition-none"
+                style={{ width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%` }}
+              />
+            </div>
+            <p className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
+              {answeredCount}/{questions.length} câu
+            </p>
+          </div>
+          <ol className="flex flex-col divide-y">
+            {questions.map((q, i) => {
+              const error = errors[q.key];
+              const hintId = q.hint ? `q-${q.key}-hint` : undefined;
+              const errorId = error ? `q-${q.key}-error` : undefined;
+              const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
+              const value = answers[q.key];
+              return (
+                <li key={q.key} className="px-5 py-4 md:px-6 md:py-5">
+                  {/* tabIndex=-1: nhận focus khi có lỗi để người đọc màn hình nghe được thông báo lỗi */}
+                  <div id={`q-${q.key}`} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-2.5 outline-none">
+                    <div className="flex flex-col gap-0.5">
+                      <QuestionLabel q={q} index={i} />
+                      {q.hint ? (
+                        <p id={hintId} className="text-[13px] text-muted-foreground">
+                          {q.hint}
+                        </p>
+                      ) : null}
+                    </div>
+                    {q.kind === "SINGLE" ? (
+                      <SingleChoice
+                        q={q}
+                        value={typeof value === "string" ? value : ""}
+                        invalid={Boolean(error)}
+                        locked={!canAnswer}
+                        describedBy={describedBy}
+                        onChange={(v) => set(q.key, v)}
+                      />
+                    ) : q.kind === "MULTI" ? (
+                      <MultiChoice
+                        q={q}
+                        value={Array.isArray(value) ? value : []}
+                        locked={!canAnswer}
+                        describedBy={describedBy}
+                        onChange={(v) => set(q.key, v)}
+                      />
+                    ) : (
+                      <Input
+                        id={`q-${q.key}-input`}
+                        type="text"
+                        inputMode="url"
+                        autoComplete="off"
+                        placeholder="linkedin.com/in/ten-ban"
+                        maxLength={SURVEY_LIMITS.url}
+                        value={typeof value === "string" ? value : ""}
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={describedBy}
+                        onChange={(e) => set(q.key, e.target.value)}
+                      />
+                    )}
+                    {error ? (
+                      <p id={errorId} role="alert" className="text-sm text-destructive">
+                        {error}
                       </p>
                     ) : null}
                   </div>
-                  {q.kind === "SINGLE" ? (
-                    <SingleChoice
-                      q={q}
-                      value={typeof value === "string" ? value : ""}
-                      invalid={Boolean(error)}
-                      describedBy={describedBy}
-                      onChange={(v) => set(q.key, v)}
-                    />
-                  ) : q.kind === "MULTI" ? (
-                    <MultiChoice
-                      q={q}
-                      value={Array.isArray(value) ? value : []}
-                      describedBy={describedBy}
-                      onChange={(v) => set(q.key, v)}
-                    />
-                  ) : (
-                    <Input
-                      id={`q-${q.key}-input`}
-                      type="text"
-                      inputMode="url"
-                      autoComplete="off"
-                      placeholder="linkedin.com/in/ten-ban"
-                      maxLength={SURVEY_LIMITS.url}
-                      value={typeof value === "string" ? value : ""}
-                      aria-invalid={error ? true : undefined}
-                      aria-describedby={describedBy}
-                      onChange={(e) => set(q.key, e.target.value)}
-                    />
-                  )}
-                  {error ? (
-                    <p id={errorId} role="alert" className="text-sm text-destructive">
-                      {error}
-                    </p>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
       </fieldset>
 
       {canAnswer ? (
-        <div className="flex flex-col gap-4 rounded-2xl border bg-card p-5 md:p-6">
+        <div className="flex flex-col gap-3.5 rounded-2xl border bg-card px-5 py-4 md:px-6">
           {consentNeeded ? (
             <div className="flex items-start gap-3">
               <Checkbox
@@ -436,7 +476,8 @@ export function SurveyForm({
                 disabled={pending || (consentNeeded && !consent)}
                 aria-describedby={consentNeeded && !consent ? "survey-save-hint" : undefined}
               >
-                <Icon icon={Tick02Icon} /> {pending ? "Đang lưu..." : completed ? "Lưu thay đổi" : "Lưu câu trả lời"}
+                <Icon icon={Tick02Icon} />{" "}
+                {pending && !skipping ? "Đang lưu..." : completed ? "Lưu thay đổi" : "Lưu câu trả lời"}
               </Button>
             </div>
           </div>

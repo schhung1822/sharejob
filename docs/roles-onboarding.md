@@ -16,7 +16,7 @@ Bản đề xuất ngày 15/12/2026. **Đợt 1 (chọn vai trò và ba khu riê
 
 Cách làm đề xuất:
 
-- **Một email là một tài khoản và mỗi tài khoản chỉ có MỘT vai trò** (đổi quyết định 16/12/2026, xem mục 10; trước đó cho nhiều vai trò). Chọn một lần khi đăng ký; muốn đổi thì liên hệ quản trị viên. Mỗi vai trò xác minh và khảo sát riêng.
+- **Một email là một tài khoản và người dùng tự đăng ký được MỘT vai trò** (đổi quyết định 16/12/2026, xem mục 10; trước đó cho nhiều vai trò). Chọn một lần khi đăng ký; muốn mở thêm vai trò khác hoặc đổi vai trò thì liên hệ sharejob.vn (mục 12, 23/12/2026). Mỗi vai trò xác minh và khảo sát riêng.
 - Người đã có tài khoản: giữ là Ứng viên, không bắt làm lại. Ai đã đăng tin thì có thêm vai trò Doanh nghiệp.
 - Quản trị viên không phải chọn vai trò.
 - Đang dở việc trước khi đăng nhập (ví dụ bấm "Đăng tin") thì gợi ý sẵn đúng vai trò.
@@ -291,3 +291,19 @@ Chủ dịch vụ chọn phạm vi: **hộ kinh doanh + khung xác minh danh tí
 - Lưu bản văn câu đồng ý (hiện chỉ lưu mã băm) - cùng câu hỏi với đợt 4.
 - Chưa có cách đối chiếu tự động với dữ liệu quốc gia; quản trị viên đối chiếu thủ công.
 - **Việc cần làm khi triển khai:** chạy `prisma migrate deploy` (migration `20261216023736_identity_documents` và `20261216090000_identity_expiry`), `pnpm db:seed`, công bố Chính sách bảo mật + Điều khoản 1.6.0, điền Thông tin pháp nhân, rồi mới bật từng công tắc.
+
+## 12. Mở thêm vai trò qua hỗ trợ (23/12/2026)
+
+Chủ dịch vụ yêu cầu: **tài khoản thành viên chỉ tự đăng ký được một vai trò đã chọn lúc đầu; muốn mở thêm vai trò khác thì liên hệ sharejob.vn hỗ trợ; quản trị viên vẫn vào được cả ba khu.** Khi được hỏi, chủ dịch vụ chọn: hỗ trợ mở được vai trò thứ hai song song vai trò cũ (nút "Cho phép đổi vai trò" ở mục 10 vẫn giữ).
+
+**Đã làm.**
+
+- Cột `User.grantedRoles` (migration `20261223150000_granted_roles`): các vai trò sharejob.vn đã mở thêm, chờ người dùng xác nhận.
+- **Quản trị viên:** Admin › Ứng viên › chi tiết › Thao tác › "Mở thêm vai trò" (`grantCandidateRole`, quyền `candidates.edit`, `src/server/account/role-grant.ts`): chọn vai trò và cách đã xác nhận yêu cầu (EMAIL / PHONE / OTHER, không có ô chữ tự do). Chỉ ghi "được phép thêm"; không thêm vai trò thay người dùng nên không ghi được xác nhận đủ 18 tuổi của cộng tác viên. Dòng "Vai trò" ở trang chi tiết hiện "... · chờ xác nhận" kèm nút thu hồi (`revokeCandidateRoleGrant`). Không mở cho tài khoản chưa có vai trò nào, cho chính mình, hay cho tài khoản bị khoá; tài khoản quản trị chỉ Chủ sở hữu đụng tới. Nhật ký `user.role.grant`, `user.role.grant.revoke`.
+- **Người dùng:** `/chon-vai-tro` hiện đúng các vai trò đã được mở (`Viewer.pendingRoles`) với nút "Thêm vai trò ..." và hộp xác nhận; trang Tài khoản có dòng mời. `addRole` đọc lại danh sách đã mở trong giao dịch (vừa bị thu hồi thì không thêm được) và bỏ vai trò vừa thêm khỏi danh sách. Vai trò cũ và dữ liệu của nó giữ nguyên; chuyển khu bằng menu "Chuyển khu". Sau khi thêm vẫn đi qua xác minh số điện thoại (nếu mở) và khảo sát của vai trò mới.
+- Vai trò chưa được mở vẫn bị từ chối như mục 10. "Cho phép đổi vai trò" (gỡ vai trò) xoá luôn các vai trò đã mở mà chưa xác nhận.
+- Câu nhắc dùng chung (`RoleChangeNote`): "Mỗi tài khoản tự đăng ký một vai trò. Muốn mở thêm hoặc đổi vai trò, bạn liên hệ sharejob.vn để được hỗ trợ" kèm email hỗ trợ, hotline, Zalo đã điền ở Admin › Cài đặt › Website.
+- Tài khoản vừa là cộng tác viên vừa là ứng viên hoặc doanh nghiệp: lượt tự giới thiệu chính mình hoặc giới thiệu vào tin của chính mình vốn không được ghi nhận (`src/server/collaborator/referral.ts`).
+- Điều khoản 2.3.0 (bản nháp chưa công bố) mục 2.3, 2.4 viết lại theo quy tắc này.
+
+**Chưa làm:** email báo người dùng khi được mở thêm vai trò (hỗ trợ trả lời qua kênh họ đã liên hệ); gỡ riêng một vai trò của tài khoản nhiều vai trò ("Cho phép đổi vai trò" gỡ tất cả); luật sư rà câu chữ mục 2.4.

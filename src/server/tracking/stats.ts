@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { notPlatformUser } from "@/server/recruiting/platform";
 import { toDateInputValue } from "@/lib/format";
 import { SERVER_VISITOR } from "./collect";
+import { CONVERSION_EVENTS } from "./events";
 
 /**
  * Truy vấn tổng hợp cho dashboard phân tích. Ngày tính theo giờ Việt Nam (UTC+7, không DST).
@@ -11,7 +12,7 @@ import { SERVER_VISITOR } from "./collect";
  */
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-const CONVERSIONS = ["jd_submitted", "sign_up", "profile_completed", "cv_created", "cv_downloaded"];
+const CONVERSIONS: string[] = CONVERSION_EVENTS;
 
 export type DateRange = { from: Date; to: Date; days: string[] };
 

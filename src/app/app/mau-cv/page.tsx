@@ -2,7 +2,13 @@ import Link from "next/link";
 import { PaintBoardIcon, SparklesIcon } from "@hugeicons/core-free-icons";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { parseCategoryParam, parseLevelParam, previewUrl, type LibraryTemplate } from "@/lib/cv-template-library";
+import {
+  parseCategoryParam,
+  parseLevelParam,
+  parsePageParam,
+  previewUrl,
+  type LibraryTemplate,
+} from "@/lib/cv-template-library";
 import { requireUser } from "@/server/auth/session";
 import { listActiveTemplates } from "@/server/cv/templates-repo";
 import { TemplateLibrary } from "./template-library";
@@ -13,10 +19,10 @@ export const dynamic = "force-dynamic";
 export default async function CvTemplateLibraryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ nhom?: string | string[]; cap?: string | string[] }>;
+  searchParams: Promise<{ nhom?: string | string[]; cap?: string | string[]; trang?: string | string[] }>;
 }) {
   await requireUser();
-  const { nhom, cap } = await searchParams;
+  const { nhom, cap, trang } = await searchParams;
   const category = parseCategoryParam(nhom);
   const level = parseLevelParam(cap);
   const templates = await listActiveTemplates();
@@ -65,6 +71,7 @@ export default async function CvTemplateLibraryPage({
           items={items}
           initialCategory={category}
           initialLevel={level}
+          initialPage={parsePageParam(trang)}
         />
       )}
     </>

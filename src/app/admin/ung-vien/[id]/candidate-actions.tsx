@@ -9,6 +9,7 @@ import {
   SquareLock02Icon,
   Tag01Icon,
   Tick02Icon,
+  UserAdd01Icon,
 } from "@hugeicons/core-free-icons";
 import { ConfirmDialog, MoreMenu, ResponsiveDialog } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import type { AccountRole } from "@/lib/account-role";
 import { deleteCandidates, setCandidatesLocked, tagCandidates } from "@/server/admin/candidates";
 import { useAction } from "../../_components/client";
 import { TagChip } from "../../_components/ui";
+import { RoleGrantDialog } from "./role-grant-dialog";
 import { RoleResetDialog } from "./role-reset-dialog";
 
 export function CandidateActions({
@@ -27,6 +29,7 @@ export function CandidateActions({
   current,
   perms,
   roleReset,
+  grantable,
 }: {
   userId: string;
   name: string;
@@ -36,12 +39,15 @@ export function CandidateActions({
   perms: { edit: boolean; del: boolean };
   /** Vai trò hiện có và lý do chưa gỡ được (rỗng = gỡ được) */
   roleReset: { roles: AccountRole[]; blockers: string[] };
+  /** Vai trò còn mở thêm được cho tài khoản này (rỗng: chưa có vai trò nào, hoặc đã đủ) */
+  grantable: AccountRole[];
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
   const [tagOpen, setTagOpen] = React.useState(false);
   const [delOpen, setDelOpen] = React.useState(false);
   const [rolesOpen, setRolesOpen] = React.useState(false);
+  const [grantOpen, setGrantOpen] = React.useState(false);
   const has = new Set(current);
 
   const items = [
@@ -53,6 +59,9 @@ export function CandidateActions({
             icon: locked ? SquareLock02Icon : LockIcon,
             onSelect: () => run(() => setCandidatesLocked({ userIds: [userId], locked: !locked })),
           },
+          ...(roleReset.roles.length && grantable.length
+            ? [{ label: "Mở thêm vai trò", icon: UserAdd01Icon, onSelect: () => setGrantOpen(true) }]
+            : []),
           ...(roleReset.roles.length
             ? [{ label: "Cho phép đổi vai trò", icon: RotateClockwiseIcon, onSelect: () => setRolesOpen(true) }]
             : []),
@@ -74,6 +83,13 @@ export function CandidateActions({
         blockers={roleReset.blockers}
         open={rolesOpen}
         onOpenChange={setRolesOpen}
+      />
+      <RoleGrantDialog
+        userId={userId}
+        roles={roleReset.roles}
+        grantable={grantable}
+        open={grantOpen}
+        onOpenChange={setGrantOpen}
       />
       <ResponsiveDialog
         open={tagOpen}

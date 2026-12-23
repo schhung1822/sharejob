@@ -22,6 +22,10 @@ export function recolorHtml(html: string, hex: string) {
 /**
  * Hiển thị CV trong iframe sandbox (không chạy script), co theo bề rộng khung.
  * `fit="width"`: cao theo nội dung; `fit="page"`: chỉ trang đầu (thumbnail).
+ *
+ * Khung không bao giờ tự cuộn (`scrolling="no"`): phần cuộn là của trang hoặc hộp thoại bọc ngoài. Nếu để khung tự
+ * cuộn, chỉ cần CV cao hơn khung nửa điểm ảnh là hiện thanh cuộn dọc, thanh này ăn bề ngang nên kéo theo cả thanh
+ * cuộn ngang, và hai thanh giữ nhau không mất đi dù khung đã được đo lại.
  */
 export function CvFrame({
   html,
@@ -80,11 +84,21 @@ export function CvFrame({
     try {
       const doc = frame.current?.contentDocument;
       const h = doc?.documentElement.scrollHeight ?? A4_HEIGHT;
-      setHeight(Math.max(A4_HEIGHT, h));
+      setHeight(Math.max(A4_HEIGHT, Math.ceil(h)));
     } catch {
       setHeight(A4_HEIGHT);
     }
   }, [fit]);
+
+  const onLoad = React.useCallback(() => {
+    measure();
+    // Phông chữ có thể về sau sự kiện load và làm CV dài thêm vài dòng: đo lại, vì khung không tự cuộn được
+    try {
+      void frame.current?.contentDocument?.fonts?.ready.then(measure, () => undefined);
+    } catch {
+      // Khung khác nguồn hoặc trình duyệt không có FontFaceSet: giữ số đo lúc load
+    }
+  }, [measure]);
 
   const shownHeight = fit === "page" ? A4_HEIGHT : height;
   return (
@@ -102,7 +116,8 @@ export function CvFrame({
           src={src}
           loading="lazy"
           sandbox="allow-same-origin"
-          onLoad={measure}
+          scrolling="no"
+          onLoad={onLoad}
           className={cn(
             "absolute top-0 left-0 origin-top-left border-0 bg-white",
             // Ảnh thu nhỏ chỉ để nhìn: bấm vào khung phải đi tới nút / liên kết bọc ngoài (iframe nuốt sự kiện chuột)

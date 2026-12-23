@@ -16,7 +16,8 @@ import { userMcpSummary } from "@/server/mcp/admin-queries";
 import { McpPanel } from "./mcp-panel";
 import { getJobInterestSummary } from "@/server/candidates/interest";
 import { InterestPanel } from "./interest-panel";
-import { ROLE_INFO } from "@/lib/account-role";
+import { ROLE_INFO, grantableRoles, pendingGrants } from "@/lib/account-role";
+import { PendingRoleGrant } from "./role-grant-dialog";
 import { checkRoleReset } from "@/server/account/role-reset";
 import { IdentityPanel, type IdentitySummary } from "./identity-panel";
 
@@ -97,6 +98,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
             current={user.tags.map((t) => t.tagId)}
             perms={{ edit: can(role, "candidates.edit"), del: can(role, "candidates.delete") }}
             roleReset={roleReset}
+            grantable={grantableRoles(roleReset.roles, user.grantedRoles)}
           />
         }
       >
@@ -140,7 +142,12 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
                 </span>
               </InfoRow>
               <InfoRow label="Vai trò">
-                {roleReset.roles.length ? roleReset.roles.map((r) => ROLE_INFO[r].label).join(", ") : "Chưa chọn"}
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {roleReset.roles.length ? roleReset.roles.map((r) => ROLE_INFO[r].label).join(", ") : "Chưa chọn"}
+                  {pendingGrants(roleReset.roles, user.grantedRoles).map((r) => (
+                    <PendingRoleGrant key={r} userId={user.id} role={r} canEdit={can(role, "candidates.edit")} />
+                  ))}
+                </span>
               </InfoRow>
               <InfoRow label="Mã tài khoản">
                 <span className="font-mono text-xs">{user.id}</span>

@@ -31,7 +31,7 @@ test.describe("Đăng ký & đồng ý điều khoản", () => {
     await expect(page).toHaveURL(/\/app/);
   });
 
-  test("mỗi tài khoản một vai trò: chọn xong không thêm được, muốn đổi phải liên hệ quản trị viên", async ({
+  test("tự đăng ký một vai trò: chọn xong không tự thêm được, muốn mở thêm hoặc đổi phải liên hệ sharejob.vn", async ({
     page,
   }) => {
     await devLogin(page, uniqueEmail());
@@ -42,7 +42,7 @@ test.describe("Đăng ký & đồng ý điều khoản", () => {
     await expect(page).toHaveURL(/\/chon-vai-tro$/);
     // chọn vai trò có bước xác nhận: huỷ thì chưa có vai trò nào
     await page.getByRole("button", { name: "Chọn Doanh nghiệp" }).click();
-    await expect(page.getByRole("dialog")).toContainText("Muốn đổi sau, bạn cần liên hệ quản trị viên");
+    await expect(page.getByRole("dialog")).toContainText("Muốn mở thêm hoặc đổi vai trò sau này, bạn cần liên hệ sharejob.vn");
     await page.getByRole("button", { name: "Huỷ" }).click();
     await expect(page).toHaveURL(/\/chon-vai-tro$/);
     await chooseRole(page, "Doanh nghiệp");
@@ -52,17 +52,17 @@ test.describe("Đăng ký & đồng ý điều khoản", () => {
     await page.goto("/app/cv");
     await expect(page).toHaveURL(/\/chon-vai-tro\?vai-tro=ung-vien$/);
     await expect(page.getByRole("heading", { name: "Tài khoản của bạn là doanh nghiệp" })).toBeVisible();
-    await expect(page.getByText("Mỗi tài khoản chỉ có một vai trò")).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Chọn / })).toHaveCount(0);
+    await expect(page.getByText("Mỗi tài khoản tự đăng ký một vai trò")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Chọn|Thêm vai trò) / })).toHaveCount(0);
     // trang chọn vai trò mở trực tiếp cũng vậy
     await page.goto("/chon-vai-tro");
     await expect(page.getByRole("heading", { name: "Tài khoản của bạn là doanh nghiệp" })).toBeVisible();
     await page.getByRole("link", { name: /Vào khu doanh nghiệp/ }).click();
     await expect(page).toHaveURL(/\/app\/doanh-nghiep$/);
-    // trang Tài khoản không còn nút thêm vai trò, chỉ có lời nhắc liên hệ quản trị viên
+    // trang Tài khoản không có nút thêm vai trò (chưa được mở thêm), chỉ có lời nhắc liên hệ sharejob.vn
     await page.goto("/app/tai-khoan");
     await expect(page.getByRole("link", { name: "Thêm vai trò" })).toHaveCount(0);
-    await expect(page.getByText("Muốn đổi vai trò, bạn liên hệ quản trị viên")).toBeVisible();
+    await expect(page.getByText("Muốn mở thêm hoặc đổi vai trò, bạn liên hệ sharejob.vn")).toBeVisible();
   });
 
   test("người chưa đăng nhập bị chuyển về trang đăng nhập", async ({ page }) => {

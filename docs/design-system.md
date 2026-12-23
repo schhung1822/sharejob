@@ -98,7 +98,7 @@ Dùng chung `ArticleBody` (`src/components/article/article-body.tsx`: markdown a
 
 **Bấm mục lục thì cuộn mượt** (`scrollToSection`): thời gian 0,4-0,9 giây theo quãng đường, tăng tốc rồi giảm tốc, dừng ngay khi người dùng cuộn tay/chạm/bấm phím, mục đích đến dừng cách đỉnh 96px (trùng `scroll-mt-24`), tiêu đề vừa tới nháy quầng sáng (`.toc-flash`), địa chỉ trang có neo (`pushState`), vạch nhấn của mục lục trượt êm sang mục mới; trong lúc cuộn, mục đang đọc không nhảy qua các mục trung gian. Chọn giảm chuyển động thì nhảy thẳng, không nháy. Chưa tải JavaScript thì là link neo thường.
 
-Văn bản pháp lý (`LegalView`, `src/components/legal/legal-view.tsx`; trang `LegalPage` chỉ nạp dữ liệu): khối đầu có đường dẫn, tên văn bản, mô tả (`LEGAL_META`), nhãn phiên bản · hiệu lực · số mục · phút đọc; phiên bản có từ hai bản trở lên thì hiện khung "Có gì mới" (từ `summary`); cột phải thêm lịch sử phiên bản; cuối trang có khung liên hệ và lưới "Các văn bản khác". Tiêu đề `# ...` và dòng "Phiên bản ..." ở đầu văn bản bị bỏ khỏi thân bài vì đã nằm ở khối đầu.
+Văn bản pháp lý (`LegalView`, `src/components/legal/legal-view.tsx`; trang `LegalPage` chỉ nạp dữ liệu): khối đầu có đường dẫn, tên văn bản, mô tả (`LEGAL_META`), nhãn phiên bản · hiệu lực · số mục · phút đọc; **không có khung "Có gì mới ở phiên bản ..."** (chủ dịch vụ yêu cầu bỏ 23/12/2026; `summary` chỉ còn hiện ở trang đồng ý lại và trong Admin › Chính sách); văn bản có từ hai phiên bản trở lên thì cột phải thêm lịch sử phiên bản; cuối trang có khung liên hệ và lưới "Các văn bản khác". Tiêu đề `# ...` và dòng "Phiên bản ..." ở đầu văn bản bị bỏ khỏi thân bài vì đã nằm ở khối đầu.
 
 ### Trang 404
 
@@ -144,8 +144,12 @@ Thứ tự ưu tiên: `logo` (ảnh do công ty/chủ dịch vụ cung cấp, đ
 ## 5. Bố cục
 
 - `SidebarProvider` shadcn, `variant="floating"`, `collapsible="icon"`, `--sidebar-width: 16.5rem`. Chân sidebar: menu người dùng (avatar, tên, theme, giảm trong suốt, đăng xuất).
-- Topbar (glass, sticky): `SidebarTrigger` · Breadcrumb · Ticker thông báo (cuộn ngang, thông báo hệ thống từ admin) · nút "Hướng dẫn" (mở panel phải) · ⌘K (`CommandDialog`) · toggle theme.
-- Nội dung không `max-w`; padding `p-4 md:p-6`.
+- Đầu sidebar (khu thành viên và khu quản trị): chỉ có logo "sharejob" bản không đuôi ".vn" (`<Logo short />`, `public/brand/sharejob-logo-short.png`), **không ghi tên khu bên dưới** (chủ dịch vụ yêu cầu 23/12/2026; tên khu đã có ở đường dẫn trên topbar). Trang công khai vẫn dùng logo "sharejob.vn".
+- Mục menu đang chọn: nền dải màu của nút chính (`bg-brand-gradient`), chữ và số đếm trắng, bo `rounded-xl`. Menu cuộn bằng thanh cuộn mảnh chỉ hiện khi rê chuột (`scroll-slim scroll-slim-hover` trong `globals.css`).
+- Topbar (glass, sticky): `SidebarTrigger` · Breadcrumb · Ticker thông báo (thông báo hệ thống từ admin) · ô "Tìm nhanh" kèm nhãn phím `Ctrl` `K` (máy Apple: `⌘` `K`), mở `CommandDialog` · nút "Hướng dẫn" (mở panel phải; chỉ còn biểu tượng dưới 1280px) · toggle theme.
+- Topbar dưới 768px: một hàng cao 48px gồm biểu tượng logo · tên trang · nút tìm · hướng dẫn · sáng/tối. Ticker ẩn ở cỡ này vì nút chuông nổi (trung tâm thông báo) đã mang cùng thông báo.
+- Bảng tìm nhanh: hộp bo `rounded-2xl` (không dùng `rounded-4xl` của dialog thường), dòng bo `rounded-xl`, chân bảng có gợi ý phím từ 640px.
+- Nội dung không `max-w`; padding `p-4 md:p-6`. Ngoại lệ: trang chỉ có một form đọc từ trên xuống (khảo sát theo vai trò) đặt trong một cột `max-w-3xl` giữa trang, kèm `loading.tsx` cùng bề ngang để khung chờ không nhảy.
 - Panel "Hướng dẫn": sheet bên phải trên desktop, nội dung theo route (markdown quản lý trong admin).
 
 | Viewport | Hành vi |

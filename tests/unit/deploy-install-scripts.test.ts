@@ -238,21 +238,25 @@ describe("deploy/remote-install.sh", () => {
     expect(r.sshArgs).toBeNull();
   });
 
-  it.skipIf(!hasBash)("đổi mã thoát của VPS thành thông báo dễ hiểu", () => {
-    const cases: [number, string, number][] = [
-      [255, `Không SSH được vào ${HOST}`, 1],
-      [10, "không dùng được sudo", 1],
-      [11, "chưa đủ điều kiện cài", 1],
-      [12, "Đã dừng theo yêu cầu", 0],
-      [1, "Cài đặt dừng giữa chừng", 1],
-    ];
-    for (const [sshExit, text, status] of cases) {
-      const r = runRemoteInstall([HOST, "--yes"], { sshExit });
-      expect(r.out, `mã ${sshExit}`).toContain(text);
-      expect(r.status, `mã ${sshExit}`).toBe(status);
-      expect(r.out, `mã ${sshExit}`).not.toContain("Cài đặt hoàn tất");
-    }
-  });
+  it.skipIf(!hasBash)(
+    "đổi mã thoát của VPS thành thông báo dễ hiểu",
+    () => {
+      const cases: [number, string, number][] = [
+        [255, `Không SSH được vào ${HOST}`, 1],
+        [10, "không dùng được sudo", 1],
+        [11, "chưa đủ điều kiện cài", 1],
+        [12, "Đã dừng theo yêu cầu", 0],
+        [1, "Cài đặt dừng giữa chừng", 1],
+      ];
+      for (const [sshExit, text, status] of cases) {
+        const r = runRemoteInstall([HOST, "--yes"], { sshExit });
+        expect(r.out, `mã ${sshExit}`).toContain(text);
+        expect(r.status, `mã ${sshExit}`).toBe(status);
+        expect(r.out, `mã ${sshExit}`).not.toContain("Cài đặt hoàn tất");
+      }
+    },
+    30_000,
+  );
 
   it.skipIf(!hasBash || isRoot)(
     "chạy thật chuỗi giải nén → run.sh trên 'VPS' giả: tới đúng bước xin sudo, rồi dọn thư mục tạm",

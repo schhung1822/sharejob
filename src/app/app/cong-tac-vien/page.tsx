@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import {
   Briefcase01Icon,
   ChampionIcon,
@@ -58,7 +59,7 @@ export default async function CollaboratorHome() {
             description={
               collaborator.status === "PENDING"
                 ? "Quản trị viên xem đăng ký của bạn. Duyệt xong bạn chọn được việc và tạo link."
-                : "Bạn liên hệ sharejob.vn để biết lý do. Khoản hoa hồng đã chốt vẫn xem được ở mục Hoa hồng."
+                : "Bạn liên hệ sharejob.vn để biết lý do. Khoản hoa hồng đã chốt vẫn xem được ở mục Hoa hồng và Ví hoa hồng."
             }
           />
         </section>
@@ -98,7 +99,16 @@ async function Dashboard({ viewer, reminder, open }: { viewer: Viewer; reminder:
       <KpiGrid>
         <KpiCard label="Đã giới thiệu" value={formatNumber(rank.counts.submitted)} hint={`${rank.windowDays} ngày`} />
         <KpiCard label="Đang chờ" value={money(wallet.waiting)} hint="Chưa tới mốc hoặc chờ phí" tone="warning" />
-        <KpiCard label="Khả dụng" value={money(wallet.available)} hint="Đủ điều kiện chi" tone="success" />
+        <KpiCard
+          label="Khả dụng"
+          value={money(wallet.available)}
+          hint={
+            <Link href="/app/cong-tac-vien/vi" className="font-medium underline underline-offset-4">
+              Rút ở Ví hoa hồng
+            </Link>
+          }
+          tone="success"
+        />
         <KpiCard label="Đã chi" value={money(wallet.paid)} hint="Trước thuế" />
       </KpiGrid>
       <RankPanel rank={rank} />
@@ -109,6 +119,7 @@ async function Dashboard({ viewer, reminder, open }: { viewer: Viewer; reminder:
             "Gửi link cho người bạn biết. Họ tự tạo CV, tự nộp và tự chọn có ghi nhận bạn hay không.",
             "Theo dõi trạng thái ở mục Người đã giới thiệu.",
             "Người bạn giới thiệu đi làm thì hoa hồng được lập theo mốc; chỉ chi sau khi doanh nghiệp đã trả phí.",
+            "Khoản đã khả dụng thì thêm tài khoản nhận tiền và gửi yêu cầu rút ở mục Ví hoa hồng.",
           ].map((text, i) => (
             <li key={text} className="flex gap-3">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 font-mono text-xs font-semibold text-primary">

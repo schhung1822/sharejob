@@ -10,7 +10,7 @@ import { decrypt, decryptOptional } from "@/lib/crypto";
 import { can, type Permission } from "./rbac";
 import { ActionError } from "@/lib/action";
 import { needsReconsent } from "@/server/legal";
-import { chooseRoleHref, type AccountRole } from "@/lib/account-role";
+import { chooseRoleHref, pendingGrants, type AccountRole } from "@/lib/account-role";
 import { checkTotp, TOTP_MESSAGES } from "./totp";
 
 export type Viewer = {
@@ -24,6 +24,8 @@ export type Viewer = {
   roles: AccountRole[];
   /** Khu dùng gần nhất */
   activeRole: AccountRole | null;
+  /** Vai trò sharejob.vn đã mở thêm, chờ người dùng xác nhận ở trang chọn vai trò (không gồm vai trò đã có) */
+  pendingRoles: AccountRole[];
 };
 
 /** Bản ghi người dùng của phiên - đọc 1 lần mỗi yêu cầu (dùng chung cho getAuthState và getViewer). */
@@ -81,6 +83,10 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
     hasProfile: Boolean(user.profile?.isComplete),
     roles: user.roles.map((r) => r.role),
     activeRole: user.activeRole,
+    pendingRoles: pendingGrants(
+      user.roles.map((r) => r.role),
+      user.grantedRoles,
+    ),
   };
 });
 
@@ -98,7 +104,8 @@ export async function requireUser(opts: { skipReconsent?: boolean } = {}): Promi
 
 /**
  * Dùng trong layout của một khu: chưa có vai trò đó thì chuyển sang trang chọn vai trò. Trang đó cho chọn nếu tài khoản
- * chưa có vai trò nào; đã có vai trò khác thì chỉ giải thích (mỗi tài khoản một vai trò, muốn đổi liên hệ quản trị viên).
+ * chưa có vai trò nào hoặc vai trò này đã được sharejob.vn mở thêm; còn lại chỉ giải thích (tự đăng ký một vai trò, muốn
+ * mở thêm hoặc đổi thì liên hệ hỗ trợ).
  * Quản trị viên xem được mọi khu. Đây là điều hướng, không thay cho kiểm tra quyền sở hữu dữ liệu.
  */
 export async function requireRole(role: AccountRole): Promise<Viewer> {

@@ -62,6 +62,7 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   EMPLOYER_COMMITMENT: "Cam kết của doanh nghiệp khi xác minh",
   HOUSEHOLD_ID: "Lưu số CCCD của chủ hộ kinh doanh",
   COLLABORATOR_ID: "Lưu họ tên và số CCCD của cộng tác viên",
+  COLLABORATOR_PAYEE: "Lưu tài khoản ngân hàng nhận hoa hồng",
   COLLABORATOR_PROGRAM: "Tham gia chương trình cộng tác viên",
   REFERRAL_SHARE: "Cho người giới thiệu theo dõi trạng thái hồ sơ",
   REFERRAL_SERVICE: "Đề nghị sharejob.vn tuyển hộ và đồng ý mức phí",
@@ -405,7 +406,7 @@ export default async function AccountPage() {
             </div>
           </Panel>
 
-          <RolesPanel roles={viewer.roles} isAdmin={Boolean(viewer.admin)} />
+          <RolesPanel roles={viewer.roles} pending={viewer.pendingRoles} isAdmin={Boolean(viewer.admin)} />
 
           <PhonePanel viewer={viewer} />
 

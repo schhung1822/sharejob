@@ -3,6 +3,7 @@
  * Chạy lại khi đổi logo: node scripts/build-brand-assets.mjs
  *
  * - public/brand/sharejob-logo.png  logo ngang đã cắt viền, cao 132px (đủ nét cho màn hình 3x ở cỡ hiển thị 28-44px)
+ * - public/brand/sharejob-logo-short.png  logo ngang không có đuôi ".vn" (thanh bên khu thành viên, khu quản trị)
  * - public/brand/sharejob-logo-white.png  logo ngang tô trắng toàn bộ, cho nền tối (chân trang)
  * - public/brand/sharejob-mark.png  biểu tượng vuông 256px nền trong suốt
  * - public/brand/sharejob-og.png    ảnh chia sẻ mạng xã hội 1200x630
@@ -14,6 +15,7 @@ import { mkdirSync } from "node:fs";
 import sharp from "sharp";
 
 const SRC_LOGO = "public/logo/logo_sharejob.vn.png";
+const SRC_LOGO_SHORT = "public/logo/logo_share_job.png";
 const SRC_MARK = "public/logo/favicon_sharejob.png";
 const PAGE_BG = { r: 245, g: 246, b: 248, alpha: 1 }; // --background (nền ghi sáng)
 const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 };
@@ -29,6 +31,13 @@ const logo = await cleaned(SRC_LOGO);
 const mark = await cleaned(SRC_MARK);
 
 await sharp(logo).resize({ height: 132 }).png({ compressionLevel: 9 }).toFile("public/brand/sharejob-logo.png");
+
+// Bản không có đuôi ".vn": dùng ở thanh bên của khu thành viên và khu quản trị
+const logoShort = await cleaned(SRC_LOGO_SHORT);
+await sharp(logoShort)
+  .resize({ height: 132 })
+  .png({ compressionLevel: 9 })
+  .toFile("public/brand/sharejob-logo-short.png");
 
 // Tô trắng mọi điểm có màu, giữ nguyên độ trong suốt; điểm vốn trắng (lòng biểu tượng) thành trong suốt
 const white = await sharp(logo).resize({ height: 132 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });

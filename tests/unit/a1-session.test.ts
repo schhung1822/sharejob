@@ -12,6 +12,7 @@ const row = {
   status: "ACTIVE" as string,
   sessionVersion: 0,
   roles: [] as Array<{ role: string }>,
+  grantedRoles: [] as string[],
   admin: null as null | { role: string; totpEnabled: boolean },
 };
 
@@ -29,6 +30,7 @@ vi.mock("@/lib/db", () => ({
         admin: row.admin,
         profile: null,
         roles: row.roles,
+        grantedRoles: row.grantedRoles,
         activeRole: null,
       })),
     },
@@ -87,5 +89,15 @@ describe("requireRole", () => {
     row.admin = { role: "OWNER", totpEnabled: false };
     expect((await requireRole("COLLABORATOR")).id).toBe("u1");
     row.admin = null;
+  });
+
+  it("vai trò sharejob.vn đã mở thêm chỉ là \"chờ xác nhận\": chưa vào được khu, bỏ vai trò đã có", async () => {
+    row.status = "ACTIVE";
+    row.roles = [{ role: "CANDIDATE" }];
+    row.grantedRoles = ["EMPLOYER", "CANDIDATE"];
+    expect((await getViewer())?.pendingRoles).toEqual(["EMPLOYER"]);
+    // được mở nhưng chưa xác nhận: vẫn bị đưa sang trang chọn vai trò (ở đó mới có nút thêm)
+    expect(await redirectOf(requireRole("EMPLOYER"))).toBe("/chon-vai-tro?vai-tro=doanh-nghiep");
+    row.grantedRoles = [];
   });
 });

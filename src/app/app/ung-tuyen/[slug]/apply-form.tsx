@@ -25,6 +25,7 @@ import { buildReferralConsent } from "@/lib/collaborator";
 import { SCREENING_ANSWER_MAX } from "@/lib/hiring";
 import { cn } from "@/lib/utils";
 import { applyToJobAction, applyWithFileAction } from "@/server/jobapply/actions";
+import { firePixelsAt } from "@/components/tracking/track";
 
 export type ApplyCvOption = { id: string; title: string; templateName: string | null; createdLabel: string };
 
@@ -156,6 +157,9 @@ export function ApplyForm({
       { refresh: false },
     );
     if (r.ok) {
+      // Máy chủ chỉ trả mã sự kiện khi sự kiện được phép gửi cho nền tảng đo lường. Bắn sau khi đã sang trang
+      // danh sách: trang này có đường dẫn của tin, bên nhận không cần biết bạn nộp cho tin nào
+      if (r.data?.eventId) firePixelsAt("/app/ung-tuyen", "application_submitted", r.data.eventId);
       router.push("/app/ung-tuyen");
       router.refresh();
       return;

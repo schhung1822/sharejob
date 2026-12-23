@@ -5,6 +5,7 @@ import { ActionError } from "@/lib/action";
 import { db } from "@/lib/db";
 import { subjectRef } from "@/lib/crypto";
 import { audit } from "@/server/audit";
+import { removePayee } from "@/server/collaborator/payout-core";
 
 /**
  * Quản trị viên cho phép tài khoản đổi vai trò (tài khoản chỉ có một vai trò, người dùng phải liên hệ quản trị viên).
@@ -142,6 +143,8 @@ export async function resetRoles(input: {
     // Việc đã lưu chỉ dùng ở khu ứng viên: gỡ vai trò thì người này không còn vào đó để bỏ lưu, nên xoá luôn
     if (check.roles.includes("CANDIDATE")) await tx.savedJob.deleteMany({ where: { userId } });
     if (check.roles.includes("COLLABORATOR")) {
+      // Tài khoản ngân hàng nhận hoa hồng: không còn mục đích giữ, xoá và ghi bản rút đồng ý (kênh "admin")
+      await removePayee(tx, userId, "admin");
       // Rời chương trình cộng tác viên: xoá hồ sơ chương trình, link và các lượt giới thiệu (khoản đã chốt vẫn giữ)
       const program = await tx.collaborator.deleteMany({ where: { userId } });
       if (program.count)
@@ -170,6 +173,8 @@ export async function resetRoles(input: {
         });
     }
     await tx.userRole.deleteMany({ where: { userId } });
+    // Vai trò đã mở thêm mà chưa xác nhận cũng bỏ: người dùng chọn lại từ đầu như tài khoản mới
+    await tx.user.update({ where: { id: userId }, data: { grantedRoles: [] } });
     return check.roles;
   });
   // Nhật ký chỉ ghi vai trò đã gỡ và cách xác nhận, không có lời nhắn hay thông tin liên hệ

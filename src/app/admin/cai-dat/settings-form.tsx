@@ -21,6 +21,14 @@ type FieldDef = {
 };
 type GroupDef = { id: EditableSettingGroup; title: string; description: string; fields: FieldDef[] };
 
+/**
+ * Tình trạng mã theo dõi (GA4, GTM, Meta Pixel, TikTok Pixel) để hiện ở mục "Mã theo dõi".
+ * Mã và token được sửa ở trang Theo dõi & chuyển đổi (token cần mã 2FA nên không nằm trong form Cài đặt).
+ */
+export type TrackingSummary = Array<{ name: string; state: "running" | "invalid" | "off"; id: string | null }>;
+
+const TRACKING_TAB = "tracking";
+
 /** Điều kiện để bước xác minh số điện thoại mở thật với người dùng (tính ở máy chủ, xem trang Cài đặt). */
 export type PhoneChecks = {
   /** problem = lý do tiếng Việt khi chưa gửi được mã, null = dùng được */
@@ -62,13 +70,21 @@ const GROUPS: GroupDef[] = [
       { key: "seoTitle", label: "Tiêu đề SEO" },
       { key: "seoDescription", label: "Mô tả SEO", type: "textarea" },
       { key: "supportEmail", label: "Email hỗ trợ", type: "email" },
-      { key: "hotline", label: "Hotline hỗ trợ", hint: "Hiện trong trung tâm thông báo. Để trống thì dùng số của pháp nhân." },
+      {
+        key: "hotline",
+        label: "Hotline hỗ trợ",
+        hint: "Hiện trong trung tâm thông báo. Để trống thì dùng số của pháp nhân.",
+      },
       {
         key: "supportZaloUrl",
         label: "Link Zalo hỗ trợ",
         hint: "Địa chỉ https, ví dụ https://zalo.me/... Để trống thì dùng link Zalo ở dưới.",
       },
-      { key: "facebookUrl", label: "Link Facebook", hint: "Địa chỉ https. Để trống thì icon ở chân trang không bấm được." },
+      {
+        key: "facebookUrl",
+        label: "Link Facebook",
+        hint: "Địa chỉ https. Để trống thì icon ở chân trang không bấm được.",
+      },
       { key: "youtubeUrl", label: "Link YouTube" },
       { key: "tiktokUrl", label: "Link TikTok" },
       { key: "threadsUrl", label: "Link Threads" },
@@ -432,7 +448,7 @@ const GROUPS: GroupDef[] = [
         key: "postTemplateFacebook",
         label: "Bài đăng mẫu cho Facebook",
         type: "textarea",
-        hint: "Biến dùng được: {{viTri}}, {{congTy}}, {{luong}}, {{noiLam}}, {{han}}, {{link}}. Dòng thiếu dữ liệu bị bỏ; câu \"Mình là cộng tác viên... có thể nhận hoa hồng\" luôn được thêm vào cuối.",
+        hint: 'Biến dùng được: {{viTri}}, {{congTy}}, {{luong}}, {{noiLam}}, {{han}}, {{link}}. Dòng thiếu dữ liệu bị bỏ; câu "Mình là cộng tác viên... có thể nhận hoa hồng" luôn được thêm vào cuối.',
       },
       { key: "postTemplateZalo", label: "Bài đăng mẫu cho Zalo", type: "textarea" },
       { key: "postTemplateLinkedin", label: "Bài đăng mẫu cho LinkedIn", type: "textarea" },
@@ -472,6 +488,50 @@ const GROUPS: GroupDef[] = [
         hint: "Cần kế toán hoặc luật sư xác nhận trước khi chi thật.",
       },
       { key: "taxThresholdMillion", label: "Khấu trừ khi một lần chi từ (triệu)", type: "number" },
+    ],
+  },
+  {
+    id: "payout",
+    title: "Ví và rút tiền",
+    description:
+      "Cộng tác viên lưu tài khoản nhận tiền và gửi yêu cầu rút hoa hồng khả dụng. Tiền chuyển ở ngân hàng, website chỉ ghi nhận. Thuế khấu trừ sửa ở nhóm Cộng tác viên.",
+    fields: [
+      {
+        key: "enabled",
+        label: "Mở rút tiền cho cộng tác viên",
+        type: "bool",
+        hint: "Mặc định tắt. Bật rồi vẫn chỉ mở khi Điều khoản đã công bố từ bản 2.3.0, Chính sách bảo mật từ bản 2.4.0 và đã điền tên pháp nhân.",
+      },
+      {
+        key: "minThousand",
+        label: "Số tiền rút tối thiểu (nghìn đồng)",
+        type: "number",
+        hint: "0 = không đặt mức tối thiểu.",
+      },
+      {
+        key: "payoutDays",
+        label: "Ngày chi trong tháng",
+        hint: "Cách nhau bằng dấu phẩy, từ 1 đến 28, ví dụ 10, 25. Để trống = chi bất cứ ngày nào.",
+      },
+      {
+        key: "requireIdentity",
+        label: "Bắt xác minh danh tính trước khi rút",
+        type: "bool",
+        hint: "Cộng tác viên phải nhập họ tên và số CCCD mới gửi được yêu cầu, và Chủ sở hữu phải đối chiếu xong mới ghi được đã chuyển. Cần bật bước nhập danh tính cộng tác viên ở nhóm Xác minh danh tính.",
+      },
+      {
+        key: "banks",
+        label: "Ngân hàng nhận chi",
+        type: "textarea",
+        hint: "Mỗi dòng một ngân hàng. Cộng tác viên chỉ chọn được trong danh sách này.",
+      },
+      { key: "notifyCollaborator", label: "Gửi email báo cộng tác viên", type: "bool" },
+      {
+        key: "notifyStaff",
+        label: "Gửi email báo hộp thư hỗ trợ khi có yêu cầu rút",
+        type: "bool",
+        hint: "Gửi tới email hỗ trợ ở nhóm Website. Email không có số tiền hay tài khoản.",
+      },
     ],
   },
   {
@@ -615,41 +675,58 @@ export function SettingsForm({
   queue,
   phoneChecks,
   identityChecks,
+  tracking,
 }: {
   initial: Values;
   queue: Record<string, unknown>;
   phoneChecks: PhoneChecks;
   identityChecks: IdentityChecks;
+  tracking: TrackingSummary;
 }) {
-  const [active, setActive] = React.useState(GROUPS[0].id);
-  const group = GROUPS.find((g) => g.id === active)!;
+  const [active, setActive] = React.useState<EditableSettingGroup | typeof TRACKING_TAB>(GROUPS[0].id);
+  const group = GROUPS.find((g) => g.id === active);
+  const tabClass = (on: boolean) =>
+    cn(
+      "rounded-4xl px-4 py-2 text-left text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-muted",
+      on && "bg-card text-foreground shadow-sm ring-1 ring-border",
+    );
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_1fr]">
       <nav aria-label="Nhóm cài đặt" className="flex gap-1 overflow-x-auto lg:flex-col">
-        {GROUPS.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            onClick={() => setActive(g.id)}
-            aria-current={active === g.id ? "page" : undefined}
-            className={cn(
-              "rounded-4xl px-4 py-2 text-left text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-muted",
-              active === g.id && "bg-card text-foreground shadow-sm ring-1 ring-border",
-            )}
-          >
-            {g.title}
-          </button>
+        {GROUPS.map((g, i) => (
+          <React.Fragment key={g.id}>
+            <button
+              type="button"
+              onClick={() => setActive(g.id)}
+              aria-current={active === g.id ? "page" : undefined}
+              className={tabClass(active === g.id)}
+            >
+              {g.title}
+            </button>
+            {/* Đặt ngay sau "Website": mã theo dõi là thứ hay được tìm trong Cài đặt */}
+            {i === 0 ? (
+              <button
+                type="button"
+                onClick={() => setActive(TRACKING_TAB)}
+                aria-current={active === TRACKING_TAB ? "page" : undefined}
+                className={tabClass(active === TRACKING_TAB)}
+              >
+                Mã theo dõi
+              </button>
+            ) : null}
+          </React.Fragment>
         ))}
       </nav>
       <div className="flex flex-col gap-6">
-        <GroupForm key={group.id} group={group} initial={initial[group.id] ?? {}} />
-        {group.id === "accountVerification" ? (
+        {group ? <GroupForm key={group.id} group={group} initial={initial[group.id] ?? {}} /> : null}
+        {active === TRACKING_TAB ? <TrackingCard items={tracking} /> : null}
+        {group?.id === "accountVerification" ? (
           <PhoneChecklist checks={phoneChecks} onOpenCompany={() => setActive("company")} />
         ) : null}
-        {group.id === "identity" ? (
+        {group?.id === "identity" ? (
           <IdentityChecklist checks={identityChecks} onOpenCompany={() => setActive("company")} />
         ) : null}
-        {group.id === "features" ? (
+        {group?.id === "features" ? (
           <section className="rounded-2xl border bg-card p-5 text-sm">
             <p className="font-semibold">Hàng đợi xử lý</p>
             <p className="mt-1 text-muted-foreground">
@@ -831,6 +908,48 @@ function IdentityChecklist({ checks, onOpenCompany }: { checks: IdentityChecks; 
           </ToneBadge>
         </li>
       </ul>
+    </section>
+  );
+}
+
+/** Mục "Mã theo dõi": tình trạng từng nền tảng và đường sang trang nhập mã. */
+function TrackingCard({ items }: { items: TrackingSummary }) {
+  return (
+    <section
+      className="flex flex-col gap-5 rounded-2xl border bg-card p-5 md:p-6"
+      aria-labelledby="tracking-card-title"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id="tracking-card-title" className="text-base font-semibold">
+          Mã theo dõi
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Mã kết nối của Google Analytics 4, Google Tag Manager, Meta Pixel và TikTok Pixel. Các công cụ này chỉ chạy
+          khi người xem đồng ý cookie tương ứng.
+        </p>
+      </div>
+      <ul className="flex flex-col divide-y text-sm">
+        {items.map((p) => (
+          <li key={p.name} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
+            <span className="flex min-w-0 flex-col">
+              <span className="font-medium">{p.name}</span>
+              <span className="font-mono text-xs text-muted-foreground">{p.id ?? "Chưa có mã"}</span>
+            </span>
+            <ToneBadge tone={p.state === "running" ? "success" : p.state === "invalid" ? "danger" : "neutral"}>
+              {p.state === "running" ? "Đang chạy" : p.state === "invalid" ? "Bật nhưng mã chưa đúng" : "Đang tắt"}
+            </ToneBadge>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
+          Dán mã, bật tắt từng nền tảng, nhập token Conversions API và gửi sự kiện thử ở trang Theo dõi &amp; chuyển
+          đổi.
+        </p>
+        <Button asChild variant="brand" size="lg">
+          <Link href="/admin/theo-doi">Mở trang nhập mã</Link>
+        </Button>
+      </div>
     </section>
   );
 }

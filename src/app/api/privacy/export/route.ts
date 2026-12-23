@@ -217,6 +217,8 @@ export async function GET() {
       tags: user.tags.map((t) => t.tag.name),
       roles: user.roles.map((r) => ({ role: r.role, since: r.createdAt })),
       activeRole: user.activeRole,
+      // Vai trò sharejob.vn đã mở thêm theo yêu cầu của bạn, chờ bạn xác nhận
+      grantedRoles: user.grantedRoles,
     },
     collaboratorIdentity: collaboratorIdentity
       ? {

@@ -5,6 +5,7 @@ import { PublicFooter } from "@/components/public-footer";
 import { PublicHeader } from "@/components/public-header";
 import { SystemInbox } from "@/components/system-inbox";
 import { getSetting } from "@/server/settings";
+import { loadConsentScope } from "@/server/tracking/gate";
 import { getAuthState } from "@/server/auth/session";
 import { SavedJobsProvider } from "@/components/jobs/saved-jobs";
 import { loadSavedJobsState } from "@/server/savedjob/state";
@@ -20,6 +21,8 @@ export default async function PublicLayout({ children }: { children: React.React
   ]);
   const loggedIn = st.state === "user";
   const saved = await loadSavedJobsState(st);
+  // Phạm vi mà hộp cookie được ghi nhận: phụ thuộc văn bản đang công bố (xem loadConsentScope)
+  const cookieScope = await loadConsentScope().catch(() => 1);
   const content = (
     <div className="app-bg flex min-h-svh flex-col">
       <PublicHeader
@@ -45,7 +48,7 @@ export default async function PublicLayout({ children }: { children: React.React
         showMap={map.showInNav}
       />
       <SystemInbox audience="ALL" />
-      <CookieBanner />
+      <CookieBanner scope={cookieScope} />
       <AnimatedContent />
     </div>
   );

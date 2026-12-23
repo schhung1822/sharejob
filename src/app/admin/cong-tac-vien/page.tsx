@@ -20,6 +20,8 @@ import {
   adminReferralPostings,
 } from "@/server/collaborator/admin-data";
 import { loadCollaboratorGate } from "@/server/collaborator/gate";
+import { getSetting } from "@/server/settings";
+import { countPendingWithdrawals, loadWithdrawalQueue } from "@/server/collaborator/payout-admin-data";
 import { adminServiceRequests, countPendingRequests } from "@/server/recruiting/requests";
 import { ToneBadge, type Tone } from "../_components/ui";
 import {
@@ -32,6 +34,7 @@ import {
   ReviewButtons,
 } from "./controls";
 import { ApproveRequestButton, RejectRequestButton } from "./request-controls";
+import { WithdrawalsView } from "./withdrawals-view";
 
 export const metadata = { title: "Cộng tác viên" };
 export const dynamic = "force-dynamic";
@@ -42,6 +45,7 @@ const TABS = [
   { id: "tin", label: "Tin tuyển hộ" },
   { id: "chot", label: "Chờ chốt đi làm" },
   { id: "hoa-hong", label: "Hoa hồng" },
+  { id: "rut-tien", label: "Rút tiền" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -70,13 +74,17 @@ export default async function AdminCollaboratorsPage({
   const canManage = can(admin.admin.role, "referrals.manage");
   const canPay = can(admin.admin.role, "referrals.payout");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
-  const [gate, waiting] = await Promise.all([loadCollaboratorGate(), countPendingRequests()]);
+  const [gate, waiting, withdrawing] = await Promise.all([
+    loadCollaboratorGate(),
+    countPendingRequests(),
+    countPendingWithdrawals(),
+  ]);
 
   return (
     <>
       <PageHeader
         title="Cộng tác viên"
-        description="Duyệt cộng tác viên, mở tuyển hộ, chốt đi làm và đối soát hoa hồng."
+        description="Duyệt cộng tác viên, mở tuyển hộ, chốt đi làm, đối soát hoa hồng và chi tiền rút."
       />
       {gate.open ? null : (
         <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
@@ -96,6 +104,7 @@ export default async function AdminCollaboratorsPage({
           >
             {t.label}
             {t.id === "yeu-cau" && waiting > 0 ? ` · ${formatNumber(waiting)}` : ""}
+            {t.id === "rut-tien" && withdrawing > 0 ? ` · ${formatNumber(withdrawing)}` : ""}
           </Link>
         ))}
       </nav>
@@ -104,6 +113,7 @@ export default async function AdminCollaboratorsPage({
       {tab === "tin" ? <Postings canManage={canManage} /> : null}
       {tab === "chot" ? <Pending canManage={canManage} seesPii={seesPii} /> : null}
       {tab === "hoa-hong" ? <Commissions canManage={canManage} canPay={canPay} seesPii={seesPii} /> : null}
+      {tab === "rut-tien" ? <Withdrawals canPay={canPay} /> : null}
     </>
   );
 }
@@ -286,7 +296,7 @@ async function Pending({ canManage, seesPii }: { canManage: boolean; seesPii: bo
 }
 
 async function Commissions({ canManage, canPay, seesPii }: { canManage: boolean; canPay: boolean; seesPii: boolean }) {
-  const rows = await adminPlacements(seesPii);
+  const [rows, payout] = await Promise.all([adminPlacements(seesPii), getSetting("payout")]);
   const today = toDateInputValue(new Date());
   if (!rows.length)
     return (
@@ -340,7 +350,18 @@ async function Commissions({ canManage, canPay, seesPii }: { canManage: boolean;
                     who={`${p.candidate} · ${p.company}`}
                   />
                 ) : null}
-                {canPay && m.state === "available" ? (
+                {m.inWithdrawal ? (
+                  <Link
+                    prefetch={false}
+                    href="/admin/cong-tac-vien?tab=rut-tien"
+                    className="text-sm font-medium text-primary underline underline-offset-4"
+                  >
+                    Trong yêu cầu rút
+                  </Link>
+                ) : m.state === "available" && payout.enabled ? (
+                  // Rút tiền đang bật: chỉ chi theo yêu cầu rút của cộng tác viên (máy chủ cũng từ chối nút "Đã chi")
+                  <span className="text-sm text-muted-foreground">Chờ cộng tác viên rút</span>
+                ) : canPay && m.state === "available" ? (
                   <PayButton
                     milestoneId={m.id}
                     label={m.label}
@@ -357,4 +378,8 @@ async function Commissions({ canManage, canPay, seesPii }: { canManage: boolean;
       ))}
     </ul>
   );
+}
+
+async function Withdrawals({ canPay }: { canPay: boolean }) {
+  return <WithdrawalsView data={await loadWithdrawalQueue(canPay)} canPay={canPay} />;
 }

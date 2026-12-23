@@ -258,18 +258,18 @@ function AppSidebar({
       collapsible="icon"
       aria-label={area === "admin" ? "Điều hướng quản trị" : "Điều hướng chính"}
     >
-      <SidebarHeader className="px-3 pt-4 pb-2 group-data-[collapsible=icon]:px-2">
-        <Link href={homeOf(area, role)} className="flex items-center gap-2" aria-label="Về trang chủ">
-          <LogoMark size={30} className="hidden group-data-[collapsible=icon]:block" />
-          <span className="flex flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
-            <Logo height={24} />
-            <span className="text-xs font-medium text-muted-foreground">
-              {area === "admin" ? "Quản trị hệ thống" : role ? ROLE_INFO[role].areaLabel : "Tài khoản"}
-            </span>
-          </span>
+      <SidebarHeader className="px-4 pt-4 pb-2 group-data-[collapsible=icon]:px-2">
+        <Link
+          href={homeOf(area, role)}
+          className="flex h-9 items-center rounded-lg group-data-[collapsible=icon]:justify-center"
+          aria-label="Về trang chủ"
+        >
+          <LogoMark size={30} decorative className="hidden group-data-[collapsible=icon]:block" />
+          <Logo short height={28} className="group-data-[collapsible=icon]:hidden" />
         </Link>
       </SidebarHeader>
-      <SidebarContent>
+      {/* Thanh cuộn mảnh, chỉ hiện khi rê chuột vào menu (lớp scroll-slim trong globals.css) */}
+      <SidebarContent className="scroll-slim scroll-slim-hover">
         {groups.map((g, i) => (
           <SidebarGroup key={g.label ?? i}>
             {g.label ? <SidebarGroupLabel>{g.label}</SidebarGroupLabel> : null}
@@ -284,7 +284,8 @@ function AppSidebar({
                         asChild
                         isActive={active}
                         tooltip={it.title}
-                        className="rounded-4xl data-[active=true]:bg-sidebar-accent data-[active=true]:shadow-sm data-[active=true]:[&_svg]:text-primary"
+                        // Mục đang chọn: dải màu của nút chính, chữ trắng (đạt 4.5:1 ở cả giao diện sáng và tối)
+                        className="rounded-xl data-[active=true]:bg-brand-gradient data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:shadow-brand data-[active=true]:hover:text-white data-[active=true]:active:text-white"
                       >
                         <NavLink
                           href={it.href}
@@ -295,7 +296,12 @@ function AppSidebar({
                           <span>{it.title}</span>
                         </NavLink>
                       </SidebarMenuButton>
-                      {badge ? <SidebarMenuBadge className="tabular">{badge}</SidebarMenuBadge> : null}
+                      {badge ? (
+                        // Số đếm trên mục đang chọn cũng phải trắng, kể cả lúc rê chuột (lớp gốc đổi sang chữ tối)
+                        <SidebarMenuBadge className="tabular peer-data-[active=true]/menu-button:text-white peer-data-[active=true]/menu-button:peer-hover/menu-button:text-white">
+                          {badge}
+                        </SidebarMenuBadge>
+                      ) : null}
                     </SidebarMenuItem>
                   );
                 })}
@@ -378,7 +384,7 @@ function UserMenu({
                 </Link>
               </DropdownMenuItem>
             ) : null}
-            {/* Mỗi tài khoản một vai trò nên chỉ quản trị viên (xem được mọi khu) và tài khoản cũ nhiều vai trò mới có mục này */}
+            {/* Chỉ quản trị viên (xem được mọi khu) và tài khoản có từ hai vai trò (được sharejob.vn mở thêm, hoặc tài khoản cũ) mới có mục này */}
             {area === "app" && roles.length > 1 ? (
               <>
                 <DropdownMenuSeparator />
@@ -444,19 +450,20 @@ function Topbar({
   const pathname = usePathname();
   const deeper = current && pathname !== current.href;
   return (
-    <header className="glass sticky top-2 z-20 flex min-h-14 flex-wrap items-center gap-1 rounded-3xl px-2 py-1.5 md:top-3">
+    // Dưới 768px: một hàng gọn (biểu tượng · tên trang · tìm · hướng dẫn · sáng/tối); thông báo đã có ở nút chuông nổi
+    <header className="glass sticky top-2 z-20 flex h-12 items-center gap-1 rounded-2xl pr-1.5 pl-2 md:top-3 md:h-14 md:rounded-3xl md:px-2">
       <SidebarTrigger className="hidden size-10 rounded-full md:inline-flex" aria-label="Thu gọn hoặc mở thanh bên" />
-      <Link href={homeOf(area, role)} className="px-1 md:hidden" aria-label="Trang chủ">
-        <LogoMark size={28} />
+      <Link href={homeOf(area, role)} className="mr-1 shrink-0 md:hidden" aria-label="Trang chủ">
+        <LogoMark size={28} decorative />
       </Link>
       <nav aria-label="Đường dẫn" className="min-w-0">
-        <ol className="flex items-center gap-1.5 truncate text-sm">
-          <li className="hidden text-muted-foreground sm:block">
+        <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+          <li className="hidden shrink-0 text-muted-foreground md:block">
             {area === "admin" ? "Quản trị" : role ? ROLE_INFO[role].label : "Tài khoản"}
           </li>
           {current ? (
             <>
-              <li aria-hidden className="hidden text-muted-foreground sm:block">
+              <li aria-hidden className="hidden text-muted-foreground md:block">
                 /
               </li>
               <li className={cn("truncate", deeper ? "text-muted-foreground" : "font-semibold")}>
@@ -467,7 +474,7 @@ function Topbar({
                   <li aria-hidden className="text-muted-foreground">
                     /
                   </li>
-                  <li className="truncate font-semibold">{/\/(moi|tao)$/.test(pathname) ? "Tạo mới" : "Chi tiết"}</li>
+                  <li className="shrink-0 font-semibold">{/\/(moi|tao)$/.test(pathname) ? "Tạo mới" : "Chi tiết"}</li>
                 </>
               ) : null}
             </>
@@ -475,32 +482,44 @@ function Topbar({
         </ol>
       </nav>
       <Ticker items={announcements} />
-      <div className="ml-auto flex items-center gap-1">
-        <Button variant="ghost" className="hidden h-10 rounded-full px-3 sm:inline-flex" onClick={onHelp}>
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 md:gap-1">
+        {/* Từ 768px: ô tìm nhanh trông như ô nhập, bấm hoặc Ctrl/⌘ + K để mở bảng lệnh */}
+        <button
+          type="button"
+          onClick={onCommand}
+          aria-label="Mở bảng tìm nhanh"
+          aria-keyshortcuts="Control+K Meta+K"
+          className="hidden h-10 w-48 items-center gap-2 rounded-full border border-border bg-background/60 pr-1.5 pl-3.5 text-sm text-muted-foreground transition-colors outline-none hover:border-primary/40 hover:bg-background hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:inline-flex lg:w-60"
+        >
+          <Icon icon={Search01Icon} size={16} />
+          <span className="min-w-0 flex-1 truncate text-left">Tìm nhanh</span>
+          <ShortcutHint />
+        </button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-9 rounded-full md:hidden"
+          onClick={onCommand}
+          aria-label="Mở bảng tìm nhanh"
+        >
+          <Icon icon={Search01Icon} size={18} />
+        </Button>
+        <Button variant="ghost" className="hidden h-10 rounded-full px-3 xl:inline-flex" onClick={onHelp}>
           <Icon icon={HelpCircleIcon} size={18} /> Hướng dẫn
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          className="size-10 rounded-full sm:hidden"
+          className="size-9 rounded-full md:size-10 xl:hidden"
           onClick={onHelp}
           aria-label="Hướng dẫn"
         >
           <Icon icon={HelpCircleIcon} size={18} />
         </Button>
         <Button
-          variant="outline"
-          className="hidden h-10 gap-2 rounded-full px-3 text-muted-foreground md:inline-flex"
-          onClick={onCommand}
-          aria-label="Mở bảng lệnh"
-        >
-          <Icon icon={Search01Icon} /> Tìm nhanh
-          <kbd className="rounded-md border bg-background px-1.5 font-mono text-[11px]">⌘K</kbd>
-        </Button>
-        <Button
           variant="ghost"
           size="icon"
-          className="size-10 rounded-full"
+          className="size-9 rounded-full md:size-10"
           onClick={() => setTheme(isDark ? "light" : "dark")}
           aria-label="Đổi giao diện sáng/tối (phím D)"
         >
@@ -511,12 +530,31 @@ function Topbar({
   );
 }
 
+/** Ô phím nhỏ (Ctrl, K, Enter, Esc...) dùng ở ô tìm nhanh và chân bảng tìm nhanh. */
+const SHORTCUT_KEY =
+  "inline-flex h-5 min-w-5 items-center justify-center rounded-[6px] border border-border bg-background px-1.5 font-sans text-[11px] leading-none font-medium text-muted-foreground";
+
+/**
+ * Nhãn phím tắt của ô tìm nhanh: "Ctrl K" trên Windows / Linux, "⌘ K" trên máy Apple.
+ * Mỗi phím một ô riêng, chữ thường của giao diện (phông mã không có ký hiệu ⌘ nên trước đây bị lệch dòng).
+ */
+function ShortcutHint() {
+  const [apple, setApple] = React.useState(false);
+  React.useEffect(() => setApple(/Mac|iPhone|iPad/i.test(navigator.userAgent)), []);
+  return (
+    <span aria-hidden className="mr-1 flex shrink-0 items-center gap-1">
+      <kbd className={SHORTCUT_KEY}>{apple ? "⌘" : "Ctrl"}</kbd>
+      <kbd className={SHORTCUT_KEY}>K</kbd>
+    </span>
+  );
+}
+
 function Ticker({ items }: { items: ShellAnnouncement[] }) {
-  if (!items.length) return <div className="flex-1" />;
+  if (!items.length) return null;
   const hasWarning = items.some((i) => i.level === "warning");
   return (
     <div
-      className="order-last mx-0 flex h-8 w-full min-w-0 items-center gap-2 overflow-hidden rounded-full bg-background/50 px-3 md:order-none md:mx-3 md:w-auto md:flex-1"
+      className="mx-3 hidden h-8 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-full bg-background/50 px-3 md:flex"
       role="status"
       aria-live="polite"
     >
@@ -627,6 +665,9 @@ function HelpPanel({
   );
 }
 
+/** Dòng trong bảng tìm nhanh: bo 12px cho hợp với hộp bo 16px (mặc định của hộp thoại là 16px trong hộp 32px). */
+const COMMAND_ITEM = "in-data-[slot=dialog-content]:rounded-xl";
+
 function CommandMenu({
   open,
   onOpenChange,
@@ -650,16 +691,28 @@ function CommandMenu({
     router.push(href);
   };
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} title="Tìm nhanh" description="Đi tới trang hoặc chạy lệnh">
+    <CommandDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Tìm nhanh"
+      description="Đi tới trang hoặc chạy lệnh"
+      // Bo góc vừa phải (16px) thay cho 32px mặc định của hộp thoại; màn hẹp đặt cao hơn để bàn phím ảo không che
+      className="top-[10%] gap-0 rounded-2xl! sm:top-1/4 sm:max-w-lg"
+    >
       {/* cmdk bắt buộc có <Command> bao ngoài: thiếu thì ô gõ và danh sách sập ngay khi mở */}
-      <Command>
+      <Command className="rounded-2xl p-1.5 **:data-[slot=input-group]:h-11 **:data-[slot=input-group]:rounded-xl">
         <CommandInput placeholder="Gõ tên trang hoặc lệnh..." />
-        <CommandList>
+        <CommandList className="scroll-slim mt-1 max-h-[min(24rem,55svh)]">
           <CommandEmpty>Không tìm thấy kết quả.</CommandEmpty>
           {groups.map((g, i) => (
             <CommandGroup key={g.label ?? i} heading={g.label ?? "Trang"}>
               {g.items.map((it) => (
-                <CommandItem key={it.href} value={`${it.title} ${it.href}`} onSelect={() => go(it.href)}>
+                <CommandItem
+                  key={it.href}
+                  value={`${it.title} ${it.href}`}
+                  onSelect={() => go(it.href)}
+                  className={COMMAND_ITEM}
+                >
                   <Icon icon={it.icon} /> {it.title}
                 </CommandItem>
               ))}
@@ -667,21 +720,22 @@ function CommandMenu({
           ))}
           <CommandGroup heading="Lệnh">
             {role === "CANDIDATE" ? (
-              <CommandItem onSelect={() => go("/app/tao-cv")}>
+              <CommandItem onSelect={() => go("/app/tao-cv")} className={COMMAND_ITEM}>
                 <Icon icon={ArrowRight01Icon} /> Tạo CV mới
               </CommandItem>
             ) : null}
             {role === "EMPLOYER" ? (
-              <CommandItem onSelect={() => go("/app/tin-tuyen-dung/moi")}>
+              <CommandItem onSelect={() => go("/app/tin-tuyen-dung/moi")} className={COMMAND_ITEM}>
                 <Icon icon={ArrowRight01Icon} /> Đăng tin mới
               </CommandItem>
             ) : null}
             {isAdmin ? (
-              <CommandItem onSelect={() => go(area === "admin" ? "/app" : "/admin")}>
+              <CommandItem onSelect={() => go(area === "admin" ? "/app" : "/admin")} className={COMMAND_ITEM}>
                 <Icon icon={ArrowRight01Icon} /> {area === "admin" ? "Mở giao diện người dùng" : "Mở trang quản trị"}
               </CommandItem>
             ) : null}
             <CommandItem
+              className={COMMAND_ITEM}
               onSelect={() => {
                 setTheme(isDark ? "light" : "dark");
                 onOpenChange(false);
@@ -691,6 +745,22 @@ function CommandMenu({
             </CommandItem>
           </CommandGroup>
         </CommandList>
+        {/* Gợi ý phím: chỉ có ích khi dùng bàn phím nên ẩn ở màn hẹp */}
+        <div
+          aria-hidden
+          className="mt-1 hidden items-center gap-4 border-t border-border/60 px-3 pt-2.5 pb-1.5 text-xs text-muted-foreground sm:flex"
+        >
+          <span className="flex items-center gap-1.5">
+            <kbd className={SHORTCUT_KEY}>↑</kbd>
+            <kbd className={SHORTCUT_KEY}>↓</kbd> Di chuyển
+          </span>
+          <span className="flex items-center gap-1.5">
+            <kbd className={SHORTCUT_KEY}>Enter</kbd> Mở
+          </span>
+          <span className="ml-auto flex items-center gap-1.5">
+            <kbd className={SHORTCUT_KEY}>Esc</kbd> Đóng
+          </span>
+        </div>
       </Command>
     </CommandDialog>
   );

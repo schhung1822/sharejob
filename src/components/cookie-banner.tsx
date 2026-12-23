@@ -5,31 +5,42 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { CONSENT_EVENT, readCookieChoice, saveCookieChoice } from "@/components/tracking/consent";
+import { CONSENT_EVENT, choiceNeedsRefresh, readCookieChoice, saveCookieChoice } from "@/components/tracking/consent";
+import { CONSENT_SCOPE } from "@/server/tracking/events";
 
 export { readCookieChoice, saveCookieChoice } from "@/components/tracking/consent";
 
-const GROUPS = [
-  {
-    id: "analytics" as const,
-    title: "Phân tích",
-    text: "Đếm lượt truy cập, trang được xem, nguồn truy cập để cải thiện dịch vụ (first-party và Google Tag Manager).",
-  },
-  {
-    id: "marketing" as const,
-    title: "Quảng cáo",
-    text: "Cho phép Meta (Facebook) và TikTok đo lường hiệu quả quảng cáo qua pixel và Conversions API.",
-  },
-];
+/**
+ * Mô tả hai nhóm tuỳ chọn. `scope` do máy chủ cấp (`loadConsentScope`): từ `CONSENT_SCOPE` thì văn bản đang công bố
+ * đã nêu sự kiện nộp hồ sơ và gửi tin, hộp cookie phải nói tới chúng trước khi ghi nhận lựa chọn ở phạm vi đó.
+ */
+function groups(scope: number) {
+  const actions =
+    scope >= CONSENT_SCOPE ? "đăng ký, tạo CV, nộp hồ sơ ứng tuyển, gửi tin tuyển dụng" : "đăng ký, tạo CV, tải CV";
+  return [
+    {
+      id: "analytics" as const,
+      title: "Phân tích",
+      text: `Đếm lượt truy cập, trang được xem, nguồn truy cập và các thao tác chính (${actions}) để cải thiện dịch vụ. Dữ liệu này cũng gửi cho Google Analytics.`,
+    },
+    {
+      id: "marketing" as const,
+      title: "Quảng cáo",
+      text: `Cho phép Meta (Facebook) và TikTok biết các trang bạn xem và các thao tác chính (${actions}) để đo hiệu quả quảng cáo.`,
+    },
+  ];
+}
 
 function Toggles({
   value,
   onChange,
   idPrefix,
+  scope,
 }: {
   value: { analytics: boolean; marketing: boolean };
   onChange: (v: { analytics: boolean; marketing: boolean }) => void;
   idPrefix: string;
+  scope: number;
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -42,7 +53,7 @@ function Toggles({
         </Label>
         <Switch id={`${idPrefix}-nec`} checked disabled aria-readonly />
       </div>
-      {GROUPS.map((g) => (
+      {groups(scope).map((g) => (
         <div key={g.id} className="flex items-center justify-between gap-4">
           <Label htmlFor={`${idPrefix}-${g.id}`} className="flex flex-col items-start gap-1">
             {g.title}
@@ -60,12 +71,18 @@ function Toggles({
 }
 
 /** Banner cookie: 3 nhóm. Mặc định chỉ cookie cần thiết; Phân tích và Quảng cáo là tuỳ chọn (opt-in). */
-export function CookieBanner({ aboveTabs = false }: { aboveTabs?: boolean }) {
+export function CookieBanner({ aboveTabs = false, scope = 1 }: { aboveTabs?: boolean; scope?: number }) {
   const [show, setShow] = React.useState(false);
   const [custom, setCustom] = React.useState(false);
+  // Hỏi lại: người xem đã chọn từ trước, khi hộp cookie chưa nêu sự kiện nộp hồ sơ và gửi tin
+  const [refresh, setRefresh] = React.useState(false);
   const [value, setValue] = React.useState({ analytics: false, marketing: false });
   React.useEffect(() => {
-    setShow(!readCookieChoice());
+    const choice = readCookieChoice();
+    const stale = choiceNeedsRefresh(choice, scope);
+    setRefresh(stale);
+    setShow(!choice || stale);
+    if (stale && choice) setValue({ analytics: choice.analytics, marketing: choice.marketing });
     const open = () => {
       setShow(true);
       setCustom(true);
@@ -74,10 +91,10 @@ export function CookieBanner({ aboveTabs = false }: { aboveTabs?: boolean }) {
     };
     window.addEventListener("open-cookie-settings", open);
     return () => window.removeEventListener("open-cookie-settings", open);
-  }, []);
+  }, [scope]);
   if (!show) return null;
   const save = (v: { analytics: boolean; marketing: boolean }) => {
-    saveCookieChoice(v);
+    saveCookieChoice(v, scope);
     setShow(false);
     setCustom(false);
   };
@@ -97,7 +114,14 @@ export function CookieBanner({ aboveTabs = false }: { aboveTabs?: boolean }) {
             Chính sách cookie
           </Link>
         </p>
-        {custom ? <Toggles value={value} onChange={setValue} idPrefix="cb" /> : null}
+        {scope >= CONSENT_SCOPE ? (
+          <p className="text-sm text-muted-foreground">
+            {refresh ? <strong className="text-foreground">Mới: </strong> : null}
+            Khi bạn đồng ý, chúng tôi báo cho Google, Meta, TikTok cả việc bạn nộp hồ sơ ứng tuyển hoặc gửi tin tuyển
+            dụng. Chúng tôi không gửi hồ sơ, CV hay nội dung tin.
+          </p>
+        ) : null}
+        {custom ? <Toggles value={value} onChange={setValue} idPrefix="cb" scope={scope} /> : null}
         <div className="flex flex-wrap justify-end gap-2">
           {custom ? (
             <Button variant="outline" size="lg" onClick={() => save(value)}>
@@ -126,7 +150,7 @@ export function openCookieSettings() {
 }
 
 /** Khối cài đặt cookie trên trang /cookie. */
-export function CookieSettings() {
+export function CookieSettings({ scope = 1 }: { scope?: number }) {
   const [value, setValue] = React.useState({ analytics: false, marketing: false });
   const [saved, setSaved] = React.useState(false);
   React.useEffect(() => {
@@ -148,13 +172,14 @@ export function CookieSettings() {
           setSaved(false);
         }}
         idPrefix="ck"
+        scope={scope}
       />
       <Button
         variant="brand"
         size="lg"
         className="self-start"
         onClick={() => {
-          saveCookieChoice(value);
+          saveCookieChoice(value, scope);
           setSaved(true);
         }}
       >

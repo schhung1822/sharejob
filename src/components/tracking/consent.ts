@@ -7,7 +7,8 @@ import { COOKIE_CONSENT, serializeConsent, type ConsentState } from "@/server/tr
 const KEY = "cookie-consent-v2";
 export const CONSENT_EVENT = "cookie-consent-changed";
 
-export type CookieChoice = ConsentState & { necessary: true; at: string };
+/** `scope`: hộp cookie đã nêu những loại sự kiện nào lúc người xem chọn (xem `CONSENT_SCOPE`). */
+export type CookieChoice = ConsentState & { necessary: true; at: string; scope: number };
 
 export function readCookieChoice(): CookieChoice | null {
   try {
@@ -19,6 +20,7 @@ export function readCookieChoice(): CookieChoice | null {
       analytics: Boolean(v.analytics),
       marketing: Boolean(v.marketing),
       at: String(v.at ?? ""),
+      scope: Number.isInteger(v.scope) && Number(v.scope) > 0 ? Number(v.scope) : 1,
     };
   } catch {
     return null;
@@ -30,12 +32,22 @@ export function currentConsent(): ConsentState {
   return { analytics: Boolean(c?.analytics), marketing: Boolean(c?.marketing) };
 }
 
-export function saveCookieChoice(next: ConsentState) {
+/**
+ * Lựa chọn cũ có còn bao phủ những gì hộp cookie đang nêu không? Chỉ hỏi lại người đang bật Phân tích hoặc
+ * Quảng cáo với phạm vi cũ; người đã chọn "Chỉ cần thiết" không bị hỏi lại.
+ */
+export function choiceNeedsRefresh(choice: CookieChoice | null, scope: number): boolean {
+  return Boolean(choice && choice.scope < scope && (choice.analytics || choice.marketing));
+}
+
+/** `scope` = phạm vi mà hộp cookie vừa hiển thị cho người xem (máy chủ cấp, `loadConsentScope`). */
+export function saveCookieChoice(next: ConsentState, scope = 1) {
   const v: CookieChoice = {
     necessary: true,
     analytics: next.analytics,
     marketing: next.marketing,
     at: new Date().toISOString(),
+    scope,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(v));
@@ -44,7 +56,7 @@ export function saveCookieChoice(next: ConsentState) {
     /* bỏ qua */
   }
   const secure = location.protocol === "https:" ? "; secure" : "";
-  document.cookie = `${COOKIE_CONSENT}=${encodeURIComponent(serializeConsent(next))}; path=/; max-age=${60 * 60 * 24 * 180}; samesite=lax${secure}`;
+  document.cookie = `${COOKIE_CONSENT}=${encodeURIComponent(serializeConsent(next, scope))}; path=/; max-age=${60 * 60 * 24 * 180}; samesite=lax${secure}`;
   if (!next.marketing) {
     for (const name of ["_fbp", "_fbc", "_ttp"]) expireCookie(name);
   }

@@ -91,7 +91,7 @@ export type LegalViewProps = {
   type: LegalType;
   /** Nội dung markdown đã thay biến ({{...}}) */
   content: string;
-  doc: { version: string; effectiveAt: Date | null; publishedAt: Date | null; summary: string | null };
+  doc: { version: string; effectiveAt: Date | null; publishedAt: Date | null };
   /** Các phiên bản đã công bố, mới nhất trước */
   history: Array<{ version: string; publishedAt: Date | null }>;
   contactEmail: string;
@@ -109,8 +109,6 @@ export function LegalView({ type, content: rawContent, doc, history, contactEmai
   const hasToc = toc.length > 1;
   const effective = formatDate(doc.effectiveAt ?? doc.publishedAt);
   const others = (Object.keys(LEGAL_META) as LegalType[]).filter((t) => t !== type);
-  // Văn bản có từ hai phiên bản trở lên thì nêu điểm thay đổi của phiên bản đang xem
-  const changeNote = history.length > 1 && doc.summary ? doc.summary : null;
 
   return (
     <>
@@ -133,15 +131,6 @@ export function LegalView({ type, content: rawContent, doc, history, contactEmai
               Xem phiên bản hiện hành
             </Link>
           </p>
-        ) : null}
-        {changeNote ? (
-          <section
-            aria-label="Điểm thay đổi"
-            className="mt-4 flex flex-col gap-1.5 rounded-2xl border border-primary/30 bg-primary/5 px-5 py-4"
-          >
-            <p className="text-sm font-semibold text-primary">Có gì mới ở phiên bản {doc.version}</p>
-            <p className="text-[15px] text-foreground/90">{changeNote}</p>
-          </section>
         ) : null}
       </LegalHeader>
 

@@ -3,6 +3,8 @@ import {
   ACCOUNT_ROLES,
   chooseRoleHref,
   destinationForRole,
+  grantableRoles,
+  pendingGrants,
   preferredHome,
   ROLE_INFO,
   roleForPath,
@@ -44,13 +46,22 @@ describe("khu theo đường dẫn", () => {
   });
 });
 
-describe("mỗi tài khoản một vai trò", () => {
-  it("lời báo nêu vai trò hiện có và dẫn tới quản trị viên", () => {
+describe("tự đăng ký một vai trò, mở thêm qua sharejob.vn", () => {
+  it("lời báo nêu vai trò hiện có và dẫn tới hỗ trợ của sharejob.vn", () => {
     expect(roleLockedMessage(["CANDIDATE"])).toBe(
-      "Tài khoản của bạn đang là ứng viên. Muốn đổi vai trò, bạn liên hệ quản trị viên.",
+      "Tài khoản của bạn đang là ứng viên. Muốn mở thêm hoặc đổi vai trò, bạn liên hệ sharejob.vn để được hỗ trợ.",
     );
     // tài khoản cũ có nhiều vai trò: liệt kê đủ
     expect(roleLockedMessage(["CANDIDATE", "EMPLOYER"])).toContain("ứng viên, doanh nghiệp");
+  });
+
+  it("vai trò chờ xác nhận bỏ vai trò đã có; vai trò còn mở được bỏ cả vai trò đã có lẫn đã mở", () => {
+    expect(pendingGrants(["EMPLOYER"], ["COLLABORATOR", "CANDIDATE"])).toEqual(["CANDIDATE", "COLLABORATOR"]);
+    expect(pendingGrants(["EMPLOYER", "CANDIDATE"], ["CANDIDATE"])).toEqual([]);
+    expect(pendingGrants(["EMPLOYER"], [])).toEqual([]);
+    expect(grantableRoles(["EMPLOYER"], [])).toEqual(["CANDIDATE", "COLLABORATOR"]);
+    expect(grantableRoles(["EMPLOYER"], ["CANDIDATE"])).toEqual(["COLLABORATOR"]);
+    expect(grantableRoles(["CANDIDATE", "EMPLOYER", "COLLABORATOR"], [])).toEqual([]);
   });
 });
 

@@ -30,6 +30,7 @@ import {
 } from "@/lib/jobboard";
 import { AiDraftBox } from "./ai-draft-box";
 import { saveJobPostingAction } from "@/server/jobposting/actions";
+import { firePixelsAt } from "@/components/tracking/track";
 import type { saveOnBehalfPostingAction } from "@/server/recruiting/managed";
 
 /** Ô đi cùng nhau: lỗi của một ô có thể do ô kia (mức lương thấp nhất / cao nhất). */
@@ -257,8 +258,14 @@ export function PostingForm({
     } else if (removeLogo) fd.set("logoChange", "remove");
     else if (!postingId && copyFrom) fd.set("copyLogoFrom", copyFrom);
     if (admin) fd.set("behalf", JSON.stringify(admin.values(form)));
-    const r = await run(() => (admin ? admin.save(fd) : saveJobPostingAction(fd)), { refresh: false });
+    const r = await run<{ id: string; published?: boolean; eventId?: string | null }>(
+      () => (admin ? admin.save(fd) : saveJobPostingAction(fd)),
+      { refresh: false },
+    );
     if (r.ok) {
+      // Máy chủ chỉ trả mã sự kiện cho tin mới và khi sự kiện được phép gửi cho nền tảng đo lường
+      // (bắn ở trang danh sách, không ở trang soạn tin có mã tin gốc trên URL)
+      if (r.data?.eventId) firePixelsAt("/app/tin-tuyen-dung", "job_posting_submitted", r.data.eventId);
       // Đăng hộ: tin chờ doanh nghiệp xác minh nằm ở tab Chờ duyệt, không phải tab Đang hiển thị
       const waiting = r.data && typeof r.data === "object" && "published" in r.data && r.data.published === false;
       const adminList = `/admin/tin-tuyen-dung?status=${waiting ? "PENDING" : "PUBLISHED"}`;

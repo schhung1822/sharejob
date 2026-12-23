@@ -1,10 +1,12 @@
 import "server-only";
 import { decryptOptional } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { maskAccountNumber } from "@/lib/payout";
+import { readOwnPayee } from "./payout-core";
 
 /** Phần "cộng tác viên / giới thiệu" trong bản tải dữ liệu cá nhân. */
 export async function exportReferralData(userId: string) {
-  const [program, placements, referred, shared] = await Promise.all([
+  const [program, placements, referred, shared, payee, withdrawals] = await Promise.all([
     db.collaborator.findUnique({
       where: { userId },
       include: {
@@ -41,6 +43,22 @@ export async function exportReferralData(userId: string) {
         placement: { select: { startDate: true, leftAt: true, feeVnd: true } },
       },
     }),
+    readOwnPayee(userId),
+    db.withdrawal.findMany({
+      where: { collaboratorId: userId },
+      orderBy: { requestedAt: "desc" },
+      select: {
+        status: true,
+        grossVnd: true,
+        taxVnd: true,
+        itemCount: true,
+        payeeHint: true,
+        requestedAt: true,
+        decidedAt: true,
+        bankRef: true,
+        rejectReason: true,
+      },
+    }),
   ]);
   return {
     collaboratorProgram: program
@@ -71,6 +89,21 @@ export async function exportReferralData(userId: string) {
         taxVnd: m.taxVnd,
         cancelledAt: m.cancelledAt,
       })),
+    })),
+    // Tài khoản nhận hoa hồng: số tài khoản chỉ hiện bốn số cuối (bản đầy đủ bạn xem và sửa ở trang Ví hoa hồng)
+    payoutAccount: payee
+      ? { bank: payee.bank, holder: payee.holder, number: maskAccountNumber(payee.number), savedAt: payee.savedAt }
+      : null,
+    withdrawals: withdrawals.map((w) => ({
+      status: w.status,
+      grossVnd: w.grossVnd,
+      taxVnd: w.taxVnd,
+      netVnd: w.grossVnd - w.taxVnd,
+      items: w.itemCount,
+      account: w.payeeHint,
+      requestedAt: w.requestedAt,
+      decidedAt: w.decidedAt,
+      rejectReason: w.rejectReason,
     })),
     referrals: referred.map((r) => ({
       job: r.application.postingTitle,

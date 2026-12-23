@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_FILTER,
+  PAGE_SIZE,
+  clampPage,
   countByCategory,
   filterTemplates,
   isTemplateIdShape,
+  libraryQuery,
   matchesQuery,
+  pageCount,
+  pageList,
+  pageSlice,
   parseCategoryParam,
   parseLevelParam,
+  parsePageParam,
   previewUrl,
   templateHref,
   type LibraryTemplate,
@@ -127,6 +134,57 @@ describe("thư viện mẫu CV - tham số và link", () => {
       "/api/mau-cv/cm0abcdefghij12345/xem-truoc?v=7&lang=en",
     );
     expect(previewUrl("cm0abcdefghij12345", 7, "vietnam")).toContain("lang=vi");
+  });
+});
+
+describe("thư viện mẫu CV - phân trang", () => {
+  const many = Array.from({ length: 45 }, (_, i) => t(`tpl_bbbbbbbb${String(i).padStart(2, "0")}`, `Mẫu ${i + 1}`));
+
+  it("mỗi trang 20 mẫu", () => {
+    expect(PAGE_SIZE).toBe(20);
+    expect(pageCount(0)).toBe(1);
+    expect(pageCount(20)).toBe(1);
+    expect(pageCount(21)).toBe(2);
+    expect(pageCount(45)).toBe(3);
+  });
+
+  it("cắt đúng mẫu của từng trang, giữ thứ tự", () => {
+    expect(pageSlice(many, 1).map((x) => x.name)).toEqual(many.slice(0, 20).map((x) => x.name));
+    expect(pageSlice(many, 2)[0]!.name).toBe("Mẫu 21");
+    expect(pageSlice(many, 3)).toHaveLength(5);
+    expect(pageSlice([], 1)).toEqual([]);
+  });
+
+  it("số trang ngoài khoảng được đưa về trang gần nhất", () => {
+    expect(clampPage(0, 45)).toBe(1);
+    expect(clampPage(-3, 45)).toBe(1);
+    expect(clampPage(9, 45)).toBe(3);
+    expect(clampPage(2.9, 45)).toBe(2);
+    expect(clampPage(Number.NaN, 45)).toBe(1);
+    // Lọc xong chỉ còn 5 mẫu trong khi đang ở trang 3 → hiện trang 1, không hiện trang trống
+    expect(pageSlice(many.slice(0, 5), 3)).toHaveLength(5);
+  });
+
+  it("tham số ?trang= lạ thì về trang 1", () => {
+    expect(parsePageParam("2")).toBe(2);
+    expect(parsePageParam(undefined)).toBe(1);
+    expect(parsePageParam(["2", "3"])).toBe(1);
+    for (const bad of ["0", "-1", "1.5", "abc", "2abc", " 2", "99999", "1e3", ""]) expect(parsePageParam(bad)).toBe(1);
+  });
+
+  it("dãy nút số trang có trang đầu, trang cuối, trang kề và chỗ nhảy cóc", () => {
+    expect(pageList(1, 1)).toEqual([1]);
+    expect(pageList(1, 4)).toEqual([1, 2, "gap", 4]);
+    expect(pageList(3, 4)).toEqual([1, 2, 3, 4]);
+    expect(pageList(5, 10)).toEqual([1, "gap", 4, 5, 6, "gap", 10]);
+    expect(pageList(10, 10)).toEqual([1, "gap", 9, 10]);
+  });
+
+  it("URL chỉ ghi nhóm, cấp bậc (khi đang ở nhóm cấp bậc) và trang từ 2 trở đi", () => {
+    expect(libraryQuery(null, null, 1)).toBe("");
+    expect(libraryQuery(null, null, 3)).toBe("trang=3");
+    expect(libraryQuery("industry", "junior", 1)).toBe("nhom=industry");
+    expect(libraryQuery("level", "junior", 2)).toBe("nhom=level&cap=junior&trang=2");
   });
 });
 

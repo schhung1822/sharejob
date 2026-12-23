@@ -7,7 +7,7 @@ import { ROLE_INFO, type AccountRole } from "@/lib/account-role";
 
 /**
  * Tài khoản đã có vai trò mà vào trang chọn vai trò (hoặc vào khu của vai trò khác): không cho chọn thêm, chỉ giải thích
- * và dẫn về khu đang dùng. Muốn đổi thì liên hệ quản trị viên.
+ * và dẫn về khu đang dùng. Muốn mở thêm hoặc đổi vai trò thì liên hệ sharejob.vn (`RoleChangeNote`).
  */
 export function RoleLocked({ roles, wanted }: { roles: AccountRole[]; wanted: AccountRole | null }) {
   const names = roles.map((r) => ROLE_INFO[r].label.toLowerCase()).join(", ");
@@ -21,7 +21,7 @@ export function RoleLocked({ roles, wanted }: { roles: AccountRole[]; wanted: Ac
         <p className="text-[15px] text-pretty text-muted-foreground">
           {wanted && !roles.includes(wanted)
             ? `${ROLE_INFO[wanted].areaLabel} chỉ dành cho tài khoản có vai trò ${ROLE_INFO[wanted].label.toLowerCase()}.`
-            : "Bạn không thêm được vai trò khác vào tài khoản này."}
+            : "Bạn không tự thêm được vai trò khác vào tài khoản này."}
         </p>
         <RoleChangeNote className="text-[15px] text-pretty text-muted-foreground" />
       </div>

@@ -12,6 +12,7 @@ import { audit } from "@/server/audit";
 import { getPublishedDoc, recordConsent } from "@/server/legal";
 import { getJobCatalog } from "@/server/jobboard";
 import { getSetting } from "@/server/settings";
+import { trackSharedEvent } from "@/server/tracking/server-events";
 import { readLogoChange } from "./logo";
 import { extendPostingCheck } from "@/lib/posting-lifecycle";
 import { closePosting, deletePosting, extendPosting, getOwnPosting, readOwnLogo, savePosting } from "./repo";
@@ -89,7 +90,11 @@ export async function saveJobPostingAction(fd: FormData) {
       ...(logo.kind === "keep" ? {} : { meta: { logo: logo.kind } }),
     });
     revalidatePath("/app/tin-tuyen-dung");
-    return saved;
+    // Đo lường chuyển đổi cho tin mới (sửa tin không tính): chỉ tên sự kiện và mã sự kiện, không nội dung tin
+    const eventId = id
+      ? null
+      : await trackSharedEvent("job_posting_submitted", { userId: viewer.id, path: "/app/tin-tuyen-dung" });
+    return { ...saved, eventId };
   }, "Đã gửi tin. Tin sẽ hiển thị sau khi được duyệt.");
 }
 

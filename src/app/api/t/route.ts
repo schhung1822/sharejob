@@ -11,6 +11,7 @@ import {
   isExcludedPath,
   isTrackEvent,
   parseConsent,
+  parseConsentScope,
 } from "@/server/tracking/events";
 import { forwardAdsEvent } from "@/server/tracking/server-events";
 import { hostOf } from "@/server/tracking/channel";
@@ -106,6 +107,7 @@ export async function POST(req: NextRequest) {
     country:
       req.headers.get("cf-ipcountry") || req.headers.get("x-vercel-ip-country") || req.headers.get("x-country-code"),
     consent,
+    consentScope: parseConsentScope(req.cookies.get(COOKIE_CONSENT)?.value),
     vidCookie: req.cookies.get(COOKIE_VISITOR)?.value ?? null,
     sidCookie: req.cookies.get(COOKIE_SESSION)?.value ?? null,
     userId,

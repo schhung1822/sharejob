@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountRole } from "@/lib/account-role";
 
-/* Chọn vai trò (mỗi tài khoản một vai trò), chuyển khu và chặn theo vai trò. */
+/* Chọn vai trò (tự đăng ký một vai trò, thêm vai trò khác phải được sharejob.vn mở), chuyển khu và chặn theo vai trò. */
 
+const granted = { before: [] as AccountRole[], inTx: [] as AccountRole[] };
 const viewer = {
   id: "u1",
   admin: null as null | { role: string },
@@ -16,9 +17,12 @@ const tx = {
     // Vai trò KHÁC vai trò đang xin, đọc lại trong giao dịch
     findMany: vi.fn(async () => [] as Array<{ role: string }>),
   },
-  user: { update: vi.fn(async () => ({})) },
+  // Lần ghi đầu vừa khoá hàng người dùng vừa trả về các vai trò sharejob.vn đã mở thêm
+  user: { update: vi.fn(async () => ({ grantedRoles: [...granted.inTx] })) },
 };
 const userUpdate = vi.fn(async () => ({}));
+// Vai trò đã được mở thêm: đọc trước giao dịch và đọc lại trong giao dịch
+const findUser = vi.fn(async () => ({ grantedRoles: [...granted.before] }));
 // Vai trò hiện có của tài khoản, đọc trước giao dịch
 const findRoles = vi.fn(async () => [] as Array<{ role: string }>);
 const recordConsent = vi.fn(async () => {});
@@ -39,7 +43,7 @@ vi.mock("next/headers", () => ({
 vi.mock("@/lib/db", () => ({
   db: {
     $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
-    user: { update: userUpdate },
+    user: { update: userUpdate, findUnique: findUser },
     userRole: { findMany: findRoles },
   },
 }));
@@ -57,6 +61,8 @@ beforeEach(() => {
   viewer.admin = null;
   viewer.hasProfile = false;
   resumeCookie = undefined;
+  granted.before = [];
+  granted.inTx = [];
   findRoles.mockResolvedValue([]);
   tx.userRole.findMany.mockResolvedValue([]);
   surveyReminder.mockResolvedValue("none");
@@ -73,7 +79,13 @@ describe("chooseRoleAction", () => {
       data: [{ userId: "u1", role: "EMPLOYER" }],
       skipDuplicates: true,
     });
-    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { activeRole: "EMPLOYER" } });
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: "u1" },
+      data: { activeRole: "EMPLOYER" },
+      select: { grantedRoles: true },
+    });
+    // lần đầu chọn vai trò: không có gì để bỏ khỏi danh sách đã mở
+    expect(tx.user.update).toHaveBeenCalledTimes(1);
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "user.role.add" }));
     expect(recordConsent).not.toHaveBeenCalled();
   });
@@ -122,7 +134,7 @@ describe("chooseRoleAction", () => {
     expect(recordConsent).not.toHaveBeenCalled();
   });
 
-  it("mỗi tài khoản một vai trò: đã có vai trò khác thì không thêm được, báo liên hệ quản trị viên", async () => {
+  it("tự đăng ký một vai trò: đã có vai trò khác thì không tự thêm được, báo liên hệ sharejob.vn", async () => {
     viewer.roles = ["CANDIDATE"];
     findRoles.mockResolvedValue([{ role: "CANDIDATE" }]);
     for (const role of ["EMPLOYER", "COLLABORATOR"] as const) {
@@ -130,7 +142,7 @@ describe("chooseRoleAction", () => {
       expect(r.ok).toBe(false);
       if (!r.ok) {
         expect(r.error).toContain("ứng viên");
-        expect(r.error).toContain("quản trị viên");
+        expect(r.error).toContain("liên hệ sharejob.vn");
       }
     }
     expect(tx.userRole.createMany).not.toHaveBeenCalled();
@@ -178,6 +190,55 @@ describe("chooseRoleAction", () => {
       data: { redirectTo: "/app/doanh-nghiep" },
     });
     expect((await chooseRoleAction({ role: "COLLABORATOR", confirmAdult: true })).ok).toBe(false);
+  });
+
+  it("vai trò được sharejob.vn mở thêm: thêm được cạnh vai trò cũ, xong thì bỏ khỏi danh sách đã mở", async () => {
+    viewer.roles = ["EMPLOYER"];
+    findRoles.mockResolvedValue([{ role: "EMPLOYER" }]);
+    tx.userRole.findMany.mockResolvedValue([{ role: "EMPLOYER" }]);
+    granted.before = ["CANDIDATE", "COLLABORATOR"];
+    granted.inTx = ["CANDIDATE", "COLLABORATOR"];
+    const r = await chooseRoleAction({ role: "CANDIDATE" });
+    expect(r.ok).toBe(true);
+    expect(tx.userRole.createMany).toHaveBeenCalledWith({
+      data: [{ userId: "u1", role: "CANDIDATE" }],
+      skipDuplicates: true,
+    });
+    // chỉ bỏ đúng vai trò vừa thêm, vai trò khác đã mở vẫn chờ xác nhận
+    expect(tx.user.update).toHaveBeenLastCalledWith({ where: { id: "u1" }, data: { grantedRoles: ["COLLABORATOR"] } });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "user.role.add", meta: { role: "CANDIDATE", extra: true } }),
+    );
+    // vai trò chưa được mở vẫn bị từ chối
+    granted.before = ["COLLABORATOR"];
+    granted.inTx = ["COLLABORATOR"];
+    expect((await chooseRoleAction({ role: "CANDIDATE" })).ok).toBe(false);
+  });
+
+  it("cộng tác viên được mở thêm vẫn phải tự xác nhận đủ 18 tuổi, có lưu bằng chứng", async () => {
+    viewer.roles = ["CANDIDATE"];
+    findRoles.mockResolvedValue([{ role: "CANDIDATE" }]);
+    tx.userRole.findMany.mockResolvedValue([{ role: "CANDIDATE" }]);
+    granted.before = ["COLLABORATOR"];
+    granted.inTx = ["COLLABORATOR"];
+    const refused = await chooseRoleAction({ role: "COLLABORATOR" });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error).toContain("18 tuổi");
+    expect(tx.userRole.createMany).not.toHaveBeenCalled();
+    expect((await chooseRoleAction({ role: "COLLABORATOR", confirmAdult: true })).ok).toBe(true);
+    expect(recordConsent).toHaveBeenCalledWith("u1", "AGE_18", true, { version: "1.5.0", contentHash: "h-terms" }, tx);
+  });
+
+  it("quản trị viên vừa thu hồi vai trò đã mở: đọc lại trong giao dịch thì không thêm được", async () => {
+    viewer.roles = ["EMPLOYER"];
+    findRoles.mockResolvedValue([{ role: "EMPLOYER" }]);
+    tx.userRole.findMany.mockResolvedValue([{ role: "EMPLOYER" }]);
+    granted.before = ["CANDIDATE"];
+    granted.inTx = [];
+    const r = await chooseRoleAction({ role: "CANDIDATE" });
+    expect(r.ok).toBe(false);
+    expect(tx.userRole.createMany).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("đã có vai trò thì chỉ chuyển khu, không thêm lại", async () => {

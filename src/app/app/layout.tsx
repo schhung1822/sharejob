@@ -4,6 +4,7 @@ import { activeAnnouncements } from "@/server/content/announcements";
 import { db } from "@/lib/db";
 import { getSetting } from "@/server/settings";
 import { CookieBanner } from "@/components/cookie-banner";
+import { loadConsentScope } from "@/server/tracking/gate";
 import { ACCOUNT_ROLES } from "@/lib/account-role";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { SystemInbox } from "@/components/system-inbox";
@@ -21,6 +22,8 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
     getSetting("cvReview"),
   ]);
   // Mục "Xác minh danh tính" của cộng tác viên: hiện khi bước nhập CCCD đang mở, hoặc người này đã nhập (để còn xoá được)
+  // Phạm vi mà hộp cookie được ghi nhận: phụ thuộc văn bản đang công bố (xem loadConsentScope)
+  const cookieScope = await loadConsentScope().catch(() => 1);
   const [identityGate, identityRow] = await Promise.all([
     viewer.roles.includes("COLLABORATOR") ? loadIdentityGate("collaborator") : null,
     viewer.roles.includes("COLLABORATOR")
@@ -57,7 +60,7 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
         audience={viewer.admin || viewer.roles.includes("CANDIDATE") ? "CANDIDATE" : "ALL"}
         className="bottom-24"
       />
-      <CookieBanner aboveTabs />
+      <CookieBanner aboveTabs scope={cookieScope} />
     </AppShell>
   );
 }

@@ -358,6 +358,48 @@ body:has([data-hide-footer]) [data-system-inbox] {
     bottom: 6rem;
   }
 }
+/*
+ * Thanh cuộn mảnh cho menu bên và bảng tìm nhanh. Thêm `scroll-slim-hover` thì thanh cuộn ẩn,
+ * chỉ hiện khi rê chuột vào vùng cuộn hoặc đang dùng bàn phím trong đó. Đặt ngoài @layer để thắng
+ * lớp `no-scrollbar` có sẵn trong component shadcn.
+ */
+.scroll-slim {
+  --scroll-thumb: color-mix(in oklch, var(--foreground) 22%, transparent);
+}
+.scroll-slim-hover:not(:hover, :focus-within) {
+  --scroll-thumb: transparent;
+}
+.scroll-slim::-webkit-scrollbar {
+  display: block;
+  width: 5px;
+  height: 5px;
+}
+.scroll-slim::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scroll-slim::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--scroll-thumb);
+}
+.scroll-slim::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--foreground) 38%, transparent);
+}
+/* Firefox không có ::-webkit-scrollbar. Không đặt hai thuộc tính này cho Chrome vì chúng vô hiệu hoá phần ở trên. */
+@supports not selector(::-webkit-scrollbar) {
+  .scroll-slim {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
+/*
+ * Menu bên mở dạng ngăn kéo ở màn hẹp: nền đặc. Nền kính của thanh bên đặt trên lớp phủ tối
+ * thì ngả xám và lộ chữ của trang phía sau.
+ */
+[data-sidebar="sidebar"][data-mobile="true"] {
+  background: var(--card);
+}
+
 /* Thanh lưu dính đáy ở khu quản trị: nút thông báo nhích lên để không che nút Lưu */
 body:has([data-bottom-bar]) [data-system-inbox] {
   bottom: 6rem;

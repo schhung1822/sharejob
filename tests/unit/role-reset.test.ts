@@ -50,6 +50,8 @@ const h = vi.hoisted(() => {
     },
     consentRecord: { create: track("consentRecord.create", {}) },
     collaboratorIdentity: { deleteMany: track("collaboratorIdentity.deleteMany", { count: 1 }) },
+    // Chưa lưu tài khoản nhận tiền: removePayee không ghi gì thêm
+    collaboratorPayee: { deleteMany: track("collaboratorPayee.deleteMany", { count: 0 }) },
     savedJob: { deleteMany: track("savedJob.deleteMany", { count: 2 }) },
     placementMilestone: { count: vi.fn(async () => state.unpaidCommissions) },
     collaborator: { deleteMany: vi.fn(async () => ({ count: state.programRows })) },
@@ -141,6 +143,8 @@ describe("resetCandidateRoles", () => {
     const r = await resetCandidateRoles({ userId: "u1", method: "EMAIL" });
     expect(r).toMatchObject({ ok: true, data: { removed: ["CANDIDATE"] } });
     expect(h.db.userRole.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
+    // vai trò đã mở thêm mà chưa xác nhận cũng bỏ: người dùng chọn lại từ đầu
+    expect(h.db.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { grantedRoles: [] } });
     // việc đã lưu chỉ dùng ở khu ứng viên: gỡ vai trò thì xoá luôn
     expect(h.db.savedJob.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
     // khoá hàng người dùng và bỏ khu đang dùng trước khi đếm điều kiện

@@ -179,6 +179,8 @@ export async function adminPlacements(seesPii: boolean, now = new Date()) {
         collectedAt: m.collectedAt ? formatDate(m.collectedAt) : null,
         paidAt: m.paidAt ? formatDate(m.paidAt) : null,
         cancelled: m.cancelledAt !== null,
+        // Đang nằm trong một yêu cầu rút: chi ở tab Rút tiền, không chi lẻ ở đây
+        inWithdrawal: m.withdrawalId !== null && m.paidAt === null,
         state,
         waitingFor,
       };

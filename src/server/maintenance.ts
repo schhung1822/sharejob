@@ -129,6 +129,10 @@ export async function dailyMaintenance(): Promise<void> {
     // Chủ tin hệ thống không bao giờ đăng nhập: xoá nó là xoá mọi tin và hồ sơ sharejob.vn đang nhận thay
     ...notPlatformUser(),
     admin: null,
+    // Còn hoa hồng chưa nhận hoặc yêu cầu rút đang chờ thì hệ thống không tự xoá: xoá là mất nơi nhận các khoản đó
+    // (người dùng tự xoá thì vẫn được). Chính sách bảo mật mục 7 nêu ngoại lệ này.
+    withdrawals: { none: { status: "PENDING" as const } },
+    placements: { none: { milestones: { some: { paidAt: null, cancelledAt: null, payoutVnd: { gt: 0 } } } } },
     OR: [{ lastLoginAt: { lt: d } }, { lastLoginAt: null, createdAt: { lt: d } }],
   });
   const soon = await step("inactive-warn", 0, async () => {

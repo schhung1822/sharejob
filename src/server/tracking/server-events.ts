@@ -9,12 +9,15 @@ import {
   COOKIE_SESSION,
   COOKIE_VISITOR,
   TRACK_EVENTS,
+  isGatedEvent,
   parseConsent,
+  parseConsentScope,
   type TrackEventName,
 } from "./events";
 import { sendMetaEvent, type AdsEventInput } from "./meta-capi";
 import { sendTiktokEvent } from "./tiktok";
 import { hostOf, stripUrlForAds } from "./channel";
+import { canShareEvent } from "./gate";
 
 /**
  * Ghi sự kiện chuyển đổi phía server.
@@ -25,6 +28,8 @@ import { hostOf, stripUrlForAds } from "./channel";
  */
 
 export type RequestTrackingContext = HitContext & {
+  /** Phạm vi của lựa chọn cookie (`parseConsentScope`); thiếu thì coi là lựa chọn cũ */
+  consentScope?: number;
   url: string | null;
   referrer: string | null;
   fbp: string | null;
@@ -42,6 +47,7 @@ export async function readRequestContext(): Promise<RequestTrackingContext | nul
       userAgent: h.get("user-agent"),
       country: h.get("cf-ipcountry") || h.get("x-vercel-ip-country") || h.get("x-country-code") || null,
       consent: parseConsent(c.get(COOKIE_CONSENT)?.value),
+      consentScope: parseConsentScope(c.get(COOKIE_CONSENT)?.value),
       vidCookie: c.get(COOKIE_VISITOR)?.value ?? null,
       sidCookie: c.get(COOKIE_SESSION)?.value ?? null,
       siteHost: hostOf(process.env.APP_URL) ?? h.get("host"),
@@ -61,10 +67,21 @@ export async function forwardAdsEvent(
   ctx: RequestTrackingContext,
   name: TrackEventName,
   eventId: string,
-  opts: { userId?: string | null; value?: number | null; contentName?: string | null; config?: TrackingConfig } = {},
+  opts: {
+    userId?: string | null;
+    value?: number | null;
+    contentName?: string | null;
+    config?: TrackingConfig;
+    /** Đường dẫn chung của nơi xảy ra sự kiện, dùng thay URL của trang (để không lộ trang cụ thể) */
+    path?: string | null;
+  } = {},
 ) {
   const def = TRACK_EVENTS[name];
   if (!def.conversion || !ctx.consent.marketing) return;
+  // Sự kiện của trang việc làm chỉ ra ngoài khi văn bản đang công bố đã nêu chúng và lựa chọn cookie của người
+  // xem bao phủ chúng. Đặt ở đây vì cả trackServerEvent lẫn bộ thu công khai /api/t đều đi qua hàm này.
+  const gated = isGatedEvent(name);
+  if (!(await canShareEvent(name, ctx.consentScope ?? 1))) return;
   const { config, metaToken, tiktokToken } = await getServerSecrets();
   const wantsMeta = Boolean(
     config.metaEnabled && config.metaCapiEnabled && metaToken && config.metaPixelId && def.meta,
@@ -75,15 +92,17 @@ export async function forwardAdsEvent(
   if (!wantsMeta && !wantsTiktok) return;
 
   let identifiers: AdsEventInput["identifiers"] = null;
-  if (config.sendHashedIdentifiers && opts.userId) {
+  // Sự kiện có cổng không bao giờ kèm định danh: bên nhận không được biết AI đã nộp hồ sơ hay gửi tin
+  if (config.sendHashedIdentifiers && opts.userId && !gated) {
     const contact = await getContact(opts.userId).catch(() => null);
     identifiers = { email: contact?.email ?? null, phone: contact?.phone ?? null, externalId: opts.userId };
   }
   const base: Omit<AdsEventInput, "eventName"> = {
     eventId,
     eventTime: Math.floor(Date.now() / 1000),
-    url: stripUrlForAds(ctx.url),
-    referrer: stripUrlForAds(ctx.referrer),
+    // Sự kiện có cổng chỉ mang đường dẫn chung (vd /app/ung-tuyen), không mang đường dẫn của tin
+    url: gated ? genericUrl(ctx.url, opts.path) : stripUrlForAds(ctx.url),
+    referrer: gated ? null : stripUrlForAds(ctx.referrer),
     ip: ctx.ip,
     userAgent: ctx.userAgent,
     fbp: ctx.fbp,
@@ -132,6 +151,16 @@ export async function forwardAdsEvent(
   await Promise.allSettled(jobs);
 }
 
+/** Gốc của trang hiện tại + đường dẫn chung do mã chọn; không có đường dẫn chung thì chỉ còn gốc website. */
+function genericUrl(pageUrl: string | null, path: string | null | undefined): string | null {
+  try {
+    const origin = new URL(pageUrl ?? "").origin;
+    return `${origin}${path && /^\/[a-z0-9/-]*$/.test(path) ? path : "/"}`;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Ghi sự kiện chuyển đổi phía server. Trả về eventId để client bắn pixel cùng id (khử trùng lặp).
  * Dùng: `const eventId = await trackServerEvent("cv_created", { userId })`
@@ -171,6 +200,7 @@ export async function trackServerEvent(
         userId: opts.userId,
         value: opts.value,
         contentName: opts.contentName,
+        path: opts.path,
       });
     } else {
       await recordHit(
@@ -190,4 +220,22 @@ export async function trackServerEvent(
     console.error("[tracking] trackServerEvent lỗi:", e instanceof Error ? e.message : e);
   }
   return eventId;
+}
+
+/**
+ * Như `trackServerEvent`, nhưng chỉ trả mã sự kiện khi sự kiện được phép gửi cho bên thứ ba: trình duyệt
+ * nhận `null` thì không bắn pixel / GA4 (`firePixels`). Thống kê nội bộ vẫn được ghi trong cả hai trường hợp.
+ * Dùng cho sự kiện có cổng chính sách (`isGatedEvent`).
+ */
+export async function trackSharedEvent(
+  name: TrackEventName,
+  opts: Parameters<typeof trackServerEvent>[1] = {},
+): Promise<string | null> {
+  const eventId = await trackServerEvent(name, opts);
+  try {
+    const ctx = await readRequestContext();
+    return (await canShareEvent(name, ctx?.consentScope ?? 1)) ? eventId : null;
+  } catch {
+    return null;
+  }
 }

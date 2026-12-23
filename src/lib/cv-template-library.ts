@@ -100,6 +100,52 @@ export function countByCategory(
   return out;
 }
 
+/** Số mẫu trên một trang của thư viện (chủ dịch vụ chốt 23/12/2026). */
+export const PAGE_SIZE = 20;
+
+/** Tham số `?trang=` của trang: số nguyên từ 1, giá trị lạ thì về trang 1. */
+export function parsePageParam(v: string | string[] | undefined): number {
+  if (typeof v !== "string" || !/^[1-9]\d{0,3}$/.test(v)) return 1;
+  return Number(v);
+}
+
+export function pageCount(total: number, size = PAGE_SIZE): number {
+  return Math.max(1, Math.ceil(total / size));
+}
+
+/** Trang hợp lệ gần nhất: lọc xong còn ít mẫu hơn thì trang đang xem lùi về trang cuối. */
+export function clampPage(page: number, total: number, size = PAGE_SIZE): number {
+  if (!Number.isFinite(page)) return 1;
+  return Math.min(Math.max(1, Math.trunc(page)), pageCount(total, size));
+}
+
+/** Các mẫu của một trang (trang đánh số từ 1; số trang ngoài khoảng được đưa về khoảng hợp lệ). */
+export function pageSlice<T>(items: readonly T[], page: number, size = PAGE_SIZE): T[] {
+  const p = clampPage(page, items.length, size);
+  return items.slice((p - 1) * size, p * size);
+}
+
+/** Dãy nút số trang: trang đầu, trang cuối, trang đang xem và hai trang kề; chỗ nhảy cóc là "gap". */
+export function pageList(page: number, pages: number): Array<number | "gap"> {
+  const wanted = new Set([1, pages, page - 1, page, page + 1]);
+  const list = [...wanted].filter((p) => p >= 1 && p <= pages).sort((a, b) => a - b);
+  const out: Array<number | "gap"> = [];
+  list.forEach((p, i) => {
+    if (i && p - list[i - 1]! > 1) out.push("gap");
+    out.push(p);
+  });
+  return out;
+}
+
+/** Tham số URL của trang thư viện theo bộ lọc nhóm, cấp bậc và trang đang xem (trang 1 không ghi). */
+export function libraryQuery(category: TemplateCategory | null, level: TemplateLevel | null, page: number): string {
+  const q = new URLSearchParams();
+  if (category) q.set("nhom", category);
+  if (category === "level" && level) q.set("cap", level);
+  if (page > 1) q.set("trang", String(page));
+  return q.toString();
+}
+
 /** CV tiếng Anh cho mẫu quốc tế, còn lại tiếng Việt - chỉ để chọn ngôn ngữ của dữ liệu mẫu trong ảnh xem trước. */
 export function previewLang(category: TemplateCategory): "vi" | "en" {
   return category === "international" ? "en" : "vi";

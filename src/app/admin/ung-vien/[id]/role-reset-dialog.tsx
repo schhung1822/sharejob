@@ -93,7 +93,7 @@ export function RoleResetDialog({
             <Label
               key={m}
               htmlFor={`role-reset-${m}`}
-              className="flex min-h-10 cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 leading-snug font-normal"
+              className="flex min-h-10 cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 leading-snug font-normal has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5"
             >
               <RadioGroupItem id={`role-reset-${m}`} value={m} className="mt-0.5" />
               {ROLE_RESET_METHOD_LABELS[m]}

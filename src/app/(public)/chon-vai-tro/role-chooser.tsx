@@ -15,14 +15,27 @@ import { chooseRoleAction } from "@/server/account/role-actions";
 
 const ICONS = { CANDIDATE: UserIcon, EMPLOYER: Briefcase01Icon, COLLABORATOR: UserMultipleIcon } as const;
 
-/** Chọn vai trò lần đầu. Chọn xong chỉ đổi được qua quản trị viên nên có bước xác nhận. */
-export function RoleChooser({ suggested }: { suggested: AccountRole | null }) {
+/**
+ * Chọn vai trò lần đầu (cả ba vai trò), hoặc xác nhận vai trò sharejob.vn đã mở thêm (`adding`, chỉ các vai trò trong
+ * `roles`). Người dùng tự đăng ký một vai trò, thêm hoặc đổi phải nhờ hỗ trợ nên có bước xác nhận.
+ */
+export function RoleChooser({
+  suggested,
+  roles = ACCOUNT_ROLES,
+  adding = false,
+}: {
+  suggested: AccountRole | null;
+  /** Các vai trò được chọn ở lần này */
+  roles?: readonly AccountRole[];
+  /** Tài khoản đã có vai trò, đang thêm vai trò được mở */
+  adding?: boolean;
+}) {
   const router = useRouter();
   const [adult, setAdult] = React.useState(false);
   const [confirming, setConfirming] = React.useState<AccountRole | null>(null);
   const [adultError, setAdultError] = React.useState(false);
   // Đúng 1 nút chính: vai trò được gợi ý, nếu không có thì ứng viên
-  const primary = suggested ?? "CANDIDATE";
+  const primary = suggested && roles.includes(suggested) ? suggested : (roles[0] ?? "CANDIDATE");
 
   const ask = (role: AccountRole) => {
     // Nút không bị khoá để người dùng thấy lý do: thiếu ô xác nhận thì báo ngay tại ô đó
@@ -37,7 +50,7 @@ export function RoleChooser({ suggested }: { suggested: AccountRole | null }) {
   const choose = async (role: AccountRole): Promise<boolean> => {
     try {
       const r = await chooseRoleAction({ role, confirmAdult: role === "COLLABORATOR" ? adult : undefined });
-      if (toastResult(r, "Đã chọn vai trò.")) {
+      if (toastResult(r, adding ? "Đã thêm vai trò." : "Đã chọn vai trò.")) {
         router.push(r.data.redirectTo);
         router.refresh();
         return true;
@@ -50,8 +63,17 @@ export function RoleChooser({ suggested }: { suggested: AccountRole | null }) {
 
   return (
     <>
-      <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {ACCOUNT_ROLES.map((role) => {
+      <ul
+        className={cn(
+          "grid grid-cols-1 gap-4",
+          roles.length >= 3
+            ? "md:grid-cols-3"
+            : roles.length === 2
+              ? "mx-auto w-full max-w-3xl md:grid-cols-2"
+              : "mx-auto w-full max-w-md",
+        )}
+      >
+        {roles.map((role) => {
           const info = ROLE_INFO[role];
           const needsAdult = role === "COLLABORATOR";
           return (
@@ -119,7 +141,7 @@ export function RoleChooser({ suggested }: { suggested: AccountRole | null }) {
                 disabled={confirming !== null}
                 onClick={() => ask(role)}
               >
-                Chọn {info.label}
+                {adding ? `Thêm vai trò ${info.label.toLowerCase()}` : `Chọn ${info.label}`}
               </Button>
             </li>
           );
@@ -130,9 +152,13 @@ export function RoleChooser({ suggested }: { suggested: AccountRole | null }) {
         onOpenChange={(o) => {
           if (!o) setConfirming(null);
         }}
-        title={`Chọn vai trò ${confirming ? ROLE_INFO[confirming].label.toLowerCase() : ""}?`}
-        description="Tài khoản của bạn sẽ chỉ có vai trò này. Muốn đổi sau, bạn cần liên hệ quản trị viên."
-        confirmLabel="Xác nhận chọn"
+        title={`${adding ? "Thêm" : "Chọn"} vai trò ${confirming ? ROLE_INFO[confirming].label.toLowerCase() : ""}?`}
+        description={
+          adding
+            ? "Tài khoản của bạn sẽ có thêm vai trò này, vai trò đang có vẫn giữ nguyên. Bạn chuyển khu trong menu tài khoản."
+            : "Tài khoản của bạn sẽ có vai trò này. Muốn mở thêm hoặc đổi vai trò sau này, bạn cần liên hệ sharejob.vn để được hỗ trợ."
+        }
+        confirmLabel={adding ? "Xác nhận thêm" : "Xác nhận chọn"}
         destructive={false}
         onConfirm={() => (confirming ? choose(confirming) : false)}
       />
