@@ -3,6 +3,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { DEFAULT_POST_TEMPLATES } from "@/lib/referral-post";
 import { DEFAULT_BANKS, parseBanks } from "@/lib/payout";
+import { DEFAULT_REVIEW_REASONS } from "@/lib/headhunt";
 import { db } from "@/lib/db";
 import { hasDatabase } from "@/lib/runtime";
 import { DEFAULT_REJECT_REASONS, SCREENING_MAX_LIMIT, findPersonalTopic, parseRejectReasons } from "@/lib/hiring";
@@ -303,6 +304,42 @@ export const settingSchemas = {
     /** Khấu trừ thuế thu nhập cá nhân khi một lần chi từ ngưỡng này */
     taxRatePct: z.number().min(0).max(100).default(10),
     taxThresholdMillion: z.number().min(0).max(1000).default(5),
+  }),
+  /**
+   * Kênh Tuyển hộ của cộng tác viên (nhận việc, lời mời riêng, duyệt hồ sơ) - Admin › Cài đặt › Phân phối tuyển hộ. Còn cần
+   * chương trình cộng tác viên đang mở và văn bản đủ mới.
+   */
+  headhunt: z.object({
+    enabled: z.boolean().default(false),
+    /** Số giờ việc nhóm Chuyên viên và quản lý mở muộn hơn cho từng hạng */
+    delayBronzeHours: z.number().int().min(0).max(240).default(36),
+    delaySilverHours: z.number().int().min(0).max(240).default(18),
+    delayGoldHours: z.number().int().min(0).max(240).default(6),
+    delayPlatinumHours: z.number().int().min(0).max(240).default(0),
+    delayDiamondHours: z.number().int().min(0).max(240).default(0),
+    /** Số lời mời + hồ sơ đang chờ tối đa của một người cho một việc */
+    capBronze: z.number().int().min(1).max(200).default(3),
+    capSilver: z.number().int().min(1).max(200).default(5),
+    capGold: z.number().int().min(1).max(200).default(10),
+    capPlatinum: z.number().int().min(1).max(200).default(15),
+    capDiamond: z.number().int().min(1).max(200).default(25),
+    /** Hạng nào phải qua bước duyệt của sharejob.vn trước khi nhà tuyển dụng thấy hồ sơ */
+    reviewBronze: z.boolean().default(true),
+    reviewSilver: z.boolean().default(true),
+    reviewGold: z.boolean().default(false),
+    reviewPlatinum: z.boolean().default(false),
+    reviewDiamond: z.boolean().default(false),
+    /** Lời mời riêng có hiệu lực bao nhiêu giờ */
+    inviteHours: z.number().int().min(1).max(336).default(48),
+    /** Mục tiêu thời gian duyệt; quá thì tô nổi trong Admin */
+    reviewSlaHours: z.number().int().min(1).max(168).default(24),
+    /** Lý do không chuyển hồ sơ, mỗi dòng một lý do; ứng viên và cộng tác viên đọc được */
+    reviewRejectReasons: z.string().max(3000).default(DEFAULT_REVIEW_REASONS.join("\n")),
+    /** Email báo cộng tác viên khi hồ sơ tuyển hộ sang bước mới */
+    notifyProgress: z.boolean().default(true),
+    /** Việc chưa có hồ sơ đạt sau từng này ngày thì cảnh báo / gợi ý mời đích danh */
+    slowWarnDays: z.number().int().min(1).max(60).default(5),
+    slowInviteDays: z.number().int().min(1).max(90).default(10),
   }),
   /** Ví và rút tiền của cộng tác viên - Admin › Cài đặt › Ví và rút tiền. Tiền chuyển ở ngân hàng, website chỉ ghi nhận. */
   payout: z.object({

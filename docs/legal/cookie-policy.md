@@ -1,7 +1,7 @@
 ---
 type: cookie
-version: 1.3.0
-summary: Bản 1.3.0 nêu rõ Google Analytics 4 có thể được gắn trực tiếp (không chỉ qua Google Tag Manager) và liệt kê đủ các sự kiện gửi cho Google, Meta, TikTok khi bạn đồng ý cookie tương ứng, thêm hai sự kiện mới là nộp hồ sơ ứng tuyển và gửi tin tuyển dụng (chỉ tên sự kiện, mã sự kiện và địa chỉ trang, không gửi hồ sơ, CV hay nội dung tin). Còn lại như bản 1.2.0: Bản 1.2.0 nêu thêm mục lưu trên trình duyệt cho biết bạn đã xem thông báo hệ thống nào. Còn lại như bản 1.1.0: Bản 1.1.0 thêm cookie aicv_ref nhớ link giới thiệu của cộng tác viên khi bạn mở link đó.
+version: 1.4.0
+summary: Bản 1.4.0 thêm cookie aicv_invite, chỉ đặt khi bạn bấm Ứng tuyển trên một lời mời riêng của cộng tác viên. Còn lại như bản 1.3.0: Bản 1.3.0 nêu rõ Google Analytics 4 có thể được gắn trực tiếp (không chỉ qua Google Tag Manager) và liệt kê đủ các sự kiện gửi cho Google, Meta, TikTok khi bạn đồng ý cookie tương ứng, thêm hai sự kiện mới là nộp hồ sơ ứng tuyển và gửi tin tuyển dụng (chỉ tên sự kiện, mã sự kiện và địa chỉ trang, không gửi hồ sơ, CV hay nội dung tin). Còn lại như bản 1.2.0: Bản 1.2.0 nêu thêm mục lưu trên trình duyệt cho biết bạn đã xem thông báo hệ thống nào. Còn lại như bản 1.1.0: Bản 1.1.0 thêm cookie aicv_ref nhớ link giới thiệu của cộng tác viên khi bạn mở link đó.
 material: false
 ---
 
@@ -20,6 +20,7 @@ Cookie là tệp nhỏ lưu trên trình duyệt của bạn. Chúng tôi chia c
 | aicv_next | Nhớ trang bạn đang muốn mở (ví dụ tạo CV theo một tin tuyển dụng) để đưa bạn tới đó sau khi đăng nhập | Tối đa 15 phút |
 | aicv_src | Ghi nhận nguồn bạn đến website (tham số UTM, trang giới thiệu, trang đầu tiên) để biết kênh đăng ký. Không chứa thông tin định danh | Đến khi đóng trình duyệt; 30 ngày nếu bạn đồng ý Phân tích |
 | aicv_ref | Chỉ đặt khi bạn mở link giới thiệu của cộng tác viên: nhớ mã link theo từng tin để hỏi bạn có muốn ghi nhận người giới thiệu khi nộp hồ sơ. Không chứa thông tin của bạn | {{collaborator.attributionDays}} ngày |
+| aicv_invite | Chỉ đặt khi bạn bấm Ứng tuyển trên một lời mời riêng của cộng tác viên: nhớ mã lời mời theo từng tin để trang nộp hồ sơ hiện đúng nhận xét và câu đồng ý. Không chứa thông tin của bạn | Tối đa 14 ngày |
 | Lưu trữ trình duyệt (localStorage) | Sáng/tối, thu gọn thanh bên, giảm trong suốt, lựa chọn cookie, mã các thông báo hệ thống đã xem. Không gửi về máy chủ | Đến khi bạn xoá |
 
 ## 2. Phân tích (chỉ khi bạn đồng ý)

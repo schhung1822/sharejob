@@ -112,7 +112,7 @@ export function McpPanel({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">Ứng viên chưa tạo khoá MCP.</p>
+          <p className="text-sm text-muted-foreground">Tài khoản này chưa tạo khoá MCP.</p>
         )}
       </section>
     </Panel>

@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { decrypt, emailHash, encrypt } from "@/lib/crypto";
 import { ActionError, runAction } from "@/lib/action";
 import { assertAdmin, assertReauth } from "@/server/auth/session";
+import { ADMIN_ROLES, ROLE_LABELS } from "@/server/auth/rbac";
 import { audit } from "@/server/audit";
 import { revokeSessions } from "@/server/auth/revoke";
 import { getSetting } from "@/server/settings";
@@ -17,15 +18,17 @@ import { failPasswordAttempt, reservePasswordAttempt, setAdminPassword, verifyPa
 import { checkTotp, TOTP_MESSAGES } from "@/server/auth/totp";
 import { passwordProblem } from "@/server/auth/password-rules";
 
-const ROLES = ["OWNER", "ADMIN", "SUPPORT", "VIEWER"] as const;
-
 class LastOwnerError extends Error {}
 
 /**
  * Đổi vai trò / gỡ quyền mà vẫn giữ ít nhất 1 Chủ sở hữu - kiểm tra và ghi trong cùng giao dịch SERIALIZABLE,
  * để hai chủ sở hữu gỡ nhau cùng lúc không làm hệ thống mất hết chủ sở hữu.
  */
-async function changeMemberKeepingOwner(userId: string, newRole: (typeof ROLES)[number] | null, lastOwnerMsg: string) {
+async function changeMemberKeepingOwner(
+  userId: string,
+  newRole: (typeof ADMIN_ROLES)[number] | null,
+  lastOwnerMsg: string,
+) {
   try {
     await db.$transaction(
       async (tx) => {
@@ -50,14 +53,14 @@ export async function inviteAdmin(input: { email: string; role: string; code: st
     const admin = await assertAdmin("admins.manage");
     await assertReauth(admin.id, input.code);
     const d = z
-      .object({ email: z.string().trim().toLowerCase().email("Email chưa đúng định dạng"), role: z.enum(ROLES) })
+      .object({ email: z.string().trim().toLowerCase().email("Email chưa đúng định dạng"), role: z.enum(ADMIN_ROLES) })
       .parse(input);
     const user = await db.user.findUnique({ where: { emailHash: emailHash(d.email) }, include: { admin: true } });
     if (user && user.status !== "DELETED") {
       if (user.admin) throw new ActionError("Người này đã là quản trị viên.");
       await db.adminMember.create({ data: { userId: user.id, role: d.role, invitedBy: admin.id } });
       await sendTransactional(user.id, "admin_invite", {
-        role: d.role,
+        role: ROLE_LABELS[d.role],
         link: `${(await getSetting("site")).url}/admin`,
       });
       await audit({
@@ -96,7 +99,7 @@ export async function changeAdminRole(input: { userId: string; role: string; cod
   return runAction(async () => {
     const admin = await assertAdmin("admins.manage");
     await assertReauth(admin.id, input.code);
-    const d = z.object({ userId: z.string().min(1), role: z.enum(ROLES) }).parse(input);
+    const d = z.object({ userId: z.string().min(1), role: z.enum(ADMIN_ROLES) }).parse(input);
     const member = await db.adminMember.findUnique({ where: { userId: d.userId } });
     if (!member) throw new ActionError("Không tìm thấy quản trị viên.");
     await changeMemberKeepingOwner(d.userId, d.role, "Hệ thống cần ít nhất một chủ sở hữu.");

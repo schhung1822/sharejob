@@ -74,6 +74,7 @@ export async function employerStats(
       where: {
         postingId: { in: postings.map((p) => p.id) },
         createdAt: { gte: since },
+        heldAt: null,
         applicant: { status: "ACTIVE" },
       },
       select: { postingId: true, createdAt: true },

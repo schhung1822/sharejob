@@ -49,7 +49,7 @@ async function assertCanSuspend() {
 async function afterKeyChange(keyId: string, userId: string) {
   await invalidateKeyCache({ keyId });
   revalidatePath("/admin/mcp", "layout");
-  revalidatePath(`/admin/ung-vien/${userId}`);
+  revalidatePath(`/admin/nguoi-dung/${userId}`);
   revalidatePath("/app/ket-noi-ai");
 }
 
@@ -189,7 +189,7 @@ export async function resetUserVerification(input: { userId: string; channel: "E
         meta: { channel: data.channel },
       });
       await invalidateKeyCache({ userId: user.id });
-      revalidatePath(`/admin/ung-vien/${user.id}`);
+      revalidatePath(`/admin/nguoi-dung/${user.id}`);
       revalidatePath("/admin/mcp", "layout");
       revalidatePath("/app/ket-noi-ai");
     },

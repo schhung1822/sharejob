@@ -36,7 +36,10 @@ describe("dữ liệu giới thiệu không đi ra ngoài phạm vi", () => {
   ]) {
     it(`${area} không đọc dữ liệu cộng tác viên`, () => {
       expect(
-        hitsIn(area, /db\.(collaborator|referral|referralLink|referralJob|placement)\b|@\/server\/collaborator/),
+        hitsIn(
+          area,
+          /db\.(collaborator|referral|referralLink|referralJob|referralEvent|headhuntClaim|candidateInvite|placement)\b|pitchEnc|@\/server\/collaborator/,
+        ),
       ).toEqual([]);
     });
   }
@@ -46,5 +49,19 @@ describe("dữ liệu giới thiệu không đi ra ngoài phạm vi", () => {
     const data = fs.readFileSync(path.join(ROOT, "server/collaborator/data.ts"), "utf8");
     expect(pattern.test(data)).toBe(false);
     expect(hitsIn("app/app/cong-tac-vien", pattern)).toEqual([]);
+  });
+
+  it("kênh Tuyển hộ: khu cộng tác viên chỉ đọc đúng những gì câu đồng ý nêu", () => {
+    const data = fs.readFileSync(path.join(ROOT, "server/collaborator/headhunt-data.ts"), "utf8");
+    expect(data).not.toMatch(
+      /messageEnc|cvTitle|screeningEnc|jobApplicationFile|dataEnc|emailEnc|phoneEnc|interviewPlaceEnc|statusNoteEnc|offerEnc/,
+    );
+  });
+
+  it("người duyệt của sharejob.vn không có CV, tên CV hay lời nhắn trong hàng chờ", () => {
+    for (const file of ["headhunt-admin-data.ts", "headhunt-admin.ts"])
+      expect(fs.readFileSync(path.join(ROOT, "server/collaborator", file), "utf8"), file).not.toMatch(
+        /messageEnc|cvTitle|jobApplicationFile|dataEnc|emailEnc|phoneEnc/,
+      );
   });
 });

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   resolveReferrer: vi.fn(),
 }));
 
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
   redirect: mocks.redirect,

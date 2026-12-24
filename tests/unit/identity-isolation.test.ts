@@ -78,7 +78,7 @@ describe("số CCCD không đi ra ngoài phạm vi đã cam kết", () => {
     expect(queue).not.toMatch(/idNumberEnc|idHash/);
     const page = fs.readFileSync(path.join(ROOT, "app/admin/doanh-nghiep/page.tsx"), "utf8");
     expect(page).not.toMatch(/decrypt(Optional)?\([^)]*idNumberEnc/);
-    const panel = fs.readFileSync(path.join(ROOT, "app/admin/ung-vien/[id]/identity-panel.tsx"), "utf8");
+    const panel = fs.readFileSync(path.join(ROOT, "app/admin/nguoi-dung/[id]/identity-panel.tsx"), "utf8");
     expect(panel).not.toMatch(/idNumberEnc|fullNameEnc|idHash/);
   });
 

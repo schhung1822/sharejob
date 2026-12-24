@@ -6,7 +6,7 @@ import { APPLICATION_STATUS_LABELS, APPLICATION_STATUS_TONES } from "@/lib/job-a
 import { listReferred } from "@/server/collaborator/data";
 import { requireCollaborator } from "../_components/parts";
 
-export const metadata = { title: "Người đã giới thiệu" };
+export const metadata = { title: "Ứng viên từ link" };
 export const dynamic = "force-dynamic";
 
 export default async function ReferredPage() {
@@ -15,11 +15,11 @@ export default async function ReferredPage() {
   return (
     <>
       <PageHeader
-        title="Người đã giới thiệu"
-        description="Chỉ hiện người đã đồng ý cho bạn theo dõi. Bạn không xem được CV, số điện thoại hay email của họ ở đây."
+        title="Ứng viên từ link"
+        description="Người nộp hồ sơ qua link bạn chia sẻ. Chỉ hiện người đã đồng ý cho bạn theo dõi. Bạn không xem được CV, số điện thoại hay email của họ ở đây."
         action={
           <PrimaryLink href="/app/cong-tac-vien/viec-lam" icon={Briefcase01Icon}>
-            Giới thiệu thêm
+            Chia sẻ thêm việc
           </PrimaryLink>
         }
       />

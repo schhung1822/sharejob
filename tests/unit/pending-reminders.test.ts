@@ -64,7 +64,10 @@ describe("sendPendingReminders", () => {
     await sendPendingReminders(NOW);
     const where = m.findMany.mock.calls[0]![0].where;
     expect(where.status).toEqual({ in: ["SUBMITTED", "VIEWED"] });
-    expect(where.createdAt).toEqual({ lte: ago(48), gt: ago(24 * 14) });
+    // Hồ sơ qua bước duyệt: đồng hồ chạy từ lúc nhà tuyển dụng nhận được, hồ sơ đang giữ thì không nhắc
+    const window = { lte: ago(48), gt: ago(24 * 14) };
+    expect(where.heldAt).toBeNull();
+    expect(where.OR).toEqual([{ deliveredAt: null, createdAt: window }, { deliveredAt: window }]);
     expect(where.pendingReminderAt).toBeNull();
     expect(where.applicant.status).toBe("ACTIVE");
     expect(where.posting.employer.verifiedAt).toEqual({ not: null });
@@ -95,7 +98,7 @@ describe("loadResponseBadge", () => {
   it("đủ điều kiện: tính trên mọi tin của nhà tuyển dụng, chỉ đọc hai mốc thời gian", async () => {
     expect(await loadResponseBadge("tin-a", NOW)).toMatchObject({ total: 2, responded: 2, rate: 1 });
     const arg = m.findMany.mock.calls[0]![0];
-    expect(arg.select).toEqual({ createdAt: true, firstResponseAt: true });
+    expect(arg.select).toEqual({ createdAt: true, deliveredAt: true, firstResponseAt: true });
     expect(arg.where.posting).toEqual({ employerId: "e1" });
     expect(arg.where.status).toEqual({ not: "WITHDRAWN" });
   });

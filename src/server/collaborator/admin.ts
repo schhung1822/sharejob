@@ -17,6 +17,7 @@ import {
 import { buildFeeSchedule } from "@/lib/fee-schedule";
 import { readSchedule } from "@/lib/recruiting";
 import { startOfVnDay } from "@/lib/format";
+import { subjectRef } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { audit } from "@/server/audit";
 import { assertAdmin, assertReauth } from "@/server/auth/session";
@@ -128,12 +129,14 @@ export async function confirmPlacementAction(input: unknown) {
       where: { id: value.referralId },
       select: {
         collaboratorId: true,
+        kind: true,
         revokedAt: true,
         consentAt: true,
         placement: { select: { id: true } },
         application: {
           select: {
             status: true,
+            applicantId: true,
             postingTitle: true,
             companyName: true,
             posting: { select: { referralJob: { select: { plan: true, schedule: true, feeVnd: true } } } },
@@ -170,6 +173,8 @@ export async function confirmPlacementAction(input: unknown) {
     const placement = await db.placement.create({
       data: {
         referralId: value.referralId,
+        kind: referral.kind,
+        candidateRef: subjectRef(referral.application.applicantId),
         collaboratorId: referral.collaboratorId,
         postingTitle: referral.application.postingTitle,
         companyName: referral.application.companyName,

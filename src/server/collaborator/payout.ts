@@ -27,6 +27,7 @@ import { hashContent, needsReconsent, recordConsent } from "@/server/legal";
 import { hitRateLimit } from "@/server/rate-limit";
 import { getSetting } from "@/server/settings";
 import { notifyCollaborator, notifyStaffOfWithdrawal } from "./notify";
+import { releaseOrphanedApplications } from "./release";
 import { cancelPendingWithdrawals, countOwedMilestones, lockUser, readOwnPayee, removePayee } from "./payout-core";
 import { PAYOUT_CLOSED_MESSAGES, loadPayoutGate } from "./payout-gate";
 
@@ -255,6 +256,8 @@ export async function leaveProgramAction(input: { confirm: boolean }) {
           })),
         });
     });
+    // Hồ sơ tuyển hộ đang chờ duyệt của người này không còn người giới thiệu: chuyển cho nhà tuyển dụng
+    await releaseOrphanedApplications();
     await audit({ actorId: viewer.id, action: "collaborator.leave", targetType: "user", targetId: viewer.id });
     refresh();
     revalidatePath(WALLET);

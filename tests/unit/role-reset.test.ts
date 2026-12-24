@@ -71,6 +71,7 @@ vi.mock("@/server/audit", () => ({ audit: h.audit }));
 vi.mock("@/server/mcp/keys", () => ({ invalidateKeyCache: vi.fn(async () => undefined) }));
 vi.mock("@/server/queue", () => ({ enqueue: vi.fn(), redisConnection: () => null }));
 vi.mock("@/server/privacy/erase", () => ({ EraseBlocked: class extends Error {}, scheduleErase: vi.fn() }));
+vi.mock("@/server/collaborator/release", () => ({ releaseOrphanedApplications: vi.fn(async () => 0) }));
 vi.mock("@/server/candidates/filter", () => ({
   buildCandidateWhere: vi.fn(),
   candidateFilterSchema: { parse: vi.fn() },

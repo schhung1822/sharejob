@@ -11,7 +11,7 @@ import { FEEDBACK_STATUSES, TAG_COLORS } from "./constants";
 
 const optionalId = z.string().min(1).max(40).optional();
 
-/* ---------- Thẻ ứng viên ---------- */
+/* ---------- Thẻ người dùng ---------- */
 
 const tagSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên thẻ").max(40),

@@ -187,18 +187,26 @@ export function Panel({
   );
 }
 
-export function PageSkeleton({ rows = 6 }: { rows?: number }) {
+export function PageSkeleton({
+  rows = 6,
+  stats = true,
+}: {
+  rows?: number;
+  /** Trang có hàng thẻ số liệu */ stats?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-6" aria-busy="true" aria-label="Đang tải">
       <div className="flex flex-col gap-2 px-1">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-4 w-96 max-w-full" />
       </div>
-      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-24 rounded-3xl" />
-        ))}
-      </div>
+      {stats ? (
+        <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-24 rounded-3xl" />
+          ))}
+        </div>
+      ) : null}
       <div className="flex flex-col gap-3 rounded-2xl border bg-card p-6">
         {Array.from({ length: rows }).map((_, i) => (
           <Skeleton key={i} className="h-10 w-full" />

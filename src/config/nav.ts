@@ -64,7 +64,7 @@ export type NavItem = {
   exact?: boolean;
   badgeKey?: string;
   /** Chỉ hiện khi tính năng này đang bật (AppShell `features`) */
-  feature?: "mcp" | "cvReview" | "applications" | "identity" | "referrals";
+  feature?: "mcp" | "cvReview" | "applications" | "identity" | "referrals" | "headhunt";
 };
 
 export type NavGroup = { label?: string; items: NavItem[] };
@@ -138,14 +138,39 @@ export const COLLABORATOR_NAV: NavGroup[] = [
     label: "Cộng tác viên",
     items: [
       { title: "Tổng quan", href: "/app/cong-tac-vien", icon: Home01Icon, exact: true, helpKey: "collaborator.home" },
-      { title: "Việc đang tuyển", href: "/app/cong-tac-vien/viec-lam", icon: Briefcase01Icon },
-      { title: "Link của tôi", href: "/app/cong-tac-vien/link", icon: Link01Icon, feature: "referrals" },
+    ],
+  },
+  // Hai cách làm tách riêng (mời đúng người · chia sẻ link), dùng chung hạng, hoa hồng và ví
+  {
+    label: "Tuyển hộ",
+    items: [
       {
-        title: "Người đã giới thiệu",
-        href: "/app/cong-tac-vien/gioi-thieu",
-        icon: UserMultipleIcon,
-        feature: "referrals",
+        title: "Việc tuyển hộ",
+        href: "/app/cong-tac-vien/tuyen-ho",
+        icon: Target02Icon,
+        feature: "headhunt",
+        helpKey: "collaborator.headhunt",
       },
+      {
+        title: "Ứng viên của tôi",
+        href: "/app/cong-tac-vien/ung-vien",
+        icon: UserMultipleIcon,
+        feature: "headhunt",
+        helpKey: "collaborator.headhunt",
+      },
+    ],
+  },
+  {
+    label: "Chia sẻ link",
+    items: [
+      { title: "Việc để chia sẻ", href: "/app/cong-tac-vien/viec-lam", icon: Briefcase01Icon },
+      { title: "Link và hiệu quả", href: "/app/cong-tac-vien/link", icon: Link01Icon, feature: "referrals" },
+      { title: "Ứng viên từ link", href: "/app/cong-tac-vien/gioi-thieu", icon: SentIcon, feature: "referrals" },
+    ],
+  },
+  {
+    label: "Thu nhập",
+    items: [
       { title: "Hoa hồng", href: "/app/cong-tac-vien/hoa-hong", icon: Money03Icon, feature: "referrals" },
       {
         title: "Ví hoa hồng",
@@ -171,7 +196,7 @@ export const ROLE_NAV: Record<AccountRole, NavGroup[]> = {
 /** Menu khi tài khoản chưa chọn vai trò nào: chỉ còn các trang chung */
 export const NO_ROLE_NAV: NavGroup[] = [accountGroup(false)];
 
-/** Tối đa 4 tab đáy trên điện thoại + "Menu" */
+/** Tab đáy trên điện thoại: 4 mục đầu tiên đang mở cho người dùng + "Menu" */
 export const ROLE_TABS: Record<AccountRole, { title: string; href: string; icon: IconSvgElement; exact?: boolean }[]> =
   {
     CANDIDATE: [
@@ -188,7 +213,12 @@ export const ROLE_TABS: Record<AccountRole, { title: string; href: string; icon:
     ],
     COLLABORATOR: [
       { title: "Tổng quan", href: "/app/cong-tac-vien", icon: Home01Icon, exact: true },
-      { title: "Việc làm", href: "/app/cong-tac-vien/viec-lam", icon: Briefcase01Icon },
+      { title: "Tuyển hộ", href: "/app/cong-tac-vien/tuyen-ho", icon: Target02Icon },
+      { title: "Ứng viên", href: "/app/cong-tac-vien/ung-vien", icon: UserMultipleIcon },
+      { title: "Chia sẻ", href: "/app/cong-tac-vien/viec-lam", icon: Link01Icon },
+      // Thế chỗ hai tab Tuyển hộ khi kênh đó (hoặc cả chương trình) chưa mở
+      { title: "Ví", href: "/app/cong-tac-vien/vi", icon: Wallet01Icon },
+      { title: "Hoa hồng", href: "/app/cong-tac-vien/hoa-hong", icon: Money03Icon },
       { title: "Thông báo", href: "/app/thong-bao", icon: Notification01Icon },
       { title: "Tài khoản", href: "/app/tai-khoan", icon: UserCircleIcon },
     ],
@@ -218,7 +248,7 @@ export const ADMIN_NAV: NavGroup[] = [
         helpKey: "admin.analytics",
       },
       {
-        title: "Nguồn ứng viên",
+        title: "Nguồn đăng ký",
         href: "/admin/phan-tich/nguon",
         icon: Globe02Icon,
         permission: "dashboard.view",
@@ -227,11 +257,11 @@ export const ADMIN_NAV: NavGroup[] = [
     ],
   },
   {
-    label: "Ứng viên",
+    label: "Người dùng",
     items: [
       {
-        title: "Ứng viên",
-        href: "/admin/ung-vien",
+        title: "Người dùng",
+        href: "/admin/nguoi-dung",
         icon: UserMultipleIcon,
         permission: "candidates.view",
         helpKey: "admin.candidates",
@@ -278,7 +308,13 @@ export const ADMIN_NAV: NavGroup[] = [
         permission: "jobs.view",
         badgeKey: "pendingEmployers",
       },
-      { title: "Cộng tác viên", href: "/admin/cong-tac-vien", icon: UserMultipleIcon, permission: "referrals.view" },
+      {
+        title: "Cộng tác viên",
+        href: "/admin/cong-tac-vien",
+        icon: UserMultipleIcon,
+        permission: "referrals.view",
+        badgeKey: "pendingReviews",
+      },
       { title: "Đơn đặt tuyển dụng", href: "/admin/dat-don", icon: InboxIcon, permission: "jobs.view" },
     ],
   },
@@ -354,7 +390,7 @@ export const ADMIN_NAV: NavGroup[] = [
         helpKey: "admin.catalog",
       },
       {
-        title: "Thẻ ứng viên",
+        title: "Thẻ người dùng",
         href: "/admin/the",
         icon: Tag01Icon,
         permission: "candidates.edit",
@@ -475,9 +511,13 @@ export const ADMIN_NAV: NavGroup[] = [
 
 export const ADMIN_TABS = [
   { title: "Tổng quan", href: "/admin", icon: DashboardSquare01Icon, exact: true },
-  { title: "Ứng viên", href: "/admin/ung-vien", icon: UserMultipleIcon },
+  { title: "Người dùng", href: "/admin/nguoi-dung", icon: UserMultipleIcon },
   { title: "Chiến dịch", href: "/admin/chien-dich", icon: SentIcon },
   { title: "AI", href: "/admin/ai", icon: AiBrain01Icon },
+  // Cho vai trò không có đủ các mục trên: thanh lấy 4 mục đầu mà vai trò được xem
+  { title: "Tin tuyển", href: "/admin/tin-tuyen-dung", icon: Briefcase01Icon },
+  { title: "Cộng tác viên", href: "/admin/cong-tac-vien", icon: UserMultipleIcon },
+  { title: "Cẩm nang", href: "/admin/cam-nang", icon: BookEditIcon },
 ];
 
 export const MENU_ICON = Menu01Icon;

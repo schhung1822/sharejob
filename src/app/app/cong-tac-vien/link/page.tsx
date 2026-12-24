@@ -7,7 +7,7 @@ import { loadCollaboratorGate } from "@/server/collaborator/gate";
 import { LinkActions } from "../_components/client";
 import { requireCollaborator } from "../_components/parts";
 
-export const metadata = { title: "Link của tôi" };
+export const metadata = { title: "Link và hiệu quả" };
 export const dynamic = "force-dynamic";
 
 export default async function CollaboratorLinksPage() {
@@ -17,7 +17,7 @@ export default async function CollaboratorLinksPage() {
   return (
     <>
       <PageHeader
-        title="Link của tôi"
+        title="Link và hiệu quả"
         description="Kênh nào ra người đi làm: lượt bấm, hồ sơ, được chọn, phỏng vấn, đi làm."
         action={
           <PrimaryLink href="/app/cong-tac-vien/viec-lam" icon={Briefcase01Icon}>
@@ -58,7 +58,7 @@ export default async function CollaboratorLinksPage() {
                   [
                     ["Lượt bấm", l.clicks],
                     ["Hồ sơ", l.applied],
-                    ["Được chọn", l.shortlisted],
+                    ["Hồ sơ đạt", l.shortlisted],
                     ["Phỏng vấn", l.interviewed],
                     ["Đi làm", l.hired],
                   ] as const

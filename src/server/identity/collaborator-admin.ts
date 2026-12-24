@@ -21,7 +21,7 @@ const withCode = z.object({
 });
 
 function refresh(userId: string) {
-  revalidatePath(`/admin/ung-vien/${userId}`);
+  revalidatePath(`/admin/nguoi-dung/${userId}`);
   revalidatePath("/app/cong-tac-vien/danh-tinh");
 }
 

@@ -172,6 +172,13 @@ export const rateFor = (tier: Tier, r: CommissionRates): number =>
 // Tiền
 // ---------------------------------------------------------------------------
 
+/** Tình trạng tham gia chương trình, dùng ở các màn quản trị. */
+export const PROGRAM_STATUS = {
+  PENDING: { label: "Chờ duyệt", tone: "warning" },
+  ACTIVE: { label: "Đang hoạt động", tone: "success" },
+  SUSPENDED: { label: "Tạm khoá", tone: "danger" },
+} as const;
+
 export const PLAN_IDS = ["pro", "early", "worker", "technician"] as const satisfies readonly PlanId[];
 
 export const commissionVnd = (feeVnd: number, ratePct: number) => Math.round((feeVnd * ratePct) / 100);
@@ -356,6 +363,9 @@ export const openReferralJobSchema = z.object({
     .max(1000, "Mức phí tối đa 1.000 triệu."),
   agreedBy: z.enum(["EMAIL", "PHONE", "CONTRACT"], "Chọn cách doanh nghiệp đã đồng ý."),
 });
+
+/** Hai cách giới thiệu của cộng tác viên (`Referral.kind`). */
+export const REFERRAL_KIND_LABELS = { HEADHUNT: "Tuyển hộ", AFFILIATE: "Chia sẻ link" } as const;
 
 export const AGREED_BY_LABELS = { EMAIL: "Email", PHONE: "Gọi điện", CONTRACT: "Hợp đồng" } as const;
 

@@ -59,7 +59,17 @@ type FieldRow = {
   skills: number;
 };
 
-export function FieldsTab({ fields }: { fields: FieldRow[] }) {
+/** Số người đã chọn mục này; bấm được khi vai trò được xem trang Người dùng. */
+function UserCount({ href, canUsers, children }: { href: string; canUsers: boolean; children: React.ReactNode }) {
+  if (!canUsers) return <span className="text-muted-foreground">{children}</span>;
+  return (
+    <Link prefetch={false} href={href} className="text-muted-foreground hover:text-primary">
+      {children}
+    </Link>
+  );
+}
+
+export function FieldsTab({ fields, canUsers }: { fields: FieldRow[]; canUsers: boolean }) {
   const { pending, run } = useAction();
   const [edit, setEdit] = React.useState<{
     id?: string;
@@ -125,13 +135,11 @@ export function FieldsTab({ fields }: { fields: FieldRow[] }) {
                   </span>
                 ) : null}
               </div>
-              <Link
-                prefetch={false}
-                href={`/admin/ung-vien?field=${f.id}`}
-                className="text-sm text-muted-foreground hover:text-primary"
-              >
-                {formatNumber(f.candidates)} ứng viên
-              </Link>
+              <span className="text-sm">
+                <UserCount href={`/admin/nguoi-dung?field=${f.id}`} canUsers={canUsers}>
+                  {formatNumber(f.candidates)} ứng viên
+                </UserCount>
+              </span>
               <span className="flex gap-1">
                 <Button
                   variant="ghost"
@@ -265,12 +273,14 @@ export function FieldsTab({ fields }: { fields: FieldRow[] }) {
 type SchoolRow = { id: string; name: string; shortName: string | null; city: string | null; candidates: number };
 
 export function SchoolsTab({
+  canUsers,
   schools,
   total,
   page,
   pageSize,
   params,
 }: {
+  canUsers: boolean;
   schools: SchoolRow[];
   total: number;
   page: number;
@@ -335,9 +345,9 @@ export function SchoolsTab({
                   <td className="px-3 py-2.5 font-mono text-xs">{s.shortName ?? "-"}</td>
                   <td className="px-3 py-2.5">{s.city ?? "-"}</td>
                   <td className="px-3 py-2.5 text-right font-mono tabular">
-                    <Link prefetch={false} href={`/admin/ung-vien?school=${s.id}`} className="hover:text-primary">
+                    <UserCount href={`/admin/nguoi-dung?school=${s.id}`} canUsers={canUsers}>
                       {formatNumber(s.candidates)}
-                    </Link>
+                    </UserCount>
                   </td>
                   <td className="px-5 py-2.5 text-right whitespace-nowrap">
                     <Button

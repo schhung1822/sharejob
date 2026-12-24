@@ -13,15 +13,15 @@ import { invalidateKeyCache } from "@/server/mcp/keys";
 import { buildCandidateWhere, candidateFilterSchema, hasInterestFilter } from "@/server/candidates/filter";
 import { EraseBlocked, scheduleErase } from "@/server/privacy/erase";
 import { formatDate } from "@/lib/format";
-import { ACCOUNT_ROLES, ROLE_RESET_METHODS } from "@/lib/account-role";
+import { ACCOUNT_ROLES, ROLE_INFO, ROLE_RESET_METHODS } from "@/lib/account-role";
 import { grantRole, revokeRoleGrant } from "@/server/account/role-grant";
 import { resetRoles } from "@/server/account/role-reset";
 
-const ids = z.array(z.string().min(1)).min(1, "Chọn ít nhất 1 ứng viên").max(500);
+const ids = z.array(z.string().min(1)).min(1, "Chọn ít nhất 1 người dùng").max(500);
 
 /**
  * Tài khoản quản trị viên chỉ được khoá/xoá bởi người có quyền quản lý quản trị viên (chủ sở hữu) -
- * tránh "Hỗ trợ" khoá "Quản trị" hay "Quản trị" xoá chủ sở hữu thứ hai qua màn hình Ứng viên.
+ * tránh "Chăm sóc người dùng" khoá "Quản lý vận hành" hay "Quản lý vận hành" xoá chủ sở hữu thứ hai qua màn hình Người dùng.
  */
 async function assertCanManageAdminTargets(role: AdminRole, userIds: string[], verb: string) {
   if (can(role, "admins.manage") || userIds.length === 0) return;
@@ -56,7 +56,7 @@ export async function tagCandidates(input: { userIds: string[]; tagId: string; r
         targetId: data.tagId,
         meta: { count: data.userIds.length },
       });
-      revalidatePath("/admin/ung-vien");
+      revalidatePath("/admin/nguoi-dung");
       return { count: data.userIds.length };
     },
     input.remove ? "Đã bỏ thẻ." : "Đã gắn thẻ.",
@@ -88,7 +88,7 @@ export async function setCandidatesLocked(input: { userIds: string[]; locked: bo
         targetType: "user",
         meta: { count: r.count, ids: targets.slice(0, 50) },
       });
-      revalidatePath("/admin/ung-vien");
+      revalidatePath("/admin/nguoi-dung");
       return { count: r.count };
     },
     input.locked ? "Đã khoá tài khoản." : "Đã mở khoá tài khoản.",
@@ -121,10 +121,10 @@ export async function deleteCandidates(input: { userIds: string[]; code: string;
       targetType: "user",
       meta: { count: done, ids: data.userIds.slice(0, 50) },
     });
-    revalidatePath("/admin/ung-vien");
+    revalidatePath("/admin/nguoi-dung");
     if (blocked.length && !done) throw new ActionError("Không thể xoá chủ sở hữu duy nhất của hệ thống.");
     return { count: done, blocked: blocked.length };
-  }, "Đã xoá ứng viên. Dữ liệu sẽ được xoá vĩnh viễn trong ít phút.");
+  }, "Đã xoá người dùng. Dữ liệu sẽ được xoá vĩnh viễn trong ít phút.");
 }
 
 function csvCell(v: unknown) {
@@ -151,6 +151,8 @@ export async function exportCandidatesCsv(input: { filter?: unknown; userIds?: s
       orderBy: { createdAt: "desc" },
       include: {
         profile: { include: { fields: { include: { field: true } }, schools: { include: { school: true } } } },
+        roles: { select: { role: true }, orderBy: { createdAt: "asc" } },
+        admin: { select: { role: true } },
         tags: { include: { tag: true } },
         _count: { select: { cvs: true } },
       },
@@ -160,6 +162,7 @@ export async function exportCandidatesCsv(input: { filter?: unknown; userIds?: s
       "Họ và tên",
       "Email",
       "Số điện thoại",
+      "Vai trò",
       "Tỉnh/thành",
       "Lĩnh vực",
       "Trường",
@@ -178,6 +181,7 @@ export async function exportCandidatesCsv(input: { filter?: unknown; userIds?: s
           decryptOptional(u.profile?.fullNameEnc) ?? decryptOptional(u.nameEnc),
           decryptOptional(u.profile?.workEmailEnc) ?? decryptOptional(u.emailEnc),
           decryptOptional(u.profile?.phoneEnc),
+          [...u.roles.map((r) => ROLE_INFO[r.role].label), ...(u.admin ? ["Quản trị viên"] : [])].join("; "),
           u.profile?.city,
           u.profile?.fields.map((f) => f.field.name).join("; "),
           u.profile?.schools.map((s) => s.school.name).join("; "),
@@ -196,7 +200,7 @@ export async function exportCandidatesCsv(input: { filter?: unknown; userIds?: s
     return {
       csv: `﻿${lines.join("\r\n")}`,
       count: rows.length,
-      filename: `ung-vien-${new Date().toISOString().slice(0, 10)}.csv`,
+      filename: `nguoi-dung-${new Date().toISOString().slice(0, 10)}.csv`,
     };
   }, "Đã xuất dữ liệu.");
 }
@@ -213,7 +217,7 @@ export async function resetCandidateRoles(input: { userId: string; method: strin
     if (data.userId === admin.id) throw new ActionError("Bạn không tự gỡ vai trò của chính mình được.");
     await assertCanManageAdminTargets(admin.admin.role, [data.userId], "đổi vai trò của");
     const r = await resetRoles({ userId: data.userId, actorId: admin.id, method: data.method });
-    revalidatePath(`/admin/ung-vien/${data.userId}`);
+    revalidatePath(`/admin/nguoi-dung/${data.userId}`);
     return { removed: r.removed };
   }, "Đã gỡ vai trò. Người dùng chọn lại vai trò khi đăng nhập lần tới.");
 }
@@ -232,7 +236,7 @@ export async function grantCandidateRole(input: { userId: string; role: string; 
     if (data.userId === admin.id) throw new ActionError("Bạn không tự mở vai trò cho chính mình được.");
     await assertCanManageAdminTargets(admin.admin.role, [data.userId], "mở thêm vai trò cho");
     await grantRole({ userId: data.userId, actorId: admin.id, role: data.role, method: data.method });
-    revalidatePath(`/admin/ung-vien/${data.userId}`);
+    revalidatePath(`/admin/nguoi-dung/${data.userId}`);
     return { role: data.role };
   }, "Đã mở thêm vai trò. Người dùng xác nhận ở trang chọn vai trò thì vai trò mới có hiệu lực.");
 }
@@ -244,7 +248,7 @@ export async function revokeCandidateRoleGrant(input: { userId: string; role: st
     const data = z.object({ userId: z.string().min(1), role: z.enum(ACCOUNT_ROLES) }).parse(input);
     await assertCanManageAdminTargets(admin.admin.role, [data.userId], "thu hồi vai trò đã mở của");
     await revokeRoleGrant({ userId: data.userId, actorId: admin.id, role: data.role });
-    revalidatePath(`/admin/ung-vien/${data.userId}`);
+    revalidatePath(`/admin/nguoi-dung/${data.userId}`);
     return { role: data.role };
   }, "Đã thu hồi vai trò đã mở.");
 }

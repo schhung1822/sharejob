@@ -51,14 +51,14 @@ Màn hình: **Admin › MCP & tri thức › Cài đặt MCP** (quyền `mcp.man
 
 ## 4. Quyền (src/server/auth/rbac.ts)
 
-| Quyền | owner | admin | support | viewer |
-|---|---|---|---|---|
-| `knowledge.manage` - kho tri thức, nhập liệu AI, duyệt | ✓ | ✓ | ✓ | - |
-| `knowledge.publishCompany` - xuất bản thông tin/tiêu chí về công ty cụ thể | ✓ | ✓ | - | - |
-| `mcp.view` - xem key, nhật ký, tạm khoá/mở lại key | ✓ | ✓ | ✓ | - |
-| `mcp.manage` - thu hồi key, hạn mức riêng, cài đặt MCP | ✓ | ✓ | - | - |
+| Quyền | Chủ sở hữu | Quản lý vận hành | Chăm sóc người dùng | Nội dung | Vai trò khác |
+|---|---|---|---|---|---|
+| `knowledge.manage` - kho tri thức, nhập liệu AI, duyệt | ✓ | ✓ | - | ✓ | - |
+| `knowledge.publishCompany` - xuất bản thông tin/tiêu chí về công ty cụ thể | ✓ | ✓ | - | - | - |
+| `mcp.view` - xem key, nhật ký, tạm khoá/mở lại key | ✓ | ✓ | ✓ | - | - |
+| `mcp.manage` - thu hồi key, hạn mức riêng, cài đặt MCP | ✓ | ✓ | - | - | - |
 
-Viewer không xem được MCP (nhật ký sử dụng có thể là dữ liệu nhạy cảm theo NĐ 356/2025). Email/SĐT bị che với admin thiếu `candidates.viewPii`. Mọi thao tác ghi `AuditLog`.
+Tuyển dụng, Kế toán, Chỉ xem không xem được MCP (nhật ký sử dụng có thể là dữ liệu nhạy cảm theo NĐ 356/2025). Email/SĐT bị che với admin thiếu `candidates.viewPii`. Mọi thao tác ghi `AuditLog`.
 
 ## 5. Endpoint /mcp
 
@@ -109,7 +109,7 @@ Prompts MCP: lấy từ `mcp.prompts` (Admin sửa), mặc định có "sua-cv-t
   - `/admin/mcp` - KPI, danh sách key, chi tiết key (nhật ký, IP khác nhau, tạm khoá / mở / thu hồi / hạn mức riêng).
   - `/admin/mcp/nhat-ky` - nhật ký gọi MCP, lọc theo tool/trạng thái/ngày.
   - `/admin/mcp/cai-dat` - cài đặt MCP + xác minh + kho tri thức + prompt MCP + tool.
-  - `/admin/ung-vien/[id]` - thêm khối "Xác minh & MCP".
+  - `/admin/nguoi-dung/[id]` - thêm khối "Xác minh & MCP".
 
 ## 9. Không ảnh hưởng hệ thống hiện tại
 

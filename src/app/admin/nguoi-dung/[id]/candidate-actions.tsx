@@ -69,7 +69,7 @@ export function CandidateActions({
       : []),
     ...(perms.del ? (["separator"] as const) : []),
     ...(perms.del
-      ? [{ label: "Xoá ứng viên", icon: Delete02Icon, destructive: true, onSelect: () => setDelOpen(true) }]
+      ? [{ label: "Xoá người dùng", icon: Delete02Icon, destructive: true, onSelect: () => setDelOpen(true) }]
       : []),
   ];
   if (!items.length) return null;
@@ -94,7 +94,7 @@ export function CandidateActions({
       <ResponsiveDialog
         open={tagOpen}
         onOpenChange={setTagOpen}
-        title="Thẻ ứng viên"
+        title="Thẻ người dùng"
         description="Bấm vào thẻ để gắn hoặc bỏ."
         footer={
           <Button variant="outline" size="lg" onClick={() => setTagOpen(false)}>
@@ -119,20 +119,20 @@ export function CandidateActions({
             ))}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">Chưa có thẻ. Tạo thẻ tại Admin › Thẻ ứng viên.</p>
+          <p className="text-sm text-muted-foreground">Chưa có thẻ. Tạo thẻ tại Admin › Thẻ người dùng.</p>
         )}
       </ResponsiveDialog>
       <ConfirmDialog
         open={delOpen}
         onOpenChange={setDelOpen}
-        title={`Xoá ứng viên ${name}?`}
+        title={`Xoá tài khoản ${name}?`}
         description="Toàn bộ hồ sơ, CV và JD sẽ bị xoá vĩnh viễn. Bằng chứng đồng ý và nhật ký được giữ ở dạng đã tách danh tính."
         confirmLabel="Xoá vĩnh viễn"
         confirmText="XOA"
         reauth
         onConfirm={async (code) => {
           const r = await run(() => deleteCandidates({ userIds: [userId], code: code ?? "" }), { refresh: false });
-          if (r.ok) router.replace("/admin/ung-vien");
+          if (r.ok) router.replace("/admin/nguoi-dung");
           return r.ok;
         }}
       />

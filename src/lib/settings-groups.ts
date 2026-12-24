@@ -14,6 +14,7 @@ export const EDITABLE_SETTING_GROUPS = [
   "jobs",
   "partner",
   "collaborator",
+  "headhunt",
   "payout",
   "recruiting",
   "cvReview",

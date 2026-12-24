@@ -22,12 +22,15 @@ export async function sendPendingReminders(now: Date): Promise<number> {
   if (!hours || !cfg.applicationNotifyEmployer || !cfg.applicationViewEnabled) return 0;
   const docs = await loadApplicationDocs();
   if (!docs.ok || !hiringDocsReady(docs)) return 0;
+  const age = {
+    lte: new Date(now.getTime() - hours * HOUR_MS),
+    gt: new Date(now.getTime() - Math.max(MAX_AGE_HOURS, hours * 2) * HOUR_MS),
+  };
   const due = {
     status: { in: ["SUBMITTED" as const, "VIEWED" as const] },
-    createdAt: {
-      lte: new Date(now.getTime() - hours * HOUR_MS),
-      gt: new Date(now.getTime() - Math.max(MAX_AGE_HOURS, hours * 2) * HOUR_MS),
-    },
+    heldAt: null,
+    // Hồ sơ tuyển hộ qua bước duyệt: tính từ lúc sharejob.vn chuyển, không tính thời gian chờ duyệt
+    OR: [{ deliveredAt: null, createdAt: age }, { deliveredAt: age }],
     pendingReminderAt: null,
     applicant: { status: "ACTIVE" as const },
     // Tin sharejob.vn nhận thay do quản trị viên theo dõi ở khu quản trị, không có người đăng để nhắc

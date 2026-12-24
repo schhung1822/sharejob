@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/server/auth/session";
+import { can } from "@/server/auth/rbac";
 import { getTrackingConfig, getTrackingStatus } from "@/server/tracking/config";
 import {
   JOB_EVENTS_MIN_COOKIE_VERSION,
@@ -19,6 +20,7 @@ export default async function TrackingSettingsPage() {
   return (
     <TrackingForm
       totpEnabled={viewer.admin.totpEnabled}
+      canOpenLegal={can(viewer.admin.role, "legal.manage")}
       initial={{
         firstPartyEnabled: c.firstPartyEnabled,
         ga4Enabled: c.ga4Enabled,

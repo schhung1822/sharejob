@@ -100,14 +100,14 @@ export function FilterBuilder({
           placeholder="Tất cả trường"
         />
       </Field>
-      <Field label="Thẻ ứng viên" htmlFor="f-tags">
+      <Field label="Thẻ người dùng" htmlFor="f-tags">
         <MultiSelect
           id="f-tags"
           options={options.tags}
           value={value.tagIds ?? []}
           onChange={(v) => set("tagIds", v)}
           placeholder="Tất cả thẻ"
-          emptyText="Chưa có thẻ. Tạo thẻ ở Admin › Thẻ ứng viên."
+          emptyText="Chưa có thẻ. Tạo thẻ ở Admin › Thẻ người dùng."
         />
       </Field>
       <Field label="Tỉnh/thành" htmlFor="f-city">

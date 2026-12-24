@@ -73,7 +73,7 @@ export default async function FeedbackPage({
                     {r.userId ? (
                       <>
                         {" · "}
-                        <Link prefetch={false} href={`/admin/ung-vien/${r.userId}`} className="text-primary">
+                        <Link prefetch={false} href={`/admin/nguoi-dung/${r.userId}`} className="text-primary">
                           Xem ứng viên
                         </Link>
                       </>

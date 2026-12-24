@@ -14,6 +14,7 @@ import { appBaseUrl } from "@/server/mcp/url";
 import { addDays, formatDate } from "@/lib/format";
 import { errorSummary } from "@/lib/utils";
 import { subjectRef } from "@/lib/crypto";
+import { REPLACED_COOLDOWN_DAYS } from "@/lib/headhunt";
 import { emptyEmployerWhere, jobRetentionCutoff, postingRetentionWhere } from "@/server/jobposting/retention";
 
 const SLA_PREFIX = "[SLA] ";
@@ -218,6 +219,25 @@ export async function dailyMaintenance(): Promise<void> {
     const { sendPendingReminders } = await import("@/server/jobapply/pending-reminders");
     return sendPendingReminders(now);
   });
+  // Kênh Tuyển hộ: xoá lời mời không thành, chuyển hồ sơ đang giữ mà không còn người giới thiệu, nhắc hồ sơ chờ duyệt quá hạn
+  const headhuntInvitesDeleted = await step("headhunt", 0, async () => {
+    const [{ purgeInvites }, { releaseOrphanedApplications }, { remindStaffOfReviews }] = await Promise.all([
+      import("@/server/collaborator/invite"),
+      import("@/server/collaborator/release"),
+      import("@/server/collaborator/notify"),
+    ]);
+    await releaseOrphanedApplications(now);
+    await remindStaffOfReviews(now);
+    // Mã băm của người đã đi làm chỉ phục vụ quy tắc không giới thiệu lại
+    await db.placement.updateMany({
+      where: {
+        candidateRef: { not: null },
+        startDate: { lt: new Date(now.getTime() - REPLACED_COOLDOWN_DAYS * 86_400_000) },
+      },
+      data: { candidateRef: null },
+    });
+    return purgeInvites(now);
+  });
   // Số CCCD của chủ hộ kinh doanh chờ xử lý quá hạn: xoá số, giữ hồ sơ
   const idNumbersExpired = await step("identity-expiry", 0, async () => {
     const cfg = await getSetting("identity");
@@ -296,6 +316,7 @@ export async function dailyMaintenance(): Promise<void> {
       expiryNotices,
       interviewReminders,
       pendingReminders,
+      headhuntInvitesDeleted,
       dsrOverdue: dsr.overdue,
       dsrDueSoon: dsr.dueSoon,
       ...(failures.length ? { failedSteps: failures } : {}),

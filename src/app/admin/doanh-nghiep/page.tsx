@@ -82,7 +82,12 @@ export default async function AdminEmployersPage({
           [
             id,
             await db.jobApplication.count({
-              where: { status: { not: "WITHDRAWN" }, applicant: { status: "ACTIVE" }, posting: { employerId: id } },
+              where: {
+                status: { not: "WITHDRAWN" },
+                heldAt: null,
+                applicant: { status: "ACTIVE" },
+                posting: { employerId: id },
+              },
             }),
           ] as const,
       ),
@@ -179,7 +184,7 @@ export default async function AdminEmployersPage({
         ? { label: "sharejob.vn (đăng tin và nhận hồ sơ thay)", href: "/admin/tin-tuyen-dung?status=PUBLISHED" }
         : {
             label: seesPii ? ownerEmail : maskEmail(ownerEmail),
-            href: `/admin/ung-vien/${r.owner.id}`,
+            href: can(admin.admin.role, "candidates.view") ? `/admin/nguoi-dung/${r.owner.id}` : null,
           },
       postings: r._count.postings,
       pendingPostings: pendingPostings.find((p) => p.employerId === r.id)?._count._all ?? 0,

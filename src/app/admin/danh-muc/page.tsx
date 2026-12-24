@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
+import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import { PageHeader } from "@/components/page";
 import { cn } from "@/lib/utils";
@@ -24,7 +25,8 @@ export default async function CatalogPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  await requireAdmin("catalog.manage");
+  const viewer = await requireAdmin("catalog.manage");
+  const canUsers = can(viewer.admin.role, "candidates.view");
   const sp = await searchParams;
   const tab = TABS.some((t) => t.id === sp.tab) ? (sp.tab as (typeof TABS)[number]["id"]) : "linh-vuc";
   const pendingCount = (
@@ -44,6 +46,7 @@ export default async function CatalogPage({
     });
     body = (
       <FieldsTab
+        canUsers={canUsers}
         fields={fields.map((f) => ({
           id: f.id,
           name: f.name,
@@ -81,6 +84,7 @@ export default async function CatalogPage({
     ]);
     body = (
       <SchoolsTab
+        canUsers={canUsers}
         schools={schools.map((s) => ({
           id: s.id,
           name: s.name,

@@ -10,6 +10,7 @@ import { OFFER_STATUSES, offerLabels } from "@/lib/hiring";
 import { requireUser } from "@/server/auth/session";
 import { listOwnApplications } from "@/server/jobapply/repo";
 import { getSetting } from "@/server/settings";
+import { ApplyDirectlyButton } from "./apply-directly-button";
 import { StopSharingButton } from "./stop-sharing-button";
 import { WithdrawButton } from "./withdraw-button";
 
@@ -69,12 +70,37 @@ export default async function MyApplicationsPage() {
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  <ToneBadge tone={APPLICATION_STATUS_TONES[a.status]}>{applicantStatusLabel(a.status, a.managed)}</ToneBadge>
+                  {a.held ? (
+                    <ToneBadge tone="warning">
+                      {a.held === "waiting" ? "sharejob.vn đang duyệt" : "Chưa chuyển nhà tuyển dụng"}
+                    </ToneBadge>
+                  ) : (
+                    <ToneBadge tone={APPLICATION_STATUS_TONES[a.status]}>
+                      {applicantStatusLabel(a.status, a.managed)}
+                      {a.status === "INTERVIEW" && a.interviewRound ? ` vòng ${a.interviewRound}` : ""}
+                    </ToneBadge>
+                  )}
                   {a.status !== "SUBMITTED" ? (
                     <span className="text-xs text-muted-foreground">Cập nhật {formatRelative(a.statusAt)}</span>
                   ) : null}
                 </div>
               </div>
+              {a.held ? (
+                <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed px-3 py-2.5 text-sm">
+                  {a.held === "waiting" ? (
+                    <p>
+                      sharejob.vn đang đọc họ tên của bạn, nhận xét của người giới thiệu và câu trả lời sàng lọc, không
+                      mở CV. Nhà tuyển dụng chưa thấy hồ sơ.
+                    </p>
+                  ) : (
+                    <p className="break-words">
+                      sharejob.vn chưa chuyển hồ sơ này. {a.rejectReason ? `Lý do: ${a.rejectReason}.` : ""} Bạn vẫn nộp
+                      trực tiếp cho nhà tuyển dụng được, không qua người giới thiệu.
+                    </p>
+                  )}
+                  <ApplyDirectlyButton id={a.id} company={a.posting.company} />
+                </div>
+              ) : null}
               {a.status === "INTERVIEW" && (a.interviewAt || a.interviewPlace) ? (
                 <div className="flex flex-col gap-1 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">
                   <h3 className="font-medium">Lịch phỏng vấn</h3>
@@ -111,7 +137,8 @@ export default async function MyApplicationsPage() {
               ) : null}
               {a.statusNote && a.status !== "WITHDRAWN" ? (
                 <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm">
-                  <span className="font-medium">Ghi chú từ {a.managed ? "sharejob.vn" : "nhà tuyển dụng"}:</span> {a.statusNote}
+                  <span className="font-medium">Ghi chú từ {a.managed ? "sharejob.vn" : "nhà tuyển dụng"}:</span>{" "}
+                  {a.statusNote}
                   {reportEmail ? (
                     <>
                       {" "}
@@ -155,10 +182,13 @@ export default async function MyApplicationsPage() {
               {a.referrerName && a.status !== "WITHDRAWN" ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2 text-sm">
                   <p className="min-w-0 wrap-anywhere">
-                    Cộng tác viên <strong className="font-semibold">{a.referrerName}</strong> đang thấy họ tên và trạng
-                    thái hồ sơ này.
+                    Cộng tác viên <strong className="font-semibold">{a.referrerName}</strong>{" "}
+                    {a.headhunt
+                      ? "đang thấy họ tên và từng bước của hồ sơ này, gồm vòng và giờ phỏng vấn."
+                      : "đang thấy họ tên và trạng thái hồ sơ này."}
                   </p>
-                  <StopSharingButton id={a.id} name={a.referrerName} />
+                  {/* Đang giữ thì nút "Nộp trực tiếp" ở trên đã gồm việc ngừng chia sẻ */}
+                  {a.held ? null : <StopSharingButton id={a.id} name={a.referrerName} />}
                 </div>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">

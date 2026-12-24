@@ -5,6 +5,7 @@ import { Icon } from "@/components/icon";
 import { KpiCard, Panel, PageHeader } from "@/components/page";
 import { MoreMenu } from "@/components/dialogs";
 import { requireAdmin } from "@/server/auth/session";
+import { can } from "@/server/auth/rbac";
 import {
   acquisition,
   daily,
@@ -43,7 +44,8 @@ export default async function AnalyticsPage({
 }: {
   searchParams: Promise<RangeParams & { acq?: string; tech?: string }>;
 }) {
-  await requireAdmin("dashboard.view");
+  const viewer = await requireAdmin("dashboard.view");
+  const canConfigure = can(viewer.admin.role, "settings.manage");
   const sp = await searchParams;
   const r = resolveRange(sp);
   const acqDim: AcqDimension = sp.acq && Object.hasOwn(ACQ_DIMENSIONS, sp.acq) ? (sp.acq as AcqDimension) : "channel";
@@ -91,8 +93,8 @@ export default async function AnalyticsPage({
               { label: "Xuất bảng trang", icon: Download01Icon, href: exportHref("pages") },
               { label: "Xuất sự kiện", icon: Download01Icon, href: exportHref("events") },
               "separator",
-              { label: "Nguồn ứng viên", icon: Globe02Icon, href: "/admin/phan-tich/nguon" },
-              { label: "Cấu hình theo dõi", icon: Link01Icon, href: "/admin/theo-doi" },
+              { label: "Nguồn đăng ký", icon: Globe02Icon, href: "/admin/phan-tich/nguon" },
+              ...(canConfigure ? [{ label: "Cấu hình theo dõi", icon: Link01Icon, href: "/admin/theo-doi" }] : []),
             ]}
           />
         }
@@ -310,9 +312,11 @@ export default async function AnalyticsPage({
         Người chưa đồng ý cookie phân tích được đếm ẩn danh (mã xoay theo ngày, không lưu IP), nên số người dùng có thể
         cao hơn thực tế khi một người quay lại vào ngày khác. Trang quản trị không được tính. Dữ liệu sự kiện lưu 14
         tháng.{" "}
-        <Link href="/admin/theo-doi" className="font-medium text-primary">
-          Cấu hình theo dõi
-        </Link>
+        {canConfigure ? (
+          <Link href="/admin/theo-doi" className="font-medium text-primary">
+            Cấu hình theo dõi
+          </Link>
+        ) : null}
       </p>
     </>
   );

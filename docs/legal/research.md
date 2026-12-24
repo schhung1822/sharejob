@@ -106,3 +106,11 @@
 - **NĐ 356/2025, danh mục dữ liệu nhạy cảm mục 11** ("dữ liệu theo dõi hành vi và hoạt động sử dụng dịch vụ... trên không gian mạng"): nhật ký sử dụng MCP theo người dùng có thể thuộc nhóm này → giữ ngắn (mặc định 30, tối đa 90 ngày), hạn chế người xem. Ảnh hưởng tới điều kiện miễn trừ DPIA/CTIA của doanh nghiệp nhỏ - cần luật sư kết luận.
 - **Thông tin về doanh nghiệp có thật** (BLDS 2015 Điều 34 áp dụng tương ứng cho pháp nhân; Luật SHTT về sưu tập dữ liệu và trích dẫn; BLLĐ 2019 cấm tiêu chí phân biệt đối xử): chỉ đăng thông tin có nguồn kiểm chứng, ghi "thông tin tham khảo, không phải thông tin chính thức", có kênh yêu cầu đính chính/gỡ (ToS 4a), không chép nguyên văn, không tiêu chí phân biệt đối xử.
 - **Luật ANM 116/2025**: chưa có nghị định hướng dẫn số tháng lưu nhật ký truy cập; hệ thống hiện chỉ lưu IP đã băm cho MCP - cần quyết định có chủ đích khi có hướng dẫn.
+
+## Bổ sung 24/12/2026 - kênh Tuyển hộ của cộng tác viên (câu hỏi cho luật sư)
+
+- **Giữ nhận xét trước khi người được mời đồng ý.** Cộng tác viên viết nhận xét về một người chưa có mặt trên hệ thống. Hiện dựa vào cam kết của cộng tác viên (người đó đã đồng ý để viết và gửi), không yêu cầu tên hay liên hệ, xoá ngay khi người đó từ chối. Cần kết luận căn cứ này có đủ không; phương án thay thế là chỉ viết nhận xét sau khi người được mời bấm đồng ý.
+- **Một ô đồng ý cho nhiều mục đích** (nhà tuyển dụng đọc nhận xét, sharejob.vn duyệt, cộng tác viên theo dõi, tính hoa hồng): có cần tách ô không.
+- **Cộng tác viên còn thấy tên và lý do của người không trúng tuyển trong bao lâu** (Luật 91/2025 Điều 25 về dữ liệu tuyển dụng). Hiện theo thời hạn lưu hồ sơ ứng tuyển.
+- **Hồ sơ chờ duyệt chưa có hạn tối đa tự chuyển**: hiện nhắc người duyệt mỗi ngày và ứng viên luôn bấm "Nộp trực tiếp" được.
+- **Giấy phép dịch vụ việc làm** (Luật Việc làm 74/2025 Điều 27-28): hoạt động tuyển hộ thu phí doanh nghiệp có thuộc diện phải cấp phép không, và cơ chế thông báo thay cấp phép từ 01/03/2027 theo Luật 52/2026/QH16 (tra từ nguồn thứ cấp, chưa đối chiếu nguyên văn).

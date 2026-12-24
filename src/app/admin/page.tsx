@@ -1,8 +1,15 @@
 import Link from "next/link";
-import { Alert02Icon, ArrowRight01Icon, CheckmarkCircle02Icon, UserMultipleIcon } from "@hugeicons/core-free-icons";
+import {
+  Alert02Icon,
+  ArrowRight01Icon,
+  BookEditIcon,
+  Briefcase01Icon,
+  CheckmarkCircle02Icon,
+  UserMultipleIcon,
+} from "@hugeicons/core-free-icons";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/server/auth/session";
-import { can } from "@/server/auth/rbac";
+import { can, type Permission } from "@/server/auth/rbac";
 import { EmptyState, KpiCard, KpiGrid, PageHeader, Panel, PrimaryLink } from "@/components/page";
 import { Icon } from "@/components/icon";
 import {
@@ -39,10 +46,10 @@ async function dailyCounts(table: "User" | "CvDocument", since: Date) {
 }
 
 const ACTION_LABELS: Record<string, string> = {
-  "user.signup": "Ứng viên mới đăng ký",
-  "candidate.delete": "Xoá ứng viên",
-  "candidate.export": "Xuất dữ liệu ứng viên",
-  "candidate.tag": "Gắn thẻ ứng viên",
+  "user.signup": "Người dùng mới đăng ký",
+  "candidate.delete": "Xoá người dùng",
+  "candidate.export": "Xuất dữ liệu người dùng",
+  "candidate.tag": "Gắn thẻ người dùng",
   "candidate.lock": "Khoá tài khoản",
   "privacy.erase.done": "Hoàn tất xoá dữ liệu",
   "privacy.export": "Ứng viên tải dữ liệu",
@@ -52,6 +59,19 @@ const ACTION_LABELS: Record<string, string> = {
   "field.create": "Thêm lĩnh vực",
   "field.delete": "Xoá lĩnh vực",
 };
+
+/** Nút chính của trang theo việc hay làm nhất của từng vai trò: lấy mục đầu tiên mà vai trò có quyền. */
+const MAIN_ACTIONS: Array<{ need: Permission; href: string; label: string; icon: typeof UserMultipleIcon }> = [
+  { need: "candidates.view", href: "/admin/nguoi-dung", label: "Xem người dùng", icon: UserMultipleIcon },
+  { need: "jobs.moderate", href: "/admin/tin-tuyen-dung", label: "Duyệt tin tuyển dụng", icon: Briefcase01Icon },
+  {
+    need: "referrals.payout",
+    href: "/admin/cong-tac-vien?tab=rut-tien",
+    label: "Xem yêu cầu rút tiền",
+    icon: UserMultipleIcon,
+  },
+  { need: "content.manage", href: "/admin/cam-nang", label: "Soạn cẩm nang", icon: BookEditIcon },
+];
 
 export default async function AdminDashboard() {
   const viewer = await requireAdmin("dashboard.view");
@@ -64,6 +84,7 @@ export default async function AdminDashboard() {
 
   const [
     total,
+    candidates,
     new7,
     cv7,
     consenting,
@@ -80,6 +101,7 @@ export default async function AdminDashboard() {
     seeking,
   ] = await Promise.all([
     db.user.count({ where: active }),
+    db.user.count({ where: { ...active, roles: { some: { role: "CANDIDATE" } } } }),
     db.user.count({ where: { ...active, createdAt: { gte: d7 } } }),
     db.cvDocument.count({ where: { createdAt: { gte: d7 } } }),
     db.user.count({ where: { ...active, OR: [{ marketingEmail: true }, { marketingZns: true }] } }),
@@ -123,76 +145,85 @@ export default async function AdminDashboard() {
     return { date: `${day}T00:00:00+07:00`, values: [signups.get(day) ?? 0, cvs.get(day) ?? 0] };
   });
 
-  const warnings: Array<{ text: string; href: string; tone: "warning" | "danger" }> = [];
+  // `need` = quyền mở được trang đích: vai trò không xử lý được thì không hiện
+  const alerts: Array<{ text: string; href: string; tone: "warning" | "danger"; need: Permission }> = [];
   if (!member?.totpEnabled)
-    warnings.push({
-      text: "Bạn chưa bật xác thực 2 bước - cần cho xoá ứng viên, gửi chiến dịch, sửa khoá API.",
+    alerts.push({
+      text: "Bạn chưa bật xác thực 2 bước - cần cho mọi thao tác nhạy cảm (xoá, gửi chiến dịch, chi tiền).",
       href: "/admin/tai-khoan",
+      need: "dashboard.view",
       tone: "warning",
     });
   if (overdue)
-    warnings.push({
+    alerts.push({
       text: `${overdue} yêu cầu dữ liệu đã quá hạn theo NĐ 356.`,
       href: "/admin/yeu-cau-du-lieu",
+      need: "dsr.manage",
       tone: "danger",
     });
   if (ackLate)
-    warnings.push({
+    alerts.push({
       text: `${ackLate} yêu cầu chưa được phản hồi trong 2 ngày làm việc.`,
       href: "/admin/yeu-cau-du-lieu",
+      need: "dsr.manage",
       tone: "danger",
     });
   if (!providers)
-    warnings.push({
+    alerts.push({
       text: "Chưa có nhà cung cấp AI nào đang bật - ứng viên không tạo được CV.",
       href: "/admin/ai",
+      need: "ai.config",
       tone: "danger",
     });
   if (!channels)
-    warnings.push({
+    alerts.push({
       text: "Chưa cấu hình kênh gửi email - tin giao dịch sẽ không được gửi.",
       href: "/admin/kenh-gui",
+      need: "messaging.config",
       tone: "warning",
     });
   if (pending)
-    warnings.push({
+    alerts.push({
       text: `${pending} mục danh mục do ứng viên đề xuất đang chờ duyệt.`,
       href: "/admin/danh-muc?tab=cho-duyet",
+      need: "catalog.manage",
       tone: "warning",
     });
   if (subjects >= SUBJECT_THRESHOLD * 0.8)
-    warnings.push({
+    alerts.push({
       text: "Số chủ thể dữ liệu sắp chạm ngưỡng 100.000 - cần chuẩn bị hồ sơ đánh giá tác động (NĐ 356).",
       href: "/admin/cai-dat",
+      need: "settings.manage",
       tone: "warning",
     });
 
-  const canCandidates = can(viewer.admin.role, "candidates.view");
+  const warnings = alerts.filter((a) => can(viewer.admin.role, a.need));
+  const main = MAIN_ACTIONS.find((a) => can(viewer.admin.role, a.need));
 
   return (
     <>
       <PageHeader
         title="Tổng quan"
-        description="Tình hình ứng viên, CV và tuân thủ dữ liệu hôm nay."
+        description="Tình hình người dùng, CV và tuân thủ dữ liệu hôm nay."
         action={
-          canCandidates ? (
-            <PrimaryLink href="/admin/ung-vien" icon={UserMultipleIcon}>
-              Xem ứng viên
+          main ? (
+            <PrimaryLink href={main.href} icon={main.icon}>
+              {main.label}
             </PrimaryLink>
           ) : undefined
         }
       />
       <KpiGrid>
         <KpiCard
-          label="Tổng ứng viên"
+          label="Tổng người dùng"
           value={formatNumber(total)}
-          hint={`+${formatNumber(new7)} trong 7 ngày${seeking ? ` · ${formatNumber(seeking)} đang tìm việc` : ""}`}
+          hint={`${formatNumber(candidates)} ứng viên · +${formatNumber(new7)} trong 7 ngày${seeking ? ` · ${formatNumber(seeking)} đang tìm việc` : ""}`}
           tone={new7 ? "success" : "default"}
         />
         <KpiCard
           label="CV đã tạo · 7 ngày"
           value={formatNumber(cv7)}
-          hint={total ? `${formatNumber(cv7 / Math.max(1, total), 1)} CV/ứng viên` : "Chưa có ứng viên"}
+          hint={candidates ? `${formatNumber(cv7 / candidates, 1)} CV/ứng viên` : "Chưa có ứng viên"}
         />
         <KpiCard
           label="Đồng ý nhận tin"

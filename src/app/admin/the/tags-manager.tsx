@@ -31,7 +31,7 @@ export function TagsManager({ tags }: { tags: TagRow[] }) {
   return (
     <>
       <PageHeader
-        title="Thẻ ứng viên"
+        title="Thẻ người dùng"
         description="Phân loại ứng viên bằng thẻ để lọc và gửi chiến dịch."
         action={add}
       />
@@ -43,7 +43,7 @@ export function TagsManager({ tags }: { tags: TagRow[] }) {
                 <TagChip name={t.name} color={t.color} />
                 <Link
                   prefetch={false}
-                  href={`/admin/ung-vien?tag=${t.id}`}
+                  href={`/admin/nguoi-dung?tag=${t.id}`}
                   className="text-sm text-muted-foreground hover:text-primary"
                 >
                   {formatNumber(t.count)} ứng viên

@@ -99,7 +99,12 @@ export const applyInputSchema = z.object({
    * Câu đồng ý chia sẻ với người giới thiệu (`buildReferralConsent`) - chỉ có khi ứng viên tích ô riêng, không bắt buộc.
    * Máy chủ dựng lại và chỉ ghi nhận khi trùng khớp.
    */
-  referralText: z.string().max(2000).optional(),
+  referralText: z.string().max(3000).optional(),
+  /** Mã lời mời riêng (kênh Tuyển hộ) trên đường dẫn trang nộp */
+  inviteCode: z
+    .string()
+    .regex(/^[a-z0-9]{16}$/, "Lời mời không hợp lệ.")
+    .optional(),
 });
 export type ApplyInput = z.infer<typeof applyInputSchema>;
 
@@ -340,12 +345,14 @@ export type ApplicationViewerRole = "applicant" | "employer" | "platform";
  *   còn hoạt động, công tắc xem hồ sơ đang bật và hồ sơ chưa rút;
  * - sharejob.vn nhận thay (`platformManaged`): chỉ quản trị viên được phân quyền, cùng các điều kiện còn lại; ứng viên đã
  *   đồng ý câu nói rõ việc này khi nộp;
+ * - hồ sơ tuyển hộ đang chờ sharejob.vn duyệt (`heldAt`): chỉ ứng viên; người duyệt cũng không mở CV;
  * - người khác (kể cả quản trị viên, với tin không nhận thay): không.
  * Không có `ctx` thì chỉ ứng viên.
  */
 export function applicationViewerRole(
   viewerId: string,
-  application: { applicantId: string; status: string },
+  /** `heldAt`: hồ sơ tuyển hộ sharejob.vn chưa chuyển - nhà tuyển dụng không được xem, như thể hồ sơ không tồn tại */
+  application: { applicantId: string; status: string; heldAt?: Date | null },
   ctx?: ApplicationViewContext,
 ): ApplicationViewerRole | null {
   if (application.applicantId === viewerId) return "applicant";
@@ -355,6 +362,7 @@ export function applicationViewerRole(
     ctx.employerVerified &&
     ctx.viewEnabled &&
     ctx.applicantActive &&
+    !application.heldAt &&
     application.status !== "WITHDRAWN";
   if (!open) return null;
   if (ctx.platformManaged) return ctx.viewerHandles ? "platform" : null;
@@ -445,6 +453,8 @@ export const updateStatusInputSchema = z.object({
   /** Lịch phỏng vấn (chỉ dùng khi trạng thái là "Mời phỏng vấn"); kiểm tra chi tiết ở src/lib/interview.ts */
   interviewAt: z.string().trim().max(16, "Giờ hẹn không hợp lệ.").default(""),
   interviewPlace: z.string().trim().max(200, "Địa điểm tối đa 200 ký tự.").default(""),
+  /** Vòng phỏng vấn, không bắt buộc */
+  interviewRound: z.number().int().min(1, "Vòng từ 1 đến 5.").max(5, "Vòng từ 1 đến 5.").nullable().default(null),
   /** Lý do khi "Chưa phù hợp": phải thuộc danh mục của Admin (action kiểm tra) */
   rejectReason: z.string().trim().max(100, "Lý do tối đa 100 ký tự.").default(""),
   /** Đề nghị làm việc (khi "Đã gửi đề nghị" / "Đã nhận việc"): triệu đồng/tháng và ngày đi làm yyyy-mm-dd */

@@ -108,7 +108,7 @@ export default async function AuditPage({
                         l.targetType === "user" && l.targetId ? (
                           <Link
                             prefetch={false}
-                            href={`/admin/ung-vien/${l.targetId}`}
+                            href={`/admin/nguoi-dung/${l.targetId}`}
                             className="font-mono hover:text-primary"
                           >
                             user · {l.targetId.slice(-8)}

@@ -22,6 +22,8 @@ import type { PrismaClient } from "@prisma/client";
  * src/server/jobapply/pending-reminders.ts): {{jobTitle}} {{count}} {{link}}. Chỉ có số hồ sơ, không tên ứng viên.
  * Tuyển hộ (src/server/recruiting/notify.ts): recruit_update (gửi doanh nghiệp) {{jobTitle}} {{company}} {{statusText}} {{link}};
  * recruit_request (gửi hộp thư hỗ trợ) {{jobTitle}} {{company}} {{link}}. Không tên ứng viên, không mức phí.
+ * Hồ sơ tuyển hộ: headhunt_review (gửi hộp thư hỗ trợ, có hồ sơ chờ duyệt) {{jobTitle}} {{link}}; application_not_forwarded
+ * (gửi ứng viên, sharejob.vn chưa chuyển hồ sơ) {{jobTitle}} {{company}} {{detail}} (lý do chọn từ danh mục) {{link}}.
  * Cộng tác viên (src/server/collaborator/notify.ts): collaborator_update {{statusText}} {{link}} (được duyệt, tạm khoá, có
  * người đi làm); withdrawal_update {{statusText}} {{detail}} {{link}} (yêu cầu rút đã chuyển khoản / chưa được chi);
  * payee_changed {{link}} (cảnh báo tài khoản nhận tiền vừa đổi, luôn gửi); withdrawal_request {{link}} (gửi hộp thư hỗ
@@ -215,6 +217,25 @@ ${button("Xem đề nghị")}`,
 <p>{{statusText}}</p>
 ${button("Mở khu cộng tác viên")}
 <p style="color:#6f6461;font-size:13px;">Email này không ghi tên người bạn giới thiệu hay số tiền. Bạn xem chi tiết trong tài khoản.</p>`,
+  },
+  {
+    key: "headhunt_review",
+    name: "Tuyển hộ - có hồ sơ chờ duyệt (gửi hộp thư hỗ trợ)",
+    subject: 'Có hồ sơ tuyển hộ chờ duyệt cho tin "{{jobTitle}}"',
+    bodyHtml: `<p>Chào bạn,</p>
+<p>Có hồ sơ do cộng tác viên giới thiệu vào tin <strong>{{jobTitle}}</strong> đang chờ duyệt. Nhà tuyển dụng chưa thấy hồ sơ cho tới khi bạn duyệt.</p>
+${button("Mở hàng chờ duyệt")}
+<p style="color:#6f6461;font-size:13px;">Email này không ghi tên ứng viên hay cộng tác viên.</p>`,
+  },
+  {
+    key: "application_not_forwarded",
+    name: "Hồ sơ tuyển hộ chưa được chuyển (gửi ứng viên)",
+    subject: "Hồ sơ của bạn vào {{company}} chưa được chuyển",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>sharejob.vn đã xem lời giới thiệu cho hồ sơ của bạn vào vị trí <strong>{{jobTitle}}</strong> tại <strong>{{company}}</strong> và chưa chuyển hồ sơ cho nhà tuyển dụng. Nhà tuyển dụng chưa nhận được CV của bạn.</p>
+<p>Lý do: {{detail}}.</p>
+<p>Bạn vẫn tự nộp trực tiếp được: mở mục Việc đã ứng tuyển, chọn Nộp trực tiếp hoặc rút hồ sơ.</p>
+${button("Xem hồ sơ của tôi")}`,
   },
   {
     key: "withdrawal_update",

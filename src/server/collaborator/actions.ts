@@ -13,6 +13,8 @@ import { assertUser, type Viewer } from "@/server/auth/session";
 import { getPublishedDoc, hashContent, needsReconsent, recordConsent } from "@/server/legal";
 import { hitRateLimit } from "@/server/rate-limit";
 import { loadCollaboratorGate } from "./gate";
+import { releaseOrphanedApplications } from "./release";
+import { wipeReferralTrace } from "./trace";
 
 /**
  * Thao tác của cộng tác viên (đăng ký chương trình, link) và của ứng viên (rút đồng ý chia sẻ với người giới thiệu).
@@ -80,7 +82,7 @@ export async function createLinkAction(input: unknown) {
       select: {
         status: true,
         deadline: true,
-        referralJob: { select: { closedAt: true } },
+        referralJob: { select: { closedAt: true, affiliate: true } },
         employer: { select: { ownerId: true } },
       },
     });
@@ -88,7 +90,8 @@ export async function createLinkAction(input: unknown) {
       posting?.status === "PUBLISHED" &&
       (!posting.deadline || posting.deadline.getTime() > Date.now()) &&
       posting.referralJob &&
-      !posting.referralJob.closedAt;
+      !posting.referralJob.closedAt &&
+      posting.referralJob.affiliate;
     if (!open || posting.employer.ownerId === viewer.id)
       throw new ActionError("Tin này không nhận giới thiệu. Bạn chọn tin khác nhé.");
     const quota = await hitRateLimit(`ref-link:${viewer.id}`, "day", 100);
@@ -125,7 +128,8 @@ export async function deleteLinkAction(id: string) {
 
 /**
  * Ứng viên rút đồng ý chia sẻ với người giới thiệu (hồ sơ vẫn nộp). Luôn làm được, kể cả khi chương trình đã đóng.
- * Khoản đã chốt trước đó vẫn giữ làm chứng từ, không gắn thông tin của ứng viên.
+ * Khoản đã chốt trước đó vẫn giữ làm chứng từ, không gắn thông tin của ứng viên. Hồ sơ tuyển hộ đang chờ duyệt thì không
+ * còn gì để duyệt: chuyển ngay cho nhà tuyển dụng như hồ sơ tự nộp (trang Việc đã ứng tuyển dùng nút "Nộp trực tiếp").
  */
 export async function revokeReferralAction(applicationId: string) {
   return runAction(async () => {
@@ -145,7 +149,9 @@ export async function revokeReferralAction(applicationId: string) {
         tx,
         id,
       );
+      await wipeReferralTrace(tx, id);
     });
+    await releaseOrphanedApplications();
     await audit({ actorId: viewer.id, action: "referral.revoke", targetType: "jobApplication", targetId: id });
     revalidatePath("/app/ung-tuyen");
   }, "Đã ngừng chia sẻ với người giới thiệu.");

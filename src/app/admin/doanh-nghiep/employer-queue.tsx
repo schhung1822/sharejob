@@ -61,7 +61,8 @@ export type EmployerItem = {
   contact: Row[];
   domainCheck: { label: string; tone: Tone };
   commitmentAt: string | null;
-  owner: { label: string; href: string };
+  /** href = null: vai trò này không được mở trang người dùng */
+  owner: { label: string; href: string | null };
   postings: number;
   pendingPostings: number;
   /** Hồ sơ ứng viên còn hiệu lực của các tin (chỉ có số, dùng để cảnh báo trước khi thu hồi xác minh) */
@@ -198,9 +199,13 @@ function Detail({ item, canViewId }: { item: EmployerItem; canViewId: boolean })
           <div>
             <dt className="text-xs text-muted-foreground">Người đăng (tài khoản)</dt>
             <dd className="break-all">
-              <Link href={item.owner.href} prefetch={false} className="text-primary hover:underline">
-                {item.owner.label}
-              </Link>
+              {item.owner.href ? (
+                <Link href={item.owner.href} prefetch={false} className="text-primary hover:underline">
+                  {item.owner.label}
+                </Link>
+              ) : (
+                item.owner.label
+              )}
             </dd>
           </div>
           <div>

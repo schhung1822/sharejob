@@ -8,6 +8,7 @@ import { loadConsentScope } from "@/server/tracking/gate";
 import { ACCOUNT_ROLES } from "@/lib/account-role";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { SystemInbox } from "@/components/system-inbox";
+import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
 import { loadIdentityGate } from "@/server/identity/gate";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,11 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
   const referrals =
     viewer.roles.includes("COLLABORATOR") &&
     (await db.collaborator.findUnique({ where: { userId: viewer.id }, select: { userId: true } })) !== null;
+  // Kênh Tuyển hộ: hiện khi đang mở, hoặc khi đã có ứng viên giới thiệu qua kênh này (để còn theo dõi được)
+  const headhunt =
+    referrals &&
+    ((await loadHeadhuntGate()).open ||
+      (await db.referral.count({ where: { collaboratorId: viewer.id, kind: "HEADHUNT", revokedAt: null } })) > 0);
   return (
     <AppShell
       area="app"
@@ -51,6 +57,7 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
         "applications",
         ...(identity ? ["identity"] : []),
         ...(referrals ? ["referrals"] : []),
+        ...(headhunt ? ["headhunt"] : []),
       ]}
     >
       <MaintenanceBanner />

@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { ROLE_INFO, isAccountRole } from "@/lib/account-role";
 import { SENIORITY_LABELS } from "@/server/ai/schemas";
 import type { ProvinceOpt } from "@/app/admin/tri-thuc/_components/values";
 
@@ -54,6 +55,9 @@ export function describeFilter(filter: Record<string, unknown>, opts: FilterOpti
   const names = (ids: unknown, list: Array<{ value: string; label: string }>) =>
     (Array.isArray(ids) ? ids : []).map((id) => list.find((x) => x.value === id)?.label ?? "(đã xoá)").join(", ");
   if (filter.q) out.push(`Từ khoá: ${String(filter.q)}`);
+  if (isAccountRole(filter.role)) out.push(`Vai trò: ${ROLE_INFO[filter.role].label}`);
+  if (filter.noRole) out.push("Chưa chọn vai trò");
+  if (filter.isAdmin !== undefined) out.push(filter.isAdmin ? "Quản trị viên" : "Không phải quản trị viên");
   if (Array.isArray(filter.fieldIds) && filter.fieldIds.length)
     out.push(`Lĩnh vực: ${names(filter.fieldIds, opts.fields)}`);
   if (Array.isArray(filter.schoolIds) && filter.schoolIds.length)

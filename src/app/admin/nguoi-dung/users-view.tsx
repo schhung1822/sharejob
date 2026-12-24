@@ -33,8 +33,11 @@ import { EmptyState } from "@/components/page";
 import { ConfirmDialog, MoreMenu, ReauthField, ResponsiveDialog } from "@/components/dialogs";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ACCOUNT_ROLES, ROLE_INFO, type AccountRole } from "@/lib/account-role";
+import { ROLE_INFO, type AccountRole } from "@/lib/account-role";
 import type { CandidateFilter } from "@/server/candidates/filter";
+import { PROGRAM_STATUS } from "@/lib/collaborator";
+import { EMPLOYER_STATUS_LABELS, EMPLOYER_STATUS_TONES, type EmployerStatus } from "@/lib/employer-verify";
+import { USER_TABS, hasCandidateFilters, userTabHref, type UserTab } from "@/lib/user-tabs";
 import { SENIORITIES, SENIORITY_LABELS } from "@/server/knowledge/schema";
 import { ProvincePicker } from "../tri-thuc/_components/province-picker";
 import type { ProvinceOpt } from "../tri-thuc/_components/values";
@@ -44,7 +47,7 @@ import { Combobox } from "../_components/combobox";
 import { downloadText, Field, TextField, useAction } from "../_components/client";
 import { Pagination, TagChip, ToneBadge } from "../_components/ui";
 
-export type CandidateRow = {
+export type UserRow = {
   id: string;
   name: string;
   email: string;
@@ -58,11 +61,165 @@ export type CandidateRow = {
   createdAt: string;
   status: "ACTIVE" | "LOCKED";
   hasProfile: boolean;
-  isAdmin: boolean;
+  /** Tên vai trò quản trị, null = không phải quản trị viên */
+  adminRole: string | null;
   roles: AccountRole[];
   /** Dùng Kết nối AI tra cứu trong mcp.jobSeekingDays ngày gần nhất. */
   jobSeeking: boolean;
+  lastLogin: string | null;
+  companies: Array<{ name: string; status: EmployerStatus }>;
+  livePostings: number;
+  program: { status: keyof typeof PROGRAM_STATUS; referrals: number; placements: number } | null;
 };
+
+type ColumnId =
+  | "roles"
+  | "adminRole"
+  | "otherRoles"
+  | "company"
+  | "postings"
+  | "program"
+  | "referrals"
+  | "placements"
+  | "fields"
+  | "school"
+  | "cvs"
+  | "marketing"
+  | "tags"
+  | "createdAt"
+  | "lastLogin";
+
+/** Mỗi mục chỉ hiện cột có nghĩa với vai trò đó. */
+const COLUMNS: Record<UserTab, ColumnId[]> = {
+  ALL: ["roles", "marketing", "tags", "createdAt", "lastLogin"],
+  CANDIDATE: ["fields", "school", "cvs", "marketing", "tags", "createdAt"],
+  EMPLOYER: ["company", "postings", "tags", "createdAt", "lastLogin"],
+  COLLABORATOR: ["program", "referrals", "placements", "createdAt", "lastLogin"],
+  ADMIN: ["adminRole", "otherRoles", "createdAt", "lastLogin"],
+  NONE: ["marketing", "tags", "createdAt", "lastLogin"],
+};
+const COLUMN_LABELS: Record<ColumnId, string> = {
+  roles: "Vai trò",
+  adminRole: "Quyền quản trị",
+  otherRoles: "Vai trò khác",
+  company: "Doanh nghiệp",
+  postings: "Tin đang hiển thị",
+  program: "Chương trình",
+  referrals: "Hồ sơ giới thiệu",
+  placements: "Đã đi làm",
+  fields: "Lĩnh vực",
+  school: "Trường",
+  cvs: "CV",
+  marketing: "Nhận tin",
+  tags: "Thẻ",
+  createdAt: "Đăng ký",
+  lastLogin: "Đăng nhập",
+};
+const NUMERIC: ReadonlySet<ColumnId> = new Set(["postings", "referrals", "placements", "cvs"]);
+const dash = <span className="text-muted-foreground">-</span>;
+
+function RoleBadges({ row }: { row: UserRow }) {
+  if (!row.roles.length && !row.adminRole) return <ToneBadge>Chưa chọn</ToneBadge>;
+  return (
+    <span className="flex flex-wrap gap-1">
+      {row.roles.map((role) => (
+        <ToneBadge key={role} tone={ROLE_TONES[role]}>
+          {ROLE_INFO[role].label}
+        </ToneBadge>
+      ))}
+      {row.adminRole ? <ToneBadge tone="info">Quản trị viên</ToneBadge> : null}
+    </span>
+  );
+}
+const ROLE_TONES = { CANDIDATE: "neutral", EMPLOYER: "brand", COLLABORATOR: "warning" } as const;
+
+function Company({ row }: { row: UserRow }) {
+  const first = row.companies[0];
+  if (!first) return <span className="text-muted-foreground">Chưa khai doanh nghiệp</span>;
+  return (
+    <span className="flex max-w-72 flex-col items-start gap-1">
+      <span className="line-clamp-2 font-medium">
+        {first.name}
+        {row.companies.length > 1 ? ` và ${row.companies.length - 1} doanh nghiệp khác` : ""}
+      </span>
+      <ToneBadge tone={EMPLOYER_STATUS_TONES[first.status]}>{EMPLOYER_STATUS_LABELS[first.status]}</ToneBadge>
+    </span>
+  );
+}
+
+function Program({ row }: { row: UserRow }) {
+  if (!row.program) return <ToneBadge>Chưa đăng ký chương trình</ToneBadge>;
+  const s = PROGRAM_STATUS[row.program.status];
+  return <ToneBadge tone={s.tone}>{s.label}</ToneBadge>;
+}
+
+function cell(id: ColumnId, r: UserRow): React.ReactNode {
+  switch (id) {
+    case "roles":
+      return <RoleBadges row={r} />;
+    case "adminRole":
+      return <ToneBadge tone="info">{r.adminRole}</ToneBadge>;
+    case "otherRoles":
+      return r.roles.length ? <RoleBadges row={{ ...r, adminRole: null }} /> : dash;
+    case "company":
+      return <Company row={r} />;
+    case "postings":
+      return formatNumber(r.livePostings);
+    case "program":
+      return <Program row={r} />;
+    case "referrals":
+      return formatNumber(r.program?.referrals ?? 0);
+    case "placements":
+      return formatNumber(r.program?.placements ?? 0);
+    case "fields":
+      return r.fields.length ? (
+        <span className="flex max-w-56 flex-wrap gap-1">
+          {r.fields.slice(0, 2).map((f) => (
+            <ToneBadge key={f}>{f}</ToneBadge>
+          ))}
+          {r.fields.length > 2 ? <ToneBadge>+{r.fields.length - 2}</ToneBadge> : null}
+        </span>
+      ) : (
+        dash
+      );
+    case "school":
+      return r.school ?? dash;
+    case "cvs":
+      return formatNumber(r.cvCount);
+    case "marketing":
+      return r.marketingEmail || r.marketingZns ? (
+        <ToneBadge tone="success">
+          {[r.marketingEmail && "Email", r.marketingZns && "ZNS"].filter(Boolean).join(" · ")}
+        </ToneBadge>
+      ) : (
+        <ToneBadge>Không</ToneBadge>
+      );
+    case "tags":
+      return r.tags.length ? (
+        <span className="flex max-w-48 flex-wrap gap-1">
+          {r.tags.map((t) => (
+            <TagChip key={t.id} name={t.name} color={t.color} />
+          ))}
+        </span>
+      ) : (
+        dash
+      );
+    case "createdAt":
+      return <span className="font-mono text-xs text-muted-foreground">{formatDate(r.createdAt)}</span>;
+    case "lastLogin":
+      return <span className="text-xs whitespace-nowrap text-muted-foreground">{r.lastLogin ?? "Chưa có"}</span>;
+  }
+}
+
+/** Dòng tóm tắt trên thẻ ở điện thoại. */
+function summary(tab: UserTab, r: UserRow): string {
+  const joined = `đăng ký ${formatDate(r.createdAt)}`;
+  if (tab === "CANDIDATE") return `${formatNumber(r.cvCount)} CV · ${joined}`;
+  if (tab === "EMPLOYER") return `${formatNumber(r.livePostings)} tin đang hiển thị · ${joined}`;
+  if (tab === "COLLABORATOR" && r.program)
+    return `${formatNumber(r.program.referrals)} hồ sơ giới thiệu · ${formatNumber(r.program.placements)} đã đi làm · ${joined}`;
+  return `Đăng nhập: ${r.lastLogin ?? "chưa có"} · ${joined}`;
+}
 
 /** Tham số URL của bộ lọc (để đếm số điều kiện đang bật). */
 const FILTER_PARAMS = [
@@ -71,7 +228,6 @@ const FILTER_PARAMS = [
   "tag",
   "consent",
   "status",
-  "role",
   "from",
   "to",
   "minCv",
@@ -91,7 +247,8 @@ function initials(name: string) {
   return (p.length > 1 ? p[p.length - 2][0] + p[p.length - 1][0] : name.slice(0, 2)).toUpperCase();
 }
 
-export function CandidatesView({
+export function UsersView({
+  tab,
   rows,
   total,
   page,
@@ -101,7 +258,8 @@ export function CandidatesView({
   options,
   perms,
 }: {
-  rows: CandidateRow[];
+  tab: UserTab;
+  rows: UserRow[];
   total: number;
   page: number;
   pageSize: number;
@@ -116,7 +274,15 @@ export function CandidatesView({
     provinces: ProvinceOpt[];
   };
   /** interest = quyền mcp.view (nhu cầu tìm việc là dữ liệu hành vi). */
-  perms: { edit: boolean; del: boolean; exp: boolean; segment: boolean; interest: boolean };
+  perms: {
+    edit: boolean;
+    del: boolean;
+    exp: boolean;
+    segment: boolean;
+    interest: boolean;
+    jobs: boolean;
+    referrals: boolean;
+  };
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -141,6 +307,21 @@ export function CandidatesView({
   const ids = Array.from(selected);
   const allChecked = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const activeFilterCount = FILTER_PARAMS.filter((k) => params[k]).length;
+  const noun = USER_TABS.find((t) => t.id === tab)!.noun;
+  const candidateFilters = hasCandidateFilters(tab);
+  const clearHref = userTabHref(tab, {});
+  const columns = COLUMNS[tab].filter(
+    (c) =>
+      (perms.jobs || (c !== "company" && c !== "postings")) &&
+      (perms.referrals || (c !== "program" && c !== "referrals" && c !== "placements")),
+  );
+  const selectable = perms.edit || perms.del || perms.exp;
+  const toggle = (id: string, on: boolean) => {
+    const next = new Set(selected);
+    if (on) next.add(id);
+    else next.delete(id);
+    setSelected(next);
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -154,7 +335,7 @@ export function CandidatesView({
             }}
           >
             <label htmlFor="cand-q" className="sr-only">
-              Tìm ứng viên
+              Tìm người dùng
             </label>
             <Icon icon={Search01Icon} className="absolute top-3 left-3 text-muted-foreground" />
             <Input
@@ -177,33 +358,39 @@ export function CandidatesView({
                 ? [{ label: "Xuất CSV theo bộ lọc", icon: Download01Icon, onSelect: () => setExportOpen("filter") }]
                 : []),
               ...(activeFilterCount || params.q
-                ? [{ label: "Xoá bộ lọc", icon: Cancel01Icon, onSelect: () => router.push(pathname) }]
+                ? [{ label: "Xoá bộ lọc", icon: Cancel01Icon, onSelect: () => router.push(clearHref) }]
                 : []),
             ]}
           />
-          <span className="ml-auto text-sm text-muted-foreground tabular">{formatNumber(total)} ứng viên</span>
+          <span className="ml-auto text-sm text-muted-foreground tabular">
+            {formatNumber(total)} {noun}
+          </span>
         </div>
 
         {showFilters ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Field id="f-field" label="Lĩnh vực">
-              <Combobox
-                id="f-field"
-                value={params.field ?? ""}
-                onChange={(v) => setParam({ field: v || undefined })}
-                options={options.fields}
-                allLabel="Tất cả lĩnh vực"
-              />
-            </Field>
-            <Field id="f-school" label="Trường học">
-              <Combobox
-                id="f-school"
-                value={params.school ?? ""}
-                onChange={(v) => setParam({ school: v || undefined })}
-                options={options.schools}
-                allLabel="Tất cả trường"
-              />
-            </Field>
+            {candidateFilters ? (
+              <>
+                <Field id="f-field" label="Lĩnh vực">
+                  <Combobox
+                    id="f-field"
+                    value={params.field ?? ""}
+                    onChange={(v) => setParam({ field: v || undefined })}
+                    options={options.fields}
+                    allLabel="Tất cả lĩnh vực"
+                  />
+                </Field>
+                <Field id="f-school" label="Trường học">
+                  <Combobox
+                    id="f-school"
+                    value={params.school ?? ""}
+                    onChange={(v) => setParam({ school: v || undefined })}
+                    options={options.schools}
+                    allLabel="Tất cả trường"
+                  />
+                </Field>
+              </>
+            ) : null}
             <Field id="f-tag" label="Thẻ">
               <Combobox
                 id="f-tag"
@@ -244,39 +431,23 @@ export function CandidatesView({
                 </SelectContent>
               </Select>
             </Field>
-            <Field id="f-role" label="Vai trò">
-              <Select
-                value={params.role ?? "all"}
-                onValueChange={(v) => setParam({ role: v === "all" ? undefined : v })}
-              >
-                <SelectTrigger id="f-role" className="h-10 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả</SelectItem>
-                  {ACCOUNT_ROLES.map((role) => (
-                    <SelectItem key={role} value={role}>
-                      {ROLE_INFO[role].label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field id="f-profile" label="Hồ sơ">
-              <Select
-                value={params.profile ?? "all"}
-                onValueChange={(v) => setParam({ profile: v === "all" ? undefined : v })}
-              >
-                <SelectTrigger id="f-profile" className="h-10 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả</SelectItem>
-                  <SelectItem value="yes">Đã hoàn thiện hồ sơ</SelectItem>
-                  <SelectItem value="no">Chưa có hồ sơ</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
+            {candidateFilters ? (
+              <Field id="f-profile" label="Hồ sơ">
+                <Select
+                  value={params.profile ?? "all"}
+                  onValueChange={(v) => setParam({ profile: v === "all" ? undefined : v })}
+                >
+                  <SelectTrigger id="f-profile" className="h-10 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Tất cả</SelectItem>
+                    <SelectItem value="yes">Đã hoàn thiện hồ sơ</SelectItem>
+                    <SelectItem value="no">Chưa có hồ sơ</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
             <div className="grid grid-cols-2 gap-2">
               <TextField
                 id="f-from"
@@ -293,15 +464,19 @@ export function CandidatesView({
                 onBlur={(e) => setParam({ to: e.target.value || undefined })}
               />
             </div>
-            <TextField
-              id="f-mincv"
-              label="Số CV tối thiểu"
-              type="number"
-              min={0}
-              defaultValue={params.minCv}
-              onBlur={(e) => setParam({ minCv: e.target.value && e.target.value !== "0" ? e.target.value : undefined })}
-            />
-            {perms.interest ? (
+            {candidateFilters ? (
+              <TextField
+                id="f-mincv"
+                label="Số CV tối thiểu"
+                type="number"
+                min={0}
+                defaultValue={params.minCv}
+                onBlur={(e) =>
+                  setParam({ minCv: e.target.value && e.target.value !== "0" ? e.target.value : undefined })
+                }
+              />
+            ) : null}
+            {candidateFilters && perms.interest ? (
               <>
                 <p className="col-span-full border-t pt-3 text-xs font-semibold text-muted-foreground">
                   Nhu cầu tìm việc (từ Kết nối AI)
@@ -458,15 +633,15 @@ export function CandidatesView({
         {rows.length === 0 ? (
           <EmptyState
             icon={UserMultipleIcon}
-            title={activeFilterCount || params.q ? "Không có ứng viên khớp bộ lọc" : "Chưa có ứng viên"}
+            title={activeFilterCount || params.q ? `Không có ${noun} khớp bộ lọc` : `Chưa có ${noun}`}
             description={
               activeFilterCount || params.q
                 ? "Tìm theo tên cần gõ đúng từ (ví dụ: Minh Anh). Bạn thử bỏ bớt điều kiện."
-                : "Ứng viên sẽ xuất hiện khi đăng ký và đồng ý điều khoản."
+                : "Tài khoản xuất hiện ở đây sau khi đăng ký và chọn vai trò."
             }
             action={
               activeFilterCount || params.q ? (
-                <Button variant="outline" size="lg" onClick={() => router.push(pathname)}>
+                <Button variant="outline" size="lg" onClick={() => router.push(clearHref)}>
                   Xoá bộ lọc
                 </Button>
               ) : undefined
@@ -479,20 +654,21 @@ export function CandidatesView({
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/50 text-left text-xs font-semibold text-muted-foreground">
-                    <th className="w-10 px-4 py-3">
-                      <Checkbox
-                        aria-label="Chọn tất cả trên trang"
-                        checked={allChecked}
-                        onCheckedChange={(v) => setSelected(v ? new Set(rows.map((r) => r.id)) : new Set())}
-                      />
-                    </th>
-                    <th className="px-3 py-3">Ứng viên</th>
-                    <th className="px-3 py-3">Lĩnh vực</th>
-                    <th className="px-3 py-3">Trường</th>
-                    <th className="px-3 py-3 text-right">CV</th>
-                    <th className="px-3 py-3">Nhận tin</th>
-                    <th className="px-3 py-3">Thẻ</th>
-                    <th className="px-3 py-3">Đăng ký</th>
+                    {selectable ? (
+                      <th className="w-10 px-4 py-3">
+                        <Checkbox
+                          aria-label="Chọn tất cả trên trang"
+                          checked={allChecked}
+                          onCheckedChange={(v) => setSelected(v ? new Set(rows.map((r) => r.id)) : new Set())}
+                        />
+                      </th>
+                    ) : null}
+                    <th className={cn("px-3 py-3", !selectable && "pl-5")}>Người dùng</th>
+                    {columns.map((c) => (
+                      <th key={c} className={cn("px-3 py-3", NUMERIC.has(c) && "text-right")}>
+                        {COLUMN_LABELS[c]}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -501,22 +677,19 @@ export function CandidatesView({
                       key={r.id}
                       className={cn("border-b last:border-0 hover:bg-muted/40", selected.has(r.id) && "bg-primary/5")}
                     >
-                      <td className="px-4 py-3">
-                        <Checkbox
-                          aria-label={`Chọn ${r.name}`}
-                          checked={selected.has(r.id)}
-                          onCheckedChange={(v) => {
-                            const n = new Set(selected);
-                            if (v) n.add(r.id);
-                            else n.delete(r.id);
-                            setSelected(n);
-                          }}
-                        />
-                      </td>
-                      <td className="px-3 py-3">
+                      {selectable ? (
+                        <td className="px-4 py-3">
+                          <Checkbox
+                            aria-label={`Chọn ${r.name}`}
+                            checked={selected.has(r.id)}
+                            onCheckedChange={(v) => toggle(r.id, Boolean(v))}
+                          />
+                        </td>
+                      ) : null}
+                      <td className={cn("px-3 py-3", !selectable && "pl-5")}>
                         <Link
                           prefetch={false}
-                          href={`/admin/ung-vien/${r.id}`}
+                          href={`/admin/nguoi-dung/${r.id}`}
                           className="group flex items-center gap-3"
                         >
                           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
@@ -526,14 +699,6 @@ export function CandidatesView({
                             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold group-hover:text-primary">
                               {r.name}
                               {r.status === "LOCKED" ? <ToneBadge tone="danger">Đã khoá</ToneBadge> : null}
-                              {r.isAdmin ? <ToneBadge tone="info">Admin</ToneBadge> : null}
-                              {r.roles
-                                .filter((role) => role !== "CANDIDATE")
-                                .map((role) => (
-                                  <ToneBadge key={role} tone="warning">
-                                    {ROLE_INFO[role].label}
-                                  </ToneBadge>
-                                ))}
                               {r.jobSeeking ? <ToneBadge tone="success">Đang tìm việc</ToneBadge> : null}
                             </span>
                             <span className="truncate text-xs text-muted-foreground">
@@ -548,37 +713,18 @@ export function CandidatesView({
                           </span>
                         </Link>
                       </td>
-                      <td className="px-3 py-3">
-                        <div className="flex max-w-56 flex-wrap gap-1">
-                          {r.fields.length ? (
-                            r.fields.slice(0, 2).map((f) => <ToneBadge key={f}>{f}</ToneBadge>)
-                          ) : (
-                            <span className="text-muted-foreground">-</span>
+                      {columns.map((c) => (
+                        <td
+                          key={c}
+                          className={cn(
+                            "px-3 py-3",
+                            c === "school" && "max-w-48 truncate",
+                            NUMERIC.has(c) && "text-right font-mono tabular",
                           )}
-                          {r.fields.length > 2 ? <ToneBadge>+{r.fields.length - 2}</ToneBadge> : null}
-                        </div>
-                      </td>
-                      <td className="max-w-48 truncate px-3 py-3">
-                        {r.school ?? <span className="text-muted-foreground">-</span>}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono tabular">{r.cvCount}</td>
-                      <td className="px-3 py-3">
-                        {r.marketingEmail || r.marketingZns ? (
-                          <ToneBadge tone="success">
-                            {[r.marketingEmail && "Email", r.marketingZns && "ZNS"].filter(Boolean).join(" · ")}
-                          </ToneBadge>
-                        ) : (
-                          <ToneBadge>Không</ToneBadge>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="flex max-w-48 flex-wrap gap-1">
-                          {r.tags.map((t) => (
-                            <TagChip key={t.id} name={t.name} color={t.color} />
-                          ))}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 font-mono text-xs text-muted-foreground">{formatDate(r.createdAt)}</td>
+                        >
+                          {cell(c, r)}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -588,39 +734,32 @@ export function CandidatesView({
             <ul className="flex flex-col divide-y md:hidden">
               {rows.map((r) => (
                 <li key={r.id} className="flex items-start gap-3 p-4">
-                  <Checkbox
-                    aria-label={`Chọn ${r.name}`}
-                    className="mt-1"
-                    checked={selected.has(r.id)}
-                    onCheckedChange={(v) => {
-                      const n = new Set(selected);
-                      if (v) n.add(r.id);
-                      else n.delete(r.id);
-                      setSelected(n);
-                    }}
-                  />
+                  {selectable ? (
+                    <Checkbox
+                      aria-label={`Chọn ${r.name}`}
+                      className="mt-1"
+                      checked={selected.has(r.id)}
+                      onCheckedChange={(v) => toggle(r.id, Boolean(v))}
+                    />
+                  ) : null}
                   <Link
                     prefetch={false}
-                    href={`/admin/ung-vien/${r.id}`}
-                    className="flex min-w-0 flex-1 flex-col gap-1.5"
+                    href={`/admin/nguoi-dung/${r.id}`}
+                    className="flex min-w-0 flex-1 flex-col items-start gap-1.5"
                   >
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
                       {r.name}
                       {r.status === "LOCKED" ? <ToneBadge tone="danger">Đã khoá</ToneBadge> : null}
                       {r.jobSeeking ? <ToneBadge tone="success">Đang tìm việc</ToneBadge> : null}
                     </span>
-                    <span className="truncate text-xs text-muted-foreground">{r.email}</span>
-                    <span className="flex flex-wrap gap-1">
-                      {r.fields.slice(0, 2).map((f) => (
-                        <ToneBadge key={f}>{f}</ToneBadge>
-                      ))}
-                      {r.tags.map((t) => (
-                        <TagChip key={t.id} name={t.name} color={t.color} />
-                      ))}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {r.cvCount} CV · đăng ký {formatDate(r.createdAt)}
-                    </span>
+                    <span className="max-w-full truncate text-xs text-muted-foreground">{r.email}</span>
+                    {tab === "ALL" ? <RoleBadges row={r} /> : null}
+                    {tab === "ADMIN" ? cell("adminRole", r) : null}
+                    {tab === "EMPLOYER" && perms.jobs ? <Company row={r} /> : null}
+                    {tab === "COLLABORATOR" && perms.referrals ? <Program row={r} /> : null}
+                    {tab === "CANDIDATE" && r.fields.length ? cell("fields", r) : null}
+                    {r.tags.length ? cell("tags", r) : null}
+                    <span className="text-xs text-muted-foreground">{summary(tab, r)}</span>
                   </Link>
                 </li>
               ))}
@@ -634,7 +773,7 @@ export function CandidatesView({
       <ConfirmDialog
         open={delOpen}
         onOpenChange={setDelOpen}
-        title={`Xoá ${formatNumber(ids.length)} ứng viên?`}
+        title={`Xoá ${formatNumber(ids.length)} người dùng?`}
         description="Hồ sơ, CV và JD sẽ bị xoá vĩnh viễn, không khôi phục được. Bằng chứng đồng ý và nhật ký được giữ ở dạng đã tách danh tính."
         confirmLabel="Xoá vĩnh viễn"
         confirmText="XOA"
@@ -650,8 +789,8 @@ export function CandidatesView({
         onOpenChange={(o) => !o && setExportOpen(null)}
         title={
           exportOpen === "selected"
-            ? `Xuất ${formatNumber(ids.length)} ứng viên ra CSV?`
-            : "Xuất ứng viên theo bộ lọc ra CSV?"
+            ? `Xuất ${formatNumber(ids.length)} người dùng ra CSV?`
+            : `Xuất ${formatNumber(total)} ${noun} ra CSV?`
         }
         description="File chứa dữ liệu cá nhân. Chỉ lưu ở nơi an toàn và xoá khi không còn cần. Thao tác được ghi vào nhật ký kiểm toán."
         confirmLabel="Xuất CSV"
@@ -671,7 +810,7 @@ export function CandidatesView({
         open={segOpen}
         onOpenChange={setSegOpen}
         title="Lưu thành phân khúc"
-        description={`Phân khúc dùng bộ lọc hiện tại (${formatNumber(total)} ứng viên lúc này) để gửi chiến dịch.`}
+        description={`Phân khúc dùng bộ lọc hiện tại (${formatNumber(total)} ${noun} lúc này) để gửi chiến dịch.`}
         footer={
           <>
             <Button variant="outline" size="lg" onClick={() => setSegOpen(false)}>

@@ -13,6 +13,8 @@ import {
 } from "@/lib/collaborator";
 import { buildFeeSchedule } from "@/lib/fee-schedule";
 import { decryptOptional } from "@/lib/crypto";
+import { isQualified } from "@/lib/headhunt";
+import { readSchedule } from "@/lib/recruiting";
 import { db } from "@/lib/db";
 import { appBaseUrl } from "@/server/mcp/url";
 import { resolveProvinces } from "@/lib/jobboard";
@@ -43,7 +45,7 @@ export async function rankCounts(userId: string, windowDays: number, now = new D
   const [referrals, placements] = await Promise.all([
     db.referral.findMany({
       where: { collaboratorId: userId, revokedAt: null, consentAt: { gte: since } },
-      select: { stage: true },
+      select: { stage: true, review: true },
     }),
     db.placement.findMany({
       where: { collaboratorId: userId, startDate: { gte: since } },
@@ -54,7 +56,8 @@ export async function rankCounts(userId: string, windowDays: number, now = new D
   return {
     ...EMPTY_COUNTS,
     submitted: referrals.length,
-    qualified: reached("SHORTLISTED"),
+    // Đạt = qua bước duyệt của sharejob.vn (kênh Tuyển hộ) hoặc được nhà tuyển dụng rút gọn
+    qualified: referrals.filter(isQualified).length,
     interviewed: reached("INTERVIEW"),
     offered: reached("OFFERED"),
     onboarded: placements.length,
@@ -110,6 +113,7 @@ export async function loadPlacements(userId: string) {
       p.referral && !p.referral.revokedAt && p.referral.application.applicant.status === "ACTIVE" ? p.referral : null;
     return {
       id: p.id,
+      kind: p.kind,
       postingTitle: p.postingTitle,
       companyName: p.companyName,
       candidateName: shared && active ? decryptOptional(shared.application.applicantNameEnc) : null,
@@ -128,10 +132,11 @@ export async function loadWallet(userId: string, now = new Date()) {
   return walletTotals(await loadPlacements(userId), now);
 }
 
+/** Người nộp hồ sơ qua link chia sẻ của tôi (kênh Tuyển hộ xem ở `headhunt-data.ts`). */
 export async function listReferred(userId: string) {
   if (!(await mayViewPeople(userId))) return [];
   const rows = await db.referral.findMany({
-    where: { collaboratorId: userId, revokedAt: null },
+    where: { collaboratorId: userId, kind: "AFFILIATE", revokedAt: null },
     orderBy: { consentAt: "desc" },
     take: 200,
     select: {
@@ -183,6 +188,7 @@ export async function listMarket(userId: string, now = new Date()) {
     db.referralJob.findMany({
       where: {
         closedAt: null,
+        affiliate: true,
         posting: {
           status: "PUBLISHED",
           OR: [{ deadline: null }, { deadline: { gt: now } }],
@@ -194,6 +200,7 @@ export async function listMarket(userId: string, now = new Date()) {
       select: {
         plan: true,
         feeVnd: true,
+        schedule: true,
         posting: {
           select: {
             id: true,
@@ -225,7 +232,7 @@ export async function listMarket(userId: string, now = new Date()) {
   return {
     rank,
     jobs: jobs.map((j) => {
-      const plan = schedule.find((p) => p.id === j.plan) ?? schedule[0]!;
+      const plan = readSchedule(j.schedule) ?? schedule.find((p) => p.id === j.plan) ?? schedule[0]!;
       const links = j.posting.referralLinks;
       return {
         postingId: j.posting.id,
@@ -285,7 +292,7 @@ export async function listLinks(userId: string, now = new Date()) {
           salaryMin: true,
           salaryMax: true,
           provinceSlugs: true,
-          referralJob: { select: { closedAt: true } },
+          referralJob: { select: { closedAt: true, affiliate: true } },
           employer: { select: { name: true } },
         },
       },
@@ -318,7 +325,8 @@ export async function listLinks(userId: string, now = new Date()) {
         l.posting.status === "PUBLISHED" &&
         (!l.posting.deadline || l.posting.deadline > now) &&
         l.posting.referralJob !== null &&
-        l.posting.referralJob.closedAt === null,
+        l.posting.referralJob.closedAt === null &&
+        l.posting.referralJob.affiliate,
       createdAt: l.createdAt,
       clicks: l.clicks,
       applied: l.referrals.length,

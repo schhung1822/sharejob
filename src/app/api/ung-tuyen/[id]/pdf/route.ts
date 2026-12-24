@@ -42,7 +42,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const employer = app.posting.employer;
   const role = applicationViewerRole(
     viewer.id,
-    { applicantId: app.applicantId, status: app.status },
+    { applicantId: app.applicantId, status: app.status, heldAt: app.heldAt },
     {
       posterId: employer.ownerId,
       posterActive: employer.owner.status === "ACTIVE",
@@ -57,7 +57,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const onBehalf = role === "employer" || role === "platform";
   if (!role) {
     // Chỉ chủ tin mới được biết lý do cụ thể; người khác luôn thấy "không tìm thấy" như hồ sơ không tồn tại
-    if (employer.ownerId === viewer.id) {
+    if (employer.ownerId === viewer.id && !app.heldAt) {
       if (app.status === "WITHDRAWN") return NextResponse.json(WITHDRAWN, { status: 410 });
       if (employer.verifiedAt === null)
         return NextResponse.json({ error: EMPLOYER_UNVERIFIED_MESSAGE }, { status: 403 });

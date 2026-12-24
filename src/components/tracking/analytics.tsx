@@ -52,7 +52,8 @@ function landingParams() {
 
 /** Lưu nguồn chạm đầu vào cookie `aicv_src` (phiên; 30 ngày nếu đã đồng ý Phân tích). Không ghi đè. */
 function captureFirstTouch(analytics: boolean) {
-  if (readCookie(COOKIE_SOURCE)) return;
+  // Trang bị loại trừ có thể mang mã riêng trên địa chỉ (lời mời, huỷ đăng ký): không ghi vào nguồn truy cập
+  if (readCookie(COOKIE_SOURCE) || isExcludedPath(location.pathname)) return;
   const { utm, clickIdType } = landingParams();
   const ref = externalReferrer();
   let refHost: string | undefined;

@@ -584,7 +584,7 @@ function BottomTabs({
   // Chỉ hiện tab có mục menu tương ứng đã qua lọc quyền / tính năng (vd viewer không có "Chiến dịch")
   const allowed = new Set(groups.flatMap((g) => g.items.map((it) => it.href)));
   const source = area === "admin" ? ADMIN_TABS : role ? ROLE_TABS[role] : [];
-  const tabs = source.filter((t) => allowed.has(t.href));
+  const tabs = source.filter((t) => allowed.has(t.href)).slice(0, 4);
   return (
     <nav
       aria-label="Điều hướng nhanh"

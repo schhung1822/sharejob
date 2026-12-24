@@ -36,6 +36,7 @@ const h = vi.hoisted(() => {
     order,
     sendTransactional: vi.fn(async () => undefined),
     scheduleErase: vi.fn(async () => undefined),
+    releaseOrphaned: vi.fn(async () => 0),
     opened: vi.fn(async (): Promise<Array<{ postingId: string }>> => []),
     notifyWithdrawn: vi.fn(async (_postingId: string) => undefined),
   };
@@ -55,6 +56,8 @@ vi.mock("@/server/jobapply/notify", () => ({
   postingsWithOpenedApplications: h.opened,
   notifyEmployerOfWithdrawal: h.notifyWithdrawn,
 }));
+
+vi.mock("@/server/collaborator/release", () => ({ releaseOrphanedApplications: h.releaseOrphaned }));
 
 import { deleteCandidates, setCandidatesLocked } from "@/server/admin/candidates";
 import { eraseUserJob } from "@/server/privacy/erase";

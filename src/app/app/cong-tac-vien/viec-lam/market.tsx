@@ -15,11 +15,11 @@ export async function Market({ userId }: { userId: string }) {
   return (
     <>
       <PageHeader
-        title="Việc đang nhận giới thiệu"
-        description={`Hạng ${TIER_LABELS[rank.tier]} · hoa hồng ${formatNumber(rank.ratePct, 1)}% phí. Chỉ gửi link cho người bạn biết, không gửi hàng loạt.`}
+        title="Việc để chia sẻ"
+        description={`Hạng ${TIER_LABELS[rank.tier]} · hoa hồng ${formatNumber(rank.ratePct, 1)}% phí. Tạo link riêng cho từng kênh, không gửi hàng loạt.`}
         action={
           <PrimaryLink href="/app/cong-tac-vien/gioi-thieu" icon={UserMultipleIcon}>
-            Người đã giới thiệu
+            Xem ứng viên từ link
           </PrimaryLink>
         }
       />
@@ -27,8 +27,8 @@ export async function Market({ userId }: { userId: string }) {
         <section className="rounded-2xl border bg-card">
           <EmptyState
             icon={Briefcase01Icon}
-            title="Chưa có việc nhận giới thiệu"
-            description="Khi doanh nghiệp đồng ý tuyển hộ, việc sẽ hiện ở đây."
+            title="Chưa có việc để chia sẻ"
+            description="Khi có việc mở kênh Chia sẻ link, việc sẽ hiện ở đây."
             action={
               <Button asChild variant="outline" size="lg">
                 <Link href="/viec-lam" prefetch={false}>

@@ -1,18 +1,22 @@
-import { SentIcon } from "@hugeicons/core-free-icons";
+import Link from "next/link";
+import { Key01Icon, SentIcon } from "@hugeicons/core-free-icons";
 import { db } from "@/lib/db";
 import { decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { requireAdmin } from "@/server/auth/session";
-import { can } from "@/server/auth/rbac";
+import { ROLE_LABELS, can } from "@/server/auth/rbac";
 import { buildCandidateWhere, type CandidateFilter } from "@/server/candidates/filter";
 import { isJobSeeking } from "@/server/candidates/interest";
 import { isAccountRole } from "@/lib/account-role";
+import { USER_TABS, userTabHref, userTabOf, type UserTab } from "@/lib/user-tabs";
+import { formatNumber, formatRelative } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { SENIORITIES, type Seniority } from "@/server/knowledge/schema";
 import { getSetting } from "@/server/settings";
 import { PageHeader, PrimaryLink } from "@/components/page";
 import { parsePage } from "../_components/ui";
-import { CandidatesView, type CandidateRow } from "./candidates-view";
+import { UsersView, type UserRow } from "./users-view";
 
-export const metadata = { title: "Ứng viên" };
+export const metadata = { title: "Người dùng" };
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
@@ -35,6 +39,8 @@ function filterFromParams(sp: SP, interest: boolean): CandidateFilter {
   if (sp.profile === "yes") f.hasProfile = true;
   if (sp.profile === "no") f.hasProfile = false;
   if (isAccountRole(sp.role)) f.role = sp.role;
+  if (sp.role === "ADMIN") f.isAdmin = true;
+  if (sp.role === "NONE") f.noRole = true;
   if (sp.from ?? sp.createdFrom) f.createdFrom = sp.from ?? sp.createdFrom;
   if (sp.to ?? sp.createdTo) f.createdTo = sp.to ?? sp.createdTo;
   if (sp.channel) f.channel = sp.channel;
@@ -55,17 +61,42 @@ function filterFromParams(sp: SP, interest: boolean): CandidateFilter {
   return f;
 }
 
-export default async function CandidatesPage({ searchParams }: { searchParams: Promise<SP> }) {
+/** Số tài khoản ở từng mục, không tính bộ lọc đang bật. */
+async function tabCounts(): Promise<Record<UserTab, number>> {
+  const [all, admin, none, byRole] = await Promise.all([
+    buildCandidateWhere({}).then((where) => db.user.count({ where })),
+    buildCandidateWhere({ isAdmin: true }).then((where) => db.user.count({ where })),
+    buildCandidateWhere({ noRole: true }).then((where) => db.user.count({ where })),
+    buildCandidateWhere({}).then((user) =>
+      db.userRole.groupBy({ by: ["role"], where: { user }, _count: { _all: true } }),
+    ),
+  ]);
+  const of = (role: string) => byRole.find((r) => r.role === role)?._count._all ?? 0;
+  return {
+    ALL: all,
+    CANDIDATE: of("CANDIDATE"),
+    EMPLOYER: of("EMPLOYER"),
+    COLLABORATOR: of("COLLABORATOR"),
+    ADMIN: admin,
+    NONE: none,
+  };
+}
+
+export default async function UsersPage({ searchParams }: { searchParams: Promise<SP> }) {
   const viewer = await requireAdmin("candidates.view");
   const sp = await searchParams;
   const page = parsePage(sp.page);
+  const tab = userTabOf(sp.role);
   // Nhu cầu tìm việc (badge, bộ lọc) = dữ liệu hành vi từ Kết nối AI → chỉ admin có quyền mcp.view
   const canInterest = can(viewer.admin.role, "mcp.view");
   const filter = filterFromParams(sp, canInterest);
   const where = await buildCandidateWhere(filter);
   const showPii = can(viewer.admin.role, "candidates.viewPii");
+  const canJobs = can(viewer.admin.role, "jobs.view");
+  const canReferrals = can(viewer.admin.role, "referrals.view");
 
-  const [total, users, fields, schools, tags, roles, companies, provinces, mcp] = await Promise.all([
+  const [counts, total, users, fields, schools, tags, roles, companies, provinces, mcp] = await Promise.all([
+    tabCounts(),
     db.user.count({ where }),
     db.user.findMany({
       where,
@@ -82,7 +113,19 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
           },
         },
         tags: { include: { tag: true } },
-        _count: { select: { cvs: true } },
+        employers: {
+          where: { managed: false },
+          orderBy: { createdAt: "asc" },
+          select: {
+            name: true,
+            verifyStatus: true,
+            _count: { select: { postings: { where: { status: "PUBLISHED", deadline: { gt: new Date() } } } } },
+          },
+        },
+        collaborator: {
+          select: { status: true, _count: { select: { referrals: { where: { revokedAt: null } } } } },
+        },
+        _count: { select: { cvs: true, placements: true } },
       },
     }),
     db.fieldCategory.findMany({
@@ -116,7 +159,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
     getSetting("mcp"),
   ]);
 
-  const rows: CandidateRow[] = users.map((u) => {
+  const rows: UserRow[] = users.map((u) => {
     const name = decryptOptional(u.profile?.fullNameEnc) ?? decryptOptional(u.nameEnc) ?? "(chưa có tên)";
     const email = decryptOptional(u.profile?.workEmailEnc) ?? decryptOptional(u.emailEnc) ?? "";
     const phone = decryptOptional(u.profile?.phoneEnc) ?? "";
@@ -134,27 +177,66 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
       createdAt: u.createdAt.toISOString(),
       status: u.status === "LOCKED" ? "LOCKED" : "ACTIVE",
       hasProfile: Boolean(u.profile?.isComplete),
-      isAdmin: Boolean(u.admin),
+      adminRole: u.admin ? ROLE_LABELS[u.admin.role] : null,
       roles: u.roles.map((r) => r.role),
       jobSeeking: canInterest && isJobSeeking(u, mcp.jobSeekingDays),
+      lastLogin: u.lastLoginAt ? formatRelative(u.lastLoginAt) : null,
+      companies: canJobs ? u.employers.map((e) => ({ name: e.name, status: e.verifyStatus })) : [],
+      livePostings: canJobs ? u.employers.reduce((s, e) => s + e._count.postings, 0) : 0,
+      program:
+        canReferrals && u.collaborator
+          ? {
+              status: u.collaborator.status,
+              referrals: u.collaborator._count.referrals,
+              placements: u._count.placements,
+            }
+          : null,
     };
   });
 
   const role = viewer.admin.role;
+  const managesAdmins = can(role, "admins.manage");
+  // Tài khoản quản trị viên chỉ chủ sở hữu mới khoá, gắn thẻ hàng loạt hay xoá được (máy chủ cũng kiểm tra)
+  const canTouch = tab !== "ADMIN" || managesAdmins;
   return (
     <>
       <PageHeader
-        title="Ứng viên"
-        description="Tìm, lọc, phân loại và gửi tin cho ứng viên theo phân khúc."
+        title="Người dùng"
+        description="Mọi tài khoản trên website, chia theo vai trò. Tài khoản có hai vai trò nằm ở cả hai mục."
         action={
-          can(role, "campaigns.send") ? (
+          tab === "ADMIN" && managesAdmins ? (
+            <PrimaryLink href="/admin/quan-tri-vien" icon={Key01Icon}>
+              Phân quyền
+            </PrimaryLink>
+          ) : can(role, "campaigns.send") ? (
             <PrimaryLink href="/admin/chien-dich/moi" icon={SentIcon}>
               Tạo chiến dịch
             </PrimaryLink>
           ) : undefined
         }
       />
-      <CandidatesView
+      <nav aria-label="Chọn vai trò" className="flex flex-wrap gap-2">
+        {USER_TABS.map((t) => (
+          <Link
+            prefetch={false}
+            key={t.id}
+            href={userTabHref(t.id, sp)}
+            aria-current={tab === t.id ? "page" : undefined}
+            className={cn(
+              "inline-flex min-h-10 items-center gap-1.5 rounded-4xl px-4 py-2 text-sm font-semibold",
+              tab === t.id ? "bg-foreground text-background" : "border bg-card hover:bg-muted",
+            )}
+          >
+            {t.label}
+            <span className={cn("tabular", tab === t.id ? "opacity-75" : "text-muted-foreground")}>
+              {formatNumber(counts[t.id])}
+            </span>
+          </Link>
+        ))}
+      </nav>
+      <UsersView
+        key={tab}
+        tab={tab}
         rows={rows}
         total={total}
         page={page}
@@ -170,11 +252,13 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
           provinces,
         }}
         perms={{
-          edit: can(role, "candidates.edit"),
-          del: can(role, "candidates.delete"),
+          edit: canTouch && can(role, "candidates.edit"),
+          del: canTouch && can(role, "candidates.delete"),
           exp: can(role, "candidates.export"),
           segment: can(role, "campaigns.send"),
           interest: canInterest,
+          jobs: canJobs,
+          referrals: canReferrals,
         }}
       />
     </>

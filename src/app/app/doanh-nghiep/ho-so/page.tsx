@@ -64,6 +64,8 @@ export default async function AllApplicationsPage({
     cvTitle: a.cvTitle,
     fromUpload: a.fromUpload,
     referred: a.referred,
+    pitch: a.pitch,
+    interviewRound: a.interviewRound,
     postingTitle: a.postingTitle,
     message: a.message ?? "",
     statusNote: a.statusNote ?? "",

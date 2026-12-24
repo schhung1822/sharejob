@@ -129,6 +129,7 @@ describe("updateStatusInputSchema - đổi trạng thái hồ sơ", () => {
       ...valid,
       interviewAt: "",
       interviewPlace: "",
+      interviewRound: null,
       rejectReason: "",
       offerSalary: "",
       offerStartDate: "",

@@ -19,7 +19,7 @@ import { audit } from "@/server/audit";
 import { needsReconsent } from "@/server/legal";
 import { hitRateLimit } from "@/server/rate-limit";
 import { getSetting } from "@/server/settings";
-import { bumpReferralStage } from "@/server/collaborator/referral";
+import { trackReferral } from "@/server/collaborator/referral";
 import { getApplicationForEmployer, setApplicationStatus } from "./employer";
 import { loadHiringGate, type HiringGate } from "./hiring";
 import { notifyApplicantOfStatus } from "./notify";
@@ -39,11 +39,11 @@ const DAILY_STATUS_LIMIT = 1000;
  * đặt, để doanh nghiệp vẫn sửa được ghi chú sau giờ hẹn); địa điểm kiểm tra như ghi chú gửi ứng viên.
  */
 function resolveInterview(
-  value: { status: string; interviewAt: string; interviewPlace: string },
+  value: { status: string; interviewAt: string; interviewPlace: string; interviewRound: number | null },
   app: { interviewAt: Date | null },
   now: Date,
-): { at: Date | null; place: string } {
-  if (value.status !== "INTERVIEW") return { at: null, place: "" };
+): { at: Date | null; place: string; round: number | null } {
+  if (value.status !== "INTERVIEW") return { at: null, place: "", round: null };
   const errors: Record<string, string> = {};
   let at: Date | null = null;
   if (value.interviewAt) {
@@ -59,7 +59,7 @@ function resolveInterview(
   if (Object.keys(errors).length)
     throw new ActionError("Lịch phỏng vấn chưa hợp lệ. Bạn kiểm tra lại các ô được đánh dấu.", errors);
   // Địa điểm không có giờ hẹn thì vẫn lưu được (doanh nghiệp chưa chốt giờ)
-  return { at, place: value.interviewPlace };
+  return { at, place: value.interviewPlace, round: value.interviewRound };
 }
 
 /**
@@ -115,10 +115,12 @@ export async function updateApplicationStatusAction(input: unknown) {
     if (app.posting.employer.verifiedAt === null) throw new ActionError(EMPLOYER_UNVERIFIED_MESSAGE);
     const cfg = await getSetting("jobs");
     if (!cfg.applicationViewEnabled) throw new ActionError(VIEW_DISABLED_MESSAGE);
+    // Hồ sơ sharejob.vn chưa chuyển thì với nhà tuyển dụng là chưa tồn tại
+    if (app.heldAt) throw new ActionError(NOT_FOUND);
     if (!canChangeStatus(app.status)) throw new ActionError("Ứng viên đã rút hồ sơ này nên bạn không cập nhật được.");
     const role = applicationViewerRole(
       viewer.id,
-      { applicantId: app.applicantId, status: app.status },
+      { applicantId: app.applicantId, status: app.status, heldAt: app.heldAt },
       {
         posterId: app.posting.employer.ownerId,
         posterActive: app.posting.employer.owner.status === "ACTIVE",
@@ -143,7 +145,8 @@ export async function updateApplicationStatusAction(input: unknown) {
     const sameNote = (decryptOptional(app.statusNoteEnc) ?? "") === value.note;
     const sameSchedule =
       (app.interviewAt?.getTime() ?? null) === (schedule.at?.getTime() ?? null) &&
-      (decryptOptional(app.interviewPlaceEnc) ?? "") === schedule.place;
+      (decryptOptional(app.interviewPlaceEnc) ?? "") === schedule.place &&
+      (app.interviewRound ?? null) === schedule.round;
     if (app.status === value.status && sameNote && sameSchedule && sameDecision)
       throw new ActionError("Hồ sơ chưa có gì thay đổi so với hiện tại.");
     const quota = await hitRateLimit(`apply-set:${viewer.id}`, "day", DAILY_STATUS_LIMIT);
@@ -153,10 +156,13 @@ export async function updateApplicationStatusAction(input: unknown) {
     await setApplicationStatus(app.id, value.status, encryptOptional(value.note || null), {
       at: schedule.at,
       placeEnc: encryptOptional(schedule.place || null),
+      ...(schedule.round ? { round: schedule.round } : {}),
       ...(reason ? { rejectReasonEnc: encrypt(reason) } : {}),
       ...(offerJson ? { offerEnc: encrypt(offerJson) } : {}),
     });
-    await bumpReferralStage(app.id, value.status);
+    // Dòng thời gian của cộng tác viên: bước mới, hoặc đổi giờ / vòng phỏng vấn (sửa ghi chú thì không tính)
+    if (app.status !== value.status || (value.status === "INTERVIEW" && !sameSchedule))
+      await trackReferral(app.id, { status: value.status, round: schedule.round, interviewAt: schedule.at });
     // Nhật ký chỉ có mã và trạng thái: không tên ứng viên, không nội dung ghi chú
     await audit({
       actorId: viewer.id,
@@ -192,5 +198,6 @@ export async function updateApplicationStatusAction(input: unknown) {
     revalidatePath("/app/ung-tuyen");
     revalidatePath("/app/doanh-nghiep/ho-so");
     revalidatePath("/app/tin-tuyen-dung");
+    revalidatePath("/app/cong-tac-vien", "layout");
   }, "Đã cập nhật hồ sơ.");
 }

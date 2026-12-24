@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { Briefcase01Icon, InformationCircleIcon, SentIcon } from "@hugeicons/core-free-icons";
 import { ToneBadge } from "@/app/admin/_components/ui";
@@ -15,9 +16,11 @@ import {
 } from "@/lib/job-application";
 import { requireUser } from "@/server/auth/session";
 import { loadApplicationDocs, uploadDocsReady } from "@/server/jobapply/docs";
+import { INVITE_COOKIE, parseInviteCookie } from "@/lib/headhunt";
 import { hiringDocsReady } from "@/lib/hiring";
 import { getApplyTarget, getOwnApplicationFor, listReadyCvs } from "@/server/jobapply/repo";
 import { getSetting } from "@/server/settings";
+import { resolveInvite } from "@/server/collaborator/invite";
 import { resolveReferrer } from "@/server/collaborator/referral";
 import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { ApplyForm } from "./apply-form";
@@ -169,11 +172,18 @@ export default async function ApplyPage({
     );
   }
 
-  // Đến từ link giới thiệu thì form có thêm ô đồng ý riêng, không bắt buộc
-  const referrer = await resolveReferrer({ slug, applicantId: viewer.id });
+  // Đến từ lời mời riêng (cookie đặt ở /moi/<mã>/ung-tuyen) hoặc link giới thiệu thì form có thêm ô đồng ý riêng, không bắt buộc. Lời mời riêng thắng link
+  const code = parseInviteCookie((await cookies()).get(INVITE_COOKIE)?.value).get(slug);
+  const invited = await resolveInvite({ code, slug, applicantId: viewer.id });
+  const referrer = invited ?? (await resolveReferrer({ slug, applicantId: viewer.id }));
   return (
     <>
       {header}
+      {code && !invited ? (
+        <p role="note" className="max-w-3xl rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+          Lời mời không còn dùng được cho hồ sơ này. Bạn vẫn nộp hồ sơ trực tiếp được.
+        </p>
+      ) : null}
       <ApplyForm
         slug={slug}
         jobTitle={target.title}
@@ -191,7 +201,13 @@ export default async function ApplyPage({
           hiringDocsReady(docs) && (cfg.screeningMaxQuestions ?? 0) > 0 ? (target.screeningQuestions ?? []) : []
         }
         initialCvId={cvs.find((c) => c.id === wanted)?.id}
-        referrerName={referrer?.name}
+        referrer={
+          referrer
+            ? { kind: referrer.kind, name: referrer.name, pitch: referrer.pitch, review: referrer.review }
+            : undefined
+        }
+        inviteCode={invited ? code : undefined}
+        reviewHours={referrer?.review ? (await getSetting("headhunt")).reviewSlaHours : undefined}
         viaPlatform={target.managed}
       />
     </>

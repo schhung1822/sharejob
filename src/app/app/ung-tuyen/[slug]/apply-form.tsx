@@ -21,7 +21,7 @@ import {
   buildUploadConsent,
   uploadFileTitle,
 } from "@/lib/job-application";
-import { buildReferralConsent } from "@/lib/collaborator";
+import { referralConsentFor, type ReferrerView } from "@/lib/headhunt";
 import { SCREENING_ANSWER_MAX } from "@/lib/hiring";
 import { cn } from "@/lib/utils";
 import { applyToJobAction, applyWithFileAction } from "@/server/jobapply/actions";
@@ -48,7 +48,9 @@ export function ApplyForm({
   uploadEnabled = false,
   initialCvId,
   questions = [],
-  referrerName,
+  referrer,
+  inviteCode,
+  reviewHours,
   viaPlatform = false,
 }: {
   slug: string;
@@ -64,8 +66,12 @@ export function ApplyForm({
   initialCvId?: string;
   /** Câu hỏi sàng lọc của tin: phải trả lời hết mới nộp được */
   questions?: string[];
-  /** Tên cộng tác viên đã gửi link: có thì hiện thêm ô đồng ý ghi nhận giới thiệu (không bắt buộc) */
-  referrerName?: string;
+  /** Cộng tác viên đã gửi link hoặc lời mời riêng: có thì hiện thêm ô đồng ý ghi nhận giới thiệu (không bắt buộc) */
+  referrer?: ReferrerView;
+  /** Mã lời mời riêng, gửi kèm để máy chủ tra lại */
+  inviteCode?: string;
+  /** Mục tiêu duyệt hồ sơ tuyển hộ (giờ), chỉ dùng khi `referrer.review` */
+  reviewHours?: number;
   /** sharejob.vn nhận hồ sơ thay doanh nghiệp: câu đồng ý và phần thông tin chia sẻ nói rõ việc này */
   viaPlatform?: boolean;
 }) {
@@ -81,7 +87,7 @@ export function ApplyForm({
   const unanswered = missing > 0;
   const [consent, setConsent] = React.useState(false);
   const [share, setShare] = React.useState(false);
-  const referralConsent = referrerName ? buildReferralConsent({ collaboratorName: referrerName, company }) : null;
+  const referralConsent = referrer ? referralConsentFor(referrer, { company, jobTitle, viaPlatform }) : null;
   const referralText = share && referralConsent ? referralConsent : undefined;
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const uploading = cvId === UPLOAD;
@@ -143,6 +149,7 @@ export function ApplyForm({
             consentText,
             ...(questions.length ? { screening } : {}),
             ...(referralText ? { referralText } : {}),
+            ...(inviteCode ? { inviteCode } : {}),
           });
         const data = new FormData();
         data.set("slug", slug);
@@ -151,6 +158,7 @@ export function ApplyForm({
         data.set("consentText", consentText);
         if (questions.length) data.set("screening", JSON.stringify(screening));
         if (referralText) data.set("referralText", referralText);
+        if (inviteCode) data.set("inviteCode", inviteCode);
         if (file) data.set("file", file);
         return applyWithFileAction(data);
       },
@@ -398,6 +406,14 @@ export function ApplyForm({
         {referralConsent ? (
           <div className="flex flex-col gap-1.5 rounded-xl border border-dashed bg-card p-3">
             <p className="text-sm font-semibold">Người giới thiệu (không bắt buộc)</p>
+            {referrer?.pitch ? (
+              <div className="flex flex-col gap-1 pb-1.5 text-sm">
+                <p className="text-muted-foreground">{referrer.name} viết về bạn:</p>
+                <blockquote className="rounded-xl bg-muted/60 px-3 py-2.5 leading-relaxed break-words whitespace-pre-line">
+                  {referrer.pitch}
+                </blockquote>
+              </div>
+            ) : null}
             <div className="flex items-start gap-2.5">
               <Checkbox
                 id="referral"
@@ -409,6 +425,12 @@ export function ApplyForm({
                 {referralConsent}
               </Label>
             </div>
+            {referrer?.review ? (
+              <p className="text-sm text-muted-foreground">
+                Tích ô này thì sharejob.vn duyệt trước rồi mới chuyển hồ sơ, mục tiêu trong {reviewHours} giờ. Không
+                tích thì hồ sơ tới thẳng nhà tuyển dụng và nhận xét này bị xoá.
+              </p>
+            ) : null}
           </div>
         ) : null}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

@@ -31,6 +31,8 @@ const TRACKING_TAB = "tracking";
 
 /** Điều kiện để bước xác minh số điện thoại mở thật với người dùng (tính ở máy chủ, xem trang Cài đặt). */
 export type PhoneChecks = {
+  /** Có quyền công bố chính sách (legal.manage); không có thì chỉ nhắc nhờ Chủ sở hữu */
+  canOpenLegal: boolean;
   /** problem = lý do tiếng Việt khi chưa gửi được mã, null = dùng được */
   template: { id: string | null; problem: string | null };
   /** Phiên bản Chính sách bảo mật đang công bố (null = chưa công bố bản nào) và đã đủ mới chưa */
@@ -46,6 +48,8 @@ export type PhoneChecks = {
 
 /** Điều kiện để hai bước nhập số CCCD (hộ kinh doanh, cộng tác viên) mở thật với người dùng (tính ở máy chủ). */
 export type IdentityChecks = {
+  /** Có quyền công bố chính sách (legal.manage); không có thì chỉ nhắc nhờ Chủ sở hữu */
+  canOpenLegal: boolean;
   privacyVersion: string | null;
   privacyOk: boolean;
   termsVersion: string | null;
@@ -491,6 +495,71 @@ const GROUPS: GroupDef[] = [
     ],
   },
   {
+    id: "headhunt",
+    title: "Phân phối tuyển hộ",
+    description:
+      "Cách chia việc tuyển hộ cho cộng tác viên: ai thấy trước, được chờ bao nhiêu hồ sơ, hồ sơ nào phải duyệt. Chỉ mở khi chương trình cộng tác viên đang mở, Điều khoản đã công bố từ bản 2.5.0, Chính sách bảo mật từ bản 2.6.0 và Chính sách cookie từ bản 1.4.0.",
+    fields: [
+      {
+        key: "enabled",
+        label: "Mở kênh Tuyển hộ",
+        type: "bool",
+        hint: "Mặc định tắt. Tắt thì không tạo lời mời mới; hồ sơ đã giới thiệu vẫn theo dõi và duyệt được.",
+      },
+      {
+        key: "delayDiamondHours",
+        label: "Kim cương thấy việc sau (giờ)",
+        type: "number",
+        hint: "Chỉ áp dụng cho nhóm Chuyên viên và quản lý. Các nhóm khác mở cho mọi hạng ngay.",
+      },
+      { key: "delayPlatinumHours", label: "Bạch kim thấy việc sau (giờ)", type: "number" },
+      { key: "delayGoldHours", label: "Vàng thấy việc sau (giờ)", type: "number" },
+      { key: "delaySilverHours", label: "Bạc thấy việc sau (giờ)", type: "number" },
+      { key: "delayBronzeHours", label: "Đồng thấy việc sau (giờ)", type: "number" },
+      {
+        key: "capBronze",
+        label: "Đồng: số hồ sơ chờ tối đa mỗi việc",
+        type: "number",
+        hint: "Tính cả lời mời chưa trả lời và hồ sơ chưa được phản hồi.",
+      },
+      { key: "capSilver", label: "Bạc: số hồ sơ chờ tối đa mỗi việc", type: "number" },
+      { key: "capGold", label: "Vàng: số hồ sơ chờ tối đa mỗi việc", type: "number" },
+      { key: "capPlatinum", label: "Bạch kim: số hồ sơ chờ tối đa mỗi việc", type: "number" },
+      { key: "capDiamond", label: "Kim cương: số hồ sơ chờ tối đa mỗi việc", type: "number" },
+      {
+        key: "reviewBronze",
+        label: "Duyệt hồ sơ của hạng Đồng",
+        type: "bool",
+        hint: "Nhà tuyển dụng chỉ thấy hồ sơ sau khi sharejob.vn duyệt ở Cộng tác viên › Duyệt hồ sơ.",
+      },
+      { key: "reviewSilver", label: "Duyệt hồ sơ của hạng Bạc", type: "bool" },
+      { key: "reviewGold", label: "Duyệt hồ sơ của hạng Vàng", type: "bool" },
+      { key: "reviewPlatinum", label: "Duyệt hồ sơ của hạng Bạch kim", type: "bool" },
+      { key: "reviewDiamond", label: "Duyệt hồ sơ của hạng Kim cương", type: "bool" },
+      { key: "reviewSlaHours", label: "Mục tiêu duyệt trong (giờ)", type: "number" },
+      {
+        key: "reviewRejectReasons",
+        label: "Lý do chưa chuyển hồ sơ",
+        type: "textarea",
+        hint: "Mỗi dòng một lý do. Ứng viên và cộng tác viên đọc được.",
+      },
+      { key: "inviteHours", label: "Lời mời có hiệu lực (giờ)", type: "number" },
+      {
+        key: "notifyProgress",
+        label: "Gửi email báo cộng tác viên khi hồ sơ sang bước mới",
+        type: "bool",
+        hint: "Tối đa 3 email mỗi hồ sơ mỗi ngày, không ghi tên ứng viên.",
+      },
+      {
+        key: "slowWarnDays",
+        label: "Cảnh báo việc chậm sau (ngày)",
+        type: "number",
+        hint: "Tính từ lúc mở tuyển hộ mà chưa có hồ sơ đạt.",
+      },
+      { key: "slowInviteDays", label: "Gợi ý mời đích danh sau (ngày)", type: "number" },
+    ],
+  },
+  {
     id: "payout",
     title: "Ví và rút tiền",
     description:
@@ -843,6 +912,16 @@ function GroupForm({ group, initial }: { group: GroupDef; initial: Record<string
   );
 }
 
+/** Trang Chính sách chỉ Chủ sở hữu vào được, người khác thấy lời nhắc thay cho nút. */
+function OpenLegal({ allowed }: { allowed: boolean }) {
+  if (!allowed) return <span className="text-xs text-muted-foreground">Nhờ Chủ sở hữu công bố</span>;
+  return (
+    <Button asChild variant="outline" size="sm">
+      <Link href="/admin/chinh-sach">Mở Chính sách</Link>
+    </Button>
+  );
+}
+
 /** Danh sách kiểm tra cho hai công tắc nhập số CCCD: công tắc bật mà thiếu điều kiện thì bước đó vẫn đóng. */
 function IdentityChecklist({ checks, onOpenCompany }: { checks: IdentityChecks; onOpenCompany: () => void }) {
   const docRow = (title: string, ok: boolean, version: string | null) => (
@@ -860,11 +939,7 @@ function IdentityChecklist({ checks, onOpenCompany }: { checks: IdentityChecks; 
         <ToneBadge tone={ok ? "success" : "danger"}>
           {ok ? "Đã công bố" : version ? "Chưa đủ mới" : "Chưa công bố"}
         </ToneBadge>
-        {ok ? null : (
-          <Button asChild variant="outline" size="sm">
-            <Link href="/admin/chinh-sach">Mở Chính sách</Link>
-          </Button>
-        )}
+        {ok ? null : <OpenLegal allowed={checks.canOpenLegal} />}
       </span>
     </li>
   );
@@ -1025,11 +1100,7 @@ function PhoneChecklist({ checks, onOpenCompany }: { checks: PhoneChecks; onOpen
             <ToneBadge tone={checks.privacyOk ? "success" : "danger"}>
               {checks.privacyOk ? "Đã công bố" : checks.privacyVersion ? "Chưa đủ mới" : "Chưa công bố"}
             </ToneBadge>
-            {checks.privacyOk ? null : (
-              <Button asChild variant="outline" size="sm">
-                <Link href="/admin/chinh-sach">Mở Chính sách</Link>
-              </Button>
-            )}
+            {checks.privacyOk ? null : <OpenLegal allowed={checks.canOpenLegal} />}
           </span>
         </li>
       </ul>

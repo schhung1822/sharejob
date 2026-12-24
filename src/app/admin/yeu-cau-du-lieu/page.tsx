@@ -135,7 +135,7 @@ export default async function DsrPage({ searchParams }: { searchParams: Promise<
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {r.user ? (
-                        <Link prefetch={false} href={`/admin/ung-vien/${r.user.id}`} className="text-primary">
+                        <Link prefetch={false} href={`/admin/nguoi-dung/${r.user.id}`} className="text-primary">
                           {showPii ? (name ?? email) : maskEmail(email)}
                         </Link>
                       ) : (

@@ -68,6 +68,10 @@ const nextConfig: NextConfig = {
     "ioredis",
     "tesseract.js",
   ],
+  // Trang "Ứng viên" cũ của khu quản trị nay là "Người dùng" (chia theo vai trò)
+  async redirects() {
+    return [{ source: "/admin/ung-vien/:path*", destination: "/admin/nguoi-dung/:path*", permanent: false }];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

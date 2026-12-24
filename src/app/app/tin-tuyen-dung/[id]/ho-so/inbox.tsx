@@ -35,6 +35,10 @@ export type InboxRow = {
   fromUpload: boolean;
   /** Đến từ giới thiệu của cộng tác viên */
   referred?: boolean;
+  /** Nhận xét của người giới thiệu (kênh Tuyển hộ), ứng viên đã đọc và đồng ý cho xem */
+  pitch?: string | null;
+  /** Vòng phỏng vấn đang ở; null = chưa ghi */
+  interviewRound?: number | null;
   /** Tên tin hồ sơ nộp vào; chỉ có ở hộp thư tổng hợp nhiều tin (hộp thư của một tin không cần) */
   postingTitle?: string;
   message: string;
@@ -53,6 +57,9 @@ export type InboxRow = {
 
 /** Phần "công cụ tuyển dụng" đang mở: danh mục lý do từ chối và có nhận đề nghị làm việc hay không. */
 export type InboxHiring = { rejectReasons: string[]; offerEnabled: boolean };
+
+const ROUNDS = ["1", "2", "3", "4", "5"];
+const NO_ROUND = "none";
 
 /** Cột của bảng kanban. Hồ sơ đã rút không có cột: không còn gì để xử lý. */
 const BOARD_STATUSES: ApplicationStatusKey[] = ["SUBMITTED", ...EMPLOYER_STATUSES];
@@ -82,6 +89,7 @@ export function Inbox({
   const [note, setNote] = React.useState("");
   const [interviewAt, setInterviewAt] = React.useState("");
   const [interviewPlace, setInterviewPlace] = React.useState("");
+  const [round, setRound] = React.useState("");
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [rejectReason, setRejectReason] = React.useState("");
   const [offerSalary, setOfferSalary] = React.useState("");
@@ -102,6 +110,7 @@ export function Inbox({
     setNote(r.statusNote);
     setInterviewAt(r.interviewAt);
     setInterviewPlace(r.interviewPlace);
+    setRound(r.interviewRound ? String(r.interviewRound) : "");
     setErrors({});
   }
 
@@ -125,7 +134,10 @@ export function Inbox({
 
   // Lịch phỏng vấn chỉ tính khi trạng thái là "Mời phỏng vấn"
   const scheduleChanged =
-    status === "INTERVIEW" && (row?.interviewAt !== interviewAt || row?.interviewPlace !== interviewPlace.trim());
+    status === "INTERVIEW" &&
+    (row?.interviewAt !== interviewAt ||
+      row?.interviewPlace !== interviewPlace.trim() ||
+      (row?.interviewRound ? String(row.interviewRound) : "") !== round);
   const offering = hiring.offerEnabled && OFFER_STATUSES.includes(status);
   const decisionChanged =
     row !== null &&
@@ -150,6 +162,7 @@ export function Inbox({
         note,
         interviewAt: status === "INTERVIEW" ? interviewAt : "",
         interviewPlace: status === "INTERVIEW" ? interviewPlace : "",
+        interviewRound: status === "INTERVIEW" && round ? Number(round) : null,
         rejectReason: status === "REJECTED" ? rejectReason : "",
         offerSalary: offering ? offerSalary : "",
         offerStartDate: offering ? offerStartDate : "",
@@ -245,8 +258,15 @@ export function Inbox({
                         </span>
                         <span className="text-xs text-muted-foreground">Nộp {r.submittedAt}</span>
                         {r.referred ? <ToneBadge tone="info">Qua cộng tác viên</ToneBadge> : null}
-                        {column === "INTERVIEW" && r.interviewAtLabel ? (
-                          <span className="text-xs font-medium">Hẹn {r.interviewAtLabel}</span>
+                        {column === "INTERVIEW" && (r.interviewAtLabel || r.interviewRound) ? (
+                          <span className="text-xs font-medium">
+                            {[
+                              r.interviewRound ? `Vòng ${r.interviewRound}` : "",
+                              r.interviewAtLabel ? `Hẹn ${r.interviewAtLabel}` : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
                         ) : null}
                         {column === "REJECTED" && r.rejectReason ? (
                           <span className="text-xs text-muted-foreground">{r.rejectReason}</span>
@@ -301,8 +321,15 @@ export function Inbox({
                       ? `${r.postingTitle ? `${r.postingTitle} · ` : ""}Rút ${r.statusAt}`
                       : `${r.postingTitle ? `${r.postingTitle} · ` : ""}${r.cvTitle} · Nộp ${r.submittedAt}`}
                   </span>
-                  {r.status === "INTERVIEW" && r.interviewAtLabel ? (
-                    <span className="text-sm font-medium">Hẹn lúc {r.interviewAtLabel.replace(" · ", " ngày ")}</span>
+                  {r.status === "INTERVIEW" && (r.interviewAtLabel || r.interviewRound) ? (
+                    <span className="text-sm font-medium">
+                      {[
+                        r.interviewRound ? `Vòng ${r.interviewRound}` : "",
+                        r.interviewAtLabel ? `Hẹn lúc ${r.interviewAtLabel.replace(" · ", " ngày ")}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   ) : null}
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
@@ -364,6 +391,17 @@ export function Inbox({
                 Hồ sơ này do một cộng tác viên giới thiệu cho tin đang tuyển hộ. Nhận người này thì phát sinh phí tuyển
                 hộ đã thoả thuận với sharejob.vn.
               </p>
+            ) : null}
+            {row.pitch ? (
+              <section className="flex flex-col gap-1.5">
+                <h3 className="text-sm font-semibold">Nhận xét của người giới thiệu</h3>
+                <p className="rounded-xl border bg-card px-4 py-3 text-sm leading-relaxed break-words whitespace-pre-line">
+                  {row.pitch}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Cộng tác viên viết, ứng viên đã đọc và đồng ý cho bạn xem. sharejob.vn không xác minh nội dung này.
+                </p>
+              </section>
             ) : null}
             <div className="flex flex-col gap-2 rounded-2xl border bg-muted/30 p-4">
               <p className="text-sm font-semibold">CV đã nộp</p>
@@ -444,6 +482,38 @@ export function Inbox({
               </RadioGroup>
               {status === "INTERVIEW" ? (
                 <div className="grid gap-3 rounded-xl border bg-card p-3.5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5 sm:col-span-2">
+                    <span id="interview-round-label" className="text-sm font-medium">
+                      Vòng phỏng vấn (không bắt buộc)
+                    </span>
+                    <RadioGroup
+                      value={round || NO_ROUND}
+                      onValueChange={(v) => {
+                        setRound(v === NO_ROUND ? "" : v);
+                        setErrors({});
+                      }}
+                      aria-labelledby="interview-round-label"
+                      className="flex flex-wrap gap-2"
+                    >
+                      {[NO_ROUND, ...ROUNDS].map((n) => (
+                        <label
+                          key={n}
+                          htmlFor={`round-${n}`}
+                          className={cn(
+                            "flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm",
+                            (round || NO_ROUND) === n && "border-primary/40 bg-primary/5",
+                          )}
+                        >
+                          <RadioGroupItem id={`round-${n}`} value={n} />{" "}
+                          {n === NO_ROUND ? "Chưa ghi vòng" : `Vòng ${n}`}
+                        </label>
+                      ))}
+                    </RadioGroup>
+                    <p className="text-xs text-muted-foreground">
+                      Qua vòng mới thì chọn vòng tiếp theo và đặt giờ mới. Ứng viên và người giới thiệu (nếu có) thấy
+                      vòng và giờ hẹn.
+                    </p>
+                  </div>
                   <TextField
                     id="interview-at"
                     label="Giờ hẹn (giờ Việt Nam, GMT+7)"

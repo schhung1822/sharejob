@@ -146,7 +146,7 @@ export default async function McpKeyDetailPage({ params }: { params: Promise<{ i
                 {can(role, "candidates.view") ? (
                   <Link
                     prefetch={false}
-                    href={`/admin/ung-vien/${owner.id}`}
+                    href={`/admin/nguoi-dung/${owner.id}`}
                     className="font-medium hover:text-primary"
                   >
                     {owner.name}

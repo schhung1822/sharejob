@@ -32,7 +32,7 @@ export function RankPanel({ rank }: { rank: Awaited<ReturnType<typeof loadRank>>
   const missing = gap
     ? [
         gap.points ? `${formatNumber(gap.points)} điểm` : "",
-        gap.offers ? `${formatNumber(gap.offers)} người được mời nhận việc` : "",
+        gap.offers ? `${formatNumber(gap.offers)} người có đề nghị làm việc` : "",
         gap.onboards ? `${formatNumber(gap.onboards)} người đi làm` : "",
       ].filter(Boolean)
     : [];
@@ -54,9 +54,9 @@ export function RankPanel({ rank }: { rank: Awaited<ReturnType<typeof loadRank>>
           {(
             [
               ["Hồ sơ", counts.submitted],
-              ["Được chọn", counts.qualified],
+              ["Hồ sơ đạt", counts.qualified],
               ["Phỏng vấn", counts.interviewed],
-              ["Được mời", counts.offered],
+              ["Có đề nghị", counts.offered],
               ["Đi làm", counts.onboarded],
             ] as const
           ).map(([label, value]) => (

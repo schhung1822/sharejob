@@ -1,5 +1,7 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { wipeReferralTrace } from "@/server/collaborator/trace";
 import { readCvTitle } from "./title";
 import { ActionError } from "@/lib/action";
 import { decryptOptional } from "@/lib/crypto";
@@ -109,6 +111,14 @@ export type OwnApplication = {
   /** Lịch phỏng vấn do doanh nghiệp đặt (chỉ khi đang "Mời phỏng vấn") */
   interviewAt: Date | null;
   interviewPlace: string | null;
+  interviewRound: number | null;
+  /**
+   * Hồ sơ tuyển hộ sharejob.vn chưa chuyển cho nhà tuyển dụng: "waiting" = đang xem lời giới thiệu, "declined" = chưa
+   * chuyển (lý do ở `rejectReason`, ứng viên vẫn nộp trực tiếp được). null = nhà tuyển dụng đã nhận hồ sơ.
+   */
+  held: "waiting" | "declined" | null;
+  /** Người giới thiệu theo kênh Tuyển hộ (thấy từng vòng) thay vì link chia sẻ */
+  headhunt: boolean;
   /** Câu hỏi sàng lọc và câu trả lời bạn đã gửi */
   screening: ScreeningItem[];
   /** Lý do "Chưa phù hợp" doanh nghiệp đã chọn */
@@ -143,6 +153,8 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
       statusNoteEnc: true,
       interviewAt: true,
       interviewPlaceEnc: true,
+      interviewRound: true,
+      heldAt: true,
       screeningEnc: true,
       rejectReasonEnc: true,
       offerEnc: true,
@@ -151,7 +163,7 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
       file: { select: { applicationId: true } },
       viewedAt: true,
       _count: { select: { accesses: { where: { kind: "DOWNLOAD" } } } },
-      referral: { select: { revokedAt: true, collaborator: { select: { displayNameEnc: true } } } },
+      referral: { select: { kind: true, revokedAt: true, collaborator: { select: { displayNameEnc: true } } } },
       posting: {
         select: {
           slug: true,
@@ -172,6 +184,9 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
     statusNote: decryptOptional(r.statusNoteEnc),
     interviewAt: r.interviewAt,
     interviewPlace: decryptOptional(r.interviewPlaceEnc),
+    interviewRound: r.interviewRound ?? null,
+    held: r.heldAt && r.status !== "WITHDRAWN" ? (r.rejectReasonEnc ? "declined" : "waiting") : null,
+    headhunt: r.referral?.kind === "HEADHUNT",
     screening: parseScreening(decryptOptional(r.screeningEnc)),
     rejectReason: decryptOptional(r.rejectReasonEnc),
     offer: parseOfferStored(decryptOptional(r.offerEnc)),
@@ -212,6 +227,7 @@ export async function getApplicationWithFile(id: string) {
       id: true,
       applicantId: true,
       status: true,
+      heldAt: true,
       cvTitle: true,
       fromUpload: true,
       applicant: { select: { status: true } },
@@ -261,6 +277,10 @@ export async function saveApplication(input: {
   termsVersion: string;
   privacyVersion: string;
   now: Date;
+  /** true = hồ sơ tuyển hộ phải chờ sharejob.vn duyệt: nhà tuyển dụng chưa thấy ở bất kỳ đâu */
+  held?: boolean;
+  /** Phần ghi thêm phải thành công cùng hồ sơ (người giới thiệu của kênh Tuyển hộ); ném lỗi thì không lưu gì */
+  attach?: (tx: Prisma.TransactionClient, applicationId: string) => Promise<void>;
 }): Promise<{ id: string; resubmitted: boolean }> {
   const { userId, postingId, now } = input;
   try {
@@ -288,6 +308,9 @@ export async function saveApplication(input: {
           interviewAt: null,
           interviewPlaceEnc: null,
           interviewRemindedAt: null,
+          interviewRound: null,
+          heldAt: input.held ? now : null,
+          deliveredAt: null,
           screeningEnc: input.screeningEnc ?? null,
           rejectReasonEnc: null,
           offerEnc: null,
@@ -317,6 +340,7 @@ export async function saveApplication(input: {
           tx,
           app.id,
         );
+        await input.attach?.(tx, app.id);
         return { id: app.id, resubmitted: existing !== null };
       },
       { timeout: 20_000 },
@@ -360,6 +384,7 @@ export async function withdrawApplication(
         interviewAt: null,
         interviewPlaceEnc: null,
         interviewRemindedAt: null,
+        interviewRound: null,
         screeningEnc: null,
         rejectReasonEnc: null,
         offerEnc: null,
@@ -393,6 +418,7 @@ export async function withdrawApplication(
         id,
       );
     }
+    await wipeReferralTrace(tx, id);
   });
   return { postingId: app.postingId, employerOpened: app._count.accesses > 0 };
 }

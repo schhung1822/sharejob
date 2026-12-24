@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { subjectRef } from "@/lib/crypto";
 import { audit } from "@/server/audit";
 import { removePayee } from "@/server/collaborator/payout-core";
+import { releaseOrphanedApplications } from "@/server/collaborator/release";
 
 /**
  * Quản trị viên cho phép tài khoản đổi vai trò (tài khoản chỉ có một vai trò, người dùng phải liên hệ quản trị viên).
@@ -177,6 +178,8 @@ export async function resetRoles(input: {
     await tx.user.update({ where: { id: userId }, data: { grantedRoles: [] } });
     return check.roles;
   });
+  // Hồ sơ tuyển hộ đang chờ duyệt không còn người giới thiệu thì chuyển cho nhà tuyển dụng
+  if (removed.includes("COLLABORATOR")) await releaseOrphanedApplications();
   // Nhật ký chỉ ghi vai trò đã gỡ và cách xác nhận, không có lời nhắn hay thông tin liên hệ
   await audit({
     actorId,

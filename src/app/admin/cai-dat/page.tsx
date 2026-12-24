@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/server/auth/session";
+import { can } from "@/server/auth/rbac";
 import { getAllSettings } from "@/server/settings";
 import { queueStats } from "@/server/queue";
 import { PageHeader } from "@/components/page";
@@ -19,7 +20,8 @@ export const metadata = { title: "Cài đặt" };
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  await requireAdmin("settings.manage");
+  const viewer = await requireAdmin("settings.manage");
+  const canOpenLegal = can(viewer.admin.role, "legal.manage");
   const [
     settings,
     queue,
@@ -67,6 +69,7 @@ export default async function SettingsPage() {
         initial={JSON.parse(JSON.stringify(settings))}
         queue={JSON.parse(JSON.stringify(queue))}
         phoneChecks={{
+          canOpenLegal,
           // Cùng phép kiểm tra với lúc gửi mã thật (deliverOtp): null = gửi được
           template: { id: phoneTemplate?.id ?? null, problem: phoneTemplateProblem },
           privacyVersion: privacy?.version ?? null,
@@ -77,6 +80,7 @@ export default async function SettingsPage() {
             phoneDeploymentChecksSkipped() && (phoneTemplateProblem !== null || !isFilled(settings.company.name)),
         }}
         identityChecks={{
+          canOpenLegal,
           privacyVersion: privacy?.version ?? null,
           privacyOk: Boolean(privacy && isDocVersionAtLeast(privacy.version, IDENTITY_MIN_DOC_VERSION)),
           termsVersion: terms?.version ?? null,

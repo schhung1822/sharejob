@@ -6,6 +6,7 @@ import { readCvTitle } from "./title";
 import { decryptOptional } from "@/lib/crypto";
 import { startOfVnDay } from "@/lib/format";
 import { APPLICATION_STATUSES, type ApplicationStatusKey } from "@/lib/job-application";
+import { trackReferral } from "@/server/collaborator/referral";
 import { RESPONSE_STATUSES, parseOfferStored, parseScreening, type Offer, type ScreeningItem } from "@/lib/hiring";
 
 /**
@@ -18,8 +19,9 @@ import { RESPONSE_STATUSES, parseOfferStored, parseScreening, type Offer, type S
 /**
  * Hồ sơ của ứng viên đã xoá tài khoản (đang chờ job xoá cứng) không hiện cho doanh nghiệp: họ tên, lời nhắn và CV phải
  * biến khỏi hộp thư ngay khi ứng viên bấm xoá, không chờ hàng đợi.
+ * Hồ sơ tuyển hộ sharejob.vn chưa chuyển (`heldAt`) cũng không hiện ở danh sách lẫn số đếm nào của doanh nghiệp.
  */
-const ACTIVE_APPLICANT = { status: "ACTIVE" } as const;
+const VISIBLE = { applicant: { status: "ACTIVE" }, heldAt: null } as const;
 
 export type InboxPosting = {
   id: string;
@@ -66,7 +68,7 @@ export type ApplicationCounts = { total: number; fresh: number };
 export async function applicationCountsByPosting(ownerId: string): Promise<Map<string, ApplicationCounts>> {
   const rows = await db.jobApplication.groupBy({
     by: ["postingId", "status"],
-    where: { status: { not: "WITHDRAWN" }, applicant: ACTIVE_APPLICANT, posting: { employer: { ownerId } } },
+    where: { status: { not: "WITHDRAWN" }, ...VISIBLE, posting: { employer: { ownerId } } },
     _count: { _all: true },
   });
   const out = new Map<string, ApplicationCounts>();
@@ -83,7 +85,7 @@ export async function applicationCountsByPosting(ownerId: string): Promise<Map<s
 export async function inboxStatusCounts(postingId: string): Promise<Record<ApplicationStatusKey, number>> {
   const rows = await db.jobApplication.groupBy({
     by: ["status"],
-    where: { postingId, applicant: ACTIVE_APPLICANT },
+    where: { postingId, ...VISIBLE },
     _count: { _all: true },
   });
   const out = Object.fromEntries(APPLICATION_STATUSES.map((s) => [s, 0])) as Record<ApplicationStatusKey, number>;
@@ -118,6 +120,9 @@ export type InboxItem = {
   downloads: number;
   /** Hồ sơ đến từ giới thiệu của cộng tác viên (phát sinh phí tuyển hộ khi nhận người) */
   referred: boolean;
+  /** Nhận xét của cộng tác viên (kênh Tuyển hộ, khi ứng viên chưa ngừng chia sẻ) */
+  pitch: string | null;
+  interviewRound: number | null;
 };
 
 const INBOX_PAGE = 200;
@@ -150,7 +155,7 @@ export async function inboxStatusCountsAll(
   const rows = await db.jobApplication.groupBy({
     by: ["status"],
     where: {
-      applicant: ACTIVE_APPLICANT,
+      ...VISIBLE,
       ...(postingId ? { postingId } : {}),
       posting: { employer: { ownerId, verifiedAt: { not: null } } },
     },
@@ -166,7 +171,7 @@ export function lockedApplicationCount(ownerId: string): Promise<number> {
   return db.jobApplication.count({
     where: {
       status: { not: "WITHDRAWN" },
-      applicant: ACTIVE_APPLICANT,
+      ...VISIBLE,
       posting: { employer: { ownerId, verifiedAt: null } },
     },
   });
@@ -177,7 +182,7 @@ export async function postingsWithApplications(ownerId: string): Promise<Array<{
   return db.jobPosting.findMany({
     where: {
       employer: { ownerId, verifiedAt: { not: null } },
-      applications: { some: { applicant: ACTIVE_APPLICANT } },
+      applications: { some: VISIBLE },
     },
     orderBy: { updatedAt: "desc" },
     select: { id: true, title: true },
@@ -187,7 +192,7 @@ export async function postingsWithApplications(ownerId: string): Promise<Array<{
 
 async function readInbox(where: Prisma.JobApplicationWhereInput): Promise<InboxItem[]> {
   const rows = await db.jobApplication.findMany({
-    where: { ...where, applicant: ACTIVE_APPLICANT },
+    where: { ...where, ...VISIBLE },
     orderBy: { createdAt: "desc" },
     take: INBOX_PAGE,
     select: {
@@ -209,7 +214,8 @@ async function readInbox(where: Prisma.JobApplicationWhereInput): Promise<InboxI
       createdAt: true,
       statusAt: true,
       viewedAt: true,
-      referral: { select: { revokedAt: true } },
+      interviewRound: true,
+      referral: { select: { revokedAt: true, invite: { select: { pitchEnc: true } } } },
     },
   });
   if (!rows.length) return [];
@@ -241,6 +247,8 @@ async function readInbox(where: Prisma.JobApplicationWhereInput): Promise<InboxI
     views: count(r.id, "VIEW"),
     downloads: count(r.id, "DOWNLOAD"),
     referred: Boolean(r.referral && !r.referral.revokedAt),
+    pitch: r.referral && !r.referral.revokedAt ? decryptOptional(r.referral.invite?.pitchEnc) : null,
+    interviewRound: r.interviewRound ?? null,
   }));
 }
 
@@ -252,8 +260,10 @@ export function getApplicationForEmployer(id: string) {
       id: true,
       applicantId: true,
       status: true,
+      heldAt: true,
       statusNoteEnc: true,
       interviewAt: true,
+      interviewRound: true,
       interviewPlaceEnc: true,
       rejectReasonEnc: true,
       offerEnc: true,
@@ -295,12 +305,12 @@ export async function recordAccess(
   kind: "VIEW" | "DOWNLOAD",
   now: Date = new Date(),
 ): Promise<void> {
-  await db.$transaction(async (tx) => {
+  const firstView = await db.$transaction(async (tx) => {
     const app = await tx.jobApplication.findUnique({
       where: { id: applicationId },
-      select: { status: true, viewedAt: true, applicant: { select: { status: true } } },
+      select: { status: true, viewedAt: true, heldAt: true, applicant: { select: { status: true } } },
     });
-    if (!app || app.status === "WITHDRAWN" || app.applicant.status !== "ACTIVE")
+    if (!app || app.heldAt || app.status === "WITHDRAWN" || app.applicant.status !== "ACTIVE")
       throw new ActionError("Ứng viên đã rút hồ sơ này.");
     await tx.jobApplicationAccess.create({ data: { applicationId, viewerId, kind, at: now } });
     if (app.status === "SUBMITTED") {
@@ -311,7 +321,9 @@ export async function recordAccess(
     } else if (!app.viewedAt) {
       await tx.jobApplication.update({ where: { id: applicationId }, data: { viewedAt: now } });
     }
+    return app.status === "SUBMITTED";
   });
+  if (firstView) await trackReferral(applicationId, { status: "VIEWED" });
 }
 
 /**
@@ -322,14 +334,20 @@ export async function setApplicationStatus(
   id: string,
   status: ApplicationStatusKey,
   statusNoteEnc: string | null,
-  details: { at: Date | null; placeEnc: string | null; rejectReasonEnc?: string; offerEnc?: string } = {
+  details: {
+    at: Date | null;
+    placeEnc: string | null;
+    round?: number | null;
+    rejectReasonEnc?: string;
+    offerEnc?: string;
+  } = {
     at: null,
     placeEnc: null,
   },
   now: Date = new Date(),
 ): Promise<void> {
   const res = await db.jobApplication.updateMany({
-    where: { id, status: { not: "WITHDRAWN" } },
+    where: { id, heldAt: null, status: { not: "WITHDRAWN" } },
     // Đổi lịch (hoặc bỏ lịch) thì đặt lại dấu "đã nhắc" để giờ hẹn mới được nhắc
     data: {
       status,
@@ -337,6 +355,7 @@ export async function setApplicationStatus(
       statusAt: now,
       interviewAt: details.at,
       interviewPlaceEnc: details.placeEnc,
+      interviewRound: details.round ?? null,
       interviewRemindedAt: null,
       rejectReasonEnc: details.rejectReasonEnc ?? null,
       offerEnc: details.offerEnc ?? null,

@@ -27,8 +27,10 @@ import { readCvPdf } from "@/server/cv/upload";
 import { hashContent, needsReconsent } from "@/server/legal";
 import { hitRateLimit, refundRateLimit } from "@/server/rate-limit";
 import { trackSharedEvent } from "@/server/tracking/server-events";
-import { buildReferralConsent } from "@/lib/collaborator";
-import { attachReferral, resolveReferrer, type Referrer } from "@/server/collaborator/referral";
+import { referralConsentFor } from "@/lib/headhunt";
+import { dropInvite, resolveInvite } from "@/server/collaborator/invite";
+import { notifyCollaborator, notifyStaffOfReview } from "@/server/collaborator/notify";
+import { attachReferral, createReferral, resolveReferrer, type Referrer } from "@/server/collaborator/referral";
 import { getProfile } from "@/server/profile/repo";
 import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { getSetting, type Settings } from "@/server/settings";
@@ -115,17 +117,26 @@ type ApplyPayload = {
  * Người giới thiệu của lần nộp này: chỉ khi ứng viên tích ô riêng. Câu đồng ý dựng lại từ dữ liệu máy chủ phải khớp
  * từng chữ; link hết hiệu lực hoặc tên đã đổi thì yêu cầu tải lại trang thay vì tự ý chia sẻ hay bỏ qua.
  */
-async function readReferral(ctx: ApplyContext, referralText: string | undefined) {
+async function readReferral(ctx: ApplyContext, referralText: string | undefined, inviteCode: string | undefined) {
   if (!referralText) return null;
-  const referrer = await resolveReferrer({ slug: ctx.target.slug, applicantId: ctx.viewer.id });
+  const who = { slug: ctx.target.slug, applicantId: ctx.viewer.id };
+  // Lời mời riêng thắng link chia sẻ: ứng viên đang mở đúng lời mời đó
+  const referrer = (await resolveInvite({ ...who, code: inviteCode })) ?? (await resolveReferrer(who));
   const expected = referrer
-    ? buildReferralConsent({ collaboratorName: referrer.name, company: ctx.target.companyName })
+    ? referralConsentFor(referrer, {
+        company: ctx.target.companyName,
+        jobTitle: ctx.target.title,
+        viaPlatform: ctx.target.managed,
+      })
     : null;
   if (!referrer || expected !== referralText) throw new ActionError(APPLICATION_CONSENT_CHANGED_MESSAGE);
   return { referrer, consentHash: hashContent(expected) };
 }
 
-/** Ghi người giới thiệu sau khi hồ sơ đã lưu (nộp lại không tích ô thì bỏ bản ghi cũ). Lỗi ở đây không huỷ hồ sơ. */
+/**
+ * Kênh Chia sẻ link: ghi người giới thiệu sau khi hồ sơ đã lưu (nộp lại không tích ô thì bỏ bản ghi cũ). Lỗi ở đây không
+ * huỷ hồ sơ. Kênh Tuyển hộ ghi ngay trong giao dịch lưu hồ sơ vì hồ sơ có thể phải chờ duyệt.
+ */
 async function saveReferral(
   ctx: ApplyContext,
   saved: { id: string; resubmitted: boolean },
@@ -156,6 +167,7 @@ async function sendApplication(
     consentText: string;
     screening: ScreeningItem[];
     referral: { referrer: Referrer; consentHash: string } | null;
+    inviteCode?: string;
     build: () => Promise<ApplyPayload>;
   },
 ): Promise<{ id: string; eventId: string | null }> {
@@ -169,6 +181,8 @@ async function sendApplication(
 
   try {
     const payload = await input.build();
+    const invited = input.referral?.referrer.kind === "HEADHUNT" ? input.referral : null;
+    const held = invited?.referrer.review ?? false;
     const saved = await saveApplication({
       userId: viewer.id,
       postingId: target.id,
@@ -186,8 +200,27 @@ async function sendApplication(
       termsVersion: docs.termsVersion,
       privacyVersion: docs.privacyVersion,
       now: new Date(),
+      ...(invited
+        ? {
+            held,
+            attach: (tx, applicationId) =>
+              createReferral(tx, {
+                applicationId,
+                applicantId: viewer.id,
+                referrer: invited.referrer,
+                consentHash: invited.consentHash,
+                privacyVersion: docs.privacyVersion,
+              }),
+          }
+        : {}),
     });
-    await saveReferral(ctx, saved, input.referral);
+    if (!invited) {
+      await saveReferral(ctx, saved, input.referral);
+      // Nộp từ lời mời mà không tích ô: nhận xét về ứng viên bị xoá, lời mời khép lại. Lỗi ở đây không huỷ hồ sơ
+      await dropInvite(input.inviteCode, target.slug).catch((e: unknown) =>
+        console.error("[jobapply] invite", e instanceof Error ? e.name : typeof e),
+      );
+    }
     // Nhật ký chỉ có mã: không tên, email, tiêu đề CV, tên tệp hay lời nhắn
     await audit({
       actorId: viewer.id,
@@ -198,7 +231,10 @@ async function sendApplication(
     });
     revalidatePath("/app/ung-tuyen");
     // Báo người đăng có hồ sơ mới (gộp theo giờ, không kèm thông tin ứng viên). Lỗi gửi không làm hỏng việc nộp.
-    await notifyEmployerOfApplication(target.id);
+    // Hồ sơ tuyển hộ phải duyệt thì báo người duyệt, chưa báo nhà tuyển dụng.
+    if (held) await notifyStaffOfReview(viewer.id, target);
+    else await notifyEmployerOfApplication(target.id);
+    if (invited) await notifyCollaborator(invited.referrer.collaboratorId, { kind: "invite_used", review: held });
     // Đo lường chuyển đổi: chỉ tên sự kiện và mã sự kiện, không mã tin, đường dẫn của tin hay nội dung hồ sơ
     // (đường dẫn ghi lại là trang danh sách chung). Nộp lại sau khi rút không tính lần hai. Hàm không ném lỗi;
     // `eventId` là null khi sự kiện chưa được phép gửi cho bên thứ ba.
@@ -243,9 +279,10 @@ export async function applyToJobAction(input: unknown) {
     });
     if (value.consentText !== consentText) throw new ActionError(APPLICATION_CONSENT_CHANGED_MESSAGE);
     const screening = readScreening(ctx, value.screening);
-    const referral = await readReferral(ctx, value.referralText);
+    const referral = await readReferral(ctx, value.referralText, value.inviteCode);
 
     return sendApplication(ctx, {
+      inviteCode: value.inviteCode,
       message: value.message,
       consentText,
       screening,
@@ -279,6 +316,7 @@ export async function applyWithFileAction(formData: FormData) {
       consentText: text("consentText"),
       screening: parseAnswers(text("screening")),
       referralText: text("referralText") || undefined,
+      inviteCode: text("inviteCode") || undefined,
     });
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0)
@@ -299,11 +337,12 @@ export async function applyWithFileAction(formData: FormData) {
     });
     if (value.consentText !== consentText) throw new ActionError(APPLICATION_CONSENT_CHANGED_MESSAGE);
     const screening = readScreening(ctx, value.screening);
-    const referral = await readReferral(ctx, value.referralText);
+    const referral = await readReferral(ctx, value.referralText, value.inviteCode);
     // Đọc PDF tốn CPU, tệp bị từ chối vẫn tính lượt nên không thể gửi tệp hỏng liên tục
     await assertFileReadQuota(viewer.id);
 
     return sendApplication(ctx, {
+      inviteCode: value.inviteCode,
       message: value.message,
       consentText,
       screening,

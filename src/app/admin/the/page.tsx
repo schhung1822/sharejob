@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/server/auth/session";
 import { TagsManager } from "./tags-manager";
 
-export const metadata = { title: "Thẻ ứng viên" };
+export const metadata = { title: "Thẻ người dùng" };
 export const dynamic = "force-dynamic";
 
 export default async function TagsPage() {

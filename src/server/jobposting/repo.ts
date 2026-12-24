@@ -174,11 +174,15 @@ export async function savePosting(
   // Người nhận hồ sơ là "người đăng tin, nhân danh công ty này" (ứng viên đã đồng ý với đúng tên đó): tin đã có hồ sơ
   // còn hiệu lực thì không đổi tên công ty. Hồ sơ đã rút không tính vì không còn dữ liệu nào được chia sẻ.
   if (existing && existing.employer.name !== input.companyName) {
+    // Mức phí và mốc trả là thoả thuận với đúng công ty này. Kiểm tra trước để tin tuyển hộ luôn báo cùng một câu: người
+    // đăng không suy ra được có hồ sơ đang chờ sharejob.vn duyệt
+    const serviced = await db.referralJob.findUnique({
+      where: { postingId: existing.id },
+      select: { postingId: true },
+    });
+    if (serviced) throw new ActionError(SERVICED_MESSAGE, { companyName: SERVICED_MESSAGE });
     const live = await db.jobApplication.count({ where: { postingId: existing.id, status: { not: "WITHDRAWN" } } });
     if (live > 0) throw new ActionError(COMPANY_LOCKED_MESSAGE, { companyName: COMPANY_LOCKED_MESSAGE });
-    // Mức phí và mốc trả là thoả thuận với đúng công ty này
-    const serviced = await db.referralJob.findUnique({ where: { postingId: existing.id }, select: { postingId: true } });
-    if (serviced) throw new ActionError(SERVICED_MESSAGE, { companyName: SERVICED_MESSAGE });
   }
   const employer = await ensureEmployer(userId, input.companyName);
   await syncEmployerIdentity(userId, employer, input);

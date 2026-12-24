@@ -79,7 +79,7 @@ export default async function AdminPostingsPage({
   // Số hồ sơ ứng tuyển còn hiệu lực của từng tin trong trang (chỉ số, người duyệt không xem được hồ sơ)
   const appCounts = await db.jobApplication.groupBy({
     by: ["postingId"],
-    where: { postingId: { in: rows.map((r) => r.id) }, status: { not: "WITHDRAWN" } },
+    where: { postingId: { in: rows.map((r) => r.id) }, status: { not: "WITHDRAWN" }, heldAt: null },
     _count: { _all: true },
   });
   const [thresholds, gate] = await Promise.all([loadLevelThresholds(), loadRecruitingGate()]);
@@ -111,7 +111,7 @@ export default async function AdminPostingsPage({
           : {
               label: r.createdByAdminId ? "Tài khoản doanh nghiệp (quản trị viên đăng hộ)" : "Người đăng",
               text: email(decrypt(r.employer.owner.emailEnc)) ?? "-",
-              href: `/admin/ung-vien/${r.employer.owner.id}`,
+              href: can(admin.admin.role, "candidates.view") ? `/admin/nguoi-dung/${r.employer.owner.id}` : undefined,
             },
         r.employer.managed ? { label: "Gửi hồ sơ cho", text: contactLine(r.employer.contactEnc) } : null,
         { label: "Website công ty", text: r.companyWebsite, href: r.companyWebsite, external: true },

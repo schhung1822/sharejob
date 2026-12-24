@@ -5,6 +5,7 @@ import { decryptOptional, emailHash, phoneHash, subjectRef } from "@/lib/crypto"
 import { audit } from "@/server/audit";
 import { enqueue, redisConnection } from "@/server/queue";
 import { sendTransactional } from "@/server/messaging/transactional";
+import { releaseOrphanedApplications } from "@/server/collaborator/release";
 import { invalidateKeyCache } from "@/server/mcp/keys";
 import { notifyEmployerOfWithdrawal, postingsWithOpenedApplications } from "@/server/jobapply/notify";
 
@@ -102,6 +103,8 @@ export async function scheduleErase(
     }),
     // Chứng từ đã chi được giữ (ẩn danh khi xoá cứng) nhưng không còn gợi ý ngân hàng và bốn số cuối
     db.withdrawal.updateMany({ where: { collaboratorId: userId }, data: { payeeHint: null } }),
+    // Khoản hoa hồng của người từng giới thiệu tài khoản này vẫn giữ, không còn mã băm trỏ về đây
+    db.placement.updateMany({ where: { candidateRef: subjectRef(userId) }, data: { candidateRef: null } }),
     db.collaboratorPayee.deleteMany({ where: { userId } }),
     db.consentRecord.createMany({
       data: withdrawals.map((w) => ({
@@ -190,6 +193,8 @@ export async function eraseUserJob(userId: string, requestId?: string): Promise<
   // Lấy danh sách tin TRƯỚC khi xoá (hồ sơ bị xoá theo tài khoản), gửi SAU khi xoá xong.
   const openedBy = await postingsWithOpenedApplications(userId);
   await db.user.delete({ where: { id: userId } });
+  // Người bị xoá là cộng tác viên: hồ sơ tuyển hộ đang chờ duyệt của họ không còn người giới thiệu thì chuyển đi luôn
+  await releaseOrphanedApplications();
   for (const n of openedBy) await notifyEmployerOfWithdrawal(n.postingId, n.applicationId);
 
   if (requestId) {

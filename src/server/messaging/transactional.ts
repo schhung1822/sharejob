@@ -18,6 +18,8 @@ export type TransactionalKey =
   | "application_status"
   | "application_withdrawn"
   | "application_pending"
+  | "application_not_forwarded"
+  | "headhunt_review"
   | "interview_reminder"
   | "recruit_update"
   | "recruit_request"

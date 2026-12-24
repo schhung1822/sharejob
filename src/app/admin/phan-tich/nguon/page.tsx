@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import { KpiCard, Panel, PageHeader, EmptyState } from "@/components/page";
 import { MoreMenu } from "@/components/dialogs";
+import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import {
   candidateSources,
@@ -17,7 +18,7 @@ import { fmtDay, resolveRange, type RangeParams } from "../_lib/range";
 import { RangePicker } from "../_components/range-picker";
 import { BarList, TabLinks } from "../_components/blocks";
 
-export const metadata = { title: "Nguồn ứng viên" };
+export const metadata = { title: "Nguồn đăng ký" };
 export const dynamic = "force-dynamic";
 
 const DIM_TO_FILTER: Partial<Record<SourceDimension, string>> = {
@@ -27,7 +28,8 @@ const DIM_TO_FILTER: Partial<Record<SourceDimension, string>> = {
 };
 
 export default async function SourcesPage({ searchParams }: { searchParams: Promise<RangeParams & { dim?: string }> }) {
-  await requireAdmin("dashboard.view");
+  const viewer = await requireAdmin("dashboard.view");
+  const canUsers = can(viewer.admin.role, "candidates.view");
   const sp = await searchParams;
   const r = resolveRange({ ...sp, compare: "0" });
   const dim: SourceDimension =
@@ -56,17 +58,17 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
   };
   const candidatesHref = (key: string) => {
     const field = DIM_TO_FILTER[dim];
-    if (!field) return null;
+    if (!field || !canUsers) return null;
     const p = new URLSearchParams({ [field]: key, createdFrom: days[0], createdTo: days[days.length - 1] });
-    return `/admin/ung-vien?${p.toString()}`;
+    return `/admin/nguoi-dung?${p.toString()}`;
   };
   const exportHref = `/admin/phan-tich/xuat?${r.query}&type=sources&dim=${dim}`;
 
   return (
     <>
       <PageHeader
-        title="Nguồn ứng viên"
-        description="Ứng viên đăng ký từ kênh nào (UTM, referrer, click ID - lần chạm đầu) và chất lượng của từng nguồn."
+        title="Nguồn đăng ký"
+        description="Người dùng đăng ký từ kênh nào (UTM, referrer, click ID - lần chạm đầu) và chất lượng của từng nguồn."
         action={
           <Button asChild variant="brand" size="lg">
             <a href={exportHref}>
@@ -86,7 +88,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <KpiCard label="Ứng viên mới" value={formatNumber(total)} />
+        <KpiCard label="Người đăng ký mới" value={formatNumber(total)} />
         <KpiCard
           label="Có nguồn xác định"
           value={formatPercent(total ? known / total : 0)}
@@ -108,8 +110,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
         <Panel>
           <EmptyState
             icon={ChartHistogramIcon}
-            title="Chưa có ứng viên đăng ký trong khoảng này"
-            description="Gắn UTM vào liên kết quảng cáo (utm_source, utm_medium, utm_campaign) để biết ứng viên đến từ đâu."
+            title="Chưa có ai đăng ký trong khoảng này"
+            description="Gắn UTM vào liên kết quảng cáo (utm_source, utm_medium, utm_campaign) để biết người đăng ký đến từ đâu."
           />
         </Panel>
       ) : (
@@ -117,25 +119,27 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
             <Panel title="Theo kênh" className="min-w-0 lg:col-span-2">
               <BarList
-                valueLabel="Ứng viên"
+                valueLabel="Người đăng ký"
                 rows={channels.map((c) => ({
                   key: c.key,
                   label: channelLabel(c.key),
                   sub: formatPercent(total ? c.signups / total : 0),
                   value: c.signups,
-                  href: `/admin/ung-vien?${new URLSearchParams({ channel: c.key, createdFrom: days[0], createdTo: days[days.length - 1] }).toString()}`,
+                  href: !canUsers
+                    ? undefined
+                    : `/admin/nguoi-dung?${new URLSearchParams({ channel: c.key, createdFrom: days[0], createdTo: days[days.length - 1] }).toString()}`,
                 }))}
               />
             </Panel>
             <Panel title="Đăng ký theo ngày" className="min-w-0 lg:col-span-3">
-              <div className="flex h-44 items-end gap-[2px]" role="img" aria-label="Số ứng viên đăng ký mỗi ngày">
+              <div className="flex h-44 items-end gap-[2px]" role="img" aria-label="Số người đăng ký mỗi ngày">
                 {days.map((d) => {
                   const v = perDay.get(d) ?? 0;
                   return (
                     <div
                       key={d}
                       className="group relative h-full flex-1"
-                      title={`${fmtDay(d)}: ${formatNumber(v)} ứng viên`}
+                      title={`${fmtDay(d)}: ${formatNumber(v)} người`}
                     >
                       <div
                         className="absolute inset-x-0 bottom-0 rounded-t-[4px] bg-chart-1 transition-opacity group-hover:opacity-80"
@@ -172,13 +176,13 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <thead>
                   <tr className="border-b text-xs text-muted-foreground">
                     <th className="py-2.5 pr-3 text-left font-medium">{SOURCE_DIMENSIONS[dim].label}</th>
-                    <th className="px-3 py-2.5 text-right font-medium">Ứng viên</th>
+                    <th className="px-3 py-2.5 text-right font-medium">Người đăng ký</th>
                     <th className="px-3 py-2.5 text-right font-medium">Hoàn thiện hồ sơ</th>
                     <th className="px-3 py-2.5 text-right font-medium">Có CV</th>
                     <th className="px-3 py-2.5 text-right font-medium">Tổng CV</th>
                     <th className="px-3 py-2.5 text-right font-medium">Đồng ý nhận tin</th>
                     <th className="py-2.5 pl-3 text-right font-medium">
-                      <span className="sr-only">Xem ứng viên</span>
+                      <span className="sr-only">Xem người dùng</span>
                     </th>
                   </tr>
                 </thead>

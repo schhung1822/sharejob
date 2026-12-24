@@ -13,7 +13,7 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const h = vi.hoisted(() => {
   const state = {
     roles: ["COLLABORATOR"] as string[],
-    adminRole: "ADMIN" as "OWNER" | "ADMIN" | "SUPPORT" | "VIEWER",
+    adminRole: "FINANCE" as "OWNER" | "ADMIN" | "RECRUITER" | "FINANCE" | "SUPPORT" | "VIEWER",
     reauthFails: false,
     gate: "open" as "open" | "disabled" | "docs",
     requireIdentity: true,
@@ -88,6 +88,7 @@ vi.mock("@/server/collaborator/notify", () => ({
   notifyCollaborator: h.notify,
   notifyStaffOfWithdrawal: h.notifyStaff,
 }));
+vi.mock("@/server/collaborator/release", () => ({ releaseOrphanedApplications: vi.fn(async () => 0) }));
 vi.mock("@/server/collaborator/payout-gate", async () => {
   const { settingSchemas } = await import("@/server/settings");
   return {
@@ -176,7 +177,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(h.state, {
     roles: ["COLLABORATOR"],
-    adminRole: "ADMIN",
+    adminRole: "FINANCE",
     reauthFails: false,
     gate: "open",
     requireIdentity: true,
@@ -369,16 +370,16 @@ describe("quản trị: xem tài khoản, ghi đã chuyển, không chi", () => 
     };
   };
 
-  it("chỉ người có quyền chi hoa hồng (không phải Hỗ trợ hay Chỉ xem) và phải qua mã 2FA", async () => {
+  it("chỉ người có quyền chi hoa hồng (Kế toán, Chủ sở hữu; người chốt đi làm thì không) và phải qua mã 2FA", async () => {
     h.state.withdrawal = pending();
-    for (const role of ["SUPPORT", "VIEWER"] as const) {
+    for (const role of ["ADMIN", "RECRUITER", "SUPPORT", "VIEWER"] as const) {
       h.state.adminRole = role;
       expect((await revealPayeeAction({ withdrawalId: WID, code: "123456" })).ok).toBe(false);
       expect((await payWithdrawalAction({ withdrawalId: WID, code: "123456" })).ok).toBe(false);
       expect((await rejectWithdrawalAction({ withdrawalId: WID, reason: "REVIEW" })).ok).toBe(false);
       expect((await exportPayoutBatchAction({ code: "123456" })).ok).toBe(false);
     }
-    h.state.adminRole = "ADMIN";
+    h.state.adminRole = "FINANCE";
     h.state.reauthFails = true;
     expect((await revealPayeeAction({ withdrawalId: WID, code: "000000" })).ok).toBe(false);
     expect((await payWithdrawalAction({ withdrawalId: WID, code: "000000" })).ok).toBe(false);

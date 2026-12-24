@@ -70,12 +70,24 @@ Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
   {
     routeKey: "collaborator.default",
     title: "Hướng dẫn cho cộng tác viên",
-    content: `- **Việc đang tuyển**: chọn việc có nhận giới thiệu, tạo link riêng cho từng kênh bạn chia sẻ.
-- **Người đã giới thiệu**: chỉ thấy người đã tự tích đồng ý ghi nhận bạn khi nộp hồ sơ.
+    content: `- **Tuyển hộ**: nhận tuyển một việc, mời từng người bằng lời mời riêng kèm nhận xét, theo dõi từng vòng tuyển.
+- **Chia sẻ link**: tạo link cho từng kênh; tính cho bạn khi người bấm link nộp hồ sơ và đồng ý ghi nhận.
 - **Hoa hồng**: lập theo mốc khi người bạn giới thiệu đi làm; một khoản chỉ khả dụng khi đã qua mốc và doanh nghiệp đã trả phí.
 - **Ví hoa hồng**: thêm tài khoản nhận tiền, gửi yêu cầu rút và xem các lần rút.
 
 Chương trình chỉ chạy khi quản trị viên đã mở. Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
+  },
+  {
+    routeKey: "collaborator.headhunt",
+    title: "Tuyển hộ",
+    content: `1. **Nhận tuyển**: việc mở cho mọi cộng tác viên, một số việc hạng cao thấy sớm hơn. Không ai được giao độc quyền.
+2. **Trao đổi trước**: hỏi người phù hợp xem họ có muốn nhận lời mời không.
+3. **Tạo lời mời**: viết vì sao người này hợp với việc rồi gửi link cho đúng người đó. Không ghi tên đầy đủ hay liên hệ. Lời mời hết hạn mời lại được trong 14 ngày.
+4. **Ứng viên tự nộp**: họ đọc nhận xét, chọn CV và đồng ý. Bạn không tải CV thay họ.
+5. **Duyệt**: tuỳ hạng, sharejob.vn đọc nhận xét trước khi chuyển hồ sơ cho nhà tuyển dụng.
+6. **Theo dõi**: mục **Ứng viên của tôi** ghi từng bước, vòng và giờ phỏng vấn, cùng hoa hồng dự kiến.
+
+Mỗi việc có giới hạn số lời mời và hồ sơ đang chờ theo hạng. Ứng viên ngừng chia sẻ thì bạn không còn thấy hồ sơ của họ.`,
   },
   {
     routeKey: "collaborator.wallet",
@@ -97,10 +109,20 @@ Chương trình chỉ chạy khi quản trị viên đã mở. Phím tắt: **�
   },
   {
     routeKey: "admin.candidates",
-    title: "Quản lý ứng viên",
-    content: `- Tìm theo tên, email hoặc số điện thoại (tìm chính xác theo từ, vì dữ liệu được mã hoá).
+    title: "Quản lý người dùng",
+    content: `- Danh sách chia theo vai trò: **Ứng viên**, **Doanh nghiệp**, **Cộng tác viên**, **Quản trị viên** và người chưa chọn vai trò. Tài khoản có hai vai trò nằm ở cả hai mục.
+- Tìm theo tên, email hoặc số điện thoại (tìm chính xác theo từ, vì dữ liệu được mã hoá).
 - Lọc theo lĩnh vực, trường, thẻ, đồng ý nhận tin rồi **Lưu thành phân khúc** để gửi chiến dịch.
-- Xoá ứng viên là **vĩnh viễn**, cần mã 2FA.`,
+- Xoá người dùng là **vĩnh viễn**, cần mã 2FA.`,
+  },
+  {
+    routeKey: "admin.admins",
+    title: "Phân quyền quản trị",
+    content: `- Mỗi người giữ **một vai trò** theo công việc: Chủ sở hữu, Quản lý vận hành, Tuyển dụng, Kế toán, Chăm sóc người dùng, Nội dung, Chỉ xem.
+- Giao vai trò hẹp nhất đủ làm việc. Người kiêm nhiều việc thì dùng **Quản lý vận hành**.
+- Người chốt "đã đi làm" và người chi hoa hồng là hai vai trò khác nhau. Chỉ **Chủ sở hữu** làm được cả hai.
+- Chỉ **Chủ sở hữu** phân quyền, công bố chính sách, xem số CCCD và cập nhật hệ thống. Nên có ít nhất hai chủ sở hữu để không mất quyền truy cập.
+- Mời và đổi vai trò cần mã 2FA. Người được đổi vai trò bị đăng xuất và nhận quyền mới khi đăng nhập lại.`,
   },
   {
     routeKey: "admin.campaigns",
@@ -159,9 +181,9 @@ Chương trình chỉ chạy khi quản trị viên đã mở. Phím tắt: **�
   },
   {
     routeKey: "admin.sources",
-    title: "Nguồn ứng viên",
+    title: "Nguồn đăng ký",
     content:
-      "Nguồn đăng ký (lần chạm đầu) của từng ứng viên theo kênh, nguồn, chiến dịch UTM. Bấm vào một dòng để xem danh sách ứng viên tương ứng.\n\nGắn UTM cho link quảng cáo: \`?utm_source=facebook&utm_medium=cpc&utm_campaign=ten-chien-dich\`.",
+      "Nguồn đăng ký (lần chạm đầu) của từng người dùng theo kênh, nguồn, chiến dịch UTM. Bấm vào một dòng để xem danh sách người dùng tương ứng.\n\nGắn UTM cho link quảng cáo: \`?utm_source=facebook&utm_medium=cpc&utm_campaign=ten-chien-dich\`.",
   },
   {
     routeKey: "admin.tracking",

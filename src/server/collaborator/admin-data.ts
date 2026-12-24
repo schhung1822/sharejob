@@ -4,6 +4,7 @@ import { decrypt, decryptOptional, maskEmail } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { buildFeeSchedule, type PlanId } from "@/lib/fee-schedule";
 import { formatDate } from "@/lib/format";
+import { isQualified, slowLevel } from "@/lib/headhunt";
 import { getSetting } from "@/server/settings";
 
 /**
@@ -49,8 +50,9 @@ export async function adminCollaborators(seesPii: boolean) {
 }
 
 export async function adminReferralPostings(now = new Date()) {
-  const [partner, rows] = await Promise.all([
+  const [partner, headhunt, rows] = await Promise.all([
     getSetting("partner"),
+    getSetting("headhunt"),
     db.jobPosting.findMany({
       where: {
         OR: [
@@ -73,13 +75,31 @@ export async function adminReferralPostings(now = new Date()) {
         salaryMin: true,
         salaryMax: true,
         employer: { select: { name: true } },
-        referralJob: { select: { plan: true, feeVnd: true, agreedBy: true, openedAt: true, closedAt: true } },
+        referralJob: {
+          select: {
+            plan: true,
+            feeVnd: true,
+            agreedBy: true,
+            openedAt: true,
+            closedAt: true,
+            headhunt: true,
+            affiliate: true,
+            brief: true,
+          },
+        },
+        _count: { select: { headhuntClaims: true, candidateInvites: true } },
+        applications: {
+          where: { referral: { is: { revokedAt: null } } },
+          select: { referral: { select: { kind: true, stage: true, review: true } } },
+        },
       },
     }),
   ]);
   const plans = buildFeeSchedule(partner).filter((p) => (PLAN_IDS as readonly string[]).includes(p.id));
   return rows.map((r) => {
     const open = r.referralJob && !r.referralJob.closedAt ? r.referralJob : null;
+    const referrals = r.applications.flatMap((a) => (a.referral ? [a.referral] : []));
+    const qualified = referrals.filter(isQualified).length;
     return {
       postingId: r.id,
       slug: r.slug,
@@ -92,6 +112,15 @@ export async function adminReferralPostings(now = new Date()) {
             feeVnd: open.feeVnd,
             agreedBy: open.agreedBy,
             openedAt: formatDate(open.openedAt),
+            headhunt: open.headhunt,
+            affiliate: open.affiliate,
+            brief: open.brief ?? "",
+            claims: r._count.headhuntClaims,
+            invites: r._count.candidateInvites,
+            headhuntReferrals: referrals.filter((x) => x.kind === "HEADHUNT").length,
+            linkReferrals: referrals.filter((x) => x.kind === "AFFILIATE").length,
+            qualified,
+            slow: open.headhunt ? slowLevel({ openedAt: open.openedAt, qualified }, headhunt, now) : 0,
           }
         : null,
       plans: plans.map((p) => ({
@@ -111,6 +140,7 @@ export async function adminPendingPlacements(seesPii: boolean) {
     take: TAKE,
     select: {
       id: true,
+      kind: true,
       consentAt: true,
       collaborator: { select: { displayNameEnc: true } },
       application: {
@@ -126,6 +156,7 @@ export async function adminPendingPlacements(seesPii: boolean) {
   });
   return rows.map((r) => ({
     referralId: r.id,
+    kind: r.kind,
     candidate: seesPii ? (decryptOptional(r.application.applicantNameEnc) ?? "Không rõ tên") : HIDDEN,
     collaborator: decryptOptional(r.collaborator.displayNameEnc) ?? "Cộng tác viên",
     postingTitle: r.application.postingTitle,
@@ -151,6 +182,7 @@ export async function adminPlacements(seesPii: boolean, now = new Date()) {
   ]);
   return rows.map((p) => ({
     id: p.id,
+    kind: p.kind,
     candidate: !p.referral
       ? "Người đã xoá dữ liệu"
       : seesPii

@@ -3,13 +3,18 @@ import { Agreement01Icon, Briefcase01Icon, Money03Icon, UserMultipleIcon } from 
 import { EmptyState, PageHeader } from "@/components/page";
 import {
   PAYOUT_STATE_LABELS,
+  REFERRAL_KIND_LABELS,
   REFERRAL_MIN_COOKIE_VERSION,
   REFERRAL_MIN_DOC_VERSION,
   TIER_LABELS,
   type PayoutState,
   type Tier,
+  PROGRAM_STATUS,
 } from "@/lib/collaborator";
 import { formatCurrency, formatNumber, toDateInputValue } from "@/lib/format";
+import { HEADHUNT_MIN_COOKIE_VERSION, HEADHUNT_MIN_PRIVACY_VERSION, HEADHUNT_MIN_TERMS_VERSION } from "@/lib/headhunt";
+import { parseRichText } from "@/lib/rich-text";
+import { RichBlocks } from "@/components/jobs/rich-blocks";
 import { agreedByLabel } from "@/lib/recruiting";
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
@@ -20,6 +25,12 @@ import {
   adminReferralPostings,
 } from "@/server/collaborator/admin-data";
 import { loadCollaboratorGate } from "@/server/collaborator/gate";
+import {
+  adminReviewQueue,
+  invitableCollaborators,
+  pendingReviewCount,
+} from "@/server/collaborator/headhunt-admin-data";
+import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
 import { getSetting } from "@/server/settings";
 import { countPendingWithdrawals, loadWithdrawalQueue } from "@/server/collaborator/payout-admin-data";
 import { adminServiceRequests, countPendingRequests } from "@/server/recruiting/requests";
@@ -33,6 +44,12 @@ import {
   PayButton,
   ReviewButtons,
 } from "./controls";
+import {
+  EraseInviteButton,
+  InviteCollaboratorButton,
+  JobChannelsButton,
+  ReviewReferralButtons,
+} from "./headhunt-controls";
 import { ApproveRequestButton, RejectRequestButton } from "./request-controls";
 import { WithdrawalsView } from "./withdrawals-view";
 
@@ -41,6 +58,7 @@ export const dynamic = "force-dynamic";
 
 const TABS = [
   { id: "ctv", label: "Cộng tác viên" },
+  { id: "duyet-ho-so", label: "Duyệt hồ sơ" },
   { id: "yeu-cau", label: "Yêu cầu tuyển hộ" },
   { id: "tin", label: "Tin tuyển hộ" },
   { id: "chot", label: "Chờ chốt đi làm" },
@@ -48,12 +66,6 @@ const TABS = [
   { id: "rut-tien", label: "Rút tiền" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
-
-const STATUS: Record<string, { label: string; tone: Tone }> = {
-  PENDING: { label: "Chờ duyệt", tone: "warning" },
-  ACTIVE: { label: "Đang hoạt động", tone: "success" },
-  SUSPENDED: { label: "Tạm khoá", tone: "danger" },
-};
 
 const PAYOUT_TONE: Record<PayoutState, Tone> = {
   none: "neutral",
@@ -70,12 +82,15 @@ export default async function AdminCollaboratorsPage({
 }) {
   const admin = await requireAdmin("referrals.view");
   const sp = await searchParams;
-  const tab: TabId = TABS.find((t) => t.id === sp.tab)?.id ?? "ctv";
   const canManage = can(admin.admin.role, "referrals.manage");
   const canPay = can(admin.admin.role, "referrals.payout");
+  // Kế toán chỉ lo phần tiền nên mở thẳng mục Rút tiền
+  const tab: TabId = TABS.find((t) => t.id === sp.tab)?.id ?? (canPay && !canManage ? "rut-tien" : "ctv");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
-  const [gate, waiting, withdrawing] = await Promise.all([
+  const [gate, headhunt, reviewing, waiting, withdrawing] = await Promise.all([
     loadCollaboratorGate(),
+    loadHeadhuntGate(),
+    pendingReviewCount(),
     countPendingRequests(),
     countPendingWithdrawals(),
   ]);
@@ -93,6 +108,13 @@ export default async function AdminCollaboratorsPage({
             : "Chương trình đang tắt. Bật ở Cài đặt, mục Cộng tác viên, sau khi đã công bố văn bản."}
         </p>
       )}
+      {gate.open && !headhunt.open ? (
+        <p role="note" className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+          {headhunt.cfg.enabled
+            ? `Kênh Tuyển hộ chưa mở: cần công bố Điều khoản từ bản ${HEADHUNT_MIN_TERMS_VERSION}, Chính sách bảo mật từ bản ${HEADHUNT_MIN_PRIVACY_VERSION} và Chính sách cookie từ bản ${HEADHUNT_MIN_COOKIE_VERSION}.`
+            : "Kênh Tuyển hộ (mời riêng từng ứng viên) đang tắt, cộng tác viên chỉ chia sẻ link. Bật ở Cài đặt, mục Phân phối tuyển hộ."}
+        </p>
+      ) : null}
       <nav aria-label="Chọn phần quản lý" className="flex flex-wrap gap-2">
         {TABS.map((t) => (
           <Link
@@ -103,14 +125,16 @@ export default async function AdminCollaboratorsPage({
             className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${tab === t.id ? "bg-foreground text-background" : "border bg-card"}`}
           >
             {t.label}
+            {t.id === "duyet-ho-so" && reviewing > 0 ? ` · ${formatNumber(reviewing)}` : ""}
             {t.id === "yeu-cau" && waiting > 0 ? ` · ${formatNumber(waiting)}` : ""}
             {t.id === "rut-tien" && withdrawing > 0 ? ` · ${formatNumber(withdrawing)}` : ""}
           </Link>
         ))}
       </nav>
       {tab === "ctv" ? <Collaborators canManage={canManage} seesPii={seesPii} /> : null}
+      {tab === "duyet-ho-so" ? <Reviews canManage={canManage} seesPii={seesPii} /> : null}
       {tab === "yeu-cau" ? <ServiceRequests canManage={canManage} /> : null}
-      {tab === "tin" ? <Postings canManage={canManage} /> : null}
+      {tab === "tin" ? <Postings canManage={canManage} headhuntOpen={headhunt.open} /> : null}
       {tab === "chot" ? <Pending canManage={canManage} seesPii={seesPii} /> : null}
       {tab === "hoa-hong" ? <Commissions canManage={canManage} canPay={canPay} seesPii={seesPii} /> : null}
       {tab === "rut-tien" ? <Withdrawals canPay={canPay} /> : null}
@@ -151,7 +175,7 @@ async function Collaborators({ canManage, seesPii }: { canManage: boolean; seesP
               làm
             </p>
           </div>
-          <ToneBadge tone={STATUS[r.status]!.tone}>{STATUS[r.status]!.label}</ToneBadge>
+          <ToneBadge tone={PROGRAM_STATUS[r.status].tone}>{PROGRAM_STATUS[r.status].label}</ToneBadge>
           {canManage ? <ReviewButtons userId={r.userId} name={r.name} status={r.status} /> : null}
         </li>
       ))}
@@ -214,8 +238,99 @@ async function ServiceRequests({ canManage }: { canManage: boolean }) {
   );
 }
 
-async function Postings({ canManage }: { canManage: boolean }) {
-  const rows = await adminReferralPostings();
+/** Hàng chờ duyệt hồ sơ tuyển hộ. Không có CV ở đây: ứng viên chỉ đồng ý cho đọc nhận xét và câu trả lời sàng lọc. */
+async function Reviews({ canManage, seesPii }: { canManage: boolean; seesPii: boolean }) {
+  const canRead = canManage && seesPii;
+  const { items, reasons, slaHours } = await adminReviewQueue(canRead);
+  const erase = canManage ? (
+    <div className="flex justify-end">
+      <EraseInviteButton />
+    </div>
+  ) : null;
+  if (!items.length)
+    return (
+      <>
+        {erase}
+        <Empty
+          icon={Agreement01Icon}
+          title="Không có hồ sơ nào chờ duyệt"
+          description="Hồ sơ do cộng tác viên hạng cần duyệt mời sẽ hiện ở đây trước khi tới nhà tuyển dụng."
+        />
+      </>
+    );
+  return (
+    <>
+      {erase}
+      <p className="px-1 text-sm text-muted-foreground">
+        Đọc nhận xét và câu trả lời sàng lọc, so với yêu cầu của tin. Mục tiêu trả lời trong {formatNumber(slaHours)}{" "}
+        giờ. CV không mở được ở bước này.
+      </p>
+      <ul className="flex flex-col gap-3">
+        {items.map((r) => (
+          <li key={r.referralId} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 md:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+                <h2 className="text-base font-semibold break-words">{r.candidate}</h2>
+                <p className="text-sm text-muted-foreground wrap-anywhere">
+                  <Link
+                    prefetch={false}
+                    href={`/viec-lam/${r.slug}`}
+                    className="font-medium text-foreground underline-offset-4 hover:underline"
+                  >
+                    {r.postingTitle}
+                  </Link>{" "}
+                  · {r.company}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {r.collaborator} · hạng {r.tier} · Nộp {r.submittedAt}
+                </p>
+              </div>
+              {r.late ? <ToneBadge tone="danger">Quá {formatNumber(slaHours)} giờ</ToneBadge> : null}
+            </div>
+            {r.canRead ? null : (
+              <p role="note" className="text-sm text-muted-foreground">
+                Nhận xét và câu trả lời sàng lọc chỉ hiện cho người duyệt hồ sơ.
+              </p>
+            )}
+            <div className={r.canRead ? "grid gap-3 lg:grid-cols-2" : "hidden"}>
+              <section className="flex min-w-0 flex-col gap-3 text-sm">
+                <h3 className="font-semibold">Nhận xét của cộng tác viên</h3>
+                <p className="rounded-xl bg-muted/60 px-3 py-2.5 leading-relaxed break-words whitespace-pre-line">
+                  {r.pitch || "Không có nhận xét."}
+                </p>
+                {r.screening.length ? (
+                  <dl className="flex flex-col gap-2 rounded-xl border px-3 py-2.5">
+                    {r.screening.map((s, i) => (
+                      <div key={i}>
+                        <dt className="font-medium break-words">{s.question}</dt>
+                        <dd className="break-words whitespace-pre-line text-muted-foreground">{s.answer}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="text-muted-foreground">Tin này không có câu hỏi sàng lọc.</p>
+                )}
+              </section>
+              <details className="min-w-0 rounded-xl border px-3 py-2.5 text-sm">
+                <summary className="cursor-pointer font-semibold">Yêu cầu của tin</summary>
+                <div className="pt-2">
+                  <RichBlocks blocks={parseRichText(r.requirements)} />
+                </div>
+              </details>
+            </div>
+            {canRead ? <ReviewReferralButtons referralId={r.referralId} name={r.candidate} reasons={reasons} /> : null}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+async function Postings({ canManage, headhuntOpen }: { canManage: boolean; headhuntOpen: boolean }) {
+  const [rows, collaborators] = await Promise.all([
+    adminReferralPostings(),
+    canManage && headhuntOpen ? invitableCollaborators() : [],
+  ]);
   if (!rows.length)
     return (
       <Empty
@@ -243,11 +358,40 @@ async function Postings({ canManage }: { canManage: boolean }) {
                 Mở {r.open.openedAt}
               </p>
             ) : null}
+            {r.open ? (
+              <p className="text-xs text-muted-foreground">
+                {r.open.headhunt
+                  ? `Tuyển hộ: ${formatNumber(r.open.claims)} người nhận, ${formatNumber(r.open.invites)} lời mời, ${formatNumber(r.open.headhuntReferrals)} hồ sơ`
+                  : "Không mở kênh Tuyển hộ"}{" "}
+                ·{" "}
+                {r.open.affiliate
+                  ? `Chia sẻ link: ${formatNumber(r.open.linkReferrals)} hồ sơ`
+                  : "Không mở kênh Chia sẻ link"}{" "}
+                · {formatNumber(r.open.qualified)} hồ sơ đạt
+              </p>
+            ) : null}
           </div>
-          {r.open ? <ToneBadge tone="success">Đang tuyển hộ</ToneBadge> : <ToneBadge>Chưa mở</ToneBadge>}
+          {r.open ? <ToneBadge tone="success">Đang nhận giới thiệu</ToneBadge> : <ToneBadge>Chưa mở</ToneBadge>}
           {r.open && !r.published ? <ToneBadge tone="warning">Tin không còn hiển thị</ToneBadge> : null}
+          {r.open && r.open.slow > 0 ? (
+            <ToneBadge tone={r.open.slow === 2 ? "danger" : "warning"}>
+              {r.open.slow === 2 ? "Chưa có hồ sơ đạt, nên mời đích danh" : "Chậm có hồ sơ đạt"}
+            </ToneBadge>
+          ) : null}
           {!canManage ? null : r.open ? (
-            <CloseReferralButton postingId={r.postingId} title={r.title} />
+            <div className="flex flex-wrap gap-2">
+              <JobChannelsButton
+                postingId={r.postingId}
+                title={r.title}
+                headhunt={r.open.headhunt}
+                affiliate={r.open.affiliate}
+                brief={r.open.brief}
+              />
+              {r.open.headhunt && collaborators.length ? (
+                <InviteCollaboratorButton postingId={r.postingId} title={r.title} options={collaborators} />
+              ) : null}
+              <CloseReferralButton postingId={r.postingId} title={r.title} />
+            </div>
           ) : (
             <OpenReferralButton postingId={r.postingId} title={r.title} plans={r.plans} />
           )}
@@ -278,7 +422,8 @@ async function Pending({ canManage, seesPii }: { canManage: boolean; seesPii: bo
               {r.postingTitle} · {r.company}
             </p>
             <p className="text-xs text-muted-foreground">
-              Giới thiệu bởi {r.collaborator} · Nộp {r.appliedAt} · Đánh dấu nhận việc {r.hiredAt}
+              {REFERRAL_KIND_LABELS[r.kind]} · Giới thiệu bởi {r.collaborator} · Nộp {r.appliedAt} · Đánh dấu nhận việc{" "}
+              {r.hiredAt}
             </p>
           </div>
           {canManage ? (
@@ -320,8 +465,9 @@ async function Commissions({ canManage, canPay, seesPii }: { canManage: boolean;
                 {p.leftAt ? ` · Nghỉ ${p.leftAt}` : ""}
               </p>
               <p className="text-sm text-muted-foreground">
-                Phí {formatCurrency(p.feeVnd)} · {p.collaborator} · hạng {TIER_LABELS[p.tier as Tier] ?? p.tier} nhận{" "}
-                {formatNumber(p.ratePct, 1)}% = {formatCurrency(p.commissionVnd)}
+                {REFERRAL_KIND_LABELS[p.kind]} · Phí {formatCurrency(p.feeVnd)} · {p.collaborator} · hạng{" "}
+                {TIER_LABELS[p.tier as Tier] ?? p.tier} nhận {formatNumber(p.ratePct, 1)}% ={" "}
+                {formatCurrency(p.commissionVnd)}
               </p>
             </div>
             {canManage && !p.leftAt ? <LeftButton placementId={p.id} candidate={p.candidate} today={today} /> : null}

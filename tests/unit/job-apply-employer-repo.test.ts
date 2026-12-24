@@ -100,6 +100,7 @@ describe("applicationCountsByPosting - số hồ sơ trên danh sách tin", () =
     expect(out.get("p3")).toBeUndefined();
     expect(mocks.appGroupBy.mock.calls[0]![0].where).toEqual({
       status: { not: "WITHDRAWN" },
+      heldAt: null,
       applicant: { status: "ACTIVE" },
       posting: { employer: { ownerId: "owner" } },
     });
@@ -127,7 +128,11 @@ describe("inboxStatusCounts", () => {
   it("không đếm hồ sơ của ứng viên đã xoá tài khoản", async () => {
     mocks.appGroupBy.mockResolvedValue([]);
     await inboxStatusCounts("p1");
-    expect(mocks.appGroupBy.mock.calls[0]![0].where).toEqual({ postingId: "p1", applicant: { status: "ACTIVE" } });
+    expect(mocks.appGroupBy.mock.calls[0]![0].where).toEqual({
+      postingId: "p1",
+      heldAt: null,
+      applicant: { status: "ACTIVE" },
+    });
   });
 });
 
@@ -176,11 +181,15 @@ describe("listInbox - danh sách hồ sơ của một tin", () => {
     mocks.appFindMany.mockResolvedValue([]);
     await listInbox("p1", "INTERVIEW");
     const arg = mocks.appFindMany.mock.calls[0]![0];
-    expect(arg.where).toEqual({ postingId: "p1", applicant: { status: "ACTIVE" }, status: "INTERVIEW" });
+    expect(arg.where).toEqual({ postingId: "p1", heldAt: null, applicant: { status: "ACTIVE" }, status: "INTERVIEW" });
     expect(arg.orderBy).toEqual({ createdAt: "desc" });
     expect(arg.take).toBe(200);
     await listInbox("p1", null);
-    expect(mocks.appFindMany.mock.calls[1]![0].where).toEqual({ postingId: "p1", applicant: { status: "ACTIVE" } });
+    expect(mocks.appFindMany.mock.calls[1]![0].where).toEqual({
+      postingId: "p1",
+      heldAt: null,
+      applicant: { status: "ACTIVE" },
+    });
   });
 
   it("không có hồ sơ thì không truy vấn nhật ký", async () => {
@@ -297,9 +306,11 @@ describe("setApplicationStatus", () => {
     mocks.appUpdateMany.mockResolvedValue({ count: 1 });
     await setApplicationStatus("a1", "INTERVIEW", "enc-note", undefined, NOW);
     expect(mocks.appUpdateMany).toHaveBeenCalledWith({
-      where: { id: "a1", status: { not: "WITHDRAWN" } },
+      // Hồ sơ còn chờ sharejob.vn duyệt (heldAt) thì doanh nghiệp không đổi được trạng thái
+      where: { id: "a1", heldAt: null, status: { not: "WITHDRAWN" } },
       data: {
         status: "INTERVIEW",
+        interviewRound: null,
         statusNoteEnc: "enc-note",
         statusAt: NOW,
         interviewAt: null,

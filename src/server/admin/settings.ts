@@ -7,7 +7,9 @@ import { EDITABLE_SETTING_GROUPS, type EditableSettingGroup } from "@/lib/settin
 import { assertAdmin } from "@/server/auth/session";
 import { can, type Permission } from "@/server/auth/rbac";
 import { audit } from "@/server/audit";
-import { setSetting } from "@/server/settings";
+import { findPersonalTopic, parseRejectReasons } from "@/lib/hiring";
+import { delaysAreOrdered } from "@/lib/headhunt";
+import { setSetting, settingSchemas } from "@/server/settings";
 import { isTileTemplate } from "@/server/jobboard/tiles";
 
 /**
@@ -73,6 +75,24 @@ export async function saveSettings(input: { group: string; values: Record<string
             [max]: "Phải từ mức thấp nhất trở lên.",
           });
       }
+    }
+    // Hạng cao không được thấy việc muộn hơn hạng thấp; lý do không chuyển hồ sơ là chữ ứng viên đọc được
+    if (group === "headhunt") {
+      const parsed = settingSchemas.headhunt.parse(values);
+      if (!delaysAreOrdered(parsed))
+        throw new ActionError("Hạng cao đang thấy việc muộn hơn hạng thấp.", {
+          delayBronzeHours: "Giờ mở phải giảm dần từ Đồng tới Kim cương.",
+        });
+      if (parsed.slowInviteDays < parsed.slowWarnDays)
+        throw new ActionError("Mốc gợi ý mời đích danh phải từ mốc cảnh báo trở lên.", {
+          slowInviteDays: "Nhập số ngày lớn hơn mốc cảnh báo.",
+        });
+      const reasons = parseRejectReasons(parsed.reviewRejectReasons);
+      const bad = reasons.map(findPersonalTopic).find(Boolean);
+      if (!reasons.length || bad)
+        throw new ActionError("Danh sách lý do chưa hợp lệ.", {
+          reviewRejectReasons: bad ? `Lý do không được nhắc tới ${bad}.` : "Cần ít nhất một lý do.",
+        });
     }
     await setSetting(group, values, admin.id);
     await audit({

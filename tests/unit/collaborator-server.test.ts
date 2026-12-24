@@ -9,7 +9,9 @@ const h = vi.hoisted(() => {
     gateOpen: true,
     link: null as unknown,
     owner: null as { collaboratorId: string } | null,
-    role: "SUPPORT" as "OWNER" | "ADMIN" | "SUPPORT" | "VIEWER",
+    placed: 0,
+    inviteUsable: true,
+    role: "RECRUITER" as "OWNER" | "ADMIN" | "RECRUITER" | "SUPPORT" | "VIEWER",
     viewerRoles: ["COLLABORATOR"] as string[],
     referral: null as unknown,
     milestone: null as unknown,
@@ -21,10 +23,14 @@ const h = vi.hoisted(() => {
       findFirst: vi.fn(async () => state.owner),
       findUnique: vi.fn(async () => state.referral),
       deleteMany: vi.fn(async () => ({ count: 0 })),
-      create: vi.fn(async () => ({})),
+      create: vi.fn(async () => ({ id: "ref1" })),
+    },
+    candidateInvite: {
+      updateMany: vi.fn(async () => ({ count: state.inviteUsable ? 1 : 0 })),
+      update: vi.fn(async () => ({})),
     },
     collaborator: { create: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 1 })) },
-    placement: { create: vi.fn(async () => ({ id: "placement000000000001" })) },
+    placement: { count: vi.fn(async () => state.placed), create: vi.fn(async () => ({ id: "placement000000000001" })) },
     placementMilestone: {
       findUnique: vi.fn(async () => state.milestone),
       updateMany: vi.fn(async (_arg: { data: Record<string, unknown> }) => ({ count: 1 })),
@@ -102,13 +108,31 @@ const DAY_S = 86_400;
 /** Cookie của một lần bấm link cách đây `daysAgo` ngày. */
 const clicked = (daysAgo = 0) => `${SLUG}:${CODE}:${Math.floor(Date.now() / 1000) - daysAgo * DAY_S}`;
 
+const affiliate = {
+  kind: "AFFILIATE" as const,
+  collaboratorId: CTV,
+  linkId: "link1",
+  inviteId: null,
+  name: "Lan",
+  pitch: null,
+  review: false,
+};
+const headhunt = {
+  ...affiliate,
+  kind: "HEADHUNT" as const,
+  linkId: null,
+  inviteId: "invite1",
+  pitch: "Nhận xét",
+  review: true,
+};
+
 const link = (patch: Record<string, unknown> = {}) => ({
   id: "link1",
   collaboratorId: CTV,
   createdAt: new Date(),
   posting: {
     slug: SLUG,
-    referralJob: { closedAt: null },
+    referralJob: { closedAt: null, affiliate: true },
     employer: { id: "emp1", ownerId: "owner1" },
   },
   collaborator: {
@@ -126,7 +150,9 @@ beforeEach(() => {
     gateOpen: true,
     link: link(),
     owner: null,
-    role: "SUPPORT",
+    placed: 0,
+    inviteUsable: true,
+    role: "RECRUITER",
     viewerRoles: ["COLLABORATOR"],
     referral: null,
     milestone: null,
@@ -160,7 +186,23 @@ describe("resolveReferrer", () => {
   const resolve = (applicantId: string | null = "uv1") => resolveReferrer({ slug: SLUG, applicantId });
 
   it("link hợp lệ trả tên người giới thiệu", async () => {
-    expect(await resolve()).toEqual({ collaboratorId: CTV, linkId: "link1", name: "Lan" });
+    expect(await resolve()).toEqual(affiliate);
+  });
+
+  it("tin chỉ mở kênh Tuyển hộ (tắt Chia sẻ link) thì link không ghi nhận", async () => {
+    h.state.link = link({
+      posting: {
+        slug: SLUG,
+        referralJob: { closedAt: null, affiliate: false },
+        employer: { id: "emp1", ownerId: "owner1" },
+      },
+    });
+    expect(await resolve()).toBeNull();
+  });
+
+  it("không giới thiệu lại người chính mình vừa đưa đi làm trong 12 tháng", async () => {
+    h.state.placed = 1;
+    expect(await resolve()).toBeNull();
   });
 
   it("không có cookie cho tin này hoặc chương trình đóng thì không ghi nhận", async () => {
@@ -174,7 +216,11 @@ describe("resolveReferrer", () => {
 
   it("tin đã đóng tuyển hộ, cộng tác viên bị khoá hoặc mất vai trò thì không ghi nhận", async () => {
     h.state.link = link({
-      posting: { slug: SLUG, referralJob: { closedAt: new Date() }, employer: { id: "emp1", ownerId: "o" } },
+      posting: {
+        slug: SLUG,
+        referralJob: { closedAt: new Date(), affiliate: true },
+        employer: { id: "emp1", ownerId: "o" },
+      },
     });
     expect(await resolve()).toBeNull();
     h.state.link = link({
@@ -210,10 +256,20 @@ describe("attachReferral", () => {
   });
 
   it("có đồng ý: ghi lượt giới thiệu và bằng chứng đồng ý", async () => {
-    await attachReferral({ ...input, referrer: { collaboratorId: CTV, linkId: "link1", name: "Lan" } });
+    await attachReferral({ ...input, referrer: affiliate });
     expect(h.db.referral.create).toHaveBeenCalledWith({
-      data: { applicationId: "app1", collaboratorId: CTV, linkId: "link1", consentHash: "h" },
+      data: {
+        kind: "AFFILIATE",
+        review: "NONE",
+        applicationId: "app1",
+        collaboratorId: CTV,
+        linkId: "link1",
+        consentHash: "h",
+        events: { create: { step: "SUBMITTED" } },
+      },
+      select: { id: true },
     });
+    expect(h.db.candidateInvite.updateMany).not.toHaveBeenCalled();
     expect(h.recordConsent).toHaveBeenCalledWith(
       "uv1",
       "REFERRAL_SHARE",
@@ -222,6 +278,28 @@ describe("attachReferral", () => {
       expect.anything(),
       "app1",
     );
+  });
+
+  it("lời mời riêng: dùng đúng một lần, xoá biệt danh, hồ sơ vào hàng chờ duyệt", async () => {
+    await attachReferral({ ...input, referrer: headhunt });
+    expect(h.db.candidateInvite.updateMany).toHaveBeenCalledWith({
+      where: { id: "invite1", status: "ACTIVE", expiresAt: { gt: expect.any(Date) } },
+      data: { status: "USED", respondedAt: expect.any(Date), labelEnc: null },
+    });
+    expect(h.db.referral.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ kind: "HEADHUNT", review: "PENDING", linkId: null }) }),
+    );
+    expect(h.db.candidateInvite.update).toHaveBeenCalledWith({
+      where: { id: "invite1" },
+      data: { referralId: "ref1" },
+    });
+  });
+
+  it("lời mời đã dùng, huỷ hoặc hết hạn: báo lỗi, không ghi lượt giới thiệu hay đồng ý", async () => {
+    h.state.inviteUsable = false;
+    await expect(attachReferral({ ...input, referrer: headhunt })).rejects.toThrow("Lời mời này");
+    expect(h.db.referral.create).not.toHaveBeenCalled();
+    expect(h.recordConsent).not.toHaveBeenCalled();
   });
 });
 
@@ -268,15 +346,20 @@ describe("thao tác quản trị", () => {
     return { ...row, placement: { startDate: new Date("2026-10-01"), milestones: [row] } };
   };
 
-  it("người chỉ xem không duyệt được cộng tác viên", async () => {
-    h.state.role = "VIEWER";
-    expect((await reviewCollaboratorAction({ userId: CTV, decision: "approve" })).ok).toBe(false);
+  it("người chỉ xem và người chăm sóc người dùng không duyệt được cộng tác viên", async () => {
+    for (const role of ["VIEWER", "SUPPORT"] as const) {
+      h.state.role = role;
+      expect((await reviewCollaboratorAction({ userId: CTV, decision: "approve" })).ok).toBe(false);
+    }
     expect(h.db.collaborator.updateMany).not.toHaveBeenCalled();
   });
 
-  it("hỗ trợ viên không được đánh dấu đã chi", async () => {
+  it("người chốt đi làm (Tuyển dụng, Quản lý vận hành) không được đánh dấu đã chi", async () => {
     h.state.milestone = milestone(new Date());
-    expect((await markPaidAction({ milestoneId: MILESTONE, code: "123456" })).ok).toBe(false);
+    for (const role of ["RECRUITER", "ADMIN"] as const) {
+      h.state.role = role;
+      expect((await markPaidAction({ milestoneId: MILESTONE, code: "123456" })).ok).toBe(false);
+    }
     expect(h.db.placementMilestone.updateMany).not.toHaveBeenCalled();
   });
 
@@ -306,7 +389,10 @@ describe("thao tác quản trị", () => {
         employer: { verifiedAt: new Date() },
         referralRequest: { status },
       });
-      expect(await openReferralJobAction(target)).toMatchObject({ ok: false, error: expect.stringContaining("đề nghị") });
+      expect(await openReferralJobAction(target)).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("đề nghị"),
+      });
     }
     expect(h.db.referralJob.upsert).not.toHaveBeenCalled();
   });

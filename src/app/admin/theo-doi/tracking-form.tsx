@@ -205,6 +205,7 @@ export function TrackingForm({
   events,
   jobEvents,
   totpEnabled,
+  canOpenLegal,
   appUrl,
 }: {
   initial: General;
@@ -227,6 +228,8 @@ export function TrackingForm({
     minPrivacy: string;
   };
   totpEnabled: boolean;
+  /** Có quyền công bố chính sách (legal.manage) */
+  canOpenLegal: boolean;
   appUrl: string;
 }) {
   const router = useRouter();
@@ -306,7 +309,7 @@ export function TrackingForm({
       <form id="tracking-form" onSubmit={submit} className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Panel
           title="Thống kê first-party"
-          description="Dữ liệu cho trang Phân tích truy cập và Nguồn ứng viên."
+          description="Dữ liệu cho trang Phân tích truy cập và Nguồn đăng ký."
           className="xl:col-span-2"
         >
           <div className="flex flex-col gap-4">
@@ -650,9 +653,13 @@ export function TrackingForm({
                 <>
                   {" "}
                   Trong lúc chờ, các sự kiện này vẫn được ghi vào thống kê nội bộ.{" "}
-                  <Link href="/admin/chinh-sach" className="font-semibold underline">
-                    Mở Chính sách
-                  </Link>
+                  {canOpenLegal ? (
+                    <Link href="/admin/chinh-sach" className="font-semibold underline">
+                      Mở Chính sách
+                    </Link>
+                  ) : (
+                    "Nhờ Chủ sở hữu công bố chính sách."
+                  )}
                 </>
               )}
             </p>

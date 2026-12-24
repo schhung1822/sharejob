@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import { db } from "@/lib/db";
 import { candidateFilterSchema } from "@/server/candidates/filter";
@@ -24,7 +25,8 @@ export default async function CampaignDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ trang?: string; status?: string }>;
 }) {
-  await requireAdmin("campaigns.send");
+  const viewer = await requireAdmin("campaigns.send");
+  const canUsers = can(viewer.admin.role, "candidates.view");
   const { id } = await params;
   const sp = await searchParams;
   const c = await db.campaign.findUnique({
@@ -149,8 +151,10 @@ export default async function CampaignDetailPage({
                   {logs.map((l) => (
                     <TableRow key={l.id}>
                       <TableCell className="pl-5 font-mono text-xs">
-                        {l.userId ? (
-                          <Link prefetch={false} href={`/admin/ung-vien/${l.userId}`} className="hover:text-primary">
+                        {l.userId && !canUsers ? (
+                          l.userId
+                        ) : l.userId ? (
+                          <Link prefetch={false} href={`/admin/nguoi-dung/${l.userId}`} className="hover:text-primary">
                             {l.userId}
                           </Link>
                         ) : (

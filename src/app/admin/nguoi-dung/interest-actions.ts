@@ -10,7 +10,7 @@ import { audit } from "@/server/audit";
 import { clearJobInterest } from "@/server/candidates/interest";
 
 /**
- * Server actions nhu cầu tìm việc (từ Kết nối AI) ở Admin › Ứng viên. Mỗi hàm export là endpoint công khai:
+ * Server actions nhu cầu tìm việc (từ Kết nối AI) ở Admin › Người dùng. Mỗi hàm export là endpoint công khai:
  * tự kiểm tra quyền, validate Zod, ghi audit.
  */
 
@@ -35,7 +35,7 @@ export async function clearCandidateInterests(input: { userId: string; optOut?: 
       targetId: user.id,
       meta: { removed, optOut },
     });
-    revalidatePath(`/admin/ung-vien/${user.id}`);
-    revalidatePath("/admin/ung-vien");
+    revalidatePath(`/admin/nguoi-dung/${user.id}`);
+    revalidatePath("/admin/nguoi-dung");
   }, "Đã xoá nhu cầu tìm việc đã ghi nhận.");
 }

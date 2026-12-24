@@ -174,6 +174,25 @@ export async function notifyApplicantOfStatus(
   }
 }
 
+/** Hồ sơ tuyển hộ chưa được sharejob.vn chuyển: báo ứng viên lý do và cách nộp trực tiếp. Không ném lỗi. */
+export async function notifyApplicantNotForwarded(
+  application: { applicantId: string; postingTitle: string; companyName: string },
+  reason: string,
+): Promise<void> {
+  try {
+    const user = await db.user.findUnique({ where: { id: application.applicantId }, select: { status: true } });
+    if (user?.status !== "ACTIVE") return;
+    await sendTransactional(application.applicantId, "application_not_forwarded", {
+      jobTitle: ONE_LINE(application.postingTitle),
+      company: ONE_LINE(application.companyName),
+      detail: ONE_LINE(reason),
+      link: `${await appBaseUrl()}${resumeHref("/app/ung-tuyen")}`,
+    });
+  } catch (e) {
+    console.error("[jobapply] không gửi được email báo hồ sơ chưa chuyển:", errorSummary(e));
+  }
+}
+
 /** Nhắc người đăng về số hồ sơ chưa được trả lời (đã đánh dấu "đã nhắc" trước khi gọi). Không ném lỗi. */
 export async function notifyEmployerOfPending(postingId: string, count: number): Promise<void> {
   try {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Briefcase01Icon, Money03Icon } from "@hugeicons/core-free-icons";
 import { EmptyState, KpiCard, KpiGrid, PageHeader, PrimaryLink } from "@/components/page";
-import { TIER_LABELS, dueDate, payoutState, walletTotals, type Tier } from "@/lib/collaborator";
+import { REFERRAL_KIND_LABELS, TIER_LABELS, dueDate, payoutState, walletTotals, type Tier } from "@/lib/collaborator";
 import { formatDate, formatNumber } from "@/lib/format";
 import { loadPlacements } from "@/server/collaborator/data";
 import { getSetting } from "@/server/settings";
@@ -54,7 +54,8 @@ export default async function CommissionPage() {
                     {p.leftAt ? ` · Nghỉ ${formatDate(p.leftAt)}` : ""}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    Phí {money(p.feeVnd)} × {formatNumber(p.ratePct, 1)}% (hạng {TIER_LABELS[p.tier as Tier] ?? p.tier})
+                    {REFERRAL_KIND_LABELS[p.kind]} · Phí {money(p.feeVnd)} × {formatNumber(p.ratePct, 1)}% (hạng{" "}
+                    {TIER_LABELS[p.tier as Tier] ?? p.tier})
                   </p>
                 </div>
                 <span className="font-mono text-xl font-semibold tabular">{money(p.commissionVnd)}</span>

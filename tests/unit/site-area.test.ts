@@ -13,7 +13,7 @@ describe("siteAreaOf", () => {
     expect(siteAreaOf("/app")).toBe("app");
     expect(siteAreaOf("/app/tin-tuyen-dung/moi")).toBe("app");
     expect(siteAreaOf("/admin")).toBe("admin");
-    expect(siteAreaOf("/admin/ung-vien")).toBe("admin");
+    expect(siteAreaOf("/admin/nguoi-dung")).toBe("admin");
   });
   it("không nhầm đường dẫn chỉ giống tiền tố", () => {
     expect(siteAreaOf("/application")).toBe("public");
@@ -40,13 +40,13 @@ describe("opensInNewTab", () => {
     expect(opensInNewTab("/viec-lam", to("/tiep-tuc?den=%2Fapp%2Ftao-cv"))).toBe(true);
     expect(opensInNewTab("/app/cv", to("/"))).toBe(true);
     expect(opensInNewTab("/app/cv", to("/admin"))).toBe(true);
-    expect(opensInNewTab("/admin/ung-vien", to("/app"))).toBe(true);
+    expect(opensInNewTab("/admin/nguoi-dung", to("/app"))).toBe(true);
     expect(opensInNewTab("/admin", to("/viec-lam"))).toBe(true);
   });
   it("trong cùng một khu: ở lại tab", () => {
     expect(opensInNewTab("/", to("/viec-lam"))).toBe(false);
     expect(opensInNewTab("/app/cv", to("/app/tao-cv"))).toBe(false);
-    expect(opensInNewTab("/admin/ung-vien", to("/admin/mau-cv"))).toBe(false);
+    expect(opensInNewTab("/admin/nguoi-dung", to("/admin/mau-cv"))).toBe(false);
     expect(opensInNewTab("/viec-lam/ke-toan", to("/tiep-tuc?den=%2Fviec-lam%2Fke-toan"))).toBe(false);
     expect(opensInNewTab("/chon-vai-tro", to("/app"))).toBe(false);
   });

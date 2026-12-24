@@ -12,16 +12,19 @@ import { loadApplicationDocs } from "./docs";
 const DAY_MS = 86_400_000;
 const DEFAULT_GRACE_HOURS = 48;
 
-function readRows(where: { employerId: string } | { employer: { ownerId: string } }, now: Date) {
-  return db.jobApplication.findMany({
+async function readRows(where: { employerId: string } | { employer: { ownerId: string } }, now: Date) {
+  const rows = await db.jobApplication.findMany({
     where: {
       status: { not: "WITHDRAWN" },
+      heldAt: null,
       createdAt: { gte: new Date(now.getTime() - RESPONSE_WINDOW_DAYS * DAY_MS) },
       posting: where,
     },
-    select: { createdAt: true, firstResponseAt: true },
+    select: { createdAt: true, deliveredAt: true, firstResponseAt: true },
     take: 5000,
   });
+  // Hồ sơ tuyển hộ: đồng hồ của nhà tuyển dụng chạy từ lúc họ nhận được hồ sơ
+  return rows.map((r) => ({ createdAt: r.deliveredAt ?? r.createdAt, firstResponseAt: r.firstResponseAt }));
 }
 
 /** Cho chính người đăng (trang Thống kê): mọi tin của họ, không cần ngưỡng tối thiểu. */

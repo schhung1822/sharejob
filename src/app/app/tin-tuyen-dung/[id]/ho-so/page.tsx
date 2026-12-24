@@ -61,6 +61,8 @@ export default async function PostingApplicationsPage({
     cvTitle: a.cvTitle,
     fromUpload: a.fromUpload,
     referred: a.referred,
+    pitch: a.pitch,
+    interviewRound: a.interviewRound,
     message: a.message ?? "",
     statusNote: a.statusNote ?? "",
     ...interviewView(a.interviewAt, a.interviewPlace),

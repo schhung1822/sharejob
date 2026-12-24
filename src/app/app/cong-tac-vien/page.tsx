@@ -12,11 +12,15 @@ import { ToneBadge } from "@/app/admin/_components/ui";
 import { ClearResume } from "@/components/clear-resume";
 import { Icon } from "@/components/icon";
 import { EmptyState, KpiCard, KpiGrid, PageHeader, Panel, PrimaryLink } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { SurveyReminder } from "@/components/survey/survey-reminder";
 import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { requireUser, type Viewer } from "@/server/auth/session";
 import { getCollaborator, loadRank, loadWallet } from "@/server/collaborator/data";
 import { loadCollaboratorGate } from "@/server/collaborator/gate";
+import { trackCounts } from "@/server/collaborator/headhunt-data";
+import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
 import { JoinForm } from "./_components/client";
 import { money, RankPanel } from "./_components/parts";
 
@@ -77,7 +81,13 @@ export default async function CollaboratorHome() {
 }
 
 async function Dashboard({ viewer, reminder, open }: { viewer: Viewer; reminder: React.ReactNode; open: boolean }) {
-  const [rank, wallet] = await Promise.all([loadRank(viewer.id), loadWallet(viewer.id)]);
+  const [rank, wallet, headhunt, counts] = await Promise.all([
+    loadRank(viewer.id),
+    loadWallet(viewer.id),
+    loadHeadhuntGate(),
+    trackCounts(viewer.id),
+  ]);
+  const showHeadhunt = headhunt.open || counts.headhunt.total > 0;
   return (
     <>
       <ClearResume />
@@ -85,7 +95,10 @@ async function Dashboard({ viewer, reminder, open }: { viewer: Viewer; reminder:
         title="Tổng quan cộng tác viên"
         description="Hạng, kết quả giới thiệu và hoa hồng của bạn."
         action={
-          <PrimaryLink href="/app/cong-tac-vien/viec-lam" icon={Briefcase01Icon}>
+          <PrimaryLink
+            href={headhunt.open ? "/app/cong-tac-vien/tuyen-ho" : "/app/cong-tac-vien/viec-lam"}
+            icon={Briefcase01Icon}
+          >
             Chọn việc để giới thiệu
           </PrimaryLink>
         }
@@ -111,13 +124,44 @@ async function Dashboard({ viewer, reminder, open }: { viewer: Viewer; reminder:
         />
         <KpiCard label="Đã chi" value={money(wallet.paid)} hint="Trước thuế" />
       </KpiGrid>
+      <div className={cn("grid items-stretch gap-4", showHeadhunt && "lg:grid-cols-2")}>
+        {showHeadhunt ? (
+          <TrackCard
+            title="Tuyển hộ"
+            text="Bạn mời đúng một người, viết nhận xét, theo dõi họ qua từng vòng."
+            stats={[
+              ["Lời mời đang chờ", counts.headhunt.invites],
+              ["Đang xử lý", counts.headhunt.running],
+              ["Đang phỏng vấn", counts.headhunt.interviewing],
+              ["Đã đi làm", counts.headhunt.placed],
+            ]}
+            links={[
+              { href: "/app/cong-tac-vien/tuyen-ho", label: "Chọn việc tuyển hộ" },
+              { href: "/app/cong-tac-vien/ung-vien", label: "Xem ứng viên của tôi" },
+            ]}
+          />
+        ) : null}
+        <TrackCard
+          title="Chia sẻ link"
+          text="Bạn đăng link lên từng kênh, ai thấy hợp thì tự nộp. Tính cho link được bấm sau cùng."
+          stats={[
+            ["Lượt bấm", counts.affiliate.clicks],
+            ["Hồ sơ", counts.affiliate.total],
+            ["Đang phỏng vấn", counts.affiliate.interviewing],
+            ["Đã đi làm", counts.affiliate.placed],
+          ]}
+          links={[
+            { href: "/app/cong-tac-vien/viec-lam", label: "Chọn việc để chia sẻ" },
+            { href: "/app/cong-tac-vien/link", label: "Xem link và hiệu quả" },
+          ]}
+        />
+      </div>
       <RankPanel rank={rank} />
-      <Panel title="Cách làm">
+      <Panel title="Hoa hồng được tính thế nào">
         <ol className="flex flex-col gap-2 text-sm">
           {[
-            "Chọn một việc đang tuyển và tạo link riêng cho từng kênh bạn chia sẻ.",
-            "Gửi link cho người bạn biết. Họ tự tạo CV, tự nộp và tự chọn có ghi nhận bạn hay không.",
-            "Theo dõi trạng thái ở mục Người đã giới thiệu.",
+            "Hai cách làm cùng một tỉ lệ hoa hồng, cùng cộng vào hạng và cùng về một ví.",
+            "Ứng viên luôn tự nộp hồ sơ và tự chọn có ghi nhận bạn hay không.",
             "Người bạn giới thiệu đi làm thì hoa hồng được lập theo mốc; chỉ chi sau khi doanh nghiệp đã trả phí.",
             "Khoản đã khả dụng thì thêm tài khoản nhận tiền và gửi yêu cầu rút ở mục Ví hoa hồng.",
           ].map((text, i) => (
@@ -131,6 +175,40 @@ async function Dashboard({ viewer, reminder, open }: { viewer: Viewer; reminder:
         </ol>
       </Panel>
     </>
+  );
+}
+
+function TrackCard({
+  title,
+  text,
+  stats,
+  links,
+}: {
+  title: string;
+  text: string;
+  stats: [string, number][];
+  links: { href: string; label: string }[];
+}) {
+  return (
+    <Panel title={title} description={text}>
+      <div className="flex flex-col gap-4">
+        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+          {stats.map(([label, value]) => (
+            <div key={label} className="rounded-xl border px-3 py-2">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="font-mono text-lg font-semibold tabular">{formatNumber(value)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex flex-wrap gap-2">
+          {links.map((l) => (
+            <Button key={l.href} asChild variant="outline" size="lg">
+              <Link href={l.href}>{l.label}</Link>
+            </Button>
+          ))}
+        </div>
+      </div>
+    </Panel>
   );
 }
 

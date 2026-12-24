@@ -726,11 +726,15 @@ model DataSubjectRequest {
 
 // ---------- Quản trị ----------
 
+/// Quyền của từng vai trò ở src/server/auth/rbac.ts
 enum AdminRole {
-  OWNER
-  ADMIN
-  SUPPORT
-  VIEWER
+  OWNER // chủ sở hữu
+  ADMIN // quản lý vận hành
+  RECRUITER // tuyển dụng
+  FINANCE // kế toán
+  SUPPORT // chăm sóc người dùng
+  CONTENT // nội dung
+  VIEWER // chỉ xem
 }
 
 model AdminMember {
@@ -1349,24 +1353,26 @@ model JobPosting {
   logoAt                  DateTime?
   logo                    JobPostingLogo?
   /// true = nhận hồ sơ ngay trên sharejob.vn (ngoài email / đường dẫn nếu có). Người đăng chọn cho từng tin.
-  acceptApplications      Boolean          @default(false)
+  acceptApplications      Boolean           @default(false)
   applications            JobApplication[]
   savedBy                 SavedJob[]
   referralJob             ReferralJob?
   referralLinks           ReferralLink[]
+  headhuntClaims          HeadhuntClaim[]
+  candidateInvites        CandidateInvite[]
   referralRequest         ReferralRequest?
   /// Người đăng đã dùng "AI viết nháp": trang tin ghi nhãn nội dung được hỗ trợ bởi AI
-  aiAssisted              Boolean          @default(false)
+  aiAssisted              Boolean           @default(false)
   /// Quản trị viên đã tạo tin này hộ doanh nghiệp (null = người đăng tự tạo)
   createdByAdminId        String?
   /// Câu hỏi sàng lọc người đăng đặt cho ứng viên (nội dung tin, duyệt cùng tin)
-  screeningQuestions      String[]         @default([])
+  screeningQuestions      String[]          @default([])
   /// Lần gần nhất gửi email "có hồ sơ mới" cho người đăng - để gộp, không gửi mỗi hồ sơ một email
   lastApplicationNoticeAt DateTime?
   /// Đã gửi email nhắc "tin sắp hết hạn" cho hạn hiện tại; null = chưa gửi. Gia hạn hoặc duyệt lại thì đặt về null.
   expiryNoticeAt          DateTime?
-  createdAt               DateTime         @default(now())
-  updatedAt               DateTime         @updatedAt
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
 
   @@index([status, deadline])
   @@index([employerId])
@@ -1473,6 +1479,13 @@ model JobApplication {
   interviewPlaceEnc   String?
   /// Đã gửi email nhắc trước giờ hẹn (đánh dấu nguyên tử trước khi gửi nên mỗi giờ hẹn chỉ nhắc một lần)
   interviewRemindedAt DateTime?
+  /// Vòng phỏng vấn (1-5) người đăng ghi cùng lịch hẹn; null = không ghi
+  interviewRound      Int?
+  /// Khác null = hồ sơ tuyển hộ đang chờ (hoặc không qua) bước duyệt của sharejob.vn: nhà tuyển dụng CHƯA thấy hồ sơ này
+  /// ở bất kỳ đâu (danh sách, số đếm, tệp CV, email, thống kê)
+  heldAt              DateTime?
+  /// Lúc sharejob.vn chuyển hồ sơ cho nhà tuyển dụng; thời gian chờ phản hồi của họ tính từ đây
+  deliveredAt         DateTime?
   /// Câu hỏi sàng lọc và câu trả lời tại lúc nộp (JSON mã hoá). Xoá khi ứng viên rút hồ sơ.
   screeningEnc        String?
   /// Lý do "Chưa phù hợp" chọn từ danh mục jobs.rejectReasons (mã hoá), ứng viên thấy được
@@ -1497,6 +1510,7 @@ model JobApplication {
   @@index([postingId, status])
   @@index([interviewAt])
   @@index([status, createdAt])
+  @@index([heldAt])
 }
 
 /// Việc ứng viên đã lưu để xem lại. Chỉ là dấu "tài khoản này đã đánh dấu tin này": không dùng cho AI, MCP, nhà tuyển dụng,
@@ -1564,6 +1578,8 @@ model Collaborator {
 
   links     ReferralLink[]
   referrals Referral[]
+  claims    HeadhuntClaim[]
+  invites   CandidateInvite[]
 }
 
 /// Tin được mở "tuyển hộ": doanh nghiệp đã đồng ý trả phí khi nhận được người, quản trị viên ghi nhận.
@@ -1580,6 +1596,66 @@ model ReferralJob {
   openedById String
   openedAt   DateTime   @default(now())
   closedAt   DateTime?
+  /// Phân phối cho kênh Tuyển hộ (nhận việc, mời từng người) và kênh Chia sẻ link (link công khai)
+  headhunt   Boolean    @default(true)
+  affiliate  Boolean    @default(true)
+  /// Ghi chú tuyển dụng cho cộng tác viên (điểm bán, câu hỏi thường gặp); chỉ cộng tác viên đang hoạt động đọc được
+  brief      String?
+}
+
+enum HeadhuntClaimSource {
+  SELF // cộng tác viên tự nhận việc
+  INVITED // sharejob.vn mời đích danh, không phải chờ lịch mở theo hạng
+}
+
+/// Cộng tác viên nhận làm một việc tuyển hộ. Không độc quyền: nhiều người cùng nhận một việc.
+model HeadhuntClaim {
+  id             String              @id @default(cuid())
+  collaboratorId String
+  collaborator   Collaborator        @relation(fields: [collaboratorId], references: [userId], onDelete: Cascade)
+  postingId      String
+  posting        JobPosting          @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  source         HeadhuntClaimSource @default(SELF)
+  createdAt      DateTime            @default(now())
+
+  @@unique([collaboratorId, postingId])
+  @@index([postingId])
+}
+
+enum CandidateInviteStatus {
+  ACTIVE // còn chờ ứng viên (quá expiresAt thì coi như hết hạn)
+  USED // ứng viên đã nộp hồ sơ và đồng ý ghi nhận
+  DECLINED // người nhận bấm "Không quan tâm"
+  CANCELLED // cộng tác viên huỷ
+}
+
+/// Lời mời riêng cho MỘT người vào một việc tuyển hộ. Trước khi người đó đồng ý, hệ thống không có tên, liên hệ hay CV
+/// của họ: chỉ có biệt danh cộng tác viên tự đặt và lời nhận xét (đều mã hoá).
+model CandidateInvite {
+  id             String                @id @default(cuid())
+  code           String                @unique
+  collaboratorId String
+  collaborator   Collaborator          @relation(fields: [collaboratorId], references: [userId], onDelete: Cascade)
+  postingId      String
+  posting        JobPosting            @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  /// Biệt danh để cộng tác viên tự nhận ra; xoá khi ứng viên đồng ý (lúc đó đã có họ tên)
+  labelEnc       String?
+  /// Nhận xét của cộng tác viên. Không sửa được sau khi tạo: ứng viên đồng ý đúng bản họ đọc. Xoá khi người nhận từ chối,
+  /// lời mời bị huỷ, ứng viên ngừng chia sẻ hoặc rút hồ sơ.
+  pitchEnc       String?
+  status         CandidateInviteStatus @default(ACTIVE)
+  expiresAt      DateTime
+  respondedAt    DateTime?
+  createdAt      DateTime              @default(now())
+  /// Bằng chứng: mã băm câu cam kết cộng tác viên đã tích và phiên bản Điều khoản lúc tạo lời mời
+  pledgeHash     String?
+  termsVersion   String?
+  referralId     String?               @unique
+  referral       Referral?             @relation(fields: [referralId], references: [id], onDelete: Cascade)
+
+  @@index([collaboratorId, createdAt])
+  @@index([postingId, status])
+  @@index([status, expiresAt])
 }
 
 /// Link giới thiệu của một cộng tác viên cho một tin, theo từng kênh chia sẻ. Chỉ đếm lượt bấm, không lưu gì về người bấm.
@@ -1635,8 +1711,22 @@ model ReferralRequest {
   @@index([status, requestedAt])
 }
 
+/// Hai cách làm của cộng tác viên, tách riêng: chia sẻ link công khai và tuyển hộ (mời từng người, có nhận xét, có duyệt)
+enum ReferralKind {
+  AFFILIATE
+  HEADHUNT
+}
+
+enum ReferralReview {
+  NONE // không cần duyệt
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model Referral {
   id             String            @id @default(cuid())
+  kind           ReferralKind      @default(AFFILIATE)
   applicationId  String            @unique
   application    JobApplication    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   collaboratorId String
@@ -1649,20 +1739,48 @@ model Referral {
   consentAt      DateTime          @default(now())
   /// Ứng viên rút đồng ý: cộng tác viên không còn thấy và không được tính
   revokedAt      DateTime?
+  /// Bước duyệt của sharejob.vn trước khi chuyển cho nhà tuyển dụng (chỉ kênh Tuyển hộ, theo hạng)
+  review         ReferralReview    @default(NONE)
+  reviewedAt     DateTime?
+  reviewedById   String?
+  /// Lý do không chuyển, chọn từ headhunt.reviewRejectReasons
+  reviewReason   String?
 
   placement Placement?
+  events    ReferralEvent[]
+  invite    CandidateInvite?
 
   @@index([collaboratorId, consentAt])
+  @@index([review, consentAt])
+}
+
+/// Dòng thời gian của một hồ sơ được giới thiệu, để cộng tác viên theo dõi từng vòng. Chỉ có bước và thời điểm; giờ hẹn và
+/// vòng phỏng vấn chỉ ghi ở kênh Tuyển hộ (câu đồng ý có nêu). Xoá khi ứng viên ngừng chia sẻ hoặc rút hồ sơ.
+model ReferralEvent {
+  id          String    @id @default(cuid())
+  referralId  String
+  referral    Referral  @relation(fields: [referralId], references: [id], onDelete: Cascade)
+  /// Bước: xem REFERRAL_STEPS ở src/lib/headhunt.ts
+  step        String
+  round       Int?
+  interviewAt DateTime?
+  at          DateTime  @default(now())
+
+  @@index([referralId, at])
 }
 
 /// Người được giới thiệu đã đi làm: căn cứ tính phí và hoa hồng. Chụp lại mọi tham số lúc chốt; là chứng từ tiền nên
 /// không xoá theo hồ sơ ứng tuyển hay tin tuyển dụng.
 model Placement {
-  id             String    @id @default(cuid())
-  referralId     String?   @unique
-  referral       Referral? @relation(fields: [referralId], references: [id], onDelete: SetNull)
+  id             String       @id @default(cuid())
+  referralId     String?      @unique
+  referral       Referral?    @relation(fields: [referralId], references: [id], onDelete: SetNull)
   collaboratorId String?
-  collaborator   User?     @relation(fields: [collaboratorId], references: [id], onDelete: SetNull)
+  collaborator   User?        @relation(fields: [collaboratorId], references: [id], onDelete: SetNull)
+  /// Kênh của lượt giới thiệu lúc chốt
+  kind           ReferralKind @default(AFFILIATE)
+  /// Mã băm có khoá của tài khoản ứng viên: chỉ để không tính lại cùng một người trong 12 tháng, sau đó xoá
+  candidateRef   String?
   postingTitle   String
   companyName    String
   plan           String
@@ -1674,7 +1792,7 @@ model Placement {
   /// Ngày người được giới thiệu nghỉ việc (các mốc chưa tới bị huỷ)
   leftAt         DateTime?
   createdById    String
-  createdAt      DateTime  @default(now())
+  createdAt      DateTime     @default(now())
 
   milestones PlacementMilestone[]
 

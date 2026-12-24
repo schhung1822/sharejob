@@ -12,7 +12,7 @@ import { ACCOUNT_ROLES } from "@/lib/account-role";
 import { jobSeekingCutoff } from "./interest";
 
 /**
- * Bộ lọc ứng viên dùng chung: danh sách admin, phân khúc chiến dịch, xuất CSV.
+ * Bộ lọc người dùng dùng chung: danh sách admin, phân khúc chiến dịch, xuất CSV.
  * Tìm kiếm theo tên/email/SĐT dùng HMAC (không giải mã hàng loạt).
  */
 /** Ngày YYYY-MM-DD (có thể kèm phần giờ ISO - chỉ dùng phần ngày, theo giờ Việt Nam). Sai định dạng → bỏ qua. */
@@ -40,6 +40,8 @@ export const candidateFilterSchema = z.object({
   isAdmin: z.boolean().optional(),
   /** Có vai trò này (ứng viên, doanh nghiệp, cộng tác viên) */
   role: z.enum(ACCOUNT_ROLES).optional(),
+  /** Chưa chọn vai trò nào và không phải quản trị viên */
+  noRole: z.boolean().optional(),
   // Nguồn đăng ký (Acquisition, first-touch)
   channel: z.string().trim().max(40).optional(),
   utmSource: z.string().trim().max(100).optional(),
@@ -136,6 +138,7 @@ export async function buildCandidateWhere(input: CandidateFilter): Promise<Prism
   if (f.isAdmin === true) and.push({ admin: { isNot: null } });
   if (f.isAdmin === false) and.push({ admin: null });
   if (f.role) and.push({ roles: { some: { role: f.role } } });
+  if (f.noRole) and.push({ roles: { none: {} }, admin: null });
   if (f.channel) {
     if (f.channel === "Không rõ") and.push({ acquisition: null });
     else and.push({ acquisition: { channel: f.channel } });

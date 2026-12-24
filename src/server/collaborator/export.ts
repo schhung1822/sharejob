@@ -13,6 +13,11 @@ export async function exportReferralData(userId: string) {
         links: {
           select: { label: true, code: true, clicks: true, createdAt: true, posting: { select: { title: true } } },
         },
+        claims: { select: { createdAt: true, posting: { select: { title: true } } } },
+        // Lời mời riêng: không kèm biệt danh và nhận xét vì nói về người khác
+        invites: {
+          select: { status: true, createdAt: true, expiresAt: true, posting: { select: { title: true } } },
+        },
       },
     }),
     db.placement.findMany({
@@ -25,6 +30,8 @@ export async function exportReferralData(userId: string) {
       where: { collaboratorId: userId },
       orderBy: { consentAt: "desc" },
       select: {
+        kind: true,
+        review: true,
         stage: true,
         consentAt: true,
         revokedAt: true,
@@ -35,9 +42,14 @@ export async function exportReferralData(userId: string) {
     db.referral.findMany({
       where: { application: { applicantId: userId } },
       select: {
+        kind: true,
+        review: true,
+        reviewReason: true,
         stage: true,
         consentAt: true,
         revokedAt: true,
+        invite: { select: { pitchEnc: true } },
+        events: { orderBy: { at: "asc" }, select: { step: true, round: true, interviewAt: true, at: true } },
         application: { select: { postingTitle: true, companyName: true } },
         collaborator: { select: { displayNameEnc: true } },
         placement: { select: { startDate: true, leftAt: true, feeVnd: true } },
@@ -72,6 +84,13 @@ export async function exportReferralData(userId: string) {
             code: l.code,
             clicks: l.clicks,
             createdAt: l.createdAt,
+          })),
+          headhuntJobs: program.claims.map((c) => ({ job: c.posting.title, claimedAt: c.createdAt })),
+          invites: program.invites.map((i) => ({
+            job: i.posting.title,
+            status: i.status,
+            createdAt: i.createdAt,
+            expiresAt: i.expiresAt,
           })),
         }
       : null,
@@ -108,6 +127,8 @@ export async function exportReferralData(userId: string) {
     referrals: referred.map((r) => ({
       job: r.application.postingTitle,
       company: r.application.companyName,
+      channel: r.kind,
+      review: r.review,
       stage: r.stage,
       consentAt: r.consentAt,
       revokedAt: r.revokedAt,
@@ -116,6 +137,11 @@ export async function exportReferralData(userId: string) {
       job: r.application.postingTitle,
       company: r.application.companyName,
       sharedWith: decryptOptional(r.collaborator.displayNameEnc),
+      channel: r.kind,
+      noteAboutYou: decryptOptional(r.invite?.pitchEnc),
+      review: r.review,
+      reviewReason: r.reviewReason,
+      timeline: r.events,
       stage: r.stage,
       startDate: r.placement?.startDate ?? null,
       leftAt: r.placement?.leftAt ?? null,

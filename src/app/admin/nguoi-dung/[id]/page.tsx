@@ -4,10 +4,10 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { requireAdmin } from "@/server/auth/session";
-import { can } from "@/server/auth/rbac";
+import { ROLE_LABELS, can } from "@/server/auth/rbac";
 import { getProfile } from "@/server/profile/repo";
 import { PageHeader, Panel, EmptyState } from "@/components/page";
-import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
+import { formatDate, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { CONSENT_LABELS, CV_STATUS_LABELS } from "@/server/admin/constants";
 import { DSR_LABELS, DSR_STATUS_LABELS } from "@/server/privacy/dsr";
 import { InfoRow, TagChip, ToneBadge } from "../../_components/ui";
@@ -17,11 +17,13 @@ import { McpPanel } from "./mcp-panel";
 import { getJobInterestSummary } from "@/server/candidates/interest";
 import { InterestPanel } from "./interest-panel";
 import { ROLE_INFO, grantableRoles, pendingGrants } from "@/lib/account-role";
+import { PROGRAM_STATUS } from "@/lib/collaborator";
+import { EMPLOYER_STATUS_LABELS, EMPLOYER_STATUS_TONES } from "@/lib/employer-verify";
 import { PendingRoleGrant } from "./role-grant-dialog";
 import { checkRoleReset } from "@/server/account/role-reset";
 import { IdentityPanel, type IdentitySummary } from "./identity-panel";
 
-export const metadata = { title: "Chi tiết ứng viên" };
+export const metadata = { title: "Chi tiết người dùng" };
 export const dynamic = "force-dynamic";
 
 export default async function CandidateDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -59,24 +61,48 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
         }),
       }
     : null;
-  const [profile, cvs, consents, messages, requests, logs, allTags, mcp, interest, roleReset] = await Promise.all([
-    showPii ? getProfile(id) : Promise.resolve(null),
-    db.cvDocument.findMany({
-      where: { userId: id },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      include: { template: { select: { name: true } } },
-    }),
-    db.consentRecord.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 50 }),
-    db.messageLog.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
-    db.dataSubjectRequest.findMany({ where: { userId: id }, orderBy: { receivedAt: "desc" } }),
-    db.auditLog.findMany({ where: { targetId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
-    db.tag.findMany({ orderBy: { name: "asc" } }),
-    canMcp ? userMcpSummary(id, { showPii }) : Promise.resolve(null),
-    // Nhu cầu tìm việc = dữ liệu hành vi từ Kết nối AI → chỉ admin có quyền mcp.view
-    canMcp ? getJobInterestSummary(id) : Promise.resolve(null),
-    checkRoleReset(id),
-  ]);
+  const [profile, cvs, consents, messages, requests, logs, allTags, mcp, interest, roleReset, employers, program] =
+    await Promise.all([
+      showPii ? getProfile(id) : Promise.resolve(null),
+      db.cvDocument.findMany({
+        where: { userId: id },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        include: { template: { select: { name: true } } },
+      }),
+      db.consentRecord.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 50 }),
+      db.messageLog.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
+      db.dataSubjectRequest.findMany({ where: { userId: id }, orderBy: { receivedAt: "desc" } }),
+      db.auditLog.findMany({ where: { targetId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
+      db.tag.findMany({ orderBy: { name: "asc" } }),
+      canMcp ? userMcpSummary(id, { showPii }) : Promise.resolve(null),
+      // Nhu cầu tìm việc = dữ liệu hành vi từ Kết nối AI → chỉ admin có quyền mcp.view
+      canMcp ? getJobInterestSummary(id) : Promise.resolve(null),
+      checkRoleReset(id),
+      can(role, "jobs.view")
+        ? db.employer.findMany({
+            where: { ownerId: id, managed: false },
+            orderBy: { createdAt: "asc" },
+            select: { id: true, name: true, verifyStatus: true, _count: { select: { postings: true } } },
+          })
+        : Promise.resolve([]),
+      can(role, "referrals.view")
+        ? db.collaborator.findUnique({
+            where: { userId: id },
+            select: {
+              status: true,
+              createdAt: true,
+              _count: { select: { referrals: { where: { revokedAt: null } } } },
+              user: { select: { _count: { select: { placements: true } } } },
+            },
+          })
+        : Promise.resolve(null),
+    ]);
+  // Phần hồ sơ xin việc và CV chỉ có nghĩa với ứng viên, hoặc tài khoản từng nhập hồ sơ / tạo CV
+  const isCandidate = roleReset.roles.includes("CANDIDATE");
+  const showProfile = isCandidate || user.profile !== null;
+  const showCvs = isCandidate || cvs.length > 0;
+  const showInterest = interest && (isCandidate || interest.total > 0 || interest.jobSeekingAt || interest.optOutAt);
 
   const accountEmail = decryptOptional(user.emailEnc) ?? "";
   const name = decryptOptional(user.profile?.fullNameEnc) ?? decryptOptional(user.nameEnc) ?? "(chưa có tên)";
@@ -108,13 +134,18 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
           ) : (
             <ToneBadge tone="success">Hoạt động</ToneBadge>
           )}
-          {user.admin ? <ToneBadge tone="info">Quản trị viên</ToneBadge> : null}
+          {roleReset.roles.map((r) => (
+            <ToneBadge key={r} tone="brand">
+              {ROLE_INFO[r].label}
+            </ToneBadge>
+          ))}
+          {user.admin ? <ToneBadge tone="info">Quản trị viên · {ROLE_LABELS[user.admin.role]}</ToneBadge> : null}
           {interest?.seeking ? <ToneBadge tone="success">Đang tìm việc</ToneBadge> : null}
           {user.profile?.isComplete ? (
             <ToneBadge>Hồ sơ {user.profile.completeness}%</ToneBadge>
-          ) : (
+          ) : isCandidate ? (
             <ToneBadge tone="warning">Chưa có hồ sơ</ToneBadge>
-          )}
+          ) : null}
           {user.tags.map((t) => (
             <TagChip key={t.tagId} name={t.tag.name} color={t.tag.color} />
           ))}
@@ -155,7 +186,62 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
             </dl>
           </Panel>
 
-          {showPii ? (
+          {employers.length ? (
+            <Panel
+              title="Doanh nghiệp"
+              description="Hồ sơ doanh nghiệp tài khoản này quản lý."
+              bodyClassName="p-0 md:p-0"
+            >
+              <ul className="divide-y">
+                {employers.map((e) => (
+                  <li
+                    key={e.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm md:px-6"
+                  >
+                    <span className="flex min-w-0 flex-col">
+                      <Link
+                        prefetch={false}
+                        href={`/admin/doanh-nghiep?status=${e.verifyStatus}&mo=${e.id}`}
+                        className="font-medium break-words hover:text-primary"
+                      >
+                        {e.name}
+                      </Link>
+                      <span className="text-xs text-muted-foreground">
+                        {formatNumber(e._count.postings)} tin tuyển dụng
+                      </span>
+                    </span>
+                    <ToneBadge tone={EMPLOYER_STATUS_TONES[e.verifyStatus]}>
+                      {EMPLOYER_STATUS_LABELS[e.verifyStatus]}
+                    </ToneBadge>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
+
+          {program ? (
+            <Panel
+              title="Chương trình cộng tác viên"
+              actions={
+                <Link href="/admin/cong-tac-vien" className="text-sm font-semibold text-primary">
+                  Mở trang Cộng tác viên
+                </Link>
+              }
+            >
+              <dl className="divide-y">
+                <InfoRow label="Tình trạng">
+                  <ToneBadge tone={PROGRAM_STATUS[program.status].tone}>
+                    {PROGRAM_STATUS[program.status].label}
+                  </ToneBadge>
+                </InfoRow>
+                <InfoRow label="Đăng ký chương trình">{formatDate(program.createdAt)}</InfoRow>
+                <InfoRow label="Hồ sơ giới thiệu">{formatNumber(program._count.referrals)}</InfoRow>
+                <InfoRow label="Đã đi làm">{formatNumber(program.user._count.placements)}</InfoRow>
+              </dl>
+            </Panel>
+          ) : null}
+
+          {!showProfile ? null : showPii ? (
             profile ? (
               <Panel title="Hồ sơ" description={`Cập nhật ${formatRelative(profile.updatedAt)}`}>
                 <dl className="divide-y">
@@ -255,7 +341,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
           ) : (
             <Panel title="Hồ sơ">
               <p className="text-sm text-muted-foreground">
-                Vai trò của bạn không được xem hồ sơ chi tiết của ứng viên.
+                Vai trò của bạn không được xem hồ sơ chi tiết của người dùng.
               </p>
             </Panel>
           )}
@@ -292,47 +378,53 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
             )}
           </Panel>
 
-          <Panel title="CV đã tạo" description={`${cvs.length} CV`} bodyClassName="p-0 md:p-0">
-            {cvs.length ? (
-              <ul className="divide-y">
-                {cvs.map((c) => (
-                  <li
-                    key={c.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm md:px-6"
-                  >
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate font-medium">{c.title}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {c.template?.name ?? "Chưa chọn mẫu"} · {formatDateTime(c.createdAt)}
+          {showCvs ? (
+            <Panel title="CV đã tạo" description={`${cvs.length} CV`} bodyClassName="p-0 md:p-0">
+              {cvs.length ? (
+                <ul className="divide-y">
+                  {cvs.map((c) => (
+                    <li
+                      key={c.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm md:px-6"
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate font-medium">{c.title}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {c.template?.name ?? "Chưa chọn mẫu"} · {formatDateTime(c.createdAt)}
+                        </span>
                       </span>
-                    </span>
-                    <span className="flex items-center gap-2">
-                      {c.matchScore !== null ? <ToneBadge tone="brand">Khớp {c.matchScore}%</ToneBadge> : null}
-                      <ToneBadge tone={c.status === "READY" ? "success" : c.status === "FAILED" ? "danger" : "warning"}>
-                        {CV_STATUS_LABELS[c.status] ?? c.status}
-                      </ToneBadge>
-                      {c.status === "READY" && showPii && can(role, "cv.view") ? (
-                        <a
-                          href={`/api/cv/${c.id}/pdf?xem=1`}
-                          target="_blank"
-                          rel="noopener"
-                          className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                      <span className="flex items-center gap-2">
+                        {c.matchScore !== null ? <ToneBadge tone="brand">Khớp {c.matchScore}%</ToneBadge> : null}
+                        <ToneBadge
+                          tone={c.status === "READY" ? "success" : c.status === "FAILED" ? "danger" : "warning"}
                         >
-                          Xem PDF
-                        </a>
-                      ) : null}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState title="Chưa tạo CV nào" />
-            )}
-          </Panel>
+                          {CV_STATUS_LABELS[c.status] ?? c.status}
+                        </ToneBadge>
+                        {c.status === "READY" && showPii && can(role, "cv.view") ? (
+                          <a
+                            href={`/api/cv/${c.id}/pdf?xem=1`}
+                            target="_blank"
+                            rel="noopener"
+                            className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                          >
+                            Xem PDF
+                          </a>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState title="Chưa tạo CV nào" />
+              )}
+            </Panel>
+          ) : null}
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
-          {interest ? <InterestPanel userId={user.id} data={interest} canEdit={can(role, "candidates.edit")} /> : null}
+          {showInterest ? (
+            <InterestPanel userId={user.id} data={interest} canEdit={can(role, "candidates.edit")} />
+          ) : null}
 
           {mcp ? (
             <McpPanel userId={user.id} data={mcp} perms={{ view: canMcp, manage: can(role, "mcp.manage") }} />

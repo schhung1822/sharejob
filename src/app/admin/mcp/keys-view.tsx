@@ -282,7 +282,7 @@ function UserCell({ row, link }: { row: KeyRow; link: boolean }) {
     </span>
   );
   return link ? (
-    <Link prefetch={false} href={`/admin/ung-vien/${row.user.id}`} className="group">
+    <Link prefetch={false} href={`/admin/nguoi-dung/${row.user.id}`} className="group">
       {body}
     </Link>
   ) : (
