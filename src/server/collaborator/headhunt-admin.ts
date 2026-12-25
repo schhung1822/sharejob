@@ -119,7 +119,12 @@ export async function saveJobChannelsAction(input: unknown) {
     const value = jobChannelSchema.parse(input);
     const res = await db.referralJob.updateMany({
       where: { postingId: value.postingId, closedAt: null },
-      data: { headhunt: value.headhunt, affiliate: value.affiliate, brief: value.brief || null },
+      data: {
+        headhunt: value.headhunt,
+        affiliate: value.affiliate,
+        brief: value.brief || null,
+        briefAi: value.brief ? value.briefAi : false,
+      },
     });
     if (!res.count) throw new ActionError("Tin này không đang mở tuyển hộ.");
     await audit({

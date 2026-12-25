@@ -72,7 +72,10 @@ const WARNING_KEYS = new Set([
 const PERSONAL_QUESTIONS: ReadonlyArray<{ topic: string; pattern: RegExp }> = [
   { topic: "giới tính", pattern: /(?<![a-z])(?:nam gioi|nu gioi)(?![a-z])/ },
   { topic: "độ tuổi, ngày sinh", pattern: /(?<![a-z])(?:sinh nam (?:nao|bao nhieu|may)|may tuoi|do tuoi)(?![a-z])/ },
-  { topic: "tình trạng hôn nhân, con cái", pattern: /(?<![a-z])(?:lap gia dinh|co chong|co vo)(?![a-z])/ },
+  {
+    topic: "tình trạng hôn nhân, con cái",
+    pattern: /(?<![a-z])(?:lap gia dinh|co gia dinh chua|co chong|co vo)(?![a-z])/,
+  },
   {
     topic: "kế hoạch sinh con",
     pattern: /(?<![a-z])(?:(?:dinh|ke hoach|khi nao) (?:[a-z]+ ){0,3}sinh con|co thai|mang bau)(?![a-z])/,

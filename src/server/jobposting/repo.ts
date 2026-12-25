@@ -144,10 +144,10 @@ async function syncEmployerIdentity(
 
 /**
  * Công ty không còn tin nào thì xoá luôn - không giữ dữ liệu thừa. Trừ công ty người đăng đã lưu ở trang "Xác minh doanh
- * nghiệp" (`profileSavedAt`): hồ sơ đó có chủ đích và không gắn với tin (hết hạn lưu thì dọn theo `emptyEmployerWhere`).
+ * nghiệp" (`profileSavedAt`) hoặc đã soạn trang giới thiệu (`profile`): hồ sơ đó có chủ đích và không gắn với tin (hết hạn lưu thì dọn theo `emptyEmployerWhere`).
  */
 const dropEmptyEmployers = (ownerId: string) =>
-  db.employer.deleteMany({ where: { ownerId, postings: { none: {} }, profileSavedAt: null } });
+  db.employer.deleteMany({ where: { ownerId, postings: { none: {} }, profileSavedAt: null, profile: null } });
 
 /**
  * Tạo tin mới hoặc sửa tin của mình. Mọi lần lưu đều đưa tin về "Chờ duyệt" (kể cả tin đang hiển thị),

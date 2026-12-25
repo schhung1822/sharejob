@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClearResume } from "@/components/clear-resume";
 import { PageHeader } from "@/components/page";
@@ -33,6 +34,15 @@ export default async function EmployerProfilePage({ params }: { params: Promise<
         description="Cập nhật hồ sơ rồi gửi xác minh, hồ sơ này không hiển thị công khai."
       />
       <EmployerStatusBanner status={employer.status} note={employer.verifyNote} />
+      <p className="px-1 text-sm text-muted-foreground">
+        Muốn giới thiệu công ty, văn hoá và phúc lợi với ứng viên?{" "}
+        <Link
+          href={`/app/doanh-nghiep/trang-cong-ty/${employer.id}`}
+          className="font-medium text-primary underline underline-offset-4"
+        >
+          Soạn trang công ty
+        </Link>
+      </p>
       {docs.ok ? (
         <EmployerForm
           initial={employer.values}

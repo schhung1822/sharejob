@@ -14,6 +14,7 @@ export async function exportReferralData(userId: string) {
           select: { label: true, code: true, clicks: true, createdAt: true, posting: { select: { title: true } } },
         },
         claims: { select: { createdAt: true, posting: { select: { title: true } } } },
+        saves: { select: { createdAt: true, posting: { select: { title: true } } } },
         // Lời mời riêng: không kèm biệt danh và nhận xét vì nói về người khác
         invites: {
           select: { status: true, createdAt: true, expiresAt: true, posting: { select: { title: true } } },
@@ -78,6 +79,8 @@ export async function exportReferralData(userId: string) {
           status: program.status,
           displayName: decryptOptional(program.displayNameEnc),
           joinedAt: program.createdAt,
+          heldTier: program.heldTier,
+          belowTierSince: program.belowSince,
           links: program.links.map((l) => ({
             job: l.posting.title,
             channel: l.label,
@@ -86,6 +89,7 @@ export async function exportReferralData(userId: string) {
             createdAt: l.createdAt,
           })),
           headhuntJobs: program.claims.map((c) => ({ job: c.posting.title, claimedAt: c.createdAt })),
+          savedHeadhuntJobs: program.saves.map((s) => ({ job: s.posting.title, savedAt: s.createdAt })),
           invites: program.invites.map((i) => ({
             job: i.posting.title,
             status: i.status,

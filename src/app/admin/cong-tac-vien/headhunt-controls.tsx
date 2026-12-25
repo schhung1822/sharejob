@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
+import { CheckmarkCircle02Icon, SparklesIcon } from "@hugeicons/core-free-icons";
 import { Field, TextAreaField, TextField, useAction } from "@/app/admin/_components/client";
-import { ResponsiveDialog } from "@/components/dialogs";
+import { ResponsiveDialog, toastResult } from "@/components/dialogs";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BRIEF_MAX } from "@/lib/headhunt";
+import { draftJobBriefAction } from "@/server/jobposting/brief-draft";
 import {
   eraseInviteAction,
   inviteCollaboratorAction,
@@ -152,12 +153,17 @@ export function JobChannelsButton({
   headhunt: boolean;
   affiliate: boolean;
   brief: string;
+  briefAi: boolean;
+  /** Nút "AI viết nháp" đang dùng được */
+  canDraft: boolean;
 }) {
   const { pending, run } = useAction();
+  const [drafting, setDrafting] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const [headhunt, setHeadhunt] = React.useState(initial.headhunt);
   const [affiliate, setAffiliate] = React.useState(initial.affiliate);
   const [brief, setBrief] = React.useState(initial.brief);
+  const [briefAi, setBriefAi] = React.useState(initial.briefAi);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const channels = [
     {
@@ -186,6 +192,7 @@ export function JobChannelsButton({
           setHeadhunt(initial.headhunt);
           setAffiliate(initial.affiliate);
           setBrief(initial.brief);
+          setBriefAi(initial.briefAi);
           setErrors({});
           setOpen(true);
         }}
@@ -204,9 +211,9 @@ export function JobChannelsButton({
               Huỷ
             </Button>
             <Button
-              disabled={pending}
+              disabled={pending || drafting}
               onClick={async () => {
-                const r = await run(() => saveJobChannelsAction({ postingId, headhunt, affiliate, brief }));
+                const r = await run(() => saveJobChannelsAction({ postingId, headhunt, affiliate, brief, briefAi }));
                 if (r.ok) setOpen(false);
                 else setErrors(r.fieldErrors ?? {});
               }}
@@ -248,12 +255,48 @@ export function JobChannelsButton({
             rows={6}
             maxLength={BRIEF_MAX}
             value={brief}
+            disabled={drafting}
             error={errors.brief}
             onChange={(e) => {
               setBrief(e.target.value);
+              if (!e.target.value.trim()) setBriefAi(false);
               setErrors({});
             }}
           />
+          {initial.canDraft ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="max-md:h-10"
+                disabled={drafting || pending || brief.trim().length > 0}
+                aria-describedby="job-brief-ai"
+                onClick={async () => {
+                  setDrafting(true);
+                  try {
+                    const r = await draftJobBriefAction({ postingId });
+                    if (!r.ok) return void toastResult(r);
+                    if (!r.data) return;
+                    setBrief(r.data.brief);
+                    setBriefAi(true);
+                  } catch {
+                    toastResult({ ok: false, error: "Mất kết nối khi viết nháp. Bạn thử lại." });
+                  } finally {
+                    setDrafting(false);
+                  }
+                }}
+              >
+                <Icon icon={SparklesIcon} /> {drafting ? "Đang viết..." : "AI viết nháp"}
+              </Button>
+              <p id="job-brief-ai" className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">
+                {brief.trim()
+                  ? "Xoá trống ô ghi chú nếu muốn AI viết lại từ đầu."
+                  : "AI chỉ đọc nội dung tin đã đăng, không đọc hồ sơ ứng viên."}{" "}
+                Bạn đọc lại và sửa trước khi lưu.
+              </p>
+            </div>
+          ) : null}
         </div>
       </ResponsiveDialog>
     </>

@@ -430,6 +430,12 @@ function UserMenu({
   );
 }
 
+/** Tên bước cuối trên đường dẫn của trang con; trang có tên riêng thì ghi ở đây, còn lại là "Chi tiết". */
+function deeperLabel(pathname: string) {
+  if (/\/(moi|tao)$/.test(pathname)) return "Tạo mới";
+  return pathname.endsWith("/cho-phan-hoi") ? "Hồ sơ chờ quá lâu" : "Chi tiết";
+}
+
 function Topbar({
   area,
   role,
@@ -474,7 +480,7 @@ function Topbar({
                   <li aria-hidden className="text-muted-foreground">
                     /
                   </li>
-                  <li className="shrink-0 font-semibold">{/\/(moi|tao)$/.test(pathname) ? "Tạo mới" : "Chi tiết"}</li>
+                  <li className="truncate font-semibold">{deeperLabel(pathname)}</li>
                 </>
               ) : null}
             </>

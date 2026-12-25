@@ -31,14 +31,34 @@ export function headingId(title: string): string {
   return slugify(title, 80) || "muc";
 }
 
-/** Mục lục từ các tiêu đề "## " của bài; id trùng nhau được đánh số để neo không đụng nhau. */
+const TITLE_MARKUP = /\\([!-/:-@[-`{-~])|`([^`]+)`|\[([^\]]*)\]\([^)]*\)|&#x([0-9a-f]{1,6});|~~|\*+(?=\S)|(?<=\S)\*+/gi;
+
+/** Tên mục không còn ký hiệu markdown: "**Đọc** JD \\[mới\\]" → "Đọc JD [mới]". */
+function plainTitle(raw: string): string {
+  return raw
+    .replace(TITLE_MARKUP, (_, escaped?: string, code?: string, link?: string, hex?: string) =>
+      hex
+        ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff))
+        : (escaped ?? code ?? (link ? plainTitle(link) : "")),
+    )
+    .trim();
+}
+
+/** Mục lục từ các tiêu đề "## " của bài (bỏ qua khối mã); id trùng nhau được đánh số để neo không đụng nhau. */
 export function extractToc(body: string): TocItem[] {
   const seen = new Map<string, number>();
   const toc: TocItem[] = [];
+  let fence: string | null = null;
   for (const line of body.split("\n")) {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (mark && (fence === null || (mark.startsWith(fence) && !line.trim().slice(mark.length)))) {
+      fence = fence === null ? mark : null;
+      continue;
+    }
+    if (fence !== null) continue;
     const m = /^##\s+(.+?)\s*$/.exec(line);
     if (!m) continue;
-    const title = m[1]!;
+    const title = plainTitle(m[1]!);
     const base = headingId(title);
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);

@@ -10,8 +10,8 @@ import { findPersonalTopic } from "@/lib/hiring";
  */
 
 /** Phiên bản văn bản tối thiểu phải công bố thì kênh Tuyển hộ mới mở (bản nói về lời mời, nhận xét và bước duyệt). */
-export const HEADHUNT_MIN_TERMS_VERSION = "2.5.0";
-export const HEADHUNT_MIN_PRIVACY_VERSION = "2.6.0";
+export const HEADHUNT_MIN_TERMS_VERSION = "2.6.0";
+export const HEADHUNT_MIN_PRIVACY_VERSION = "2.7.0";
 /** Chính sách cookie phải nêu cookie nhớ lời mời */
 export const HEADHUNT_MIN_COOKIE_VERSION = "1.4.0";
 
@@ -224,6 +224,7 @@ export const jobChannelSchema = z
       .trim()
       .max(BRIEF_MAX, `Ghi chú tối đa ${BRIEF_MAX} ký tự.`)
       .superRefine(checked((v) => checkStatusNote(v))),
+    briefAi: z.boolean().default(false),
   })
   .refine((v) => v.headhunt || v.affiliate, { path: ["headhunt"], message: "Bật ít nhất một kênh." });
 

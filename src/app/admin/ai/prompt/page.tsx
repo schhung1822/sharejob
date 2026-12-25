@@ -6,12 +6,13 @@ import { PromptsClient } from "./prompts-client";
 export const metadata = { title: "Prompt AI" };
 export const dynamic = "force-dynamic";
 
-const KEYS = ["jd_analysis", "cv_blueprint", "knowledge_extract", "job_draft"] as const;
+const KEYS = ["jd_analysis", "cv_blueprint", "knowledge_extract", "job_draft", "job_brief"] as const;
 const KEY_LABELS: Record<(typeof KEYS)[number], string> = {
   jd_analysis: "Phân tích JD",
   cv_blueprint: "Khung CV",
   knowledge_extract: "Nhập liệu tri thức",
   job_draft: "Viết nháp tin tuyển dụng",
+  job_brief: "Ghi chú tuyển hộ",
 };
 
 export default async function PromptsPage({ searchParams }: { searchParams: Promise<{ key?: string }> }) {

@@ -3,10 +3,12 @@ import {
   buildMilestones,
   commissionVnd,
   computeScore,
+  effectiveRank,
   EMPTY_COUNTS,
   nextTierGap,
   rateFor,
   stageIndex,
+  simulateOnboards,
   tierFor,
   walletTotals,
   type RankCounts,
@@ -71,13 +73,24 @@ export async function rankCounts(userId: string, windowDays: number, now = new D
 
 export async function loadRank(userId: string, now = new Date()) {
   const [cfg, partner] = await Promise.all([getSetting("collaborator"), getSetting("partner")]);
-  const counts = await rankCounts(userId, cfg.windowDays, now);
+  const [counts, held] = await Promise.all([
+    rankCounts(userId, cfg.windowDays, now),
+    db.collaborator.findUnique({ where: { userId }, select: { heldTier: true, belowSince: true } }),
+  ]);
   const score = computeScore(counts, cfg);
-  const tier = tierFor(score.total, counts, cfg);
+  const earned = tierFor(score.total, counts, cfg);
+  const { tier, heldUntil } = effectiveRank(earned, held, cfg.graceDays, now);
+  const more = simulateOnboards(counts, cfg);
+  // Đang giữ hạng cao hơn kết quả thì mô phỏng cũng không thấp hơn hạng đang giữ
+  const nextTier = effectiveRank(more.tier, held, cfg.graceDays, now).tier;
   return {
     counts,
     score,
+    /** Hạng đang áp dụng (có thể đang được giữ); `earned` là hạng theo kết quả hiện tại */
     tier,
+    earned,
+    heldUntil,
+    oneMore: { score: more.score, tier: nextTier, ratePct: rateFor(nextTier, partner) },
     ratePct: rateFor(tier, partner),
     gap: nextTierGap(score.total, counts, cfg),
     windowDays: cfg.windowDays,
@@ -201,6 +214,8 @@ export async function listMarket(userId: string, now = new Date()) {
         plan: true,
         feeVnd: true,
         schedule: true,
+        openedAt: true,
+        replacementAt: true,
         posting: {
           select: {
             id: true,
@@ -209,6 +224,7 @@ export async function listMarket(userId: string, now = new Date()) {
             salaryMin: true,
             salaryMax: true,
             provinceSlugs: true,
+            fieldSlug: true,
             headcount: true,
             deadline: true,
             employer: { select: { name: true } },
@@ -242,6 +258,9 @@ export async function listMarket(userId: string, now = new Date()) {
         salaryMin: j.posting.salaryMin,
         salaryMax: j.posting.salaryMax,
         provinceSlugs: j.posting.provinceSlugs,
+        fieldSlug: j.posting.fieldSlug,
+        openedAt: j.openedAt,
+        replacement: j.replacementAt !== null,
         headcount: j.posting.headcount,
         deadline: j.posting.deadline,
         commissionVnd: commissionVnd(j.feeVnd, rank.ratePct),

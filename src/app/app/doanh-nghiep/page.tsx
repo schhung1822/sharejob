@@ -20,6 +20,16 @@ import { getSetting } from "@/server/settings";
 export const metadata = { title: "Tổng quan doanh nghiệp" };
 export const dynamic = "force-dynamic";
 
+const SHORTCUTS = [
+  { href: "/app/doanh-nghiep/ho-so", title: "Hồ sơ ứng tuyển", text: "Hồ sơ nộp vào mọi tin của bạn, ở một nơi." },
+  {
+    href: "/app/doanh-nghiep/trang-cong-ty",
+    title: "Trang công ty",
+    text: "Giới thiệu công ty, văn hoá và phúc lợi cho ứng viên.",
+  },
+  { href: "/app/doanh-nghiep/thong-ke", title: "Thống kê", text: "Lượt xem, hồ sơ và tỉ lệ nộp của từng tin." },
+];
+
 export default async function EmployerHome() {
   const viewer = await requireUser();
   const [postings, appCounts, employers, cfg] = await Promise.all([
@@ -98,27 +108,20 @@ export default async function EmployerHome() {
         </section>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Link
-          href="/app/doanh-nghiep/ho-so"
-          className="flex items-center justify-between gap-3 rounded-2xl border bg-card p-4 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <span className="flex flex-col gap-0.5">
-            <span className="font-semibold">Hồ sơ ứng tuyển</span>
-            <span className="text-sm text-muted-foreground">Hồ sơ nộp vào mọi tin của bạn, ở một nơi.</span>
-          </span>
-          <Icon icon={ArrowRight01Icon} />
-        </Link>
-        <Link
-          href="/app/doanh-nghiep/thong-ke"
-          className="flex items-center justify-between gap-3 rounded-2xl border bg-card p-4 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <span className="flex flex-col gap-0.5">
-            <span className="font-semibold">Thống kê</span>
-            <span className="text-sm text-muted-foreground">Lượt xem, hồ sơ và tỉ lệ nộp của từng tin.</span>
-          </span>
-          <Icon icon={ArrowRight01Icon} />
-        </Link>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {SHORTCUTS.map((l) => (
+          <Link
+            key={l.href}
+            href={l.href}
+            className="flex items-center justify-between gap-3 rounded-2xl border bg-card p-4 transition-colors outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <span className="flex flex-col gap-0.5">
+              <span className="font-semibold">{l.title}</span>
+              <span className="text-sm text-muted-foreground">{l.text}</span>
+            </span>
+            <Icon icon={ArrowRight01Icon} />
+          </Link>
+        ))}
       </div>
 
       <Panel

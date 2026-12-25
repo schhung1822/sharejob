@@ -10,6 +10,7 @@ import { appBaseUrl } from "@/server/mcp/url";
 import { getJobBySlug, getRelatedJobs, jobsAreSample } from "@/server/jobboard";
 import { loadResponseBadge } from "@/server/jobapply/response";
 import { getViewer } from "@/server/auth/session";
+import { getCompanyTeaser } from "@/server/company/public";
 import { resolveReferrer } from "@/server/collaborator/referral";
 import { hasDatabase } from "@/lib/runtime";
 import { getSetting } from "@/server/settings";
@@ -21,18 +22,37 @@ type Params = Promise<{ slug: string }>;
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const job = await getJobBySlug((await params).slug);
   if (!job) return { title: "Không tìm thấy việc làm" };
+  const title = `${job.title} - ${job.company.name}`;
+  const description = `${job.title} tại ${job.company.name} · ${jobLocationLabel(job.provinces)} · ${formatSalaryRange(job.salaryMin, job.salaryMax)}.`;
+  // Tin minh hoạ không được đưa vào công cụ tìm kiếm, cũng không có ảnh chia sẻ riêng
+  if (await jobsAreSample()) return { title, description, robots: { index: false, follow: false } };
+  const base = await appBaseUrl();
+  // Mỗi lần duyệt lại (đổi nội dung) là một địa chỉ ảnh mới
+  const image = `${base}/api/viec-lam/anh-chia-se/${job.slug}?v=${new Date(job.postedAt).getTime()}`;
   return {
-    title: `${job.title} - ${job.company.name}`,
-    description: `${job.title} tại ${job.company.name} · ${jobLocationLabel(job.provinces)} · ${formatSalaryRange(job.salaryMin, job.salaryMax)}.`,
-    // Tin minh hoạ không được đưa vào công cụ tìm kiếm
-    robots: (await jobsAreSample()) ? { index: false, follow: false } : undefined,
+    title,
+    description,
+    openGraph: {
+      type: "website",
+      locale: "vi_VN",
+      url: `${base}/viec-lam/${job.slug}`,
+      title,
+      description,
+      images: [{ url: image, width: 1200, height: 630, alt: title }],
+    },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 
 export default async function JobDetailPage({ params }: { params: Params }) {
   const job = await getJobBySlug((await params).slug);
   if (!job) notFound();
-  const [related, sample, site] = await Promise.all([getRelatedJobs(job, 4), jobsAreSample(), getSetting("site")]);
+  const [related, sample, site, company] = await Promise.all([
+    getRelatedJobs(job, 4),
+    jobsAreSample(),
+    getSetting("site"),
+    getCompanyTeaser(job.company.slug),
+  ]);
   // Chỉ tin nhận hồ sơ mới cần tra văn bản pháp lý; chưa công bố đủ phiên bản thì ẩn nút (trang nộp hồ sơ cũng chặn)
   const applyOnline =
     job.acceptApplications &&
@@ -75,6 +95,7 @@ export default async function JobDetailPage({ params }: { params: Params }) {
         applyOnline={applyOnline}
         response={response}
         shareUrl={shareUrl}
+        companyTagline={company?.tagline}
       />
     </>
   );

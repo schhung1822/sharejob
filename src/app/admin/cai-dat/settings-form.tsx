@@ -236,6 +236,24 @@ const GROUPS: GroupDef[] = [
         type: "number",
         hint: "Tin có mô tả ngắn hơn số này không gửi duyệt được (áp dụng cả khi quản trị viên đăng hộ). 0 = không bắt buộc. Từ 0 đến 1000.",
       },
+      {
+        key: "companyPageEnabled",
+        label: "Cho doanh nghiệp soạn trang giới thiệu công ty",
+        type: "bool",
+        hint: "Duyệt trang ở mục Trang công ty. Gửi duyệt chỉ mở khi đã công bố Điều khoản từ 2.7.0 và Chính sách bảo mật từ 2.8.0. Tắt thì không soạn mới, trang đã duyệt vẫn hiện.",
+      },
+      {
+        key: "companyPageAboutMinChars",
+        label: "Trang công ty: phần giới thiệu tối thiểu (ký tự)",
+        type: "number",
+        hint: "0 = chỉ cần không để trống. Từ 0 đến 1000.",
+      },
+      {
+        key: "companyPageMaxPhotos",
+        label: "Trang công ty: số ảnh tối đa",
+        type: "number",
+        hint: "Không tính logo và ảnh bìa. Từ 1 đến 20.",
+      },
       { key: "postingEnabled", label: "Nhận tin tuyển dụng mới", type: "bool" },
       { key: "postingDays", label: "Số ngày hiển thị sau khi duyệt", type: "number", hint: "Từ 7 đến 180." },
       {
@@ -334,6 +352,12 @@ const GROUPS: GroupDef[] = [
         label: "Nhắc doanh nghiệp khi hồ sơ chưa được trả lời (giờ)",
         type: "number",
         hint: "Từ 0 đến 240 (0 = không nhắc). Mỗi hồ sơ nhắc một lần, gửi ở bước bảo trì hằng ngày nên có thể trễ thêm tới một ngày. Nội dung sửa ở Mẫu tin (application_pending). Cũng là thời gian chờ trước khi một hồ sơ được tính vào tỉ lệ phản hồi.",
+      },
+      {
+        key: "staffEscalateHours",
+        label: "Báo nhân viên nhắc doanh nghiệp khi hồ sơ chờ quá lâu (giờ)",
+        type: "number",
+        hint: "Từ 0 đến 480 (0 = tắt). Tin xuất hiện ở Tin tuyển dụng › Hồ sơ chờ quá lâu, và mỗi ngày một email gộp gửi tới email hỗ trợ (Cài đặt › Website). Chạy khi Chính sách bảo mật đã công bố từ bản 2.7.0. Nội dung sửa ở Mẫu tin (application_overdue).",
       },
       {
         key: "responseBadgeEnabled",
@@ -466,6 +490,12 @@ const GROUPS: GroupDef[] = [
       },
       { key: "linksPerJob", label: "Số link tối đa mỗi tin cho một người", type: "number" },
       { key: "windowDays", label: "Số ngày tính điểm hạng", type: "number" },
+      {
+        key: "graceDays",
+        label: "Số ngày giữ hạng khi kết quả giảm",
+        type: "number",
+        hint: "Từ 0 đến 180, 0 = xuống hạng ngay. Lên hạng luôn tính ngay. Chỉ xuống hạng khi đã đủ số ngày này và không còn người được giới thiệu nào trong thời gian bảo hành.",
+      },
       { key: "silverScore", label: "Điểm lên hạng Bạc", type: "number", hint: "Cần thêm 1 người được mời nhận việc." },
       { key: "goldScore", label: "Điểm lên hạng Vàng", type: "number", hint: "Cần thêm 2 người đi làm." },
       { key: "platinumScore", label: "Điểm lên hạng Bạch kim", type: "number", hint: "Cần thêm 5 người đi làm." },

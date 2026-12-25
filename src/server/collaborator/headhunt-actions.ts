@@ -40,6 +40,8 @@ import { wipeReferralTrace } from "./trace";
 const CLOSED = "Kênh Tuyển hộ hiện chưa mở.";
 /** Trần chống gửi tràn lan; trần theo việc và hạng nằm trong cài đặt. */
 const INVITES_PER_DAY = 30;
+/** Trần số việc lưu của một người, chống lạm dụng. */
+const SAVED_MAX = 200;
 const HOUR_MS = 3_600_000;
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 const newCode = () =>
@@ -117,6 +119,33 @@ export async function unclaimJobAction(postingId: string) {
     if (!res.count) throw new ActionError("Bạn chưa nhận tuyển việc này.");
     refresh();
   }, "Đã trả lại việc.");
+}
+
+const saveInput = z.object({ postingId: cuid, saved: z.boolean() });
+
+/** Lưu việc để xem sau. Lưu được cả việc chưa tới giờ mở cho hạng của mình; bỏ lưu luôn làm được, kể cả khi kênh đóng. */
+export async function setHeadhuntSavedAction(input: unknown) {
+  return runAction(async () => {
+    const { postingId, saved } = saveInput.parse(input);
+    if (!saved) {
+      const viewer = await assertUser();
+      await db.headhuntSave.deleteMany({ where: { collaboratorId: viewer.id, postingId } });
+    } else {
+      const { viewer } = await openHeadhunt();
+      const job = await db.referralJob.count({
+        where: { postingId, closedAt: null, headhunt: true, posting: { status: "PUBLISHED" } },
+      });
+      if (!job) throw new ActionError("Việc này không còn nhận tuyển hộ.");
+      if ((await db.headhuntSave.count({ where: { collaboratorId: viewer.id } })) >= SAVED_MAX)
+        throw new ActionError(`Bạn lưu tối đa ${SAVED_MAX} việc. Bạn bỏ bớt việc cũ nhé.`);
+      await db.headhuntSave.upsert({
+        where: { collaboratorId_postingId: { collaboratorId: viewer.id, postingId } },
+        create: { collaboratorId: viewer.id, postingId },
+        update: {},
+      });
+    }
+    refresh();
+  });
 }
 
 /** Khoá hàng cộng tác viên rồi mới đếm, để hai lần bấm cùng lúc không cùng lọt qua trần. */

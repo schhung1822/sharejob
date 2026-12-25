@@ -60,6 +60,9 @@ export const EMPLOYER_METHOD_LABELS: Record<EmployerMethod, string> = {
   ID_LOOKUP: "Đã đối chiếu số CCCD của chủ hộ với đăng ký hộ kinh doanh",
 };
 
+/** Số doanh nghiệp tối đa một tài khoản quản lý. */
+export const MAX_EMPLOYERS_PER_OWNER = 10;
+
 export const EMPLOYER_SIZES = [
   { value: "1-9", label: "1-9 người" },
   { value: "10-49", label: "10-49 người" },

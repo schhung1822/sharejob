@@ -231,6 +231,33 @@ export function homeJobs(jobs: Job[], limit: number): { featured: JobSummary[]; 
 
 export type CompanyStat = JobCompany & { jobCount: number; provinceNames: string[] };
 
+export type CompanyPage = {
+  company: JobCompany;
+  jobs: JobSummary[];
+  total: number;
+  provinceNames: string[];
+  fieldNames: string[];
+};
+
+/** Trang công ty: gom tin đang hiển thị của công ty đó; null khi không còn tin nào. */
+export function companyPage(jobs: Job[], slug: string, limit = 40): CompanyPage | null {
+  const mine = jobs.filter((j) => j.company.slug === slug);
+  const first = mine[0];
+  if (!first) return null;
+  return {
+    company: {
+      ...first.company,
+      // Logo và website có thể chỉ có ở một vài tin
+      logo: first.company.logo ?? mine.find((j) => j.company.logo)?.company.logo ?? null,
+      website: first.company.website || mine.find((j) => j.company.website)?.company.website,
+    },
+    jobs: mine.slice(0, limit).map(toSummary),
+    total: mine.length,
+    provinceNames: [...new Set(mine.flatMap((j) => j.provinces.map((p) => p.name)))],
+    fieldNames: [...new Set(mine.map((j) => j.field.name))],
+  };
+}
+
 export function topCompanies(jobs: Job[], limit: number): CompanyStat[] {
   const map = new Map<string, { company: JobCompany; jobCount: number; provinces: Map<string, number> }>();
   for (const job of jobs) {

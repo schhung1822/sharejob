@@ -18,7 +18,7 @@ import { CompanyAvatar } from "@/components/jobs/job-card";
 import type { CriterionDemo } from "@/components/landing/cv-criteria";
 import { Steps } from "@/components/landing/parts";
 import { formatNumber } from "@/lib/format";
-import { jobsHref } from "@/lib/jobboard";
+import { companyHref } from "@/lib/jobboard";
 import { resumeHref } from "@/lib/resume-path";
 import { cn } from "@/lib/utils";
 import { CRITERIA_TITLES, type CriterionKey } from "@/server/cv/review";
@@ -34,7 +34,7 @@ export function CompanyShowcase({ companies }: { companies: readonly CompanyStat
       {companies.map((c) => (
         <li key={c.slug} className="w-[calc(50%-0.375rem)] sm:w-52">
           <Link
-            href={jobsHref({ company: c.slug })}
+            href={companyHref(c)}
             prefetch={false}
             className="glow-card lift group flex h-full flex-col items-center gap-3 rounded-3xl border bg-card p-5 text-center outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >

@@ -10,7 +10,7 @@ import { HandbookEditor, type EditorForm } from "../article-editor";
 export const metadata = { title: "Soạn bài cẩm nang" };
 export const dynamic = "force-dynamic";
 
-/** Ảnh có sẵn trong public/handbook để gợi ý cho ô ảnh bìa (chưa có chức năng tải ảnh lên). */
+/** Ảnh có sẵn trong public/handbook, hiện cùng ảnh đã tải lên trong hộp chọn ảnh. */
 function listCoverImages(): string[] {
   try {
     return readdirSync(join(process.cwd(), "public", "handbook"))

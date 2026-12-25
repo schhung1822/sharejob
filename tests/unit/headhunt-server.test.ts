@@ -21,6 +21,8 @@ const h = vi.hoisted(() => {
     mustReconsent: [] as string[],
     expired: null as unknown,
     erased: 1,
+    openJobs: 1,
+    savedCount: 0,
   };
   const db = {
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(h.db)),
@@ -28,6 +30,12 @@ const h = vi.hoisted(() => {
     collaborator: { findUnique: vi.fn(async () => state.member) },
     jobPosting: { findUnique: vi.fn(async () => state.posting) },
     headhuntClaim: { upsert: vi.fn(async () => ({})) },
+    referralJob: { count: vi.fn(async () => state.openJobs) },
+    headhuntSave: {
+      count: vi.fn(async () => state.savedCount),
+      upsert: vi.fn(async () => ({})),
+      deleteMany: vi.fn(async () => ({ count: 1 })),
+    },
     candidateInvite: {
       count: vi.fn(async () => state.load),
       create: vi.fn(async (_arg: { data: Record<string, unknown> }) => ({})),
@@ -131,6 +139,7 @@ import {
   createInviteAction,
   declineInviteAction,
   renewInviteAction,
+  setHeadhuntSavedAction,
 } from "@/server/collaborator/headhunt-actions";
 import { eraseInviteAction, reviewReferralAction } from "@/server/collaborator/headhunt-admin";
 import { dropInvite, resolveInvite } from "@/server/collaborator/invite";
@@ -419,5 +428,28 @@ describe("quyền của ứng viên", () => {
     h.state.orphans = [{ id: "a1" }, { id: "a2" }];
     expect(await releaseOrphanedApplications()).toBe(2);
     expect(h.db.jobApplication.findMany.mock.calls[0]![0].where).toMatchObject({ rejectReasonEnc: null });
+  });
+});
+
+describe("lưu việc tuyển hộ", () => {
+  it("lưu được việc đang mở, bỏ lưu được cả khi kênh đóng", async () => {
+    expect((await setHeadhuntSavedAction({ postingId: POSTING, saved: true })).ok).toBe(true);
+    expect(h.db.headhuntSave.upsert).toHaveBeenCalledOnce();
+    h.state.gateOpen = false;
+    expect((await setHeadhuntSavedAction({ postingId: POSTING, saved: true })).ok).toBe(false);
+    expect((await setHeadhuntSavedAction({ postingId: POSTING, saved: false })).ok).toBe(true);
+    expect(h.db.headhuntSave.deleteMany).toHaveBeenCalledWith({ where: { collaboratorId: CTV, postingId: POSTING } });
+    h.state.gateOpen = true;
+  });
+
+  it("việc đã đóng hoặc quá trần thì không lưu", async () => {
+    h.db.headhuntSave.upsert.mockClear();
+    h.state.openJobs = 0;
+    expect((await setHeadhuntSavedAction({ postingId: POSTING, saved: true })).ok).toBe(false);
+    h.state.openJobs = 1;
+    h.state.savedCount = 200;
+    expect((await setHeadhuntSavedAction({ postingId: POSTING, saved: true })).ok).toBe(false);
+    h.state.savedCount = 0;
+    expect(h.db.headhuntSave.upsert).not.toHaveBeenCalled();
   });
 });

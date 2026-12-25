@@ -57,6 +57,7 @@ describe("câu đồng ý tuyển hộ của doanh nghiệp", () => {
     expect(text).toContain("Kế toán");
     expect(text).toContain("30.000.000");
     expect(text).toContain("không tính phí");
+    expect(text).toContain("tổng phí cho cả hai người không vượt phí của một người");
     expect(hashContent(text)).toMatchSnapshot();
   });
 
@@ -87,8 +88,7 @@ describe("phần riêng của form đăng tin hộ", () => {
     plan: "pro",
     feeMillion: 20,
   };
-  const paths = (v: object) =>
-    onBehalfSchema.safeParse(v).error?.issues.map((i) => i.path.join(".")) ?? [];
+  const paths = (v: object) => onBehalfSchema.safeParse(v).error?.issues.map((i) => i.path.join(".")) ?? [];
 
   it("doanh nghiệp chưa có tài khoản: bắt người liên hệ, sự đồng ý và đối chiếu đăng ký", () => {
     expect(paths(external)).toEqual([]);

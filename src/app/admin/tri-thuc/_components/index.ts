@@ -28,7 +28,7 @@ export {
 } from "./inputs";
 export { CompanyPublishGate } from "./publish-gate";
 export { ProvincePicker, ProvinceMultiPicker, type LeadingOption } from "./province-picker";
-export { UnsavedLinkGuard } from "./unsaved-guard";
+export { UnsavedLinkGuard } from "@/components/unsaved-link-guard";
 export { useUnsaved } from "./use-unsaved";
 export { EditorSkeleton } from "./editor-skeleton";
 export * from "./values";

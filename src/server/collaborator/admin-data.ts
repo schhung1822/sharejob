@@ -1,5 +1,13 @@
 import "server-only";
-import { commissionVnd, payoutState, suggestedFeeMillion, withholdingVnd, PLAN_IDS } from "@/lib/collaborator";
+import {
+  commissionVnd,
+  hasReplacement,
+  payoutState,
+  replacementFee,
+  suggestedFeeMillion,
+  withholdingVnd,
+  PLAN_IDS,
+} from "@/lib/collaborator";
 import { decrypt, decryptOptional, maskEmail } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { buildFeeSchedule, type PlanId } from "@/lib/fee-schedule";
@@ -49,14 +57,36 @@ export async function adminCollaborators(seesPii: boolean) {
   });
 }
 
+/** Lượt đi làm đã nghỉ trong bảo hành mà doanh nghiệp chọn tìm người thay thế. Không có tên người đã nghỉ. */
+async function replacementsWaiting() {
+  const rows = await db.placement.findMany({
+    where: { replacementPostingId: { not: null } },
+    orderBy: { leftAt: "asc" },
+    select: {
+      id: true,
+      replacementPostingId: true,
+      leftAt: true,
+      milestones: { select: { collectVnd: true, collectedAt: true, cancelledAt: true } },
+    },
+  });
+  return rows.map((r) => ({
+    placementId: r.id,
+    postingId: r.replacementPostingId!,
+    leftAt: r.leftAt ? formatDate(r.leftAt) : "",
+    ...replacementFee(r.milestones),
+  }));
+}
+
 export async function adminReferralPostings(now = new Date()) {
-  const [partner, headhunt, rows] = await Promise.all([
+  const [partner, headhunt, waiting, rows] = await Promise.all([
     getSetting("partner"),
     getSetting("headhunt"),
+    replacementsWaiting(),
     db.jobPosting.findMany({
       where: {
         OR: [
           { referralJob: { closedAt: null } },
+          { referralJob: { replacementAt: { not: null } } },
           {
             status: "PUBLISHED",
             acceptApplications: true,
@@ -72,6 +102,7 @@ export async function adminReferralPostings(now = new Date()) {
         slug: true,
         title: true,
         status: true,
+        deadline: true,
         salaryMin: true,
         salaryMax: true,
         employer: { select: { name: true } },
@@ -85,6 +116,8 @@ export async function adminReferralPostings(now = new Date()) {
             headhunt: true,
             affiliate: true,
             brief: true,
+            briefAi: true,
+            replacementAt: true,
           },
         },
         _count: { select: { headhuntClaims: true, candidateInvites: true } },
@@ -96,7 +129,7 @@ export async function adminReferralPostings(now = new Date()) {
     }),
   ]);
   const plans = buildFeeSchedule(partner).filter((p) => (PLAN_IDS as readonly string[]).includes(p.id));
-  return rows.map((r) => {
+  const list = rows.map((r) => {
     const open = r.referralJob && !r.referralJob.closedAt ? r.referralJob : null;
     const referrals = r.applications.flatMap((a) => (a.referral ? [a.referral] : []));
     const qualified = referrals.filter(isQualified).length;
@@ -105,7 +138,8 @@ export async function adminReferralPostings(now = new Date()) {
       slug: r.slug,
       title: r.title,
       company: r.employer.name,
-      published: r.status === "PUBLISHED",
+      published: r.status === "PUBLISHED" && (!r.deadline || r.deadline > now),
+      replacements: waiting.filter((w) => w.postingId === r.id),
       open: open
         ? {
             planLabel: plans.find((p) => p.id === open.plan)?.name ?? open.plan,
@@ -115,6 +149,7 @@ export async function adminReferralPostings(now = new Date()) {
             headhunt: open.headhunt,
             affiliate: open.affiliate,
             brief: open.brief ?? "",
+            briefAi: open.briefAi,
             claims: r._count.headhuntClaims,
             invites: r._count.candidateInvites,
             headhuntReferrals: referrals.filter((x) => x.kind === "HEADHUNT").length,
@@ -130,10 +165,13 @@ export async function adminReferralPostings(now = new Date()) {
       })),
     };
   });
+  // Tin cần người thay thế lên đầu, còn lại giữ thứ tự ngày đăng
+  return [...list.filter((r) => r.replacements.length), ...list.filter((r) => !r.replacements.length)];
 }
 
 /** Hồ sơ được giới thiệu mà doanh nghiệp đã đánh dấu "Đã nhận việc", chưa chốt đi làm. */
 export async function adminPendingPlacements(seesPii: boolean) {
+  const waiting = await replacementsWaiting();
   const rows = await db.referral.findMany({
     where: { revokedAt: null, placement: null, application: { status: "HIRED" } },
     orderBy: { consentAt: "asc" },
@@ -149,6 +187,7 @@ export async function adminPendingPlacements(seesPii: boolean) {
           companyName: true,
           applicantNameEnc: true,
           statusAt: true,
+          postingId: true,
           posting: { select: { referralJob: { select: { feeVnd: true } } } },
         },
       },
@@ -163,6 +202,8 @@ export async function adminPendingPlacements(seesPii: boolean) {
     company: r.application.companyName,
     hiredAt: formatDate(r.application.statusAt),
     appliedAt: formatDate(r.consentAt),
+    /** Các lượt đã nghỉ của tin này đang chờ người thay thế */
+    replacements: waiting.filter((w) => w.postingId === r.application.postingId),
     feeMillion: (r.application.posting.referralJob?.feeVnd ?? 0) / 1_000_000,
   }));
 }
@@ -176,11 +217,17 @@ export async function adminPlacements(seesPii: boolean, now = new Date()) {
       include: {
         milestones: { orderBy: { seq: "asc" } },
         collaborator: { select: { collaborator: { select: { displayNameEnc: true } } } },
-        referral: { select: { application: { select: { applicantNameEnc: true } } } },
+        referral: {
+          select: { application: { select: { applicantNameEnc: true, posting: { select: { level: true } } } } },
+        },
       },
     }),
   ]);
   return rows.map((p) => ({
+    /** Nhóm phí có bảo hành: ghi nghỉ việc thì hỏi doanh nghiệp có muốn người thay thế không */
+    guaranteed: p.referral !== null && hasReplacement(p.plan, p.referral.application.posting.level),
+    replacement: p.replacementPostingId !== null,
+    isReplacement: p.replacesId !== null,
     id: p.id,
     kind: p.kind,
     candidate: !p.referral

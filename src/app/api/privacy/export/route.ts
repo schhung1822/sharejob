@@ -5,6 +5,7 @@ import { decrypt, decryptJson, decryptOptional, maskEmail, maskPhone } from "@/l
 import { getViewer } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
 import { maskIdNumber } from "@/lib/identity-id";
+import { companyImageUrl } from "@/lib/company-page";
 import { readContact } from "@/server/employer/repo";
 import { audit } from "@/server/audit";
 import { createDsr } from "@/server/privacy/dsr";
@@ -134,6 +135,7 @@ export async function GET() {
     db.employer.findMany({
       where: { ownerId: viewer.id },
       include: {
+        profile: { include: { images: { select: { id: true, kind: true, width: true, height: true, createdAt: true } } } },
         postings: {
           orderBy: { createdAt: "desc" },
           include: {
@@ -181,6 +183,7 @@ export async function GET() {
         offerEnc: true,
         statusAt: true,
         firstResponseAt: true,
+        staffAlertAt: true,
         viewedAt: true,
         consentAt: true,
         createdAt: true,
@@ -386,6 +389,25 @@ export async function GET() {
         contactPerson: contact,
       };
     }),
+    // Trang giới thiệu công ty: bản đang soạn, bản đang hiển thị và danh sách ảnh (mở ảnh bằng đường dẫn khi đã đăng nhập)
+    companyPages: employers.flatMap((e) =>
+      e.profile
+        ? [
+            {
+              company: e.name,
+              page: `/cong-ty/${e.slug}`,
+              status: e.profile.status,
+              draft: e.profile.draft,
+              published: e.profile.live,
+              publishedAt: e.profile.liveAt,
+              savedAt: e.profile.savedAt,
+              submittedAt: e.profile.submittedAt,
+              noteFromSharejob: e.profile.reviewNote,
+              images: e.profile.images.map((i) => ({ ...i, url: companyImageUrl(i.id) })),
+            },
+          ]
+        : [],
+    ),
     jobPostings: employers.flatMap((e) =>
       e.postings.map(({ applyEmailEnc, employerId: _e, reviewedById: _r, createdByAdminId, ...p }) => ({
         company: e.name,
@@ -427,6 +449,7 @@ export async function GET() {
         deliveredToEmployerAt: a.deliveredAt,
         statusAt: a.statusAt,
         firstRespondedByEmployerAt: a.firstResponseAt,
+        staffAlertedAt: a.staffAlertAt,
         viewedByEmployerAt: a.viewedAt,
         employerAccessLog: a.accesses.map((x) => ({ action: x.kind === "DOWNLOAD" ? "tải CV" : "xem CV", at: x.at })),
         consentGivenAt: a.consentAt,

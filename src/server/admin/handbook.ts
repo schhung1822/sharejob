@@ -22,6 +22,7 @@ import {
 } from "@/lib/handbook-admin";
 import { assertAdmin } from "@/server/auth/session";
 import { audit } from "@/server/audit";
+import { hasMissingImage } from "@/server/handbook/images";
 import { handbookOrder } from "@/server/handbook/order";
 
 /**
@@ -34,6 +35,9 @@ const optionalId = idSchema.optional();
 
 const ID_NUMBER_IN_ARTICLE =
   "Nội dung có dãy số giống số giấy tờ tuỳ thân (CCCD/CMND, hộ chiếu). Bạn xoá số này trước khi lưu.";
+
+/** Địa chỉ ảnh có mã ngẫu nhiên, không phải chữ người soạn nhập. */
+const IMAGE_URL = /\/api\/cam-nang\/anh\/[a-z0-9]+(?:\?s=\d+x\d+)?/g;
 
 /** Làm mới Admin, danh sách cẩm nang, các bài liên quan tới `slugs` và trang chủ (có khối cẩm nang). */
 function refresh(...slugs: Array<string | null | undefined>) {
@@ -74,7 +78,12 @@ export async function saveHandbookArticle(input: HandbookArticleInput & { id?: s
     const id = optionalId.parse(input.id || undefined);
 
     // Không thu số giấy tờ tuỳ thân ở bất kỳ ô văn bản tự do nào (CLAUDE.md mục 7)
-    const hit = findIdNumberPath({ title: data.title, excerpt: data.excerpt, body: data.body, tags: data.tags });
+    const hit = findIdNumberPath({
+      title: data.title,
+      excerpt: data.excerpt,
+      body: data.body.replace(IMAGE_URL, ""),
+      tags: data.tags,
+    });
     if (hit !== null) {
       const field = hit.split(".")[0]!;
       throw new ActionError(ID_NUMBER_IN_ARTICLE, { [field]: ID_NUMBER_IN_ARTICLE });
@@ -90,7 +99,13 @@ export async function saveHandbookArticle(input: HandbookArticleInput & { id?: s
     if (id && !existing) throw new ActionError("Bài viết không còn tồn tại. Có thể đã bị xoá ở nơi khác.");
     if (slugOwner && slugOwner.id !== id)
       throw new ActionError("Đã có bài khác dùng đường dẫn này.", { slug: "Đã có bài khác dùng đường dẫn này" });
-    if (data.coverImage) assertCoverImageExists(data.coverImage);
+    if (data.coverImage?.startsWith("/handbook/")) assertCoverImageExists(data.coverImage);
+    else if (data.coverImage && (await hasMissingImage(data.coverImage)))
+      throw new ActionError("Ảnh bìa không còn trong kho ảnh.", { coverImage: "Chọn hoặc tải lại ảnh bìa" });
+    if (await hasMissingImage(data.body))
+      throw new ActionError("Trong bài có ảnh không còn trong kho. Bạn xoá ảnh đó hoặc tải lại.", {
+        body: "Có ảnh trong bài không còn trong kho",
+      });
 
     let sortOrder = data.sortOrder ?? existing?.sortOrder;
     if (sortOrder === undefined) {
@@ -140,7 +155,7 @@ export async function saveHandbookArticle(input: HandbookArticleInput & { id?: s
     // Không chặn lưu, chỉ nhắc
     const warnings: string[] = [];
     if (row.status === "PUBLISHED" && !hasSections(row.body))
-      warnings.push('Bài chưa có mục nào bắt đầu bằng "## " nên trang bài viết sẽ không có mục lục.');
+      warnings.push("Bài chưa có Mục lớn nào nên trang bài viết sẽ không có mục lục.");
     if (slugChanged && existing.status === "PUBLISHED")
       warnings.push(`Đường dẫn cũ /cam-nang/${existing.slug} không còn mở được. Bạn cập nhật các link đã chia sẻ.`);
     return { id: row.id, slug: row.slug, warnings };

@@ -1,5 +1,5 @@
 import "server-only";
-import { TIER_LABELS, computeScore, tierFor, type RankCounts, type Tier } from "@/lib/collaborator";
+import { TIER_LABELS, computeScore, effectiveRank, tierFor, type RankCounts, type Tier } from "@/lib/collaborator";
 import { decryptOptional } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
@@ -73,7 +73,17 @@ export type ReviewItem = Awaited<ReturnType<typeof adminReviewQueue>>["items"][n
 async function tiersOf(ids: string[], now: Date): Promise<Map<string, Tier>> {
   const cfg = await getSetting("collaborator");
   const counts = await Promise.all(ids.map((id) => rankCounts(id, cfg.windowDays, now)));
-  return new Map(ids.map((id, i) => [id, tierFor(computeScore(counts[i] as RankCounts, cfg).total, counts[i]!, cfg)]));
+  const held = await db.collaborator.findMany({
+    where: { userId: { in: ids } },
+    select: { userId: true, heldTier: true, belowSince: true },
+  });
+  return new Map(
+    ids.map((id, i) => {
+      const earned = tierFor(computeScore(counts[i] as RankCounts, cfg).total, counts[i]!, cfg);
+      const saved = held.find((h) => h.userId === id) ?? null;
+      return [id, effectiveRank(earned, saved, cfg.graceDays, now).tier];
+    }),
+  );
 }
 
 /** Cộng tác viên đang hoạt động để mời đích danh, hạng cao trước. */

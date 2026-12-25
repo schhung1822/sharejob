@@ -3,7 +3,7 @@
  * (câu đồng ý, kiểm tra dữ liệu, nhãn) - không đọc cơ sở dữ liệu, dùng được ở cả máy chủ lẫn trình duyệt.
  */
 import { z } from "zod";
-import { AGREED_BY_LABELS, PLAN_IDS, openReferralJobSchema } from "@/lib/collaborator";
+import { AGREED_BY_LABELS, PLAN_IDS, hasReplacement, openReferralJobSchema } from "@/lib/collaborator";
 import { normalizeVnPhone } from "@/lib/employer-verify";
 import { collectSummary, type PlanId, type SchedulePlan } from "@/lib/fee-schedule";
 import { formatCurrency } from "@/lib/format";
@@ -62,6 +62,13 @@ export function suggestPlan(level: JobLevel | string): PlanId {
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** Khớp với `hasReplacement` và cách tính phí của người thay thế (`replacementFee`). */
+const guaranteeNote = (plan: string) =>
+  hasReplacement(plan)
+    ? `Nếu người đó nghỉ trước mốc cuối${plan === "early" ? " (trừ thực tập sinh)" : ""}, công ty chọn dừng các mốc còn lại ` +
+      "hoặc để sharejob.vn tìm người thay thế; tổng phí cho cả hai người không vượt phí của một người. "
+    : "";
+
 /**
  * Câu doanh nghiệp tích khi đề nghị tuyển hộ (hoặc đồng ý mức phí mới). Máy chủ dựng lại câu này từ dữ liệu trong DB và
  * chỉ nhận khi trùng từng chữ, rồi lưu mã băm làm bằng chứng. Đổi chữ là phải sửa test mã băm và Điều khoản.
@@ -80,6 +87,7 @@ export function buildServiceConsent(input: {
     `Tôi thay mặt ${oneLine(input.company)} đề nghị sharejob.vn tuyển hộ cho tin "${oneLine(input.jobTitle)}". ` +
     `${fee} (nhóm phí "${input.plan.name}"). Công ty trả ${collectSummary(input.plan)}, tính từ ngày người đó đi làm. ` +
     "Người đó nghỉ việc trước mốc nào thì công ty không phải trả mốc đó. " +
+    guaranteeNote(input.plan.id) +
     "Người tự nộp hồ sơ, không qua giới thiệu, thì không tính phí."
   );
 }

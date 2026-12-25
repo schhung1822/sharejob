@@ -1,5 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { ArticleImage } from "@/components/article/article-image";
+import { ARTICLE_PROSE } from "@/components/article/article-prose";
 import { cn } from "@/lib/utils";
 import type { TocItem } from "@/lib/handbook";
 
@@ -22,24 +24,18 @@ export function ArticleBody({
   // Gắn id cho từng tiêu đề "## " theo đúng thứ tự mục lục
   let heading = 0;
   return (
-    <article
-      id={id}
-      className={cn(
-        "flex max-w-3xl flex-col gap-5 text-[17px] leading-8 text-foreground/90",
-        "[&_h2]:mt-6 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:leading-snug [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-foreground",
-        "[&_h3]:mt-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground",
-        "[&_li]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6",
-        "[&_strong]:font-semibold [&_strong]:text-foreground",
-        "[&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground",
-        "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em]",
-        "[&_hr]:my-4 [&>*:first-child]:mt-0",
-        className,
-      )}
-    >
+    <article id={id} className={cn(ARTICLE_PROSE, "max-w-3xl", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
           h2: ({ children }) => <h2 id={toc[heading++]?.id}>{children}</h2>,
+          // Ảnh đứng riêng một đoạn thành hình có chú thích (figure không được nằm trong thẻ p)
+          p: ({ node, children }) => {
+            const only = node?.children.length === 1 ? node.children[0] : undefined;
+            if (only?.type !== "element" || only.tagName !== "img") return <p>{children}</p>;
+            const { src, alt, title } = only.properties;
+            return <ArticleImage src={String(src ?? "")} alt={String(alt ?? "")} caption={String(title ?? "")} />;
+          },
           a: ({ href, children }) => (
             <a href={href} className="font-medium text-primary underline-offset-4 hover:underline">
               {children}

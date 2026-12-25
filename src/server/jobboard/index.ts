@@ -28,7 +28,9 @@ import {
   searchIn,
   suggestFor,
   topCompanies,
+  companyPage,
   type SuggestInput,
+  type CompanyPage,
   type CompanyStat,
   type JobMapData,
   type JobSearchResult,
@@ -189,6 +191,16 @@ export async function getMarketToday(): Promise<MarketToday> {
 
 export async function getCompanyBySlug(slug: string): Promise<JobCompany | null> {
   return (await loadJobs()).find((j) => j.company.slug === slug)?.company ?? null;
+}
+
+export async function getCompanyPage(slug: string): Promise<CompanyPage | null> {
+  return companyPage(await loadJobs(), slug);
+}
+
+/** Trang công ty đưa vào sitemap: chỉ công ty có tin thật đang hiển thị. */
+export async function getSitemapCompanies(): Promise<string[]> {
+  const { jobs, sample } = await loadSource();
+  return sample ? [] : [...new Set(jobs.map((j) => j.company.slug))];
 }
 
 export async function getJobTotals(): Promise<{ jobs: number; companies: number; provinces: number }> {

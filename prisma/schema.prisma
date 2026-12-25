@@ -662,6 +662,7 @@ enum ConsentType {
   REFERRAL_SERVICE // doanh nghiệp đề nghị tuyển hộ và đồng ý mức phí, mốc thu của một tin
   SERVICE_ORDER // người liên hệ đồng ý để sharejob.vn lưu thông tin và liên hệ về đơn đặt tuyển dụng khu công nghiệp
   COLLABORATOR_PAYEE // cộng tác viên đồng ý để sharejob.vn lưu tài khoản ngân hàng nhận hoa hồng
+  COMPANY_PAGE_PUBLIC // người đăng đồng ý hiển thị công khai trang giới thiệu công ty (chữ và ảnh)
 }
 
 model ConsentRecord {
@@ -1254,10 +1255,61 @@ model Employer {
   idExpiresAt   DateTime?
 
   postings JobPosting[]
+  /// Trang giới thiệu công khai (/cong-ty/<slug>): nội dung riêng, KHÔNG lấy từ hồ sơ xác minh ở trên
+  profile  CompanyProfile?
 
   @@unique([ownerId, name])
   @@index([verifyStatus, submittedAt])
   @@index([idHash])
+}
+
+enum CompanyProfileStatus {
+  DRAFT // đang soạn, chưa gửi
+  PENDING // chờ quản trị viên duyệt
+  PUBLISHED // bản đang soạn chính là bản đã duyệt
+  REJECTED // bị từ chối hoặc bị gỡ, người đăng sửa rồi gửi lại
+}
+
+/// Trang giới thiệu công ty do doanh nghiệp tự soạn. `draft` là bản đang soạn, `live` là bản đã duyệt đang hiển thị: sửa
+/// trang đang hiển thị thì khách vẫn thấy bản cũ cho tới khi bản mới được duyệt. Hai cột theo `companyContentSchema`.
+model CompanyProfile {
+  employerId   String               @id
+  employer     Employer             @relation(fields: [employerId], references: [id], onDelete: Cascade)
+  status       CompanyProfileStatus @default(DRAFT)
+  draft        Json
+  live         Json?
+  /// Có giá trị khi và chỉ khi `live` có giá trị
+  liveAt       DateTime?
+  /// Lần người đăng lưu gần nhất: mã phiên bản khi duyệt, và mốc tính thời hạn lưu
+  savedAt      DateTime             @default(now())
+  submittedAt  DateTime?
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewNote   String?
+  createdAt    DateTime             @default(now())
+  images       CompanyImage[]
+
+  @@index([status, submittedAt])
+}
+
+enum CompanyImageKind {
+  LOGO
+  COVER
+  PHOTO
+}
+
+/// Ảnh của trang công ty, đã chuẩn hoá thành WebP và bỏ thông tin ẩn. Ảnh không đổi sau khi tạo (đổi ảnh = ảnh mới).
+model CompanyImage {
+  id         String           @id @default(cuid())
+  employerId String
+  profile    CompanyProfile   @relation(fields: [employerId], references: [employerId], onDelete: Cascade)
+  kind       CompanyImageKind
+  data       Bytes
+  width      Int
+  height     Int
+  createdAt  DateTime         @default(now())
+
+  @@index([employerId])
 }
 
 enum CollaboratorIdentityStatus {
@@ -1359,6 +1411,7 @@ model JobPosting {
   referralJob             ReferralJob?
   referralLinks           ReferralLink[]
   headhuntClaims          HeadhuntClaim[]
+  headhuntSaves           HeadhuntSave[]
   candidateInvites        CandidateInvite[]
   referralRequest         ReferralRequest?
   /// Người đăng đã dùng "AI viết nháp": trang tin ghi nhãn nội dung được hỗ trợ bởi AI
@@ -1415,7 +1468,7 @@ model HandbookArticle {
   /// Biểu tượng và tông màu của ảnh bìa vẽ bằng CSS khi chưa có ảnh (xem HandbookCoverIcon)
   coverIcon   String           @default("cv")
   coverTone   Int              @default(0)
-  /// Đường dẫn ảnh bìa trong public/ (vd /handbook/ban-viet.webp); null = dùng ảnh bìa vẽ bằng CSS
+  /// Ảnh trong public/ (vd /handbook/ban-viet.webp) hoặc ảnh đã tải lên (/api/cam-nang/anh/<id>); null = ảnh bìa vẽ bằng CSS
   coverImage  String?
   /// true = bài soạn có AI hỗ trợ → trang bài viết ghi nhãn "Nội dung được hỗ trợ bởi AI"
   aiAssisted  Boolean          @default(false)
@@ -1428,6 +1481,22 @@ model HandbookArticle {
   updatedAt   DateTime         @updatedAt
 
   @@index([status, sortOrder])
+}
+
+/// Ảnh quản trị viên tải lên cho cẩm nang (ảnh bìa, ảnh trong bài). Bài viết trỏ tới bằng địa chỉ /api/cam-nang/anh/<id>;
+/// ảnh không còn bài nào dùng thì bước bảo trì hằng ngày tự xoá.
+model HandbookImage {
+  id        String   @id @default(cuid())
+  /// WebP đã chuẩn hoá, không còn metadata; không giữ tệp gốc
+  data      Bytes
+  /// Bản nhỏ cho thẻ bài viết và danh sách chọn ảnh
+  thumb     Bytes
+  width     Int
+  height    Int
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 enum ApplicationStatus {
@@ -1496,6 +1565,8 @@ model JobApplication {
   firstResponseAt     DateTime?
   /// Đã gửi email nhắc người đăng rằng hồ sơ chưa được phản hồi (mỗi hồ sơ một lần)
   pendingReminderAt   DateTime?
+  /// Đã báo nhân viên sharejob.vn gọi doanh nghiệp vì hồ sơ chờ quá lâu (mỗi hồ sơ một lần)
+  staffAlertAt        DateTime?
   /// Lúc ứng viên đồng ý chia sẻ CV (cùng ConsentRecord APPLICATION_SHARE)
   consentAt           DateTime
   createdAt           DateTime          @default(now())
@@ -1580,27 +1651,36 @@ model Collaborator {
   referrals Referral[]
   claims    HeadhuntClaim[]
   invites   CandidateInvite[]
+  saves     HeadhuntSave[]
+
+  /// Hạng đang giữ và lúc kết quả bắt đầu thấp hơn hạng đó (ân hạn trước khi xuống hạng); việc nền cập nhật mỗi ngày
+  heldTier   String?
+  belowSince DateTime?
 }
 
 /// Tin được mở "tuyển hộ": doanh nghiệp đã đồng ý trả phí khi nhận được người, quản trị viên ghi nhận.
 model ReferralJob {
-  postingId  String     @id
-  posting    JobPosting @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  postingId     String     @id
+  posting       JobPosting @relation(fields: [postingId], references: [id], onDelete: Cascade)
   /// Nhóm phí và mốc thu chi: pro | early | worker | technician (src/lib/fee-schedule.ts)
-  plan       String
-  feeVnd     Int
+  plan          String
+  feeVnd        Int
   /// Cách doanh nghiệp đã đồng ý mức phí: EMAIL | PHONE | CONTRACT | ONLINE (tự tích trên trang)
-  agreedBy   String
+  agreedBy      String
   /// Lịch mốc của nhóm phí tại lúc mở (SchedulePlan): đổi cài đặt sau đó không đổi lịch đã thoả thuận
-  schedule   Json?
-  openedById String
-  openedAt   DateTime   @default(now())
-  closedAt   DateTime?
+  schedule      Json?
+  openedById    String
+  openedAt      DateTime   @default(now())
+  closedAt      DateTime?
   /// Phân phối cho kênh Tuyển hộ (nhận việc, mời từng người) và kênh Chia sẻ link (link công khai)
-  headhunt   Boolean    @default(true)
-  affiliate  Boolean    @default(true)
+  headhunt      Boolean    @default(true)
+  affiliate     Boolean    @default(true)
   /// Ghi chú tuyển dụng cho cộng tác viên (điểm bán, câu hỏi thường gặp); chỉ cộng tác viên đang hoạt động đọc được
-  brief      String?
+  brief         String?
+  /// Ghi chú có phần do AI viết nháp: trang của cộng tác viên hiện nhãn AI
+  briefAi       Boolean    @default(false)
+  /// Khác null = còn lượt đi làm chờ người thay thế (`Placement.replacementPostingId`): ưu tiên việc này cho cộng tác viên
+  replacementAt DateTime?
 }
 
 enum HeadhuntClaimSource {
@@ -1617,6 +1697,19 @@ model HeadhuntClaim {
   posting        JobPosting          @relation(fields: [postingId], references: [id], onDelete: Cascade)
   source         HeadhuntClaimSource @default(SELF)
   createdAt      DateTime            @default(now())
+
+  @@unique([collaboratorId, postingId])
+  @@index([postingId])
+}
+
+/// Việc tuyển hộ cộng tác viên lưu để xem sau. Chỉ người đó thấy; không ảnh hưởng thứ tự hay lịch mở việc.
+model HeadhuntSave {
+  id             String       @id @default(cuid())
+  collaboratorId String
+  collaborator   Collaborator @relation(fields: [collaboratorId], references: [userId], onDelete: Cascade)
+  postingId      String
+  posting        JobPosting   @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
 
   @@unique([collaboratorId, postingId])
   @@index([postingId])
@@ -1794,8 +1887,14 @@ model Placement {
   createdById    String
   createdAt      DateTime     @default(now())
 
+  /// Doanh nghiệp chọn tìm người thay thế sau khi người này nghỉ trong bảo hành: mã tin đang chờ. Xoá khi đã có người thay
+  replacementPostingId String?
+  /// Lượt này thay cho lượt đã nghỉ nào: phí chỉ là phần chưa tới mốc của lượt đó
+  replacesId           String? @unique
+
   milestones PlacementMilestone[]
 
+  @@index([replacementPostingId])
   @@index([collaboratorId, startDate])
 }
 

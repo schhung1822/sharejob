@@ -6,11 +6,13 @@ import { STATS_PERIODS, parseStatsPeriod, type DailyPoint } from "@/lib/employer
 import { formatDate, formatNumber, formatPercent } from "@/lib/format";
 import { POSTING_STATUS_LABELS, type PostingStatus } from "@/lib/job-posting";
 import { requireUser } from "@/server/auth/session";
+import { listPostingProgress } from "@/server/jobposting/progress";
 import { employerStats } from "@/server/jobposting/stats";
 import { RESPONSE_WINDOW_DAYS, responseTimeLabel } from "@/lib/hiring";
 import { loadOwnResponseStats } from "@/server/jobapply/response";
 import { getSetting } from "@/server/settings";
 import { Button } from "@/components/ui/button";
+import { ProgressPanel } from "./progress";
 
 export const metadata = { title: "Thống kê tin tuyển dụng" };
 export const dynamic = "force-dynamic";
@@ -71,10 +73,11 @@ export default async function EmployerStatsPage({
   const viewer = await requireUser();
   const sp = await searchParams;
   const period = parseStatsPeriod(sp["ky"]);
-  const [stats, cfg, response] = await Promise.all([
+  const [stats, cfg, response, progress] = await Promise.all([
     employerStats(viewer.id, period),
     getSetting("jobs"),
     loadOwnResponseStats(viewer.id),
+    listPostingProgress(viewer.id),
   ]);
   const hasData = stats.postings.length > 0;
   // Cùng mốc chờ mà phần tính tỉ lệ đang dùng (0 = tắt email nhắc, vẫn tính sau 48 giờ)
@@ -82,7 +85,7 @@ export default async function EmployerStatsPage({
 
   return (
     <>
-      <PageHeader title="Thống kê" description="Lượt xem và hồ sơ nhận được của các tin bạn đăng." />
+      <PageHeader title="Thống kê" description="Tiến độ, lượt xem và hồ sơ nhận được của các tin bạn đăng." />
 
       {hasData ? (
         <nav aria-label="Khoảng thời gian" className="flex flex-wrap gap-2">
@@ -130,6 +133,8 @@ export default async function EmployerStatsPage({
               hint="Hồ sơ trên lượt xem"
             />
           </div>
+
+          {progress.length ? <ProgressPanel rows={progress} /> : null}
 
           <Panel
             title="Phản hồi hồ sơ"

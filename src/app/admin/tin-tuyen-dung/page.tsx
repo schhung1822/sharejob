@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { Briefcase01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { Briefcase01Icon, Call02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/components/icon";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
 import { decrypt, maskEmail } from "@/lib/crypto";
 import { formatDate, formatDateTime, formatSalaryRange } from "@/lib/format";
@@ -19,6 +21,7 @@ import {
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import { readContact } from "@/server/employer/repo";
+import { listOverduePostings } from "@/server/jobapply/overdue";
 import { getJobCatalog } from "@/server/jobboard";
 import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { loadLevelThresholds } from "@/server/jobposting/level-checks";
@@ -82,7 +85,11 @@ export default async function AdminPostingsPage({
     where: { postingId: { in: rows.map((r) => r.id) }, status: { not: "WITHDRAWN" }, heldAt: null },
     _count: { _all: true },
   });
-  const [thresholds, gate] = await Promise.all([loadLevelThresholds(), loadRecruitingGate()]);
+  const [thresholds, gate, overdue] = await Promise.all([
+    loadLevelThresholds(),
+    loadRecruitingGate(),
+    listOverduePostings(),
+  ]);
   const countOf = (s: PostingStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
   const canModerate = can(admin.admin.role, "jobs.moderate");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
@@ -203,6 +210,19 @@ export default async function AdminPostingsPage({
           ) : null
         }
       />
+      {overdue.rows.length ? (
+        <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm">
+          <Icon icon={Call02Icon} size={20} className="shrink-0 text-warning-foreground" />
+          <p className="min-w-0 flex-1 basis-60">
+            {overdue.rows.length} tin có hồ sơ chờ quá {overdue.hours} giờ mà doanh nghiệp chưa trả lời.
+          </p>
+          <Button asChild variant="outline" size="lg">
+            <Link href="/admin/tin-tuyen-dung/cho-phan-hoi" prefetch={false}>
+              Xem tin cần nhắc
+            </Link>
+          </Button>
+        </section>
+      ) : null}
       <nav aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
         {POSTING_STATUSES.map((s) => (
           <Link

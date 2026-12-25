@@ -5,14 +5,21 @@ import { CompanyAvatar } from "@/components/jobs/job-card";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { TIER_LABELS } from "@/lib/collaborator";
+import { filterMarket, parseMarketFilter } from "@/lib/headhunt-filter";
 import { formatDate, formatDateTime, formatNumber, formatSalaryRange } from "@/lib/format";
 import { jobLocationLabel, resolveProvinces } from "@/lib/jobboard";
-import { listHeadhuntJobs, listStoppedJobs, type HeadhuntJob } from "@/server/collaborator/headhunt-data";
+import {
+  listHeadhuntJobs,
+  listStoppedJobs,
+  listStoppedSaves,
+  type HeadhuntJob,
+} from "@/server/collaborator/headhunt-data";
 import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
 import { getJobCatalog } from "@/server/jobboard";
-import { ClaimButton } from "../_components/headhunt-client";
+import { ClaimButton, SaveHeadhuntButton } from "../_components/headhunt-client";
+import { MarketFilterForm } from "../_components/market-filter";
 import { payoutLine } from "../_components/headhunt-parts";
-import { money, requireCollaborator } from "../_components/parts";
+import { money, REPLACEMENT_NOTE, requireCollaborator } from "../_components/parts";
 
 export const metadata = { title: "Việc tuyển hộ" };
 export const dynamic = "force-dynamic";
@@ -23,9 +30,9 @@ const BASE = "/app/cong-tac-vien/tuyen-ho";
 export default async function HeadhuntJobsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ xem?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [{ viewer, collaborator }, gate, { xem }] = await Promise.all([
+  const [{ viewer, collaborator }, gate, params] = await Promise.all([
     requireCollaborator(),
     loadHeadhuntGate(),
     searchParams,
@@ -41,7 +48,9 @@ export default async function HeadhuntJobsPage({
       }
     />
   );
-  if (!gate.open || collaborator.status !== "ACTIVE")
+  if (!gate.open || collaborator.status !== "ACTIVE") {
+    // Kênh đóng vẫn xem và bỏ lưu được: danh sách này là dữ liệu của người dùng
+    const kept = await listStoppedSaves(viewer.id, []);
     return (
       <>
         {header}
@@ -61,19 +70,48 @@ export default async function HeadhuntJobsPage({
             }
           />
         </section>
+        <StoppedSaves rows={kept} title="Việc bạn đã lưu" />
       </>
     );
+  }
 
   const [{ rank, cfg, jobs }, catalog] = await Promise.all([listHeadhuntJobs(viewer.id), getJobCatalog()]);
+  const { xem } = params;
   const mine = xem === "da-nhan";
+  const saved = xem === "da-luu";
   const claimed = jobs.filter((j) => j.claimed);
+  const savedJobs = jobs.filter((j) => j.saved);
+  const filter = parseMarketFilter(params);
   const stopped = mine
     ? await listStoppedJobs(
         viewer.id,
         jobs.map((j) => j.postingId),
       )
     : [];
-  const shown = mine ? claimed : [...jobs].sort((a, b) => Number(b.open) - Number(a.open));
+  const stoppedSaves = saved
+    ? await listStoppedSaves(
+        viewer.id,
+        jobs.map((j) => j.postingId),
+      )
+    : [];
+  const inTab = mine ? claimed : saved ? savedJobs : jobs;
+  // Việc đã mở cho hạng của người xem đứng trước, giữ nguyên thứ tự đã chọn trong mỗi nhóm
+  const shown = filterMarket(inTab, filter).sort((a, b) => Number(b.open) - Number(a.open));
+  const empty = inTab.length
+    ? { title: "Không có việc khớp bộ lọc", description: "Bạn thử bỏ bớt điều kiện lọc.", back: "Bỏ lọc" }
+    : mine
+      ? {
+          title: "Bạn chưa nhận tuyển việc nào",
+          description: "Mở danh sách đang tuyển, chọn việc hợp với người bạn biết.",
+          back: "Xem việc đang tuyển",
+        }
+      : saved
+        ? {
+            title: stoppedSaves.length ? "Việc bạn lưu không còn nhận tuyển" : "Bạn chưa lưu việc nào",
+            description: "Bấm biểu tượng dấu trang ở một việc để xem lại sau.",
+            back: "Xem việc đang tuyển",
+          }
+        : null;
   return (
     <>
       {header}
@@ -84,10 +122,11 @@ export default async function HeadhuntJobsPage({
           : "Bạn thấy việc mới sớm nhất."}{" "}
         Lời mời có hạn {formatNumber(cfg.inviteHours)} giờ.
       </p>
-      <nav aria-label="Lọc việc" className="flex flex-wrap gap-2">
+      <nav aria-label="Nhóm việc" className="flex flex-wrap gap-2">
         {[
-          { href: BASE, label: `Đang tuyển · ${formatNumber(jobs.length)}`, on: !mine },
+          { href: BASE, label: `Đang tuyển · ${formatNumber(jobs.length)}`, on: !mine && !saved },
           { href: `${BASE}?xem=da-nhan`, label: `Tôi đã nhận · ${formatNumber(claimed.length)}`, on: mine },
+          { href: `${BASE}?xem=da-luu`, label: `Đã lưu · ${formatNumber(savedJobs.length)}`, on: saved },
         ].map((t) => (
           <Link
             key={t.href}
@@ -100,20 +139,29 @@ export default async function HeadhuntJobsPage({
           </Link>
         ))}
       </nav>
+      {inTab.length ? (
+        <MarketFilterForm
+          base={BASE}
+          tab={mine ? "da-nhan" : saved ? "da-luu" : undefined}
+          filter={filter}
+          fields={catalog.fields}
+          provinces={catalog.provinces}
+          shown={shown.length}
+          total={inTab.length}
+        />
+      ) : null}
       {!shown.length ? (
         <section className="rounded-2xl border bg-card">
           <EmptyState
             icon={Briefcase01Icon}
-            title={mine ? "Bạn chưa nhận tuyển việc nào" : "Chưa có việc tuyển hộ"}
-            description={
-              mine
-                ? "Mở danh sách đang tuyển, chọn việc hợp với người bạn biết."
-                : "Khi doanh nghiệp đăng ký tuyển hộ và được duyệt, việc sẽ hiện ở đây."
-            }
+            title={empty?.title ?? "Chưa có việc tuyển hộ"}
+            description={empty?.description ?? "Khi doanh nghiệp đăng ký tuyển hộ và được duyệt, việc sẽ hiện ở đây."}
             action={
-              mine ? (
+              empty ? (
                 <Button asChild variant="outline" size="lg">
-                  <Link href={BASE}>Xem việc đang tuyển</Link>
+                  <Link href={inTab.length && xem ? `${BASE}?xem=${mine ? "da-nhan" : "da-luu"}` : BASE}>
+                    {empty.back}
+                  </Link>
                 </Button>
               ) : (
                 <Button asChild variant="outline" size="lg">
@@ -134,6 +182,7 @@ export default async function HeadhuntJobsPage({
           ))}
         </ul>
       )}
+      <StoppedSaves rows={stoppedSaves} title="Đã lưu, không còn nhận tuyển" />
       {stopped.length ? (
         <section className="flex flex-col gap-2">
           <h2 className="px-1 text-base font-semibold">Việc đã dừng</h2>
@@ -154,6 +203,27 @@ export default async function HeadhuntJobsPage({
         </section>
       ) : null}
     </>
+  );
+}
+
+/** Việc đã lưu không còn nhận tuyển: chỉ còn tên để người dùng bỏ lưu. */
+function StoppedSaves({ rows, title }: { rows: { id: string; title: string; company: string }[]; title: string }) {
+  if (!rows.length) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="px-1 text-base font-semibold">{title}</h2>
+      <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
+        {rows.map((j) => (
+          <li key={j.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+            <span className="flex min-w-0 flex-col">
+              <span className="font-medium break-words">{j.title}</span>
+              <span className="text-muted-foreground wrap-anywhere">{j.company}</span>
+            </span>
+            <SaveHeadhuntButton postingId={j.id} title={j.title} saved />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -183,9 +253,11 @@ function JobRow({ job, place }: { job: HeadhuntJob; place: string }) {
       </div>
       <p className="text-sm text-muted-foreground">
         {job.planLabel}: {payoutLine(job.payouts)}. Chỉ chi sau khi doanh nghiệp đã trả phí của mốc đó.
+        {job.replacement ? ` ${REPLACEMENT_NOTE}` : ""}
       </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-sm">
+          {job.replacement ? <ToneBadge tone="warning">Ưu tiên · cần người thay thế</ToneBadge> : null}
           {job.invited ? <ToneBadge tone="success">Bạn được mời</ToneBadge> : null}
           {job.claimed ? (
             <>
@@ -201,6 +273,7 @@ function JobRow({ job, place }: { job: HeadhuntJob; place: string }) {
           )}
         </div>
         <div className="flex flex-wrap gap-2">
+          <SaveHeadhuntButton postingId={job.postingId} title={job.title} saved={job.saved} />
           {job.open && !job.claimed ? <ClaimButton postingId={job.postingId} title={job.title} /> : null}
           <Button asChild variant={job.claimed ? "outline" : "ghost"} size="lg">
             <Link

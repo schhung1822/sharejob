@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildFeeSchedule,
+  scheduleDays,
   collectSummary,
   exampleAmounts,
   MAX_DAY,
@@ -20,6 +21,11 @@ describe("bảng mốc thu phí và chi hoa hồng", () => {
     expect(pro.rows.map((r) => r.collectPct)).toEqual([40, 30, 30]);
     expect(pro.rows.map((r) => r.payoutPct)).toEqual([50, 0, 50]);
     expect(collectSummary(pro)).toBe("3 đợt: 40% khi đi làm, 30% ngày 30, 30% ngày 60");
+  });
+
+  it("bảng chung: mỗi mốc ngày là một cột, không trùng, mốc lạ thêm cột đúng thứ tự", () => {
+    expect(scheduleDays(buildFeeSchedule(defaults))).toEqual([0, 30, 60]);
+    expect(scheduleDays(buildFeeSchedule({ ...defaults, earlyGuaranteeDays: 45 }))).toEqual([0, 30, 45, 60]);
   });
 
   it("mọi gói: tổng thu = 100%, tổng chi hoa hồng = 100%, không mốc nào sau ngày 60", () => {

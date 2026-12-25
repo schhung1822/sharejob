@@ -12,6 +12,7 @@ import { formatCurrency } from "@/lib/format";
 import {
   closeReferralJobAction,
   confirmPlacementAction,
+  dismissReplacementAction,
   markCollectedAction,
   markLeftAction,
   markPaidAction,
@@ -179,15 +180,53 @@ export function CloseReferralButton({ postingId, title }: { postingId: string; t
   );
 }
 
+export function DismissReplacementButton({
+  placementId,
+  title,
+  leftAt,
+}: {
+  placementId: string;
+  title: string;
+  leftAt: string;
+}) {
+  const { run } = useAction();
+  const [open, setOpen] = React.useState(false);
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        className="max-md:h-10"
+        aria-label={`Không cần thay thế (nghỉ ${leftAt}): ${title}`}
+        onClick={() => setOpen(true)}
+      >
+        Không cần thay thế (nghỉ {leftAt})
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        destructive={false}
+        title="Doanh nghiệp không cần người thay thế?"
+        description={`Chỉ chọn khi doanh nghiệp đã chốt dừng các đợt phí còn lại. Áp dụng cho người nghỉ ngày ${leftAt} của tin ${title}. Không hoàn tác được.`}
+        confirmLabel="Không cần thay thế"
+        onConfirm={async () => (await run(() => dismissReplacementAction(placementId))).ok}
+      />
+    </>
+  );
+}
+
 export function ConfirmPlacementButton({
   referralId,
   candidate,
   feeMillion,
+  replacements,
   today,
 }: {
   referralId: string;
   candidate: string;
   feeMillion: number;
+  /** Lượt đã nghỉ của tin này đang chờ người thay thế */
+  replacements: { placementId: string; leftAt: string; feeVnd: number; prepaidVnd: number }[];
   /** yyyy-mm-dd theo giờ Việt Nam */
   today: string;
 }) {
@@ -196,15 +235,33 @@ export function ConfirmPlacementButton({
   const [fee, setFee] = React.useState(feeMillion ? String(feeMillion) : "");
   // Để trống: ngày đi làm quyết định cả lịch thu chi và không sửa lại được, quản trị viên phải tự chọn
   const [startDate, setStartDate] = React.useState("");
+  // Tin đang chờ người thay thế thì phải chọn rõ: người thay thế trả ít phí hơn người tuyển thêm
+  const [picked, setPicked] = React.useState("");
+  // Danh sách chờ thay đổi sau mỗi lần chốt, nên lựa chọn tính lại theo danh sách hiện tại
+  const kind = replacements.length ? picked : "new";
+  const replaced = replacements.find((r) => r.placementId === kind);
+  const openDialog = () => {
+    setPicked("");
+    setStartDate("");
+    setFee(feeMillion ? String(feeMillion) : "");
+    setErrors({});
+    setOpen(true);
+  };
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const submit = async () => {
-    const r = await run(() => confirmPlacementAction({ referralId, feeMillion: Number(fee), startDate }));
+    const r = await run(() =>
+      confirmPlacementAction(
+        replaced
+          ? { referralId, replacesId: replaced.placementId, startDate }
+          : { referralId, feeMillion: Number(fee), startDate },
+      ),
+    );
     if (r.ok) setOpen(false);
     else setErrors(r.fieldErrors ?? {});
   };
   return (
     <>
-      <Button size="sm" className="max-md:h-10" aria-label={`Chốt đi làm ${candidate}`} onClick={() => setOpen(true)}>
+      <Button size="sm" className="max-md:h-10" aria-label={`Chốt đi làm ${candidate}`} onClick={openDialog}>
         Chốt đi làm
       </Button>
       <ResponsiveDialog
@@ -217,7 +274,10 @@ export function ConfirmPlacementButton({
             <Button variant="outline" onClick={() => setOpen(false)}>
               Huỷ
             </Button>
-            <Button onClick={submit} disabled={pending || !startDate || !Number(fee)}>
+            <Button
+              onClick={submit}
+              disabled={pending || !startDate || (!replaced && (kind !== "new" || !Number(fee)))}
+            >
               {pending ? "Đang lưu..." : "Chốt đi làm"}
             </Button>
           </>
@@ -233,17 +293,44 @@ export function ConfirmPlacementButton({
             error={errors.startDate}
             onChange={(e) => setStartDate(e.target.value)}
           />
-          <TextField
-            id="placementFee"
-            label="Phí doanh nghiệp trả (triệu đồng)"
-            hint="Theo mức đã thoả thuận khi mở tuyển hộ."
-            type="number"
-            min={0}
-            step="0.5"
-            value={fee}
-            error={errors.feeMillion}
-            onChange={(e) => setFee(e.target.value)}
-          />
+          {replacements.length ? (
+            <Field label="Người này là" id="placementKind">
+              <Select value={kind} onValueChange={setPicked}>
+                <SelectTrigger id="placementKind" className="w-full">
+                  <SelectValue placeholder="Chọn" />
+                </SelectTrigger>
+                <SelectContent>
+                  {replacements.map((r) => (
+                    <SelectItem key={r.placementId} value={r.placementId}>
+                      Thay người nghỉ ngày {r.leftAt}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="new">Người tuyển thêm</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : null}
+          {replaced ? (
+            <p className="rounded-xl bg-muted/60 px-3 py-2.5 text-sm">
+              Phí của người thay thế: <strong className="font-semibold">{formatCurrency(replaced.feeVnd)}</strong>, bằng
+              các đợt chưa tới mốc của người đã nghỉ. Hoa hồng tính trên mức này.
+              {replaced.prepaidVnd
+                ? ` Doanh nghiệp đã trả sớm ${formatCurrency(replaced.prepaidVnd)}, bạn trừ vào các đợt mới.`
+                : ""}
+            </p>
+          ) : (
+            <TextField
+              id="placementFee"
+              label="Phí doanh nghiệp trả (triệu đồng)"
+              hint="Theo mức đã thoả thuận khi mở tuyển hộ."
+              type="number"
+              min={0}
+              step="0.5"
+              value={fee}
+              error={errors.feeMillion}
+              onChange={(e) => setFee(e.target.value)}
+            />
+          )}
         </div>
       </ResponsiveDialog>
     </>
@@ -333,18 +420,22 @@ export function PayButton({
 export function LeftButton({
   placementId,
   candidate,
+  guaranteed,
   today,
 }: {
   placementId: string;
   candidate: string;
+  /** Nhóm phí có bảo hành: hỏi doanh nghiệp muốn người thay thế hay dừng các đợt còn lại */
+  guaranteed: boolean;
   today: string;
 }) {
   const { pending, run } = useAction();
   const [open, setOpen] = React.useState(false);
   const [leftDate, setLeftDate] = React.useState(today);
   const [error, setError] = React.useState("");
+  const [choice, setChoice] = React.useState(guaranteed ? "" : "stop");
   const submit = async () => {
-    const r = await run(() => markLeftAction({ placementId, leftDate }));
+    const r = await run(() => markLeftAction({ placementId, leftDate, replace: choice === "replace" }));
     if (r.ok) setOpen(false);
     else setError(r.fieldErrors?.leftDate ?? "");
   };
@@ -369,13 +460,13 @@ export function LeftButton({
             <Button variant="outline" onClick={() => setOpen(false)}>
               Huỷ
             </Button>
-            <Button variant="destructive" onClick={submit} disabled={pending || !leftDate}>
+            <Button variant="destructive" onClick={submit} disabled={pending || !leftDate || !choice}>
               {pending ? "Đang lưu..." : "Ghi nhận"}
             </Button>
           </>
         }
       >
-        <div className="py-1">
+        <div className="flex flex-col gap-3 py-1">
           <TextField
             id="leftDate"
             label="Ngày nghỉ việc"
@@ -385,6 +476,19 @@ export function LeftButton({
             error={error}
             onChange={(e) => setLeftDate(e.target.value)}
           />
+          {guaranteed ? (
+            <Field label="Doanh nghiệp chọn" id="leftChoice">
+              <Select value={choice} onValueChange={setChoice}>
+                <SelectTrigger id="leftChoice" className="w-full">
+                  <SelectValue placeholder="Hỏi doanh nghiệp rồi chọn" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="replace">Tìm người thay thế</SelectItem>
+                  <SelectItem value="stop">Dừng các đợt phí còn lại</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : null}
         </div>
       </ResponsiveDialog>
     </>

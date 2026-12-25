@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { decryptOptional, encryptOptional } from "@/lib/crypto";
 import {
   EMPLOYER_RESUBMIT_MESSAGE,
+  MAX_EMPLOYERS_PER_OWNER,
   employerCommitmentText,
   normalizeVnPhone,
   statusAfterEdit,
@@ -24,7 +25,7 @@ import { ensureEmployer } from "@/server/jobposting/repo";
  */
 
 /** Số doanh nghiệp tối đa của một tài khoản - chặn tạo hàng loạt. */
-export const MAX_EMPLOYERS_PER_OWNER = 10;
+export { MAX_EMPLOYERS_PER_OWNER };
 
 export type OwnEmployerCard = {
   id: string;
@@ -315,11 +316,19 @@ export async function deleteOwnEmployer(userId: string, id: string): Promise<voi
   const deleted = await db.$transaction(async (tx) => {
     const before = await tx.employer.findFirst({
       where: { id, ownerId: userId },
-      select: { submittedAt: true, idSubmittedAt: true, idCheckedAt: true, idHash: true },
+      select: {
+        submittedAt: true,
+        idSubmittedAt: true,
+        idCheckedAt: true,
+        idHash: true,
+        profile: { select: { submittedAt: true } },
+      },
     });
     const res = await tx.employer.deleteMany({ where: { id, ownerId: userId, postings: { none: {} } } });
     if (!res.count) return false;
     if (before?.submittedAt) await recordConsent(userId, "EMPLOYER_COMMITMENT", false, null, tx, id);
+    // Trang giới thiệu công khai (chữ và ảnh) xoá theo công ty
+    if (before?.profile?.submittedAt) await recordConsent(userId, "COMPANY_PAGE_PUBLIC", false, null, tx, id);
     // Số CCCD của chủ hộ (nếu có) đã xoá cùng hồ sơ: ghi rút đồng ý để bằng chứng không dừng ở "đã đồng ý"
     if (before?.idSubmittedAt || before?.idCheckedAt || before?.idHash)
       await recordConsent(userId, "HOUSEHOLD_ID", false, null, tx, id);

@@ -10,6 +10,7 @@ vi.mock("@/server/settings", () => ({ getSetting: mocks.getSetting }));
 vi.mock("@/server/collaborator/gate", () => ({ loadCollaboratorGate: mocks.program }));
 
 import { HEADHUNT_MIN_COOKIE_VERSION, HEADHUNT_MIN_PRIVACY_VERSION, HEADHUNT_MIN_TERMS_VERSION } from "@/lib/headhunt";
+import { isDocVersionAtLeast } from "@/lib/job-application";
 import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
 import { isExcludedPath } from "@/server/tracking/events";
 
@@ -52,9 +53,9 @@ describe("cổng kênh Tuyển hộ - mặc định ĐÓNG", () => {
       read(`docs/legal/${file}`)
         .match(/^version: (.+)$/m)![1]!
         .trim();
-    expect(version("terms-of-service.md")).toBe(HEADHUNT_MIN_TERMS_VERSION);
-    expect(version("privacy-policy.md")).toBe(HEADHUNT_MIN_PRIVACY_VERSION);
-    expect(version("cookie-policy.md")).toBe(HEADHUNT_MIN_COOKIE_VERSION);
+    expect(isDocVersionAtLeast(version("terms-of-service.md"), HEADHUNT_MIN_TERMS_VERSION)).toBe(true);
+    expect(isDocVersionAtLeast(version("privacy-policy.md"), HEADHUNT_MIN_PRIVACY_VERSION)).toBe(true);
+    expect(isDocVersionAtLeast(version("cookie-policy.md"), HEADHUNT_MIN_COOKIE_VERSION)).toBe(true);
     expect(read("docs/legal/cookie-policy.md")).toContain("| aicv_invite |");
   });
 });

@@ -25,6 +25,11 @@ describe("cẩm nang - mục lục và thời gian đọc", () => {
     expect(extractToc("không có mục nào")).toEqual([]);
   });
 
+  it("tên mục bỏ ký hiệu markdown, bỏ qua dòng trong khối mã", () => {
+    const body = "## **Đọc** JD \\[mới\\] và [xem](/viec-lam) `CV`\n\n```\n## không phải mục\n```\n\n## 2 * 3 là gì";
+    expect(extractToc(body).map((t) => t.title)).toEqual(["Đọc JD [mới] và xem CV", "2 * 3 là gì"]);
+  });
+
   it("tiêu đề trùng nhau được đánh số để neo không đụng nhau", () => {
     expect(extractToc("## Lưu ý\n\n## Lưu ý\n\n## Lưu ý").map((t) => t.id)).toEqual(["luu-y", "luu-y-2", "luu-y-3"]);
     expect(headingId("!!!")).toBe("muc");

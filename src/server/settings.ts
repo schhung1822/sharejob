@@ -138,6 +138,11 @@ export const settingSchemas = {
      * bắt buộc. Tin có mô tả quá ngắn khó thu hút ứng viên và khó duyệt.
      */
     descriptionMinChars: z.number().int().min(0).max(1000).default(100),
+    /** Doanh nghiệp tự soạn trang giới thiệu công ty (/cong-ty/<slug>). Tắt thì không soạn mới; trang đã duyệt vẫn hiện. */
+    companyPageEnabled: z.boolean().default(true),
+    /** Số ký tự tối thiểu của phần giới thiệu công ty khi gửi duyệt. 0 = chỉ cần không để trống. */
+    companyPageAboutMinChars: z.number().int().min(0).max(1000).default(150),
+    companyPageMaxPhotos: z.number().int().min(1).max(20).default(10),
     postingEnabled: z.boolean().default(true),
     /** Số tin chờ duyệt tối đa của một tài khoản - chặn đăng dồn dập. */
     maxPendingPerUser: z.number().int().min(1).max(50).default(5),
@@ -206,6 +211,8 @@ export const settingSchemas = {
      * thêm tới một ngày). Cũng là thời gian chờ trước khi hồ sơ được tính vào tỉ lệ phản hồi. 0 = không nhắc.
      */
     employerReminderHours: z.number().int().min(0).max(240).default(48),
+    /** Sau chừng này giờ mà hồ sơ vẫn chưa được trả lời thì báo nhân viên sharejob.vn nhắc doanh nghiệp. 0 = tắt. */
+    staffEscalateHours: z.number().int().min(0).max(480).default(72),
     /** Hiện "tỉ lệ phản hồi" của nhà tuyển dụng trên tin. Mặc định TẮT: là công bố đánh giá về một công ty. */
     responseBadgeEnabled: z.boolean().default(false),
     /** Ít hơn số hồ sơ này (trong 90 ngày) thì không hiện tỉ lệ phản hồi. */
@@ -287,6 +294,8 @@ export const settingSchemas = {
     postTemplateLinkedin: z.string().max(2000).default(DEFAULT_POST_TEMPLATES.linkedin),
     /** Cửa sổ tính điểm hạng */
     windowDays: z.number().min(30).max(365).default(90),
+    /** Kết quả giảm thì vẫn giữ hạng cũ thêm chừng này ngày; 0 = xuống hạng ngay */
+    graceDays: z.number().int().min(0).max(180).default(30),
     silverScore: z.number().min(1).max(100000).default(50),
     goldScore: z.number().min(1).max(100000).default(150),
     platinumScore: z.number().min(1).max(100000).default(350),

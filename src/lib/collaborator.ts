@@ -151,6 +151,55 @@ export function nextTierGap(score: number, c: RankCounts, r: RankRules) {
   };
 }
 
+const higher = (a: Tier, b: Tier): Tier => (TIERS.indexOf(a) >= TIERS.indexOf(b) ? a : b);
+const isTier = (v: string | null | undefined): v is Tier => (TIERS as readonly string[]).includes(v ?? "");
+
+/** Hạng đã lưu của một người: `heldTier` là hạng đang giữ, `belowSince` là lúc kết quả bắt đầu thấp hơn hạng đó. */
+export type HeldRank = { heldTier: string | null; belowSince: Date | null };
+
+/**
+ * Hạng đang áp dụng: lên hạng tính ngay, xuống hạng chỉ sau `graceDays` ngày (0 = không giữ). Chỉ đọc; việc hạ hạng do
+ * `nextHeldRank` ghi trong lần bảo trì hằng ngày. `heldUntil` có giá trị khi người này đang giữ hạng cao hơn kết quả.
+ */
+export function effectiveRank(earned: Tier, held: HeldRank | null, graceDays: number, now: Date) {
+  if (graceDays <= 0 || !isTier(held?.heldTier)) return { tier: earned, heldUntil: null };
+  const tier = higher(earned, held.heldTier);
+  if (tier === earned) return { tier, heldUntil: null };
+  return { tier, heldUntil: new Date((held.belowSince ?? now).getTime() + graceDays * DAY_MS) };
+}
+
+/**
+ * Giá trị cần lưu sau một ngày. Chỉ hạ khi đã thấp hơn đủ `graceDays` ngày VÀ không còn người nào mình giới thiệu đang
+ * trong thời gian bảo hành (kết quả của họ chưa ngã ngũ).
+ */
+export function nextHeldRank(
+  earned: Tier,
+  held: HeldRank,
+  o: { graceDays: number; guaranteeOpen: boolean; now: Date },
+): HeldRank {
+  const current = isTier(held.heldTier) ? held.heldTier : null;
+  if (o.graceDays <= 0 || !current || higher(earned, current) === earned) return { heldTier: earned, belowSince: null };
+  const since = held.belowSince ?? o.now;
+  const expired = o.now.getTime() - since.getTime() >= o.graceDays * DAY_MS;
+  return expired && !o.guaranteeOpen
+    ? { heldTier: earned, belowSince: null }
+    : { heldTier: current, belowSince: since };
+}
+
+/** Thử thêm `extra` người đi làm (mỗi người đã qua đủ các bước trước đó) thì điểm và hạng thay đổi thế nào. */
+export function simulateOnboards(c: RankCounts, r: RankRules, extra = 1): { score: number; tier: Tier } {
+  const next: RankCounts = {
+    ...c,
+    submitted: c.submitted + extra,
+    qualified: c.qualified + extra,
+    interviewed: c.interviewed + extra,
+    offered: c.offered + extra,
+    onboarded: c.onboarded + extra,
+  };
+  const score = computeScore(next, r).total;
+  return { score, tier: tierFor(score, next, r) };
+}
+
 export type CommissionRates = {
   commissionBronze: number;
   commissionSilver: number;
@@ -371,11 +420,35 @@ export const AGREED_BY_LABELS = { EMAIL: "Email", PHONE: "Gọi điện", CONTRA
 
 export const placementInputSchema = z.object({
   referralId: cuid,
-  feeMillion: openReferralJobSchema.shape.feeMillion,
+  /** Bỏ trống khi chốt người thay thế: phí lấy từ phần chưa tới mốc của lượt đã nghỉ */
+  feeMillion: openReferralJobSchema.shape.feeMillion.optional(),
+  /** Lượt đi làm đã nghỉ mà người này thay thế */
+  replacesId: cuid.optional(),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày đi làm."),
 });
 
 export const leftInputSchema = z.object({
   placementId: cuid,
   leftDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày nghỉ việc."),
+  /** Doanh nghiệp chọn tìm người thay thế hay dừng các đợt phí còn lại; chỉ có nghĩa khi lượt đó còn bảo hành */
+  replace: z.boolean().default(false),
 });
+
+/**
+ * Nhóm phí có bảo hành: người mới nghỉ sớm thì doanh nghiệp được chọn tìm người thay thế. Thực tập sinh và khu công nghiệp
+ * (tính theo mốc ngày công) không có.
+ */
+export const hasReplacement = (plan: string, level?: string | null) =>
+  plan === "pro" || (plan === "early" && level !== "intern");
+
+/**
+ * Phí của người thay thế = các đợt đã huỷ của lượt nghỉ, nên tổng phí hai người không vượt mức đã đồng ý cho một người.
+ * `prepaidVnd`: phần trong đó doanh nghiệp đã trả sớm, được trừ vào các đợt mới.
+ */
+export function replacementFee(
+  milestones: { collectVnd: number; collectedAt: Date | null; cancelledAt: Date | null }[],
+) {
+  const cancelled = milestones.filter((m) => m.cancelledAt);
+  const sum = (rows: typeof cancelled) => rows.reduce((n, m) => n + m.collectVnd, 0);
+  return { feeVnd: sum(cancelled), prepaidVnd: sum(cancelled.filter((m) => m.collectedAt)) };
+}

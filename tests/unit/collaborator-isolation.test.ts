@@ -38,7 +38,7 @@ describe("dữ liệu giới thiệu không đi ra ngoài phạm vi", () => {
       expect(
         hitsIn(
           area,
-          /db\.(collaborator|referral|referralLink|referralJob|referralEvent|headhuntClaim|candidateInvite|placement)\b|pitchEnc|@\/server\/collaborator/,
+          /db\.(collaborator|referral|referralLink|referralJob|referralEvent|headhuntClaim|headhuntSave|candidateInvite|placement)\b|pitchEnc|@\/server\/collaborator/,
         ),
       ).toEqual([]);
     });
@@ -56,6 +56,14 @@ describe("dữ liệu giới thiệu không đi ra ngoài phạm vi", () => {
     expect(data).not.toMatch(
       /messageEnc|cvTitle|screeningEnc|jobApplicationFile|dataEnc|emailEnc|phoneEnc|interviewPlaceEnc|statusNoteEnc|offerEnc/,
     );
+  });
+
+  it("AI viết nháp ghi chú tuyển chỉ đọc nội dung tin, không chạm ứng viên hay cộng tác viên", () => {
+    const src = fs.readFileSync(path.join(ROOT, "server/jobposting/brief-draft.ts"), "utf8");
+    expect(src).not.toMatch(/db\.(?!jobPosting\b)\w+/);
+    expect(src).not.toMatch(/applications|referrals:|pitch|Enc\b|candidateInvites|@\/server\/(?:profile|jobapply)/);
+    expect(src).toMatch(/dropCompanyName/);
+    expect(src).toMatch(/scrubSourceText/);
   });
 
   it("người duyệt của sharejob.vn không có CV, tên CV hay lời nhắn trong hàng chờ", () => {

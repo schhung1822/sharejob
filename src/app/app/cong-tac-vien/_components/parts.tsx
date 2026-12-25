@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { ToneBadge, type Tone } from "@/app/admin/_components/ui";
 import { Panel } from "@/components/page";
 import { PAYOUT_STATE_LABELS, TIER_LABELS, type PayoutState } from "@/lib/collaborator";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
 import { requireUser } from "@/server/auth/session";
 import { getCollaborator, type loadRank } from "@/server/collaborator/data";
 
@@ -47,8 +47,27 @@ export function RankPanel({ rank }: { rank: Awaited<ReturnType<typeof loadRank>>
           điểm xếp hạng
           {score.q !== 1 ? ` · hệ số chất lượng ${formatNumber(score.q, 2)}` : ""}
         </p>
+        {rank.heldUntil ? (
+          <p className="rounded-xl border border-warning/40 px-3 py-2.5 text-sm">
+            Kết quả hiện tại ở hạng {TIER_LABELS[rank.earned]}. Bạn vẫn giữ hạng {TIER_LABELS[rank.tier]}{" "}
+            {rank.heldUntil > new Date()
+              ? `ít nhất tới ${formatDate(rank.heldUntil)}`
+              : "tới khi người bạn giới thiệu qua hết thời gian bảo hành"}
+            . Có thêm kết quả trước lúc đó để không xuống hạng.
+          </p>
+        ) : null}
         <p className="rounded-xl bg-muted/60 px-3 py-2.5 text-sm">
-          {gap ? `Còn ${missing.join(" và ")} để lên hạng ${TIER_LABELS[gap.tier]}.` : "Bạn đang ở hạng cao nhất."}
+          {gap
+            ? `Còn ${missing.join(" và ")} để ${rank.heldUntil ? "kết quả đạt" : "lên"} hạng ${TIER_LABELS[gap.tier]}.`
+            : "Bạn đang ở hạng cao nhất."}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Thử tính: thêm 1 người đi làm thì bạn có{" "}
+          <strong className="font-semibold text-foreground">
+            {formatNumber(Math.round(rank.oneMore.score))} điểm, {rank.oneMore.tier === rank.tier ? "vẫn ở" : "lên"}{" "}
+            hạng {TIER_LABELS[rank.oneMore.tier]}, hoa hồng {formatNumber(rank.oneMore.ratePct, 1)}%
+          </strong>
+          .
         </p>
         <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
           {(
@@ -70,5 +89,8 @@ export function RankPanel({ rank }: { rank: Awaited<ReturnType<typeof loadRank>>
     </Panel>
   );
 }
+
+/** Lời báo ở việc đang tìm người thay thế: phí chỉ gồm các đợt chưa tới mốc nên hoa hồng có thể thấp hơn số dự kiến. */
+export const REPLACEMENT_NOTE = "Phí của người thay thế có thể thấp hơn nên hoa hồng có thể thấp hơn mức dự kiến.";
 
 export const money = (v: number) => formatCurrency(v);

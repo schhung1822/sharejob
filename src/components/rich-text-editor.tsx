@@ -14,11 +14,9 @@ import { ListItem } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Icon, type IconType } from "@/components/icon";
-import { Button } from "@/components/ui/button";
+import { EditorToolbar, type EditorTool } from "@/components/editor-toolbar";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Toggle } from "@/components/ui/toggle";
 import { formatNumber } from "@/lib/format";
 import { docToRichText, richTextToDoc } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
@@ -199,20 +197,6 @@ export function RichTextEditor({
   );
 }
 
-type Tool = {
-  key: string;
-  label: string;
-  shortcut?: string;
-  icon: IconType;
-  pressed?: boolean;
-  disabled?: boolean;
-  run: () => void;
-};
-
-/**
- * Thanh công cụ theo mẫu ARIA toolbar: một điểm dừng Tab cho cả thanh, phím mũi tên đi giữa các nút. Bấm nút không làm
- * mất vị trí con trỏ trong ô soạn.
- */
 function Toolbar({ editor, label }: { editor: Editor; label: string }) {
   const s = useEditorState({
     editor,
@@ -226,7 +210,7 @@ function Toolbar({ editor, label }: { editor: Editor; label: string }) {
       canRedo: e.can().redo(),
     }),
   });
-  const tools: Tool[] = [
+  const tools: EditorTool[] = [
     {
       key: "bold",
       label: "In đậm",
@@ -266,6 +250,7 @@ function Toolbar({ editor, label }: { editor: Editor; label: string }) {
     },
     {
       key: "undo",
+      divider: true,
       label: "Hoàn tác",
       shortcut: "Ctrl+Z",
       icon: Undo02Icon,
@@ -282,77 +267,5 @@ function Toolbar({ editor, label }: { editor: Editor; label: string }) {
     },
   ];
 
-  const [tab, setTab] = React.useState(0);
-  const stop = tools[tab]?.disabled ? tools.findIndex((t) => !t.disabled) : tab;
-  const refs = React.useRef<Array<HTMLButtonElement | null>>([]);
-  function onKeyDown(e: React.KeyboardEvent) {
-    const enabled = tools.map((t, i) => (t.disabled ? -1 : i)).filter((i) => i >= 0);
-    const at = enabled.indexOf(stop);
-    let next: number | undefined;
-    if (e.key === "ArrowRight") next = enabled[(at + 1) % enabled.length];
-    else if (e.key === "ArrowLeft") next = enabled[(at - 1 + enabled.length) % enabled.length];
-    else if (e.key === "Home") next = enabled[0];
-    else if (e.key === "End") next = enabled[enabled.length - 1];
-    if (next === undefined) return;
-    e.preventDefault();
-    setTab(next);
-    refs.current[next]?.focus();
-  }
-
-  return (
-    <div
-      role="toolbar"
-      aria-label={`Định dạng: ${label}`}
-      aria-orientation="horizontal"
-      onKeyDown={onKeyDown}
-      className="flex flex-wrap items-center gap-0.5 border-b border-input bg-muted/40 px-1.5 py-1"
-    >
-      {tools.map((t, i) => (
-        <React.Fragment key={t.key}>
-          {t.key === "undo" ? <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" /> : null}
-          {t.pressed === undefined ? (
-            // Hoàn tác / làm lại là nút bấm thường, không mang trạng thái bật
-            <Button
-              ref={(el) => {
-                refs.current[i] = el;
-              }}
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={t.disabled}
-              tabIndex={stop === i ? 0 : -1}
-              aria-label={t.label}
-              title={t.shortcut ? `${t.label} (${t.shortcut})` : t.label}
-              // Giữ con trỏ trong ô soạn khi bấm nút
-              onMouseDown={(e) => e.preventDefault()}
-              onFocus={() => setTab(i)}
-              onClick={t.run}
-              className="size-8 rounded-lg"
-            >
-              <Icon icon={t.icon} size={16} />
-            </Button>
-          ) : (
-            <Toggle
-              ref={(el) => {
-                refs.current[i] = el;
-              }}
-              type="button"
-              size="sm"
-              pressed={t.pressed}
-              disabled={t.disabled}
-              tabIndex={stop === i ? 0 : -1}
-              aria-label={t.label}
-              title={t.shortcut ? `${t.label} (${t.shortcut})` : t.label}
-              onMouseDown={(e) => e.preventDefault()}
-              onFocus={() => setTab(i)}
-              onPressedChange={t.run}
-              className="size-8 min-w-8 rounded-lg border border-transparent px-0 focus-visible:ring-ring data-[state=on]:border-primary/40 data-[state=on]:bg-primary/10 data-[state=on]:text-primary"
-            >
-              <Icon icon={t.icon} size={16} />
-            </Toggle>
-          )}
-        </React.Fragment>
-      ))}
-    </div>
-  );
+  return <EditorToolbar tools={tools} label={`Định dạng: ${label}`} />;
 }

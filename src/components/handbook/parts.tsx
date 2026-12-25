@@ -14,6 +14,7 @@ import { NavLink } from "@/components/nav-link";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { handbookHref, type HandbookCoverIcon, type HandbookSummary } from "@/lib/handbook";
+import { HANDBOOK_THUMB_WIDTH, articleImageThumb, parseArticleImage } from "@/lib/handbook-image";
 
 const COVER_ICONS: Record<HandbookCoverIcon, IconType> = {
   cv: File01Icon,
@@ -48,6 +49,24 @@ export function ArticleCover({
   className?: string;
   iconSize?: number;
 }) {
+  // Ảnh tải lên đã nén và có sẵn hai cỡ ở máy chủ; ảnh của bản nháp chỉ quản trị viên mở được nên không qua bộ tối ưu ảnh
+  const uploaded = cover.image ? parseArticleImage(cover.image) : null;
+  if (cover.image && uploaded?.id) {
+    return (
+      <div className={cn("relative overflow-hidden bg-muted", className)}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- xem ghi chú trên */}
+        <img
+          src={cover.image}
+          srcSet={`${articleImageThumb(cover.image)} ${HANDBOOK_THUMB_WIDTH}w, ${cover.image} ${uploaded.width ?? 1920}w`}
+          sizes="(min-width: 1024px) 50vw, 100vw"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 size-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none"
+        />
+      </div>
+    );
+  }
   if (cover.image) {
     // Ảnh chỉ minh hoạ, tiêu đề bài nằm ngay cạnh nên để alt rỗng
     return (

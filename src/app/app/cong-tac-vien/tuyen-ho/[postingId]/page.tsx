@@ -12,7 +12,7 @@ import { listCandidates, listHeadhuntJobs, listInvites, loadMyPosting } from "@/
 import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
 import { ClaimButton, InviteActions, InviteForm, JobMenu } from "../../_components/headhunt-client";
 import { CandidateList, payoutLine } from "../../_components/headhunt-parts";
-import { money, requireCollaborator } from "../../_components/parts";
+import { money, REPLACEMENT_NOTE, requireCollaborator } from "../../_components/parts";
 
 export const metadata = { title: "Chi tiết việc tuyển hộ" };
 export const dynamic = "force-dynamic";
@@ -118,11 +118,19 @@ export default async function HeadhuntJobPage({ params }: { params: Promise<{ po
               <p className="text-muted-foreground">
                 {payoutLine(job.payouts)}. Tỉ lệ được chốt theo hạng của bạn vào lúc ứng viên đi làm.
               </p>
+              {job.replacement ? (
+                <p className="text-muted-foreground">Việc này đang cần người thay thế. {REPLACEMENT_NOTE}</p>
+              ) : null}
             </div>
           </Panel>
           {job.brief ? (
             <Panel title="Ghi chú tuyển" description="sharejob.vn viết riêng cho cộng tác viên.">
               <p className="text-sm leading-relaxed break-words whitespace-pre-line">{job.brief}</p>
+              {job.briefAi ? (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Nội dung được hỗ trợ bởi AI, sharejob.vn đã đọc lại.
+                </p>
+              ) : null}
             </Panel>
           ) : null}
           <Panel title="Yêu cầu của tin">

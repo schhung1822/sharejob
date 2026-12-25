@@ -57,6 +57,7 @@ export function ResponsiveDialog({
   className,
   scrollBody = false,
   onOpenAutoFocus,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -69,12 +70,14 @@ export function ResponsiveDialog({
   scrollBody?: boolean;
   /** Chỉ hộp thoại trên máy tính (bản bottom sheet không có): chặn mặc định để tự chọn ô nhận con trỏ. */
   onOpenAutoFocus?: (e: Event) => void;
+  /** Chặn mặc định để tự chọn chỗ nhận con trỏ khi hộp đã đóng hẳn (mặc định: nút đã mở hộp). */
+  onCloseAutoFocus?: (e: Event) => void;
 }) {
   const small = useIsSmall();
   if (small) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className="max-h-[92svh]">
+        <DrawerContent className="max-h-[92svh]" onCloseAutoFocus={onCloseAutoFocus}>
           <DrawerHeader className="text-left">
             <DrawerTitle>{title}</DrawerTitle>
             {description ? <DrawerDescription>{description}</DrawerDescription> : null}
@@ -90,6 +93,7 @@ export function ResponsiveDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn("flex max-h-[90svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg", className)}
         >
           <DialogHeader className="px-6 pt-6 pr-14 pb-4">
@@ -104,7 +108,10 @@ export function ResponsiveDialog({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("max-h-[90svh] overflow-y-auto sm:max-w-lg", className)}>
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        className={cn("max-h-[90svh] overflow-y-auto sm:max-w-lg", className)}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}

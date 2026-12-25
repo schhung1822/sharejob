@@ -44,6 +44,8 @@ describe("thời hạn lưu tin tuyển dụng (jobs.retentionDays)", () => {
       createdAt: { lt: new Date(NOW.getTime() - DAY) },
       postings: { none: {} },
       OR: [{ profileSavedAt: null }, { profileSavedAt: { lt: cutoff } }],
+      // Trang giới thiệu đang hiển thị thì giữ công ty; bản chưa hiển thị chỉ xoá khi quá hạn lưu
+      profile: null,
     });
   });
 });

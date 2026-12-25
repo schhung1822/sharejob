@@ -4,6 +4,7 @@ import { CompanyAvatar } from "@/components/jobs/job-card";
 import { EmptyState, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
+import { parseMarketFilter } from "@/lib/headhunt-filter";
 import { parseJobFilters } from "@/lib/jobboard";
 import { jobsAreSample, searchJobs } from "@/server/jobboard";
 import { appBaseUrl } from "@/server/mcp/url";
@@ -26,7 +27,9 @@ export default async function CollaboratorJobsPage({
   // Đã được duyệt và chương trình đang mở: chợ việc tuyển hộ. Còn lại: danh sách việc và link thường như trước.
   const viewer = await requireUser();
   const [gate, collaborator] = await Promise.all([loadCollaboratorGate(), getCollaborator(viewer.id)]);
-  if (gate.open && collaborator?.status === "ACTIVE") return <Market userId={viewer.id} />;
+  if (gate.open && collaborator?.status === "ACTIVE") {
+    return <Market userId={viewer.id} filter={parseMarketFilter(await searchParams)} />;
+  }
   const [result, sample, origin] = await Promise.all([
     searchParams.then((sp) => searchJobs(parseJobFilters(sp))),
     jobsAreSample(),

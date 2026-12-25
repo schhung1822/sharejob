@@ -43,5 +43,7 @@ export function emptyEmployerWhere(now: Date, cutoff: Date): Prisma.EmployerWher
     createdAt: { lt: addDays(now, -1) },
     postings: { none: {} },
     OR: [{ profileSavedAt: null }, { profileSavedAt: { lt: cutoff } }],
+    // Còn trang giới thiệu thì giữ công ty; trang không hiển thị quá hạn đã bị xoá trước đó (purgeHiddenCompanyPages)
+    profile: null,
   };
 }

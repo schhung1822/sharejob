@@ -16,11 +16,15 @@ const h = vi.hoisted(() => {
     referral: null as unknown,
     milestone: null as unknown,
     reauthFails: false,
+    placement: null as unknown,
+    /** Lượt đã nghỉ đang chờ người thay thế */
+    waiting: null as unknown,
   };
   const db = {
     referralLink: { findUnique: vi.fn(async () => state.link) },
     referral: {
       findFirst: vi.fn(async () => state.owner),
+      findMany: vi.fn(async () => []),
       findUnique: vi.fn(async () => state.referral),
       deleteMany: vi.fn(async () => ({ count: 0 })),
       create: vi.fn(async () => ({ id: "ref1" })),
@@ -29,16 +33,33 @@ const h = vi.hoisted(() => {
       updateMany: vi.fn(async () => ({ count: state.inviteUsable ? 1 : 0 })),
       update: vi.fn(async () => ({})),
     },
-    collaborator: { create: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 1 })) },
-    placement: { count: vi.fn(async () => state.placed), create: vi.fn(async () => ({ id: "placement000000000001" })) },
+    collaborator: {
+      findUnique: vi.fn(async () => null),
+      create: vi.fn(async () => ({})),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+    },
+    placement: {
+      count: vi.fn(async () => state.placed),
+      create: vi.fn(async () => ({ id: "placement000000000001" })),
+      findUnique: vi.fn(async () => state.placement),
+      findFirst: vi.fn(async () => state.waiting),
+      findMany: vi.fn(async () => []),
+      update: vi.fn(async () => ({})),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+    },
     placementMilestone: {
       findUnique: vi.fn(async () => state.milestone),
       updateMany: vi.fn(async (_arg: { data: Record<string, unknown> }) => ({ count: 1 })),
     },
     setting: { findUnique: vi.fn(async () => null) },
     jobPosting: { findUnique: vi.fn(async (): Promise<unknown> => null) },
-    referralJob: { upsert: vi.fn(async () => ({})) },
-    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(h.db)),
+    referralJob: {
+      upsert: vi.fn(async () => ({})),
+      updateMany: vi.fn(async (_arg: { where: unknown; data: unknown }) => ({ count: 1 })),
+    },
+    $transaction: vi.fn(async (fn: unknown) =>
+      typeof fn === "function" ? (fn as (tx: unknown) => unknown)(h.db) : Promise.all(fn as Promise<unknown>[]),
+    ),
   };
   return { state, db, recordConsent: vi.fn(async () => undefined), audit: vi.fn(async () => undefined) };
 });
@@ -90,6 +111,8 @@ vi.mock("@/server/auth/session", async () => {
 import { joinProgramAction } from "@/server/collaborator/actions";
 import {
   confirmPlacementAction,
+  dismissReplacementAction,
+  markLeftAction,
   markPaidAction,
   openReferralJobAction,
   reviewCollaboratorAction,
@@ -417,6 +440,106 @@ describe("thao tác quản trị", () => {
     });
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining("thoả thuận") });
     expect(h.db.placement.create).not.toHaveBeenCalled();
+  });
+
+  it("người mới nghỉ trong bảo hành: doanh nghiệp chọn thay thế thì mới đánh dấu tin", async () => {
+    h.state.role = "RECRUITER";
+    const left = (plan: string, replace: boolean, level = "junior") => {
+      h.db.placement.update.mockClear();
+      h.db.referralJob.updateMany.mockClear();
+      h.state.placement = {
+        id: "placement000000000001",
+        plan,
+        startDate: new Date("2026-10-01T00:00:00+07:00"),
+        leftAt: null,
+        referral: { application: { postingId: "cposting000001", posting: { level } } },
+        milestones: [
+          { seq: 1, day: 0 },
+          { seq: 2, day: 60 },
+        ],
+      };
+      return markLeftAction({ placementId: "placement000000000001", leftDate: "2026-10-20", replace });
+    };
+    h.state.waiting = { leftAt: new Date("2026-10-20") };
+    expect((await left("pro", true)).ok).toBe(true);
+    expect(h.db.placement.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ replacementPostingId: "cposting000001" }) }),
+    );
+    expect(h.db.referralJob.updateMany).toHaveBeenCalledWith({
+      where: { postingId: "cposting000001" },
+      data: { replacementAt: expect.any(Date) },
+    });
+    // Doanh nghiệp chọn dừng các đợt còn lại: chỉ huỷ mốc
+    expect((await left("pro", false)).ok).toBe(true);
+    expect(h.db.referralJob.updateMany).not.toHaveBeenCalled();
+    // Lao động phổ thông và thực tập sinh không có người thay thế
+    expect((await left("worker", true)).ok).toBe(false);
+    expect((await left("early", true, "intern")).ok).toBe(false);
+    expect(h.db.placement.update).not.toHaveBeenCalled();
+  });
+
+  it("doanh nghiệp không cần thay thế: chỉ bỏ dấu của tin khi không còn lượt nào chờ", async () => {
+    const target = "placement000000000001";
+    h.state.placement = { replacementPostingId: "cposting000001" };
+    h.state.role = "VIEWER";
+    expect((await dismissReplacementAction(target)).ok).toBe(false);
+    expect(h.db.referralJob.updateMany).not.toHaveBeenCalled();
+    h.state.role = "RECRUITER";
+    const other = new Date("2026-11-02");
+    for (const [waiting, replacementAt] of [
+      [{ leftAt: other }, other],
+      [null, null],
+    ] as const) {
+      h.state.waiting = waiting;
+      expect((await dismissReplacementAction(target)).ok).toBe(true);
+      expect(h.db.referralJob.updateMany).toHaveBeenLastCalledWith({
+        where: { postingId: "cposting000001" },
+        data: { replacementAt },
+      });
+    }
+    h.state.placement = { replacementPostingId: null };
+    expect((await dismissReplacementAction(target)).ok).toBe(false);
+  });
+
+  it("chốt người thay thế: phí bằng các đợt đã huỷ của người nghỉ, không nhận mức phí tự nhập", async () => {
+    h.state.role = "RECRUITER";
+    h.state.referral = {
+      collaboratorId: CTV,
+      kind: "HEADHUNT",
+      revokedAt: null,
+      consentAt: new Date("2026-10-01"),
+      placement: null,
+      application: {
+        status: "HIRED",
+        applicantId: "uv1",
+        postingTitle: "T",
+        companyName: "C",
+        postingId: "cposting000001",
+        posting: { referralJob: { plan: "pro", feeVnd: 30_000_000 } },
+      },
+    };
+    const m = (collectVnd: number, cancelled: boolean) => ({
+      collectVnd,
+      collectedAt: null,
+      cancelledAt: cancelled ? new Date() : null,
+    });
+    const confirm = () =>
+      confirmPlacementAction({
+        referralId: "referral0000000000001",
+        replacesId: "placement000000000001",
+        feeMillion: 99,
+        startDate: "2026-10-05",
+      });
+    h.state.waiting = null;
+    expect((await confirm()).ok).toBe(false);
+    expect(h.db.placement.create).not.toHaveBeenCalled();
+    h.state.waiting = { leftAt: null, milestones: [m(12_000_000, false), m(9_000_000, true), m(9_000_000, true)] };
+    expect(await confirm()).toMatchObject({ ok: true });
+    expect(h.db.placement.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ feeVnd: 18_000_000, replacesId: "placement000000000001" }),
+      }),
+    );
   });
 
   it("doanh nghiệp chưa đánh dấu nhận việc thì không chốt được", async () => {

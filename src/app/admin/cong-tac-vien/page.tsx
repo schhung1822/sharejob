@@ -24,6 +24,7 @@ import {
   adminPlacements,
   adminReferralPostings,
 } from "@/server/collaborator/admin-data";
+import { canDraftBrief } from "@/server/jobposting/brief-availability";
 import { loadCollaboratorGate } from "@/server/collaborator/gate";
 import {
   adminReviewQueue,
@@ -37,6 +38,7 @@ import { adminServiceRequests, countPendingRequests } from "@/server/recruiting/
 import { ToneBadge, type Tone } from "../_components/ui";
 import {
   CloseReferralButton,
+  DismissReplacementButton,
   CollectButton,
   ConfirmPlacementButton,
   LeftButton,
@@ -327,9 +329,10 @@ async function Reviews({ canManage, seesPii }: { canManage: boolean; seesPii: bo
 }
 
 async function Postings({ canManage, headhuntOpen }: { canManage: boolean; headhuntOpen: boolean }) {
-  const [rows, collaborators] = await Promise.all([
+  const [rows, collaborators, canDraft] = await Promise.all([
     adminReferralPostings(),
     canManage && headhuntOpen ? invitableCollaborators() : [],
+    canManage ? canDraftBrief() : false,
   ]);
   if (!rows.length)
     return (
@@ -352,10 +355,21 @@ async function Postings({ canManage, headhuntOpen }: { canManage: boolean; headh
               {r.title}
             </Link>
             <p className="text-sm text-muted-foreground wrap-anywhere">{r.company}</p>
+            {r.replacements.length ? (
+              <p className="text-xs text-muted-foreground">
+                Chờ {formatNumber(r.replacements.length)} người thay thế:{" "}
+                {r.replacements.map((w) => `nghỉ ${w.leftAt}, phí còn ${formatCurrency(w.feeVnd)}`).join(" · ")}.{" "}
+                {r.open
+                  ? "Cộng tác viên đang thấy tin này ở đầu danh sách."
+                  : r.published
+                    ? "Bạn mở lại tuyển hộ để cộng tác viên tìm người mới."
+                    : "Doanh nghiệp cần gia hạn hoặc đăng lại tin trước khi mở lại tuyển hộ."}
+              </p>
+            ) : null}
             {r.open ? (
               <p className="text-xs text-muted-foreground">
-                {r.open.planLabel} · Phí {formatCurrency(r.open.feeVnd)} · Đồng ý qua {agreedByLabel(r.open.agreedBy)} ·
-                Mở {r.open.openedAt}
+                {r.open.planLabel} · Phí {formatCurrency(r.open.feeVnd)} · {agreedByLabel(r.open.agreedBy)} · Mở{" "}
+                {r.open.openedAt}
               </p>
             ) : null}
             {r.open ? (
@@ -371,8 +385,11 @@ async function Postings({ canManage, headhuntOpen }: { canManage: boolean; headh
               </p>
             ) : null}
           </div>
+          {r.replacements.length ? <ToneBadge tone="danger">Cần người thay thế</ToneBadge> : null}
           {r.open ? <ToneBadge tone="success">Đang nhận giới thiệu</ToneBadge> : <ToneBadge>Chưa mở</ToneBadge>}
-          {r.open && !r.published ? <ToneBadge tone="warning">Tin không còn hiển thị</ToneBadge> : null}
+          {(r.open || r.replacements.length > 0) && !r.published ? (
+            <ToneBadge tone="warning">Tin không còn hiển thị</ToneBadge>
+          ) : null}
           {r.open && r.open.slow > 0 ? (
             <ToneBadge tone={r.open.slow === 2 ? "danger" : "warning"}>
               {r.open.slow === 2 ? "Chưa có hồ sơ đạt, nên mời đích danh" : "Chậm có hồ sơ đạt"}
@@ -386,15 +403,27 @@ async function Postings({ canManage, headhuntOpen }: { canManage: boolean; headh
                 headhunt={r.open.headhunt}
                 affiliate={r.open.affiliate}
                 brief={r.open.brief}
+                briefAi={r.open.briefAi}
+                canDraft={canDraft && r.published}
               />
               {r.open.headhunt && collaborators.length ? (
                 <InviteCollaboratorButton postingId={r.postingId} title={r.title} options={collaborators} />
               ) : null}
               <CloseReferralButton postingId={r.postingId} title={r.title} />
             </div>
-          ) : (
+          ) : r.published ? (
             <OpenReferralButton postingId={r.postingId} title={r.title} plans={r.plans} />
-          )}
+          ) : null}
+          {canManage
+            ? r.replacements.map((w) => (
+                <DismissReplacementButton
+                  key={w.placementId}
+                  placementId={w.placementId}
+                  title={r.title}
+                  leftAt={w.leftAt}
+                />
+              ))
+            : null}
         </li>
       ))}
     </ul>
@@ -425,12 +454,18 @@ async function Pending({ canManage, seesPii }: { canManage: boolean; seesPii: bo
               {REFERRAL_KIND_LABELS[r.kind]} · Giới thiệu bởi {r.collaborator} · Nộp {r.appliedAt} · Đánh dấu nhận việc{" "}
               {r.hiredAt}
             </p>
+            {r.replacements.length ? (
+              <p className="text-xs font-medium text-warning-foreground">
+                Tin này đang chờ người thay thế. Hỏi doanh nghiệp người này thay ai hay là tuyển thêm rồi mới chốt.
+              </p>
+            ) : null}
           </div>
           {canManage ? (
             <ConfirmPlacementButton
               referralId={r.referralId}
               candidate={r.candidate}
               feeMillion={r.feeMillion}
+              replacements={r.replacements}
               today={today}
             />
           ) : null}
@@ -463,6 +498,8 @@ async function Commissions({ canManage, canPay, seesPii }: { canManage: boolean;
               <p className="text-sm text-muted-foreground wrap-anywhere">
                 {p.company} · Đi làm {p.startDate}
                 {p.leftAt ? ` · Nghỉ ${p.leftAt}` : ""}
+                {p.replacement ? " · Đang chờ người thay thế" : ""}
+                {p.isReplacement ? " · Thay người đã nghỉ" : ""}
               </p>
               <p className="text-sm text-muted-foreground">
                 {REFERRAL_KIND_LABELS[p.kind]} · Phí {formatCurrency(p.feeVnd)} · {p.collaborator} · hạng{" "}
@@ -470,7 +507,9 @@ async function Commissions({ canManage, canPay, seesPii }: { canManage: boolean;
                 {formatCurrency(p.commissionVnd)}
               </p>
             </div>
-            {canManage && !p.leftAt ? <LeftButton placementId={p.id} candidate={p.candidate} today={today} /> : null}
+            {canManage && !p.leftAt ? (
+              <LeftButton placementId={p.id} candidate={p.candidate} guaranteed={p.guaranteed} today={today} />
+            ) : null}
           </div>
           <ol className="flex flex-col gap-2">
             {p.milestones.map((m) => (
@@ -481,6 +520,7 @@ async function Commissions({ canManage, canPay, seesPii }: { canManage: boolean;
                     Thu {formatCurrency(m.collectVnd)}
                     {m.collectedAt ? ` (đã thu ${m.collectedAt})` : ""} · Chi {formatCurrency(m.payoutVnd)}
                     {m.paidAt ? ` (đã chi ${m.paidAt}, thuế ${formatCurrency(m.taxVnd)})` : ""}
+                    {m.cancelled && m.collectedAt ? " · Đã huỷ, doanh nghiệp trả sớm: cần trừ hoặc hoàn" : ""}
                   </span>
                 </span>
                 <ToneBadge tone={PAYOUT_TONE[m.state]}>

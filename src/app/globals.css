@@ -400,6 +400,113 @@ body:has([data-hide-footer]) [data-system-inbox] {
   background: var(--card);
 }
 
+/* Ô soạn bài dài (components/article/article-editor.tsx): phần kiểu chữ dùng ARTICLE_PROSE, đây chỉ là phần riêng của ô soạn */
+.article-editor {
+  a[data-href] {
+    color: var(--primary);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--muted-foreground);
+    pointer-events: none;
+  }
+  /* Chữ đang chọn vẫn thấy khi con trỏ sang ô nhập liên kết */
+  .selection {
+    background: color-mix(in oklab, var(--brand-blue) 28%, transparent);
+  }
+  .tableWrapper {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+    line-height: 1.5rem;
+  }
+  th,
+  td {
+    position: relative;
+    min-width: 7rem;
+    padding: 0.625rem 1rem;
+    text-align: left;
+    vertical-align: top;
+    border: 1px solid var(--border);
+  }
+  tr:first-child > * {
+    border-top: 0;
+  }
+  tr:last-child > * {
+    border-bottom: 0;
+  }
+  tr > :first-child {
+    border-left: 0;
+  }
+  tr > :last-child {
+    border-right: 0;
+  }
+  th {
+    font-size: 0.875rem;
+    font-weight: 600;
+    background: color-mix(in oklab, var(--muted) 70%, transparent);
+  }
+  .selectedCell {
+    background: color-mix(in oklab, var(--primary) 12%, transparent);
+  }
+  /* Ảnh trong bài: bấm để chọn; lời nhắc chú thích chỉ có trong ô soạn */
+  figure {
+    cursor: pointer;
+  }
+  figure.ProseMirror-selectednode img {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
+  }
+  figure[data-uploading] img {
+    opacity: 0.5;
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+  figcaption[data-hint]::before {
+    content: attr(data-hint);
+    opacity: 0.8;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    figure[data-uploading] img {
+      animation: none;
+    }
+  }
+  hr.ProseMirror-selectednode {
+    outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent);
+    outline-offset: 4px;
+  }
+  pre {
+    overflow-x: auto;
+    padding: 0.75rem 1rem;
+    border-radius: 0.75rem;
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    white-space: pre-wrap;
+  }
+  pre[data-raw-markdown] {
+    border: 1px dashed var(--border);
+  }
+  pre[data-raw-markdown]::before {
+    content: "Giữ nguyên dạng markdown";
+    display: block;
+    margin-bottom: 0.25rem;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+}
+
 /* Thanh lưu dính đáy ở khu quản trị: nút thông báo nhích lên để không che nút Lưu */
 body:has([data-bottom-bar]) [data-system-inbox] {
   bottom: 6rem;
@@ -466,6 +573,26 @@ body:has([data-bottom-bar]) [data-system-inbox] {
     radial-gradient(48rem 26rem at 88% -20%, oklch(0.62 0.16 155 / 0.32), transparent 62%),
     radial-gradient(40rem 24rem at -5% 115%, oklch(0.55 0.17 256 / 0.34), transparent 60%),
     linear-gradient(135deg, var(--market-from), var(--market-to));
+}
+
+/* Hai nửa của khối "hai cách giới thiệu" (khu cộng tác viên): nền đậm ở cả sáng và tối, quầng sáng sau nhân vật */
+.channel-invite {
+  background:
+    radial-gradient(26rem 20rem at 50% 12%, oklch(0.78 0.17 155 / 0.75), transparent 70%),
+    linear-gradient(170deg, oklch(0.52 0.14 155), oklch(0.36 0.095 158) 62%);
+}
+.channel-share {
+  background:
+    radial-gradient(28rem 20rem at 50% 12%, oklch(0.78 0.12 245 / 0.8), transparent 70%),
+    linear-gradient(170deg, oklch(0.53 0.17 256), oklch(0.35 0.135 262) 62%);
+}
+
+/* Chân ảnh nhân vật tan dần, không lộ mép cắt khi thò ra ngoài thẻ che phía trước */
+.fade-foot {
+  mask-image: linear-gradient(#000 62%, transparent 84%);
+}
+.fade-foot-late {
+  mask-image: linear-gradient(#000 80%, transparent 88%);
 }
 
 /* Lưới mảnh mờ dần ra rìa, đặt trên bg-hero */

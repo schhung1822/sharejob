@@ -63,9 +63,22 @@ Chúng tôi phản hồi yêu cầu trong **2 ngày làm việc** và xoá dữ 
     title: "Hướng dẫn cho doanh nghiệp",
     content: `- **Đăng tin**: đăng tin tuyển dụng miễn phí. Quản trị viên duyệt từng tin trước khi hiển thị; mỗi lần bạn sửa, tin quay về **Chờ duyệt**.
 - **Nhận hồ sơ qua sharejob.vn**: tích ở từng tin và khai mã số thuế, tên pháp lý. Tin chỉ nhận hồ sơ sau khi quản trị viên xác minh doanh nghiệp.
+- **Thống kê**: xem số hồ sơ theo từng bước của mỗi tin; tin tuyển hộ có thêm số cộng tác viên tham gia và phí theo lịch.
 - **Không thu tiền của ứng viên** và không đăng tin phân biệt đối xử - tin vi phạm bị từ chối hoặc gỡ.
 
 Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
+  },
+  {
+    routeKey: "employer.page",
+    title: "Trang công ty",
+    content: `Trang giới thiệu công ty với ứng viên, có link riêng và hiện kèm các việc đang tuyển.
+
+1. **Soạn**: ảnh bìa, logo, lời giới thiệu, văn hoá, phúc lợi, hình ảnh, quy trình tuyển dụng. Phần để trống thì không hiện.
+2. **Lưu nháp** và **Xem trước** bất cứ lúc nào, chưa ai khác thấy.
+3. **Gửi duyệt**: quản trị viên đọc rồi trang mới hiển thị. Doanh nghiệp cần được xác minh trước.
+4. **Sửa sau khi duyệt**: khách vẫn thấy bản cũ cho tới khi bản mới được duyệt.
+
+Chỉ ghi điều công ty đang áp dụng và chỉ đăng ảnh khi người trong ảnh đã đồng ý. Bạn **ngừng hiển thị** hoặc **xoá trang** ở cuối form.`,
   },
   {
     routeKey: "collaborator.default",
@@ -73,6 +86,7 @@ Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
     content: `- **Tuyển hộ**: nhận tuyển một việc, mời từng người bằng lời mời riêng kèm nhận xét, theo dõi từng vòng tuyển.
 - **Chia sẻ link**: tạo link cho từng kênh; tính cho bạn khi người bấm link nộp hồ sơ và đồng ý ghi nhận.
 - **Hoa hồng**: lập theo mốc khi người bạn giới thiệu đi làm; một khoản chỉ khả dụng khi đã qua mốc và doanh nghiệp đã trả phí.
+- **Hạng**: lên hạng áp dụng ngay. Kết quả giảm thì bạn vẫn giữ hạng một thời gian; trang Tổng quan ghi rõ tới ngày nào.
 - **Ví hoa hồng**: thêm tài khoản nhận tiền, gửi yêu cầu rút và xem các lần rút.
 
 Chương trình chỉ chạy khi quản trị viên đã mở. Phím tắt: **⌘K** tìm nhanh · **D** đổi sáng/tối.`,
@@ -86,6 +100,8 @@ Chương trình chỉ chạy khi quản trị viên đã mở. Phím tắt: **�
 4. **Ứng viên tự nộp**: họ đọc nhận xét, chọn CV và đồng ý. Bạn không tải CV thay họ.
 5. **Duyệt**: tuỳ hạng, sharejob.vn đọc nhận xét trước khi chuyển hồ sơ cho nhà tuyển dụng.
 6. **Theo dõi**: mục **Ứng viên của tôi** ghi từng bước, vòng và giờ phỏng vấn, cùng hoa hồng dự kiến.
+
+**Lọc và lưu việc**: lọc theo ngành, nơi làm việc, mức hoa hồng; bấm biểu tượng dấu trang để lưu. Việc có nhãn **Ưu tiên · cần người thay thế** thì hoa hồng có thể thấp hơn, vì phí chỉ tính phần doanh nghiệp chưa tới mốc trả.
 
 Mỗi việc có giới hạn số lời mời và hồ sơ đang chờ theo hạng. Ứng viên ngừng chia sẻ thì bạn không còn thấy hồ sơ của họ.`,
   },
@@ -146,11 +162,14 @@ Mỗi việc có giới hạn số lời mời và hồ sơ đang chờ theo h�
   {
     routeKey: "admin.handbook",
     title: "Cẩm nang xin việc",
-    content: `- **Viết bài mới** để soạn bài. Bài lưu ở trạng thái **Bản nháp** (không hiện ở trang công khai) cho tới khi bạn chọn **Đã đăng**.
-- Nội dung viết bằng markdown, mỗi mục lớn mở bằng \`## Tên mục\` - các mục này tạo mục lục của bài. Khung **Xem trước** giống hệt trang công khai.
+    content: `- **Viết bài mới** để soạn bài. Bài lưu ở trạng thái **Bản nháp** (không hiện ở trang công khai) cho tới khi bạn bật **Hiện ở trang Cẩm nang**.
+- Gõ thẳng lên bài như trong Word. Thanh công cụ có mục lớn, mục nhỏ, đậm, nghiêng, liên kết, danh sách, trích dẫn, bảng; dán từ Word hay trang web vẫn giữ định dạng. Mỗi **Mục lớn** là một dòng trong mục lục của bài.
+- Bấm **Xem trước** để đọc bài như khách. **Ctrl + S** để lưu.
+- **Ảnh trong bài**: bấm **Ảnh** trên thanh công cụ, kéo ảnh thả vào bài, hoặc dán bằng Ctrl + V. Bấm vào ảnh để thêm chú thích, mô tả, thay hoặc xoá. Nhận PNG, JPG, WebP; chỉ dùng ảnh bạn có quyền dùng. Ảnh không bài nào dùng sẽ tự xoá sau 30 ngày.
+- **Ảnh bìa**: bấm **Đổi ảnh bìa** để tải ảnh từ máy, chọn ảnh có sẵn hoặc dùng hình vẽ.
 - **Thứ tự**: dùng mũi tên lên/xuống ở danh sách. Bài đầu tiên đã đăng là bài nổi bật ở đầu trang Cẩm nang.
 - **Đổi đường dẫn** của bài đã đăng sẽ làm link cũ không mở được nữa.
-- Bài có dùng AI để viết hoặc viết lại thì bật ô **Bài có AI hỗ trợ soạn** để trang ghi nhãn theo Luật AI 134/2025.
+- Bài có dùng AI để viết hoặc viết lại thì bật **Có AI hỗ trợ viết** để trang ghi nhãn theo Luật AI 134/2025.
 - Nên viết lời khuyên thực hành; không nêu số liệu thống kê hay trích dẫn khi chưa có nguồn. Không nhập số CCCD/CMND.
 - **Thêm › Quản lý chủ đề** để thêm, đổi tên, sắp xếp chủ đề. Chỉ xoá được chủ đề chưa có bài.`,
   },

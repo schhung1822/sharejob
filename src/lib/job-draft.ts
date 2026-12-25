@@ -105,13 +105,19 @@ const affirmed = (notes: string) =>
     .filter((clause) => !/(?:^|\s)(?:không|chưa)(?:\s|$)/.test(clause))
     .join("\n");
 
+/** Mọi quyền lợi, lời hứa mà dòng nêu đều đã có trong nguồn (bỏ các mệnh đề phủ định)? */
+export function benefitsStated(line: string, source: string): boolean {
+  const stated = affirmed(source);
+  return [...termsIn(line), ...(line.toLowerCase().match(PROMISE) ?? [])].every((t) => stated.includes(t));
+}
+
 const numbersIn = (s: string) => s.match(/\d+/g) ?? [];
 
 /**
  * Một dòng được giữ khi: không có con số lạ, không có liên hệ, dãy số dài (giống số điện thoại, tài khoản), kính ngữ + tên
  * riêng hay đường dẫn, không dính cảnh báo phân biệt / thu phí.
  */
-function keepLine(line: string, known: ReadonlySet<string>): boolean {
+export function keepLine(line: string, known: ReadonlySet<string>): boolean {
   if (numbersIn(line).some((n) => !known.has(n))) return false;
   if (hasLongDigitRun(line) || HONORIFIC_NAME.test(line)) return false;
   if (/\[(?:email|số điện thoại|liên kết(?: cá nhân)?|số giấy tờ|người liên hệ)\]/i.test(line)) return false;
@@ -136,7 +142,11 @@ export const SOURCE_GUARD_PROMPT =
   "Write benefits only if NOTES state them.";
 
 /** Ký hiệu định dạng trong câu chữ của AI được bỏ đi: cấu trúc do mã này dựng (xem `@/lib/rich-text`). */
-const plain = (s: string) => s.replace(/[*\\]/g, "").replace(/^(?:#{1,6}|[-•+]|\d+[.)])\s+/, "").trim();
+export const plain = (s: string) =>
+  s
+    .replace(/[*\\]/g, "")
+    .replace(/^(?:#{1,6}|[-•+]|\d+[.)])\s+/, "")
+    .trim();
 
 const bullets = (lines: string[]) => lines.map((l) => `- ${l}`).join("\n");
 

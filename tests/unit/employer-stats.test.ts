@@ -6,6 +6,7 @@ import {
   conversionRate,
   dayKeys,
   parseStatsPeriod,
+  postingProgress,
 } from "@/lib/employer-stats";
 
 describe("parseStatsPeriod", () => {
@@ -53,5 +54,52 @@ describe("conversionRate", () => {
   it("chưa có lượt xem thì null, không chia cho 0", () => {
     expect(conversionRate(3, 0)).toBeNull();
     expect(conversionRate(0, 0)).toBeNull();
+  });
+});
+
+describe("postingProgress", () => {
+  const now = new Date("2026-12-25T03:00:00Z");
+  const at = (d: string) => new Date(`2026-12-${d}T03:00:00Z`);
+  const base = { headcount: 3, publishedAt: at("05"), applications: [], service: null };
+
+  it("mỗi hồ sơ đếm một lần ở bước đang đứng", () => {
+    const p = postingProgress(
+      {
+        ...base,
+        applications: [
+          { status: "SUBMITTED", statusAt: at("20"), referred: false },
+          { status: "VIEWED", statusAt: at("20"), referred: true },
+          { status: "HIRED", statusAt: at("15"), referred: true },
+          { status: "HIRED", statusAt: at("11"), referred: false },
+        ],
+      },
+      now,
+    );
+    expect(p.steps).toEqual({ waiting: 2, shortlisted: 0, interview: 0, offer: 0, hired: 2, rejected: 0 });
+    expect(p).toMatchObject({ total: 4, referred: 2, remaining: 1, daysOpen: 20, daysToFirstHire: 6, service: null });
+  });
+
+  it("phí: bỏ mốc đã huỷ, tách phần đã trả", () => {
+    const m = (collectVnd: number, collected: boolean, cancelled = false) => ({
+      collectVnd,
+      collectedAt: collected ? now : null,
+      cancelledAt: cancelled ? now : null,
+    });
+    const p = postingProgress(
+      {
+        ...base,
+        service: {
+          feeVnd: 30,
+          open: true,
+          collaborators: 4,
+          placements: [
+            [m(12, true), m(9, false), m(9, false)],
+            [m(12, true), m(18, true, true)],
+          ],
+        },
+      },
+      now,
+    );
+    expect(p.service).toMatchObject({ feeIfFilled: 90, placed: 2, feeDue: 42, feePaid: 24, feeCredit: 18 });
   });
 });

@@ -15,6 +15,7 @@ import { HeroTiles } from "@/components/landing/hero-backgrounds";
 import { HeroMotion } from "@/components/landing/hero-motion";
 import { CtaBand, Eyebrow, Faq, Section, SectionHeading, Steps, type FaqItem } from "@/components/landing/parts";
 import { Duties, Personas, PlacementStory, RankLadder } from "@/components/landing/recruiter";
+import { ReferralChannels } from "@/components/landing/referral-channels";
 import { Button } from "@/components/ui/button";
 import { buildFeeSchedule, salaryForFee } from "@/lib/fee-schedule";
 import { formatNumber } from "@/lib/format";
@@ -64,6 +65,10 @@ const faqItems = (hint: { first: number; last: number; guaranteeDays: number }):
     a: "Theo dự kiến là được. Bạn biết ai phù hợp thì giới thiệu người đó. Hạng của bạn tăng theo kết quả bạn đạt được.",
   },
   {
+    q: "Tuyển hộ và Chia sẻ link khác nhau thế nào?",
+    a: "Tuyển hộ là bạn mời riêng từng người mình biết, kèm nhận xét ngắn, và theo dõi từng vòng phỏng vấn. Chia sẻ link là bạn đăng link của một tin để ai thấy hợp thì tự nộp. Theo dự kiến, hai cách dùng chung hạng, hoa hồng và ví, bạn dùng cách nào cũng được.",
+  },
+  {
     q: "Tham gia có mất phí không?",
     a: "Theo dự kiến, cộng tác viên không phải trả phí tham gia.",
   },
@@ -83,7 +88,11 @@ const faqItems = (hint: { first: number; last: number; guaranteeDays: number }):
 
 /** Khu cộng tác viên: trang giới thiệu, không thu dữ liệu tại đây. Đăng ký trước đi qua đăng nhập và chọn vai trò. */
 export default async function ForRecruitersPage() {
-  const fee = await getSetting("partner");
+  const [fee, headhunt, collaborator] = await Promise.all([
+    getSetting("partner"),
+    getSetting("headhunt"),
+    getSetting("collaborator"),
+  ]);
   const schedule = buildFeeSchedule(fee);
   const pro = schedule.find((p) => p.id === "pro")!;
   const faq = faqItems({
@@ -178,6 +187,12 @@ export default async function ForRecruitersPage() {
         />
         <Personas />
       </Section>
+
+      <ReferralChannels
+        inviteHours={headhunt.inviteHours}
+        attributionDays={collaborator.attributionDays}
+        rates={fee.showFees ? { min: fee.commissionBronze, max: fee.commissionDiamond } : null}
+      />
 
       <Section labelledBy="cach-lam">
         <SectionHeading

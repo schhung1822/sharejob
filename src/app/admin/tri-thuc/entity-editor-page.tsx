@@ -17,7 +17,7 @@ import { ToneBadge } from "../_components/ui";
 import { CriteriaEditor } from "./_components/criteria-editor";
 import { GuidelineEditor } from "./_components/guideline-editor";
 import { CompanyPublishGate } from "./_components/publish-gate";
-import { UnsavedLinkGuard } from "./_components/unsaved-guard";
+import { UnsavedLinkGuard } from "@/components/unsaved-link-guard";
 import { useUnsaved } from "./_components/use-unsaved";
 import {
   toCriteriaData,

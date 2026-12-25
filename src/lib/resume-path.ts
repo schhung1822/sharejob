@@ -26,6 +26,8 @@ const ALLOWED = [
   /^\/app\/doanh-nghiep\/xac-minh$/,
   // Link trong email báo kết quả xác minh doanh nghiệp (src/server/employer/notify.ts)
   /^\/app\/doanh-nghiep\/xac-minh\/[a-z0-9]{10,40}$/,
+  // Link trong email báo kết quả duyệt trang giới thiệu công ty (src/server/company/notify.ts)
+  /^\/app\/doanh-nghiep\/trang-cong-ty\/[a-z0-9]{10,40}$/,
   // Link trong email báo cộng tác viên (src/server/collaborator/notify.ts): việc đang tuyển, hoa hồng, ví
   /^\/app\/cong-tac-vien\/(viec-lam|hoa-hong|vi|tuyen-ho|ung-vien)$/,
 ];

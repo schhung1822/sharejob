@@ -352,6 +352,8 @@ export function describeJobFilters(
   return { province, field, title };
 }
 
+export const companyHref = (company: Pick<JobCompany, "slug">): string => `/cong-ty/${company.slug}`;
+
 export function jobHref(job: Pick<Job, "slug">): string {
   return `/viec-lam/${job.slug}`;
 }

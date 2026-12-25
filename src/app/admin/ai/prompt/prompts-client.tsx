@@ -129,7 +129,7 @@ function NewVersionDialog({
             onClick={async () => {
               setPending(true);
               const r = await createPromptVersion({
-                key: promptKey as "jd_analysis" | "cv_blueprint" | "knowledge_extract" | "job_draft",
+                key: promptKey as "jd_analysis" | "cv_blueprint" | "knowledge_extract" | "job_draft" | "job_brief",
                 system,
                 content,
                 note,
@@ -174,11 +174,13 @@ function NewVersionDialog({
           hint={
             promptKey === "jd_analysis"
               ? "Bắt buộc có {{jd}}. Có thể dùng {{fields}}, {{templates}}."
-              : promptKey === "job_draft"
-                ? "Bắt buộc có {{job}} (tên vị trí, ngành, cấp bậc, nơi làm việc và ý chính của người đăng)."
-                : promptKey === "knowledge_extract"
-                ? "Bắt buộc có {{source}}. Có thể dùng {{taxonomy}} (ngành, vị trí, công ty có sẵn - chỉ tên/slug), {{hint}} (gợi ý của biên tập viên)."
-                : "Bắt buộc có {{analysis}}, {{template}}, {{variables}}."
+              : promptKey === "job_brief"
+                ? "Bắt buộc có {{job}} (nội dung tin đã đăng, không có tên công ty và thông tin liên hệ)."
+                : promptKey === "job_draft"
+                  ? "Bắt buộc có {{job}} (tên vị trí, ngành, cấp bậc, nơi làm việc và ý chính của người đăng)."
+                  : promptKey === "knowledge_extract"
+                    ? "Bắt buộc có {{source}}. Có thể dùng {{taxonomy}} (ngành, vị trí, công ty có sẵn - chỉ tên/slug), {{hint}} (gợi ý của biên tập viên)."
+                    : "Bắt buộc có {{analysis}}, {{template}}, {{variables}}."
           }
         >
           <Textarea
@@ -196,7 +198,12 @@ function NewVersionDialog({
           </span>
           <span className="font-mono font-semibold text-foreground tabular" aria-live="polite">
             ≈ {formatNumber(estimateTokens(`${system}\n${content}`))} token (
-            {promptKey === "knowledge_extract" ? "chưa gồm nguồn" : promptKey === "job_draft" ? "chưa gồm tin" : "chưa gồm JD"})
+            {promptKey === "knowledge_extract"
+              ? "chưa gồm nguồn"
+              : promptKey === "job_draft" || promptKey === "job_brief"
+                ? "chưa gồm tin"
+                : "chưa gồm JD"}
+            )
           </span>
         </div>
         <label htmlFor="pv-activate" className="flex items-center gap-3 text-sm">
@@ -378,11 +385,13 @@ export function PromptsClient({
               title={`Phiên bản v${selected.version} · ≈ ${formatNumber(estimateTokens(`${selected.system}\n${selected.content}`))} token`}
               description={
                 selected.isActive
-                  ? promptKey === "job_draft"
-                    ? "Đang được dùng cho mọi lượt viết nháp tin mới."
-                    : promptKey === "knowledge_extract"
-                    ? "Đang được dùng cho mọi lượt nhập liệu tri thức mới."
-                    : "Đang được dùng cho mọi lượt tạo CV mới."
+                  ? promptKey === "job_brief"
+                    ? "Đang được dùng cho mọi lượt viết nháp ghi chú tuyển hộ mới."
+                    : promptKey === "job_draft"
+                      ? "Đang được dùng cho mọi lượt viết nháp tin mới."
+                      : promptKey === "knowledge_extract"
+                        ? "Đang được dùng cho mọi lượt nhập liệu tri thức mới."
+                        : "Đang được dùng cho mọi lượt tạo CV mới."
                   : "Không hoạt động."
               }
               actions={
@@ -431,11 +440,13 @@ export function PromptsClient({
         reauth
         title={`Kích hoạt prompt v${activating?.version ?? ""}?`}
         description={`${
-          promptKey === "job_draft"
-            ? "Mọi lượt viết nháp tin mới sẽ dùng phiên bản này."
-            : promptKey === "knowledge_extract"
-            ? "Mọi lượt nhập liệu tri thức mới sẽ dùng phiên bản này."
-            : "Mọi lượt tạo CV mới sẽ dùng phiên bản này."
+          promptKey === "job_brief"
+            ? "Mọi lượt viết nháp ghi chú tuyển hộ mới sẽ dùng phiên bản này."
+            : promptKey === "job_draft"
+              ? "Mọi lượt viết nháp tin mới sẽ dùng phiên bản này."
+              : promptKey === "knowledge_extract"
+                ? "Mọi lượt nhập liệu tri thức mới sẽ dùng phiên bản này."
+                : "Mọi lượt tạo CV mới sẽ dùng phiên bản này."
         } Bạn có thể quay lại phiên bản cũ bất cứ lúc nào.`}
         confirmLabel="Kích hoạt"
         onConfirm={async (code) => {

@@ -68,6 +68,11 @@ export async function scheduleErase(
     },
     select: { id: true },
   });
+  // Trang giới thiệu công ty: gỡ khỏi web và xoá ngay cả chữ lẫn ảnh
+  const companyPages = await db.companyProfile.findMany({
+    where: { employer: { ownerId: userId }, submittedAt: { not: null } },
+    select: { employerId: true },
+  });
   const heldCollaborator = await db.collaboratorIdentity.findUnique({ where: { userId }, select: { userId: true } });
   const joinedProgram = await db.collaborator.findUnique({ where: { userId }, select: { userId: true } });
   // Tài khoản ngân hàng nhận hoa hồng: xoá ngay như số giấy tờ, yêu cầu rút đang chờ bị huỷ (không còn nơi nhận)
@@ -75,6 +80,7 @@ export async function scheduleErase(
   const withdrawals = [
     ...(joinedProgram ? [{ type: "COLLABORATOR_PROGRAM" as const, refId: "program" }] : []),
     ...heldHouseholds.map((e) => ({ type: "HOUSEHOLD_ID" as const, refId: e.id })),
+    ...companyPages.map((p) => ({ type: "COMPANY_PAGE_PUBLIC" as const, refId: p.employerId })),
     ...(heldCollaborator ? [{ type: "COLLABORATOR_ID" as const, refId: "collaborator" }] : []),
     ...(heldPayee ? [{ type: "COLLABORATOR_PAYEE" as const, refId: "payee" }] : []),
   ];
@@ -88,6 +94,9 @@ export async function scheduleErase(
     db.jobInterest.deleteMany({ where: { userId } }),
     // Việc đã lưu xoá ngay cùng tài khoản (Chính sách bảo mật mục 7)
     db.savedJob.deleteMany({ where: { userId } }),
+    db.headhuntSave.deleteMany({ where: { collaboratorId: userId } }),
+    db.collaborator.updateMany({ where: { userId }, data: { heldTier: null, belowSince: null } }),
+    db.companyProfile.deleteMany({ where: { employer: { ownerId: userId } } }),
     db.employer.updateMany({
       where: { ownerId: userId },
       data: { idNumberEnc: null, idHash: null, idSubmittedAt: null, idCheckedAt: null, idExpiresAt: null },

@@ -114,3 +114,26 @@
 - **Cộng tác viên còn thấy tên và lý do của người không trúng tuyển trong bao lâu** (Luật 91/2025 Điều 25 về dữ liệu tuyển dụng). Hiện theo thời hạn lưu hồ sơ ứng tuyển.
 - **Hồ sơ chờ duyệt chưa có hạn tối đa tự chuyển**: hiện nhắc người duyệt mỗi ngày và ứng viên luôn bấm "Nộp trực tiếp" được.
 - **Giấy phép dịch vụ việc làm** (Luật Việc làm 74/2025 Điều 27-28): hoạt động tuyển hộ thu phí doanh nghiệp có thuộc diện phải cấp phép không, và cơ chế thông báo thay cấp phép từ 01/03/2027 theo Luật 52/2026/QH16 (tra từ nguồn thứ cấp, chưa đối chiếu nguyên văn).
+
+## Bổ sung 25/12/2026 - tính năng bổ sung cho tuyển hộ (câu hỏi cho luật sư)
+
+- **Bảo hành và người thay thế** (Điều khoản 4e.2): "bảo hành" dịch vụ tuyển dụng có kéo theo nghĩa vụ hoàn tiền không; điều kiện "không hoàn đợt đã qua" và "không cam kết tìm được người" có đứng vững không.
+- **Doanh nghiệp đã tích câu đồng ý cũ** (không nhắc bảo hành) có cần xác nhận lại khi 4e.2 đổi không, văn bản nào được ưu tiên.
+- **Nhắc doanh nghiệp khi hồ sơ chờ lâu**: hiện chỉ dùng email tài khoản và số công khai vì người liên hệ trong hồ sơ xác minh chỉ đồng ý cho việc xác minh. Có được dùng người liên hệ theo căn cứ hợp đồng không, hay phải xin đồng ý lại.
+- **Trang công ty của hộ kinh doanh mang tên cá nhân**: đồng ý hiển thị công khai nội dung tin có đủ cho một trang tổng hợp được công cụ tìm kiếm lập chỉ mục không.
+- **Đổi số ngày giữ hạng** khi có cộng tác viên đang được giữ hạng: báo trước bao lâu, có áp dụng ngay cho người đó không.
+
+## Bổ sung 25/12/2026 - trang giới thiệu công ty (câu hỏi cho luật sư)
+
+- **Người trong ảnh**: doanh nghiệp cam kết người nhận ra được trong ảnh đã đồng ý. Cam kết này có đủ làm căn cứ để chúng tôi hiển thị công khai không, có phải lưu bằng chứng đồng ý của từng người không (Bộ luật Dân sự 2015 Điều 32, Luật BVDLCN 91/2025).
+- **Vai trò**: với ảnh nhân viên của doanh nghiệp, chúng tôi là bên kiểm soát, bên xử lý hay cả hai.
+- **Yêu cầu gỡ ảnh** từ người không có tài khoản: thời hạn xử lý và cách xác nhận người yêu cầu là người trong ảnh mà không thu thêm giấy tờ.
+- **Nội dung quảng bá** (văn hoá, phúc lợi) có bị coi là quảng cáo không; duyệt trang có làm phát sinh trách nhiệm của chúng tôi với nội dung sai không.
+- **Hộ kinh doanh mang tên cá nhân**: trang giới thiệu được công cụ tìm kiếm lập chỉ mục có cần câu đồng ý riêng nêu rõ tên cá nhân không.
+- **Nhân viên đã nghỉ việc** còn trong ảnh: doanh nghiệp có phải gỡ khi chấm dứt hợp đồng không (Luật 91/2025 Điều 25), chúng tôi có phải nhắc rà định kỳ không.
+- **Thù lao**: ảnh nhân viên trên trang quảng bá tuyển dụng có phải dùng "vì mục đích thương mại" theo BLDS Điều 32 không, câu cam kết có cần nêu đã thoả thuận không.
+- **Tuổi người trong ảnh**: hiện chỉ cấm ảnh trẻ em. Người 16-17 tuổi (thực tập sinh, học nghề) có cần người đại diện đồng ý không, hay nên cấm ảnh người dưới 18.
+- **Trách nhiệm nền tảng**: trang do người dùng soạn, có duyệt trước, có làm sharejob.vn thuộc diện phải thông báo hoặc cấp phép theo NĐ 147/2024 hay Luật TMĐT 2025 không; có áp dụng thời hạn gỡ 24 giờ theo yêu cầu của cơ quan có thẩm quyền không.
+- **Lưu bằng chứng nội dung đã duyệt**: hệ thống không giữ bản chụp trang cũ (bản mới ghi đè, xoá là mất). Có phải giữ để giải quyết khiếu nại không, bao lâu, và dung hoà với nghĩa vụ xoá thế nào.
+- **Theo dõi dữ liệu đã công khai** (Luật 91/2025 Điều 16): mức nào là đủ với ảnh trên trang được công cụ tìm kiếm lập chỉ mục.
+- Các điều luật trong mục này đọc từ nguồn thứ cấp, **chưa đối chiếu nguyên văn**.

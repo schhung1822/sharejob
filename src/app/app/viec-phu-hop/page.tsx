@@ -150,9 +150,9 @@ export default async function MatchingJobsPage() {
           </h2>
           {/* Trang này nằm ngoài khung công khai nên tự cấp trạng thái "đã lưu" cho nút Lưu việc trên thẻ */}
           <SavedJobsProvider initialIds={savedIds} signedIn>
-            <ul className="grid gap-3 md:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {items.map((job) => (
-                <li key={job.id}>
+                <li key={job.id} className="min-w-0">
                   <JobCard job={job} className="h-full" />
                 </li>
               ))}

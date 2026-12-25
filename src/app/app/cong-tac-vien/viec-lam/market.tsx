@@ -1,17 +1,24 @@
 import Link from "next/link";
 import { Briefcase01Icon, UserMultipleIcon } from "@hugeicons/core-free-icons";
+import { ToneBadge } from "@/app/admin/_components/ui";
 import { CompanyAvatar } from "@/components/jobs/job-card";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { TIER_LABELS } from "@/lib/collaborator";
 import { formatDate, formatNumber, formatSalaryRange } from "@/lib/format";
+import { filterMarket, type MarketFilter } from "@/lib/headhunt-filter";
 import { listMarket } from "@/server/collaborator/data";
+import { getJobCatalog } from "@/server/jobboard";
 import { CreateLinkForm, LinkActions } from "../_components/client";
-import { money } from "../_components/parts";
+import { MarketFilterForm } from "../_components/market-filter";
+import { money, REPLACEMENT_NOTE } from "../_components/parts";
+
+const BASE = "/app/cong-tac-vien/viec-lam";
 
 /** Chợ việc tuyển hộ: chỉ tin doanh nghiệp đã đồng ý trả phí; hoa hồng ước tính theo hạng hiện tại của người xem. */
-export async function Market({ userId }: { userId: string }) {
-  const { rank, jobs } = await listMarket(userId);
+export async function Market({ userId, filter }: { userId: string; filter: MarketFilter }) {
+  const [{ rank, jobs: all }, catalog] = await Promise.all([listMarket(userId), getJobCatalog()]);
+  const jobs = filterMarket(all, filter);
   return (
     <>
       <PageHeader
@@ -23,16 +30,28 @@ export async function Market({ userId }: { userId: string }) {
           </PrimaryLink>
         }
       />
+      {all.length ? (
+        <MarketFilterForm
+          base={BASE}
+          filter={filter}
+          fields={catalog.fields}
+          provinces={catalog.provinces}
+          shown={jobs.length}
+          total={all.length}
+        />
+      ) : null}
       {!jobs.length ? (
         <section className="rounded-2xl border bg-card">
           <EmptyState
             icon={Briefcase01Icon}
-            title="Chưa có việc để chia sẻ"
-            description="Khi có việc mở kênh Chia sẻ link, việc sẽ hiện ở đây."
+            title={all.length ? "Không có việc khớp bộ lọc" : "Chưa có việc để chia sẻ"}
+            description={
+              all.length ? "Bạn thử bỏ bớt điều kiện lọc." : "Khi có việc mở kênh Chia sẻ link, việc sẽ hiện ở đây."
+            }
             action={
               <Button asChild variant="outline" size="lg">
-                <Link href="/viec-lam" prefetch={false}>
-                  Xem việc làm
+                <Link href={all.length ? BASE : "/viec-lam"} prefetch={false}>
+                  {all.length ? "Bỏ lọc" : "Xem việc làm"}
                 </Link>
               </Button>
             }
@@ -46,6 +65,11 @@ export async function Market({ userId }: { userId: string }) {
                 <CompanyAvatar name={job.company} />
                 <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
                   <h2 className="text-base font-semibold break-words">{job.title}</h2>
+                  {job.replacement ? (
+                    <ToneBadge tone="warning" className="self-start">
+                      Ưu tiên · cần người thay thế
+                    </ToneBadge>
+                  ) : null}
                   <p className="text-sm text-muted-foreground wrap-anywhere">
                     {job.company} · {formatSalaryRange(job.salaryMin, job.salaryMax)} · Tuyển{" "}
                     {formatNumber(job.headcount)} người
@@ -68,6 +92,7 @@ export async function Market({ userId }: { userId: string }) {
                   .map((p) => `${money(p.payoutVnd)} ${p.day === 0 ? "khi đi làm" : `ngày thứ ${p.day}`}`)
                   .join(" · ")}
                 . Chỉ chi sau khi doanh nghiệp đã trả phí của mốc đó.
+                {job.replacement ? ` ${REPLACEMENT_NOTE}` : ""}
               </p>
               {job.links.length ? (
                 <ul className="flex flex-col gap-2">

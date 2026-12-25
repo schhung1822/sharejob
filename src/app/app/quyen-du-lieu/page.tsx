@@ -29,6 +29,7 @@ const CONSENT_LABELS: Record<string, string> = {
   MARKETING_ZNS: "Nhận tin Zalo (ZNS)",
   PHONE_VERIFICATION: "Xác minh số điện thoại",
   JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
+  COMPANY_PAGE_PUBLIC: "Hiển thị công khai trang giới thiệu công ty",
   APPLICATION_SHARE: "Chia sẻ CV khi ứng tuyển",
   APPLICATION_RECEIVER: "Cam kết xử lý hồ sơ ứng viên",
   EMPLOYER_COMMITMENT: "Cam kết khi xác minh doanh nghiệp",

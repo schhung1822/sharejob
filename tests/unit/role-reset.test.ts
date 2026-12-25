@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
     programRows: 0,
     /** Hồ sơ còn tin tuyển dụng nhưng vẫn giữ dữ liệu CCCD (số, mã băm hay dấu vết) - phải ghi bản rút đồng ý */
     withIdEmployers: [] as Array<{ id: string }>,
+    companyPages: [] as Array<{ employerId: string; submittedAt: Date | null }>,
     emptyEmployers: [] as Array<{
       id: string;
       submittedAt: Date | null;
@@ -52,6 +53,10 @@ const h = vi.hoisted(() => {
     collaboratorIdentity: { deleteMany: track("collaboratorIdentity.deleteMany", { count: 1 }) },
     // Chưa lưu tài khoản nhận tiền: removePayee không ghi gì thêm
     collaboratorPayee: { deleteMany: track("collaboratorPayee.deleteMany", { count: 0 }) },
+    companyProfile: {
+      findMany: vi.fn(async () => state.companyPages),
+      deleteMany: track("companyProfile.deleteMany", { count: 1 }),
+    },
     savedJob: { deleteMany: track("savedJob.deleteMany", { count: 2 }) },
     placementMilestone: { count: vi.fn(async () => state.unpaidCommissions) },
     collaborator: { deleteMany: vi.fn(async () => ({ count: state.programRows })) },
@@ -92,6 +97,7 @@ beforeEach(() => {
   h.state.unpaidCommissions = 0;
   h.state.programRows = 0;
   h.state.emptyEmployers = [];
+  h.state.companyPages = [];
   h.state.withIdEmployers = [];
 });
 
@@ -183,6 +189,20 @@ describe("resetCandidateRoles", () => {
     expect(r.ok).toBe(false);
     expect(h.db.userRole.deleteMany).not.toHaveBeenCalled();
     expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it("trang giới thiệu công ty bị xoá, chỉ trang từng gửi duyệt mới ghi bản rút đồng ý", async () => {
+    h.state.roles = ["EMPLOYER"];
+    h.state.companyPages = [
+      { employerId: "e1", submittedAt: new Date("2026-12-20T00:00:00Z") },
+      { employerId: "e2", submittedAt: null },
+    ];
+    expect((await resetCandidateRoles({ userId: "u1", method: "EMAIL" })).ok).toBe(true);
+    expect(h.db.companyProfile.deleteMany).toHaveBeenCalledWith({ where: { employer: { ownerId: "u1" } } });
+    expect(h.db.consentRecord.create).toHaveBeenCalledTimes(1);
+    expect(h.db.consentRecord.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ type: "COMPANY_PAGE_PUBLIC", granted: false, refId: "e1", channel: "admin" }),
+    });
   });
 
   it("doanh nghiệp: hồ sơ chưa có tin bị xoá kèm bản rút cam kết kênh admin, hồ sơ còn tin cũ mất xác minh", async () => {

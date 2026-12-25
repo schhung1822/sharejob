@@ -31,6 +31,7 @@ import { StickyApply } from "./sticky-apply";
 import {
   JOB_LEVEL_LABELS,
   JOB_TYPE_LABELS,
+  companyHref,
   experienceLabel,
   jobLocationLabel,
   jobsHref,
@@ -144,6 +145,7 @@ export function JobDetailView({
   applyOnline = false,
   response = null,
   shareUrl = null,
+  companyTagline = "",
 }: {
   job: Job;
   related: JobSummary[];
@@ -156,6 +158,8 @@ export function JobDetailView({
   applyOnline?: boolean;
   /** Địa chỉ đầy đủ của tin để chia sẻ; null = không hiện nút (tin minh hoạ). */
   shareUrl?: string | null;
+  /** Câu giới thiệu ngắn công ty tự viết ở trang công ty (đã duyệt); rỗng = chưa có. */
+  companyTagline?: string;
 }) {
   const expired = new Date(job.deadline).getTime() < Date.now();
   const applyHref = applyOnline && !expired && !sample ? resumeHref(`/app/ung-tuyen/${job.slug}`) : null;
@@ -235,7 +239,7 @@ export function JobDetailView({
                 </h1>
                 <p className="text-[15px] text-muted-foreground">
                   <Link
-                    href={jobsHref({ company: job.company.slug })}
+                    href={companyHref(job.company)}
                     prefetch={false}
                     className="font-medium text-foreground hover:text-primary"
                   >
@@ -389,7 +393,9 @@ export function JobDetailView({
                       <p className="truncate text-sm text-muted-foreground">{job.company.fieldName}</p>
                     </div>
                   </div>
-                  {job.company.about ? <p className="text-sm text-muted-foreground">{job.company.about}</p> : null}
+                  {companyTagline || job.company.about ? (
+                    <p className="text-sm text-muted-foreground">{companyTagline || job.company.about}</p>
+                  ) : null}
                   {job.company.size ? (
                     <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                       <Icon icon={UserMultipleIcon} size={15} /> {job.company.size}
@@ -407,11 +413,11 @@ export function JobDetailView({
                     </a>
                   ) : null}
                   <Link
-                    href={jobsHref({ company: job.company.slug })}
+                    href={companyHref(job.company)}
                     prefetch={false}
                     className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
                   >
-                    Xem việc khác của công ty <Icon icon={ArrowRight01Icon} />
+                    Xem trang công ty <Icon icon={ArrowRight01Icon} />
                   </Link>
                 </div>
               </Panel>

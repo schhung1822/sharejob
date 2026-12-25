@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { foldVi, slugify } from "@/lib/utils";
 import type { HandbookCoverIcon } from "@/lib/handbook";
+import { parseArticleImage } from "@/lib/handbook-image";
 
 export const HANDBOOK_STATUSES = ["DRAFT", "PUBLISHED"] as const;
 export type HandbookStatusValue = (typeof HANDBOOK_STATUSES)[number];
@@ -76,17 +77,15 @@ export function uniqueSlug(base: string, taken: ReadonlySet<string>): string {
 
 /* ---------- Ảnh bìa ---------- */
 
-const COVER_IMAGE_RE = /^\/handbook\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.(?:webp|jpe?g|png)$/i;
-
-/** Ảnh bìa là đường dẫn trong public/handbook (không nhận địa chỉ web, không thoát khỏi thư mục). Để trống là hợp lệ. */
+/** Ảnh bìa là ảnh đã tải lên hoặc ảnh trong public/handbook (không nhận địa chỉ web, không thoát khỏi thư mục). Để trống là hợp lệ. */
 export function coverImageError(path: string): string | null {
   const value = path.trim();
-  if (!value) return null;
+  if (!value || parseArticleImage(value)?.id) return null;
   if (value.includes("..") || value.includes("\\") || /[?#%\s]/.test(value)) return "Đường dẫn ảnh không hợp lệ";
-  // Địa chỉ web (https://...) rơi vào đây: chỉ nhận ảnh có sẵn trong dự án
-  if (!value.startsWith("/handbook/")) return "Ảnh phải nằm trong thư mục public/handbook (bắt đầu bằng /handbook/)";
+  // Địa chỉ web (https://...) rơi vào đây
+  if (!value.startsWith("/handbook/")) return "Chỉ dùng ảnh đã tải lên hoặc ảnh có sẵn trong thư viện";
   if (value.includes("//")) return "Đường dẫn ảnh không hợp lệ";
-  if (!COVER_IMAGE_RE.test(value)) return "Chỉ nhận ảnh .webp, .jpg, .jpeg hoặc .png";
+  if (!parseArticleImage(value)) return "Chỉ nhận ảnh .webp, .jpg, .jpeg hoặc .png";
   return null;
 }
 

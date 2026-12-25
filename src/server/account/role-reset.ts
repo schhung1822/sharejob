@@ -74,6 +74,24 @@ export async function resetRoles(input: {
     if (!check.roles.length) throw new ActionError("Tài khoản này chưa có vai trò nào để gỡ.");
     if (check.blockers.length) throw new ActionError(check.blockers[0]);
     if (check.roles.includes("EMPLOYER")) {
+      // Trang giới thiệu công ty (chữ, ảnh công khai) xoá hết, mỗi trang từng gửi duyệt được ghi một bản rút đồng ý
+      const pages = await tx.companyProfile.findMany({
+        where: { employer: { ownerId: userId } },
+        select: { employerId: true, submittedAt: true },
+      });
+      await tx.companyProfile.deleteMany({ where: { employer: { ownerId: userId } } });
+      for (const p of pages)
+        if (p.submittedAt)
+          await tx.consentRecord.create({
+            data: {
+              userId,
+              subjectRef: subjectRef(userId),
+              type: "COMPANY_PAGE_PUBLIC",
+              granted: false,
+              refId: p.employerId,
+              channel: "admin",
+            },
+          });
       const empty = await tx.employer.findMany({
         where: { ownerId: userId, postings: { none: {} } },
         select: { id: true, submittedAt: true, idSubmittedAt: true, idCheckedAt: true },

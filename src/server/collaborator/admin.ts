@@ -6,12 +6,14 @@ import { ActionError, runAction } from "@/lib/action";
 import {
   buildMilestones,
   dueDate,
+  hasReplacement,
   leftInputSchema,
   milestonesToCancel,
   openReferralJobSchema,
   payoutState,
   placementInputSchema,
   rateFor,
+  replacementFee,
   withholdingVnd,
 } from "@/lib/collaborator";
 import { buildFeeSchedule } from "@/lib/fee-schedule";
@@ -120,6 +122,44 @@ export async function closeReferralJobAction(postingId: string) {
   }, "Đã đóng tuyển hộ. Hồ sơ đã giới thiệu trước đó vẫn được tính.");
 }
 
+/** Dấu "cần người thay thế" của tin theo số lượt đi làm còn đang chờ. */
+async function syncReplacementFlag(tx: Pick<typeof db, "placement" | "referralJob">, postingId: string) {
+  const waiting = await tx.placement.findFirst({
+    where: { replacementPostingId: postingId },
+    orderBy: { leftAt: "asc" },
+    select: { leftAt: true },
+  });
+  await tx.referralJob.updateMany({
+    where: { postingId },
+    data: { replacementAt: waiting ? (waiting.leftAt ?? new Date()) : null },
+  });
+}
+
+/** Doanh nghiệp chọn dừng các đợt phí còn lại thay vì nhận người thay thế cho một lượt đã nghỉ. */
+export async function dismissReplacementAction(placementId: string) {
+  return runAction(async () => {
+    const admin = await assertAdmin("referrals.manage");
+    const target = id.parse(placementId);
+    const waiting = await db.placement.findUnique({ where: { id: target }, select: { replacementPostingId: true } });
+    const postingId = waiting?.replacementPostingId;
+    if (!postingId) throw new ActionError("Lượt này không còn chờ người thay thế.");
+    await db.$transaction(async (tx) => {
+      await tx.placement.updateMany({
+        where: { id: target, replacementPostingId: postingId },
+        data: { replacementPostingId: null },
+      });
+      await syncReplacementFlag(tx, postingId);
+    });
+    await audit({
+      actorId: admin.id,
+      action: "referraljob.replacement.dismiss",
+      targetType: "placement",
+      targetId: target,
+    });
+    refresh();
+  }, "Đã ghi nhận doanh nghiệp không cần người thay thế.");
+}
+
 /** Chốt "đã đi làm": chụp phí, hạng, tỉ lệ và lịch mốc tại thời điểm này. */
 export async function confirmPlacementAction(input: unknown) {
   return runAction(async () => {
@@ -139,6 +179,7 @@ export async function confirmPlacementAction(input: unknown) {
             applicantId: true,
             postingTitle: true,
             companyName: true,
+            postingId: true,
             posting: { select: { referralJob: { select: { plan: true, schedule: true, feeVnd: true } } } },
           },
         },
@@ -150,9 +191,19 @@ export async function confirmPlacementAction(input: unknown) {
       throw new ActionError('Doanh nghiệp chưa đánh dấu "Đã nhận việc" cho hồ sơ này.');
     const plan = referral.application.posting.referralJob?.plan;
     if (!plan) throw new ActionError("Tin này chưa từng mở tuyển hộ.");
-    const feeVnd = Math.round(value.feeMillion * 1_000_000);
+    const { postingId } = referral.application;
+    let feeVnd = Math.round((value.feeMillion ?? 0) * 1_000_000);
     const agreedFee = referral.application.posting.referralJob?.feeVnd;
-    if (agreedFee && agreedFee !== feeVnd)
+    if (value.replacesId) {
+      const left = await db.placement.findFirst({
+        where: { id: value.replacesId, replacementPostingId: postingId },
+        select: { milestones: { select: { collectVnd: true, collectedAt: true, cancelledAt: true } } },
+      });
+      if (!left) throw new ActionError("Lượt đi làm này không còn chờ người thay thế. Bạn tải lại trang nhé.");
+      feeVnd = replacementFee(left.milestones).feeVnd;
+    } else if (!feeVnd) {
+      throw new ActionError("Nhập mức phí doanh nghiệp trả.", { feeMillion: "Nhập mức phí (triệu đồng)." });
+    } else if (agreedFee && agreedFee !== feeVnd)
       throw new ActionError("Phí khác mức doanh nghiệp đã thoả thuận cho tin này.", {
         feeMillion: `Mức đã thoả thuận: ${agreedFee / 1_000_000} triệu.`,
       });
@@ -170,30 +221,41 @@ export async function confirmPlacementAction(input: unknown) {
     // Hạng tính trên kết quả trước lần đi làm này
     const { tier } = await loadRank(referral.collaboratorId, now);
     const ratePct = rateFor(tier, partner);
-    const placement = await db.placement.create({
-      data: {
-        referralId: value.referralId,
-        kind: referral.kind,
-        candidateRef: subjectRef(referral.application.applicantId),
-        collaboratorId: referral.collaboratorId,
-        postingTitle: referral.application.postingTitle,
-        companyName: referral.application.companyName,
-        plan,
-        feeVnd,
-        tier,
-        ratePct,
-        startDate,
-        createdById: admin.id,
-        milestones: { create: buildMilestones(schedule, feeVnd, ratePct) },
-      },
-      select: { id: true },
+    const data = {
+      referralId: value.referralId,
+      replacesId: value.replacesId ?? null,
+      kind: referral.kind,
+      candidateRef: subjectRef(referral.application.applicantId),
+      collaboratorId: referral.collaboratorId,
+      postingTitle: referral.application.postingTitle,
+      companyName: referral.application.companyName,
+      plan,
+      feeVnd,
+      tier,
+      ratePct,
+      startDate,
+      createdById: admin.id,
+      milestones: { create: buildMilestones(schedule, feeVnd, ratePct) },
+    };
+    const placement = await db.$transaction(async (tx) => {
+      if (value.replacesId) {
+        // Có điều kiện: hai người cùng chốt cho một lượt nghỉ thì chỉ một người được
+        const claimed = await tx.placement.updateMany({
+          where: { id: value.replacesId, replacementPostingId: postingId },
+          data: { replacementPostingId: null },
+        });
+        if (!claimed.count) throw new ActionError("Lượt đi làm này vừa có người thay thế. Bạn tải lại trang nhé.");
+      }
+      const created = await tx.placement.create({ data, select: { id: true } });
+      if (value.replacesId) await syncReplacementFlag(tx, postingId);
+      return created;
     });
     await audit({
       actorId: admin.id,
       action: "placement.create",
       targetType: "placement",
       targetId: placement.id,
-      meta: { feeVnd, tier, ratePct },
+      meta: { feeVnd, tier, ratePct, replacement: Boolean(value.replacesId) },
     });
     await notifyCollaborator(referral.collaboratorId, { kind: "placement" });
     refresh();
@@ -268,7 +330,10 @@ export async function markLeftAction(input: unknown) {
     const value = leftInputSchema.parse(input);
     const placement = await db.placement.findUnique({
       where: { id: value.placementId },
-      include: { milestones: true },
+      include: {
+        milestones: true,
+        referral: { select: { application: { select: { postingId: true, posting: { select: { level: true } } } } } },
+      },
     });
     if (!placement) throw new ActionError("Không tìm thấy lượt đi làm này.");
     if (placement.leftAt) throw new ActionError("Đã ghi nhận nghỉ việc cho lượt này.");
@@ -277,20 +342,29 @@ export async function markLeftAction(input: unknown) {
       throw new ActionError("Ngày nghỉ phải từ ngày đi làm tới hôm nay.", { leftDate: "Chọn lại ngày." });
     if (leftAt > dueDate(placement.startDate, Math.max(...placement.milestones.map((m) => m.day))))
       throw new ActionError("Đã qua mốc cuối nên không còn khoản nào phải huỷ.");
+    const application = placement.referral?.application;
     const cancel = milestonesToCancel(placement.milestones, placement.startDate, leftAt);
-    await db.$transaction([
-      db.placement.update({ where: { id: placement.id }, data: { leftAt } }),
-      db.placementMilestone.updateMany({
+    // Chỉ tìm người thay thế khi doanh nghiệp chọn vậy, nhóm phí có bảo hành và còn đợt phí chưa tới mốc
+    const replacementPostingId =
+      value.replace && application && cancel.length && hasReplacement(placement.plan, application.posting.level)
+        ? application.postingId
+        : null;
+    if (value.replace && !replacementPostingId)
+      throw new ActionError("Lượt này không còn bảo hành nên không có người thay thế. Bạn chọn dừng các đợt còn lại.");
+    await db.$transaction(async (tx) => {
+      await tx.placement.update({ where: { id: placement.id }, data: { leftAt, replacementPostingId } });
+      await tx.placementMilestone.updateMany({
         where: { placementId: placement.id, seq: { in: cancel }, paidAt: null },
         data: { cancelledAt: new Date() },
-      }),
-    ]);
+      });
+      if (replacementPostingId) await syncReplacementFlag(tx, replacementPostingId);
+    });
     await audit({
       actorId: admin.id,
       action: "placement.left",
       targetType: "placement",
       targetId: placement.id,
-      meta: { cancelled: cancel.length },
+      meta: { cancelled: cancel.length, replacement: replacementPostingId !== null },
     });
     refresh();
   }, "Đã ghi nhận nghỉ việc và huỷ các mốc chưa tới.");

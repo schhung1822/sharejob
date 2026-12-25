@@ -70,6 +70,7 @@ export function warnedBeforeDeletion(
  *    duyệt cũng bị xoá khi lần gửi hoặc sửa cuối đã quá số ngày đó; `retentionDays` ≤ 0 thì bỏ qua bước này.
  * 10. Số CCCD của chủ hộ kinh doanh chưa được xử lý quá `identity.householdMaxDays` ngày kể từ lúc gửi: xoá số (giữ mã
  *    băm một chiều và hồ sơ; người đăng nhập lại số khi gửi xác minh lại).
+ * 12. Ảnh trang công ty tải lên quá 1 ngày mà không nằm trong bản nháp hay bản đang hiển thị: xoá.
  * 11. Đơn đặt tuyển dụng khu công nghiệp quá hạn ghi trên đơn (`recruiting.orderRetentionDays` lúc gửi): xoá hẳn.
  *
  * Mỗi bước độc lập: lỗi một bước không chặn các bước còn lại; cuối cùng ghi AuditLog rồi mới ném lỗi
@@ -198,10 +199,26 @@ export async function dailyMaintenance(): Promise<void> {
     ]);
     return purgeStaleJobInterest(cfg.interestRetentionDays, now);
   });
+  // Trang công ty không hiển thị (nháp, bị trả về, mất xác minh) của doanh nghiệp hết tin: xoá theo cùng thời hạn. Chạy
+  // trước bước tin tuyển dụng vì công ty còn trang thì chưa bị xoá.
+  const companyPagesDeleted = await step("company-pages", 0, async () => {
+    const { purgeHiddenCompanyPages } = await import("@/server/company/cleanup");
+    return purgeHiddenCompanyPages(now, (await getSetting("jobs")).retentionDays);
+  });
   // Tin tuyển dụng đã đóng / bị từ chối / hết hạn quá jobs.retentionDays: xoá hẳn (logo xoá theo qua khoá ngoại)
   const jobPostings = await step("job-postings", { postings: 0, employers: 0 }, async () =>
     purgeOldJobPostings(now, (await getSetting("jobs")).retentionDays),
   );
+  // Ảnh trang công ty đã tải lên mà không bản nào dùng (chọn xong rồi bỏ, không bấm lưu)
+  const companyImagesDeleted = await step("company-images", 0, async () => {
+    const { purgeUnusedCompanyImages } = await import("@/server/company/cleanup");
+    return purgeUnusedCompanyImages(now);
+  });
+  // Ảnh cẩm nang tải lên quá 30 ngày mà không bài nào dùng
+  const handbookImagesDeleted = await step("handbook-images", 0, async () => {
+    const { purgeUnusedHandbookImages } = await import("@/server/handbook/images");
+    return purgeUnusedHandbookImages(now);
+  });
   // Đơn đặt khu công nghiệp quá hạn ghi lúc gửi: xoá (kèm thông tin liên hệ)
   const serviceOrdersDeleted = await step("service-orders", 0, async () => purgeOldServiceOrders(now));
   // Email nhắc người đăng khi tin sắp hết hạn (jobs.expiryNoticeDays; 0 = tắt)
@@ -218,6 +235,16 @@ export async function dailyMaintenance(): Promise<void> {
   const pendingReminders = await step("employer-pending-reminders", 0, async () => {
     const { sendPendingReminders } = await import("@/server/jobapply/pending-reminders");
     return sendPendingReminders(now);
+  });
+  // Hồ sơ quá jobs.staffEscalateHours giờ vẫn chưa được trả lời: báo nhân viên nhắc doanh nghiệp (0 = tắt)
+  const overdueAlerts = await step("application-overdue", 0, async () => {
+    const { alertStaffOfOverdue } = await import("@/server/jobapply/overdue");
+    return alertStaffOfOverdue(now);
+  });
+  // Hạng cộng tác viên: lên ngay, xuống sau collaborator.graceDays ngày
+  const ranksUpdated = await step("collaborator-rank", 0, async () => {
+    const { updateHeldRanks } = await import("@/server/collaborator/rank");
+    return updateHeldRanks(now);
   });
   // Kênh Tuyển hộ: xoá lời mời không thành, chuyển hồ sơ đang giữ mà không còn người giới thiệu, nhắc hồ sơ chờ duyệt quá hạn
   const headhuntInvitesDeleted = await step("headhunt", 0, async () => {
@@ -312,11 +339,16 @@ export async function dailyMaintenance(): Promise<void> {
       jobPostingsDeleted: jobPostings.postings,
       jobEmployersDeleted: jobPostings.employers,
       serviceOrdersDeleted,
+      companyPagesDeleted,
+      companyImagesDeleted,
+      handbookImagesDeleted,
       idNumbersExpired,
       expiryNotices,
       interviewReminders,
       pendingReminders,
+      overdueAlerts,
       headhuntInvitesDeleted,
+      ranksUpdated,
       dsrOverdue: dsr.overdue,
       dsrDueSoon: dsr.dueSoon,
       ...(failures.length ? { failedSteps: failures } : {}),

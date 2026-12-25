@@ -1,7 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Copy01Icon, Link01Icon, RefreshIcon, UserAdd01Icon } from "@hugeicons/core-free-icons";
+import {
+  Bookmark01Icon,
+  BookmarkCheck01Icon,
+  Copy01Icon,
+  Link01Icon,
+  RefreshIcon,
+  UserAdd01Icon,
+} from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 import { TextAreaField, TextField, useAction } from "@/app/admin/_components/client";
 import { ConfirmDialog, MoreMenu } from "@/components/dialogs";
@@ -15,6 +22,7 @@ import {
   claimJobAction,
   createInviteAction,
   renewInviteAction,
+  setHeadhuntSavedAction,
   unclaimJobAction,
 } from "@/server/collaborator/headhunt-actions";
 
@@ -38,6 +46,26 @@ export function ClaimButton({ postingId, title }: { postingId: string; title: st
       onClick={() => run(() => claimJobAction(postingId))}
     >
       <Icon icon={UserAdd01Icon} /> {pending ? "Đang nhận..." : "Nhận tuyển"}
+    </Button>
+  );
+}
+
+export function SaveHeadhuntButton({ postingId, title, saved }: { postingId: string; title: string; saved: boolean }) {
+  const { pending, run } = useAction();
+  return (
+    <Button
+      variant="ghost"
+      size="icon-lg"
+      aria-disabled={pending || undefined}
+      aria-pressed={saved}
+      aria-label={`Lưu việc: ${title}`}
+      title={saved ? "Bỏ lưu" : "Lưu việc"}
+      className={saved ? "text-primary" : undefined}
+      onClick={() => {
+        if (!pending) void run(() => setHeadhuntSavedAction({ postingId, saved: !saved }));
+      }}
+    >
+      <Icon icon={saved ? BookmarkCheck01Icon : Bookmark01Icon} size={18} />
     </Button>
   );
 }

@@ -169,6 +169,11 @@ export function buildFeeSchedule(s: FeeScheduleSettings): SchedulePlan[] {
   ];
 }
 
+/** Các mốc ngày xuất hiện ở ít nhất một gói, tăng dần: mỗi mốc là một cột của bảng chung. */
+export function scheduleDays(plans: readonly SchedulePlan[]): number[] {
+  return [...new Set(plans.flatMap((p) => p.rows.map((r) => r.day)))].sort((a, b) => a - b);
+}
+
 /** Câu tóm tắt cách thu của một gói, vd "3 đợt: 40% khi đi làm, 30% ngày 30, 30% ngày 60". */
 export function collectSummary(plan: SchedulePlan): string {
   const rows = plan.rows.filter((r) => r.collectPct > 0);

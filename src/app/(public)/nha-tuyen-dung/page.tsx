@@ -96,7 +96,7 @@ export default async function ForEmployersPage() {
       unit: `mỗi người tuyển được, tối thiểu ${n(fee.proFeeMinMillion)} triệu`,
       lines: [
         `Thanh toán ${collectSummary(planOf("pro"))}`,
-        `Bảo hành ${fee.proGuaranteeDays} ngày`,
+        `Bảo hành ${fee.proGuaranteeDays} ngày: nếu người đó nghỉ, bạn chọn tìm người thay thế hoặc dừng các đợt phí còn lại`,
         `Phí kích hoạt ${range(fee.activationFeeMinMillion, fee.activationFeeMaxMillion)} triệu trả trước, được trừ vào phí khi tuyển được người`,
       ],
     },
@@ -140,6 +140,10 @@ export default async function ForEmployersPage() {
       a: "Không. Đăng tin miễn phí. Dịch vụ tuyển hộ có tính phí và hiện chưa mở.",
     },
     {
+      q: "Tuyển hộ: người vừa tuyển nghỉ trong thời gian bảo hành thì sao?",
+      a: `Theo dự kiến, bạn báo ngày người đó nghỉ và chọn một trong hai: chúng tôi tìm người thay thế và bạn chỉ trả tiếp các đợt chưa tới mốc, tổng phí không vượt mức của một người; hoặc bạn dừng trả các đợt phí còn lại. Chúng tôi không cam kết thời gian tìm được người thay thế. Thời gian bảo hành là ${fee.proGuaranteeDays} ngày với chuyên viên và quản lý, ${fee.earlyGuaranteeDays} ngày với mới tốt nghiệp. Thực tập sinh và khu công nghiệp không có bảo hành riêng.`,
+    },
+    {
       q: "Tôi cần chuẩn bị gì để đăng tin?",
       a: `Một tài khoản Google để đăng nhập, tên và website (hoặc fanpage) công ty, vị trí cần tuyển, ngành, mức lương, nơi làm việc, mô tả công việc, mã số thuế và tên pháp lý của doanh nghiệp để chúng tôi xác minh. Yêu cầu ứng viên và quyền lợi không bắt buộc nhưng giúp tin được quan tâm hơn.`,
     },
@@ -147,7 +151,7 @@ export default async function ForEmployersPage() {
       ? [
           {
             q: "Chưa có sẵn mô tả công việc thì sao?",
-            a: "Bạn dán link website hoặc tin tuyển dụng cũ của chính công ty vào ô \"AI viết nháp\" trong form đăng tin. Chúng tôi đọc phần chữ công khai của trang (đã che email, số điện thoại) để AI viết nháp mô tả, yêu cầu và quyền lợi. Bạn đọc lại, sửa và chịu trách nhiệm về nội dung trước khi gửi. Trang cần đăng nhập như Facebook, Zalo chưa đọc được: bạn sao chép nội dung dán vào ô ý chính.",
+            a: 'Bạn dán link website hoặc tin tuyển dụng cũ của chính công ty vào ô "AI viết nháp" trong form đăng tin. Chúng tôi đọc phần chữ công khai của trang (đã che email, số điện thoại) để AI viết nháp mô tả, yêu cầu và quyền lợi. Bạn đọc lại, sửa và chịu trách nhiệm về nội dung trước khi gửi. Trang cần đăng nhập như Facebook, Zalo chưa đọc được: bạn sao chép nội dung dán vào ô ý chính.',
           },
         ]
       : []),

@@ -14,15 +14,18 @@ vi.mock("@/lib/db", () => ({
 
 import { hasDatabase } from "@/lib/runtime";
 import {
+  getCompanyPage,
   getJobCatalog,
   getJobBySlug,
   getJobMap,
   getProvinceStats,
+  getSitemapCompanies,
   getSitemapJobs,
   jobsAreSample,
   searchJobs,
 } from "@/server/jobboard";
 import { getPublishedDoc } from "@/server/legal";
+import { getCompanyTeaser, getLiveCompanyProfile, listLiveCompanySlugs } from "@/server/company/public";
 import { getHandbookArticle, listHandbookArticles, listHandbookCategories } from "@/server/handbook";
 import { HANDBOOK_ARTICLES } from "@/server/handbook/articles";
 import { getSetting, settingSchemas } from "@/server/settings";
@@ -50,6 +53,12 @@ describe("chế độ xem giao diện khi chưa cấu hình cơ sở dữ liệu
     expect(hasDatabase()).toBe(false);
     process.env.DATABASE_URL = "postgresql://u:p@host:5432/db";
     expect(hasDatabase()).toBe(true);
+  });
+
+  it("trang công ty chưa có phần giới thiệu: chỉ còn danh sách tin", async () => {
+    await expect(getLiveCompanyProfile("cong-ty-abc")).resolves.toBeNull();
+    await expect(getCompanyTeaser("cong-ty-abc")).resolves.toBeNull();
+    await expect(listLiveCompanySlugs()).resolves.toEqual([]);
   });
 
   it("cài đặt trả giá trị mặc định của schema mà không gọi cơ sở dữ liệu", async () => {
@@ -81,6 +90,15 @@ describe("chế độ xem giao diện khi chưa cấu hình cơ sở dữ liệu
   it("tin việc làm là bộ tin thật nhập sẵn, không phải dữ liệu minh hoạ", async () => {
     await expect(jobsAreSample()).resolves.toBe(false);
     await expect(getSitemapJobs()).resolves.toHaveLength(14);
+  });
+
+  it("trang công ty gom đúng tin của công ty đó, công ty không có tin thì không có trang", async () => {
+    const slugs = await getSitemapCompanies();
+    expect(slugs.length).toBeGreaterThan(0);
+    const pages = await Promise.all(slugs.map((s) => getCompanyPage(s)));
+    expect(pages.reduce((n, p) => n + p!.total, 0)).toBe(14);
+    for (const [i, p] of pages.entries()) expect(p!.jobs.every((j) => j.company.slug === slugs[i])).toBe(true);
+    await expect(getCompanyPage("khong-co-cong-ty-nay")).resolves.toBeNull();
   });
 
   it("trang cho doanh nghiệp và cộng tác viên có đủ số liệu mặc định", async () => {

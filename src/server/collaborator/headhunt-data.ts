@@ -33,6 +33,8 @@ const JOB_SELECT = {
   closedAt: true,
   headhunt: true,
   brief: true,
+  briefAi: true,
+  replacementAt: true,
 } as const;
 
 /** Lịch mốc đã thoả thuận lúc mở tuyển hộ; tin cũ chưa lưu lịch thì theo cài đặt hiện hành. */
@@ -79,8 +81,10 @@ export async function listHeadhuntJobs(userId: string, now = new Date(), onlyId?
             salaryMin: true,
             salaryMax: true,
             provinceSlugs: true,
+            fieldSlug: true,
             headcount: true,
             deadline: true,
+            headhuntSaves: { where: { collaboratorId: userId }, select: { id: true } },
             employer: { select: { name: true, managed: true } },
             headhuntClaims: { select: { collaboratorId: true, source: true } },
             candidateInvites: {
@@ -115,6 +119,10 @@ export async function listHeadhuntJobs(userId: string, now = new Date(), onlyId?
       salaryMin: posting.salaryMin,
       salaryMax: posting.salaryMax,
       provinceSlugs: posting.provinceSlugs,
+      fieldSlug: posting.fieldSlug,
+      openedAt: r.openedAt,
+      replacement: r.replacementAt !== null,
+      saved: posting.headhuntSaves.length > 0,
       headcount: posting.headcount,
       deadline: posting.deadline,
       planLabel,
@@ -134,6 +142,7 @@ export async function listHeadhuntJobs(userId: string, now = new Date(), onlyId?
       reviewed: !posting.employer.managed && reviewRequiredFor(rank.tier, cfg),
       // Chỉ đưa ghi chú và yêu cầu khi việc đã mở cho người xem
       brief: open ? r.brief : null,
+      briefAi: r.briefAi,
       requirements: open ? posting.requirements : "",
       questions: open ? posting.screeningQuestions : [],
     };
@@ -180,6 +189,16 @@ export async function listStoppedJobs(userId: string, openIds: string[]) {
     select: MY_POSTING,
   });
   return rows.map((r) => ({ id: r.id, title: r.title, company: r.employer.name }));
+}
+
+/** Việc đã lưu không nằm trong danh sách đang tuyển (đã dừng, hết hạn, hoặc kênh đang đóng). */
+export async function listStoppedSaves(userId: string, openIds: string[]) {
+  const rows = await db.headhuntSave.findMany({
+    where: { collaboratorId: userId, postingId: { notIn: openIds } },
+    orderBy: { createdAt: "desc" },
+    select: { posting: { select: MY_POSTING } },
+  });
+  return rows.map((r) => ({ id: r.posting.id, title: r.posting.title, company: r.posting.employer.name }));
 }
 
 const MY_POSTING = { id: true, title: true, employer: { select: { name: true } } } as const;

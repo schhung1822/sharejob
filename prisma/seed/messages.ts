@@ -12,6 +12,8 @@ import type { PrismaClient } from "@prisma/client";
  * Xác minh doanh nghiệp (employer_verified, employer_needs_info, employer_rejected - gửi cho người đăng, xem
  * src/server/employer/notify.ts): {{company}} tên công ty, {{link}} = trang hồ sơ xác minh, {{note}} lời nhắn của người
  * duyệt (chỉ employer_needs_info và employer_rejected). Không mẫu nào chứa mã số thuế hay thông tin người liên hệ.
+ * Trang giới thiệu công ty (company_page_approved, company_page_rejected - gửi người đăng, xem src/server/company/notify.ts):
+ * {{company}}, {{link}}; bản rejected có {{statusText}} (cần sửa / đã bị gỡ) và {{reason}} lời nhắn của người duyệt.
  * Hồ sơ ứng tuyển qua sharejob.vn (xem src/server/jobapply/notify.ts): application_received (báo người đăng có hồ sơ mới,
  * {{jobTitle}} {{link}}), application_status (báo ứng viên khi doanh nghiệp đổi trạng thái: {{jobTitle}} {{company}}
  * {{statusText}} {{link}}), application_withdrawn (báo người đăng khi ứng viên rút hồ sơ sau khi họ đã mở xem: {{jobTitle}} {{link}}).
@@ -22,6 +24,7 @@ import type { PrismaClient } from "@prisma/client";
  * src/server/jobapply/pending-reminders.ts): {{jobTitle}} {{count}} {{link}}. Chỉ có số hồ sơ, không tên ứng viên.
  * Tuyển hộ (src/server/recruiting/notify.ts): recruit_update (gửi doanh nghiệp) {{jobTitle}} {{company}} {{statusText}} {{link}};
  * recruit_request (gửi hộp thư hỗ trợ) {{jobTitle}} {{company}} {{link}}. Không tên ứng viên, không mức phí.
+ * Hồ sơ chờ quá lâu: application_overdue (gửi hộp thư hỗ trợ, một email gộp mỗi ngày) {{count}} {{postings}} {{hours}} {{link}}.
  * Hồ sơ tuyển hộ: headhunt_review (gửi hộp thư hỗ trợ, có hồ sơ chờ duyệt) {{jobTitle}} {{link}}; application_not_forwarded
  * (gửi ứng viên, sharejob.vn chưa chuyển hồ sơ) {{jobTitle}} {{company}} {{detail}} (lý do chọn từ danh mục) {{link}}.
  * Cộng tác viên (src/server/collaborator/notify.ts): collaborator_update {{statusText}} {{link}} (được duyệt, tạm khoá, có
@@ -141,6 +144,26 @@ ${button("Sửa tin")}
 <p style="color:#6f6461;font-size:13px;">Nếu bạn thấy có nhầm lẫn, hãy trả lời email này để chúng tôi kiểm tra.</p>`,
   },
   {
+    key: "company_page_approved",
+    name: "Trang công ty đã được duyệt",
+    subject: "Trang giới thiệu {{company}} đã hiển thị",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Trang giới thiệu <strong>{{company}}</strong> của bạn đã được duyệt và đang hiển thị trên {{siteName}}.</p>
+<p>Bạn sửa trang bất cứ lúc nào. Khách vẫn thấy bản hiện tại cho tới khi bản sửa được duyệt.</p>
+${button("Xem trang công ty")}`,
+  },
+  {
+    key: "company_page_rejected",
+    name: "Trang công ty cần sửa hoặc đã bị gỡ",
+    subject: "Trang giới thiệu {{company}} {{statusText}}",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Trang giới thiệu <strong>{{company}}</strong> của bạn {{statusText}}.</p>
+<p><strong>Lý do:</strong> {{reason}}</p>
+<p>Bạn sửa theo góp ý rồi gửi duyệt lại.</p>
+${button("Sửa trang công ty")}
+<p style="color:#6f6461;font-size:13px;">Nếu bạn thấy có nhầm lẫn, hãy trả lời email này để chúng tôi kiểm tra.</p>`,
+  },
+  {
     key: "employer_verified",
     name: "Doanh nghiệp đã được xác minh",
     subject: "{{company}} đã được xác minh trên {{siteName}}",
@@ -190,6 +213,16 @@ ${button("Xem hồ sơ")}
 <p>Bạn mở hộp thư hồ sơ, xem CV và chọn trạng thái. Ứng viên nhận được câu trả lời sớm, kể cả khi chưa phù hợp, sẽ quay lại với tin sau của bạn.</p>
 ${button("Trả lời hồ sơ")}
 <p style="color:#6f6461;font-size:13px;">Mỗi hồ sơ chỉ được nhắc một lần.</p>`,
+  },
+  {
+    key: "application_overdue",
+    name: "Hồ sơ chờ quá lâu - cần nhắc doanh nghiệp (gửi hộp thư hỗ trợ)",
+    subject: "{{count}} hồ sơ chờ quá {{hours}} giờ, cần nhắc doanh nghiệp",
+    bodyHtml: `<p>Chào bạn,</p>
+<p>Có thêm {{count}} hồ sơ ứng tuyển chưa được doanh nghiệp trả lời sau {{hours}} giờ. Hiện có {{postings}} tin cần nhắc.</p>
+<p>Bạn mở danh sách rồi nhắc doanh nghiệp qua email tài khoản hoặc số điện thoại công khai của họ. Đừng dùng người liên hệ khai trong hồ sơ xác minh.</p>
+${button("Xem danh sách cần nhắc")}
+<p style="color:#6f6461;font-size:13px;">Email này không ghi tên ứng viên. Mỗi hồ sơ chỉ được báo một lần.</p>`,
   },
   {
     key: "recruit_update",
