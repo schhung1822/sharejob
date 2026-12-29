@@ -60,6 +60,8 @@ export type MatchResult = {
   derived: {
     yearsTotal: number;
     yearsInField: Record<string, number>;
+    /** Số năm đã gắn đúng lĩnh vực `topFieldLabel` (0 = chưa gắn): con số duy nhất được nói kèm tên lĩnh vực */
+    yearsTopField: number;
     topFieldLabel: string;
     fieldsLabel: string;
     matchedSkills: string[];
@@ -204,6 +206,7 @@ export function runMatcher(
     [...(profileFieldsInJd.length ? profileFieldsInJd : fields)].sort(
       (a, b) => (yearsInField[b.slug] ?? 0) - (yearsInField[a.slug] ?? 0),
     )[0] ?? null;
+  const yearsTopField = top ? (yearsInField[top.slug] ?? 0) : 0;
 
   // --- Độ phủ tiêu chí
   const corpus = norm(
@@ -244,6 +247,7 @@ export function runMatcher(
     "profile.targetTitle": has(profile.targetTitle),
     "profile.city": has(profile.city),
     "derived.yearsTotal": yearsTotal > 0,
+    "derived.yearsTopField": yearsTopField > 0,
     "derived.topFieldLabel": Boolean(top),
     "derived.fieldsLabel": fields.length > 0,
   };
@@ -273,6 +277,7 @@ export function runMatcher(
     derived: {
       yearsTotal,
       yearsInField,
+      yearsTopField,
       topFieldLabel: top?.name ?? "",
       fieldsLabel: fields.map((f) => f.name).join(", "),
       matchedSkills,

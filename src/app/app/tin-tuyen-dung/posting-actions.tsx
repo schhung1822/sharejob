@@ -9,6 +9,7 @@ import {
   Copy01Icon,
   Delete02Icon,
   MoreHorizontalIcon,
+  UserMultipleIcon,
   ViewIcon,
 } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ export function PostingActions({
   open,
   extend = null,
   canDuplicate = false,
+  canRecruit = false,
   applications = 0,
 }: {
   id: string;
@@ -43,6 +45,8 @@ export function PostingActions({
   open: boolean;
   extend?: ExtendOffer | null;
   canDuplicate?: boolean;
+  /** Tin đủ điều kiện đăng ký tuyển hộ và chưa đăng ký */
+  canRecruit?: boolean;
   /** Số hồ sơ còn hiệu lực của tin: bị xoá theo tin nên hộp xác nhận xoá phải nói rõ */
   applications?: number;
 }) {
@@ -82,6 +86,13 @@ export function PostingActions({
             <DropdownMenuItem asChild>
               <Link href={`/app/tin-tuyen-dung/moi?tu=${id}`} prefetch={false}>
                 <Icon icon={Copy01Icon} /> Nhân bản
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
+          {canRecruit ? (
+            <DropdownMenuItem asChild>
+              <Link href={`/app/tin-tuyen-dung/${id}/tuyen-ho`} prefetch={false}>
+                <Icon icon={UserMultipleIcon} /> Đăng ký tuyển hộ
               </Link>
             </DropdownMenuItem>
           ) : null}

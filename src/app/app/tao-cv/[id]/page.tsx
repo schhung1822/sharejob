@@ -265,7 +265,6 @@ export default async function CvWizardPage({
             initialAccent={initialAccent}
             aiAccent={aiAccent}
             aiRationale={analysis.designSuggestion.rationale}
-            nextLabel="Tiếp tục kiểm tra hồ sơ"
           />
         ) : (
           <Panel title="Chưa có mẫu CV">

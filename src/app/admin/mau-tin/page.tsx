@@ -36,44 +36,54 @@ export default async function MessageTemplatesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-5">Mẫu</TableHead>
-                  <TableHead>Kênh</TableHead>
-                  <TableHead>Loại tin</TableHead>
-                  <TableHead>Trạng thái</TableHead>
-                  <TableHead>Dùng trong</TableHead>
-                  <TableHead className="pr-5">Cập nhật</TableHead>
+                  <TableHead className="max-md:hidden">Kênh</TableHead>
+                  <TableHead className="max-md:hidden">Loại tin</TableHead>
+                  <TableHead className="max-xl:pr-5">Trạng thái</TableHead>
+                  <TableHead className="max-xl:hidden">Dùng trong</TableHead>
+                  <TableHead className="pr-5 max-xl:hidden">Cập nhật</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {templates.map((t) => (
                   <TableRow key={t.id}>
-                    <TableCell className="pl-5">
+                    {/* Cột tên nhận phần rộng còn lại và cắt chữ, để bảng không tràn ngang */}
+                    <TableCell className="w-full max-w-0 min-w-44 pl-5">
                       <Link
                         prefetch={false}
                         href={`/admin/mau-tin/${t.id}`}
-                        className="font-semibold hover:text-primary"
+                        title={t.name}
+                        className="block truncate font-semibold hover:text-primary"
                       >
                         {t.name}
                       </Link>
-                      <p className="max-w-md truncate text-xs text-muted-foreground">
+                      <p className="truncate text-xs text-muted-foreground">
                         {t.channel === "EMAIL" ? t.subject : (t.znsTemplate?.name ?? "Chưa chọn template Zalo")}
                       </p>
+                      {t.isSystem ? (
+                        <p className="truncate font-mono text-[11px] text-muted-foreground">{t.key}</p>
+                      ) : null}
+                      <p className="text-xs text-muted-foreground md:hidden">
+                        {CHANNEL_LABEL[t.channel]} · {PURPOSE_LABEL[t.purpose]}
+                      </p>
                     </TableCell>
-                    <TableCell>{CHANNEL_LABEL[t.channel]}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1">
+                    <TableCell className="max-md:hidden">{CHANNEL_LABEL[t.channel]}</TableCell>
+                    <TableCell className="max-md:hidden">
+                      <div className="flex gap-1">
                         <ToneBadge tone={t.purpose === "MARKETING" ? "brand" : "info"}>
                           {PURPOSE_LABEL[t.purpose]}
                         </ToneBadge>
-                        {t.isSystem ? <ToneBadge>Hệ thống · {t.key}</ToneBadge> : null}
+                        {t.isSystem ? <ToneBadge>Hệ thống</ToneBadge> : null}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="max-xl:pr-5">
                       {t.enabled ? <ToneBadge tone="success">Đang bật</ToneBadge> : <ToneBadge>Đang tắt</ToneBadge>}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="text-sm text-muted-foreground max-xl:hidden">
                       {t._count.campaigns ? `${t._count.campaigns} chiến dịch` : "-"}
                     </TableCell>
-                    <TableCell className="pr-5 text-sm text-muted-foreground">{formatRelative(t.updatedAt)}</TableCell>
+                    <TableCell className="pr-5 text-sm text-muted-foreground max-xl:hidden">
+                      {formatRelative(t.updatedAt)}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

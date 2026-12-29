@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import {
+  ArrowDown01Icon,
   ArrowRight01Icon,
   HelpCircleIcon,
   Logout01Icon,
@@ -65,6 +66,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Icon } from "@/components/icon";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { Markdown } from "@/components/markdown";
+import { navigateUnlessUnsaved } from "@/components/unsaved-link-guard";
+import { RevealActiveItem, useCollapsedGroups } from "@/components/shell/nav-groups";
 import { setReduceTransparency } from "@/components/providers";
 import {
   ADMIN_NAV,
@@ -205,7 +208,8 @@ export function AppShell({
         user={user}
         badges={badges}
       />
-      <div className="flex min-h-svh min-w-0 flex-1 flex-col gap-4 p-2 pb-28 md:p-3 md:pb-6 md:pl-0">
+      {/* Đệm đáy đủ cao để dòng cuối cuộn lên được khỏi nút thông báo nổi */}
+      <div className="flex min-h-svh min-w-0 flex-1 flex-col gap-4 p-2 pb-40 md:p-3 md:pb-20 md:pl-0">
         <Topbar
           area={area}
           role={role}
@@ -251,13 +255,18 @@ function AppSidebar({
   user: ShellUser;
   badges: Record<string, number>;
 }) {
-  const { setOpenMobile, isMobile } = useSidebar();
+  const { setOpenMobile, isMobile, state } = useSidebar();
+  const current = bestMatch(pathname, groups);
+  // Menu quản trị dài nên gập được theo nhóm. Thanh thu còn biểu tượng thì luôn mở hết: nhãn nhóm đang bị ẩn.
+  const collapsible = area === "admin" && !(state === "collapsed" && !isMobile);
+  const { collapsed, toggle, expand } = useCollapsedGroups();
+  const currentGroup = groups.find((g) => g.items.some((it) => it.href === current?.href))?.label;
+  // Đi tới một trang nằm trong nhóm đang gập (vd từ ô Tìm nhanh) thì mở nhóm đó ra
+  React.useEffect(() => {
+    if (currentGroup) expand(currentGroup);
+  }, [current?.href, currentGroup, expand]);
   return (
-    <Sidebar
-      variant="floating"
-      collapsible="icon"
-      aria-label={area === "admin" ? "Điều hướng quản trị" : "Điều hướng chính"}
-    >
+    <Sidebar variant="floating" collapsible="icon">
       <SidebarHeader className="px-4 pt-4 pb-2 group-data-[collapsible=icon]:px-2">
         <Link
           href={homeOf(area, role)}
@@ -269,46 +278,88 @@ function AppSidebar({
         </Link>
       </SidebarHeader>
       {/* Thanh cuộn mảnh, chỉ hiện khi rê chuột vào menu (lớp scroll-slim trong globals.css) */}
-      <SidebarContent className="scroll-slim scroll-slim-hover">
-        {groups.map((g, i) => (
-          <SidebarGroup key={g.label ?? i}>
-            {g.label ? <SidebarGroupLabel>{g.label}</SidebarGroupLabel> : null}
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {g.items.map((it) => {
-                  const active = isActive(pathname, it) && bestMatch(pathname, groups)?.href === it.href;
-                  const badge = it.badgeKey ? badges[it.badgeKey] : undefined;
-                  return (
-                    <SidebarMenuItem key={it.href}>
-                      <SidebarMenuButton
-                        asChild
-                        isActive={active}
-                        tooltip={it.title}
-                        // Mục đang chọn: dải màu của nút chính, chữ trắng (đạt 4.5:1 ở cả giao diện sáng và tối)
-                        className="rounded-xl data-[active=true]:bg-brand-gradient data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:shadow-brand data-[active=true]:hover:text-white data-[active=true]:active:text-white"
-                      >
-                        <NavLink
-                          href={it.href}
-                          onClick={() => isMobile && setOpenMobile(false)}
-                          aria-current={active ? "page" : undefined}
-                        >
-                          <Icon icon={it.icon} size={18} />
-                          <span>{it.title}</span>
-                        </NavLink>
-                      </SidebarMenuButton>
-                      {badge ? (
-                        // Số đếm trên mục đang chọn cũng phải trắng, kể cả lúc rê chuột (lớp gốc đổi sang chữ tối)
-                        <SidebarMenuBadge className="tabular peer-data-[active=true]/menu-button:text-white peer-data-[active=true]/menu-button:peer-hover/menu-button:text-white">
-                          {badge}
-                        </SidebarMenuBadge>
+      {/* Thu còn biểu tượng vẫn phải lăn được: menu quản trị cao hơn màn hình */}
+      <SidebarContent
+        role="navigation"
+        aria-label={area === "admin" ? "Điều hướng quản trị" : "Điều hướng chính"}
+        className={cn(
+          "scroll-slim scroll-slim-hover group-data-[collapsible=icon]:overflow-x-hidden group-data-[collapsible=icon]:overflow-y-auto",
+          area === "admin" && "gap-0",
+        )}
+      >
+        {groups.map((g, i) => {
+          const canCollapse = collapsible && Boolean(g.label);
+          const open = !canCollapse || !collapsed.includes(g.label!);
+          const waiting = g.items.reduce((sum, it) => sum + (it.badgeKey ? (badges[it.badgeKey] ?? 0) : 0), 0);
+          const listId = `nav-group-${i}`;
+          return (
+            <SidebarGroup key={g.label ?? i} className={area === "admin" ? "py-1" : undefined}>
+              {canCollapse ? (
+                <SidebarGroupLabel asChild>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={listId}
+                    onClick={() => toggle(g.label!)}
+                    className="w-full cursor-pointer justify-between gap-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                  >
+                    <span className="truncate">{g.label}</span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {/* Nhóm đang gập vẫn báo có việc chờ */}
+                      {!open && waiting ? (
+                        <span className="tabular rounded-full bg-primary/10 px-1.5 text-primary">
+                          {waiting}
+                          <span className="sr-only"> việc đang chờ</span>
+                        </span>
                       ) : null}
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+                      <Icon icon={ArrowDown01Icon} size={14} className={cn("size-3.5", !open && "-rotate-90")} />
+                    </span>
+                  </button>
+                </SidebarGroupLabel>
+              ) : g.label ? (
+                // Thu còn biểu tượng thì nhãn ẩn nhưng vẫn đè lên mục cuối của nhóm trên: không được bắt cú bấm
+                <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">
+                  {g.label}
+                </SidebarGroupLabel>
+              ) : null}
+              <SidebarGroupContent id={listId} hidden={!open}>
+                <SidebarMenu>
+                  {g.items.map((it) => {
+                    const active = isActive(pathname, it) && current?.href === it.href;
+                    const badge = it.badgeKey ? badges[it.badgeKey] : undefined;
+                    return (
+                      <SidebarMenuItem key={it.href}>
+                        <SidebarMenuButton
+                          asChild
+                          isActive={active}
+                          tooltip={it.title}
+                          // Mục đang chọn: dải màu của nút chính, chữ trắng (đạt 4.5:1 ở cả giao diện sáng và tối)
+                          className="rounded-xl data-[active=true]:bg-brand-gradient data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:shadow-brand data-[active=true]:hover:text-white data-[active=true]:active:text-white"
+                        >
+                          <NavLink
+                            href={it.href}
+                            onClick={() => isMobile && setOpenMobile(false)}
+                            aria-current={active ? "page" : undefined}
+                          >
+                            <Icon icon={it.icon} size={18} />
+                            <span>{it.title}</span>
+                          </NavLink>
+                        </SidebarMenuButton>
+                        {badge ? (
+                          // Số đếm trên mục đang chọn cũng phải trắng, kể cả lúc rê chuột (lớp gốc đổi sang chữ tối)
+                          <SidebarMenuBadge className="tabular peer-data-[active=true]/menu-button:text-white peer-data-[active=true]/menu-button:peer-hover/menu-button:text-white">
+                            {badge}
+                          </SidebarMenuBadge>
+                        ) : null}
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          );
+        })}
+        <RevealActiveItem activeKey={current?.href ?? ""} />
       </SidebarContent>
       <SidebarFooter className="p-2">
         <UserMenu user={user} area={area} role={role} roles={roles} />
@@ -694,7 +745,7 @@ function CommandMenu({
   const isDark = useMounted() && resolvedTheme === "dark";
   const go = (href: string) => {
     onOpenChange(false);
-    router.push(href);
+    navigateUnlessUnsaved(href, router.push);
   };
   return (
     <CommandDialog

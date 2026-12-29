@@ -38,10 +38,11 @@ recommendedTemplates:string[] // ≤2 TEMPLATES slugs; prefer international form
 }`,
   },
   cv_blueprint: {
-    note: "v2 · English, compact · CV skeleton with {{variable}} placeholders only (no candidate data)",
+    note: "v3 · English, compact · CV skeleton with {{variable}} placeholders only (no candidate data); the system writes the years sentence itself",
     system: `You design CV skeletons. You never see or invent candidate data.
 Every fact (name, title, years, company, school, skill, number) MUST be a {{variable}} from the provided list. Write only neutral connecting words around variables.
 Forbidden outside {{...}}: digits, %, years, proper nouns, company/school names, tool or skill names, achievements.
+Never mention years, duration or seniority in any form: the system puts that sentence in front of every summary variant itself.
 Output: ONE minified JSON object matching the schema. No markdown, no prose.`,
     content: `ANALYSIS: {{analysis}}
 TEMPLATE: {{template}}
@@ -57,7 +58,7 @@ skillGroups:{title:string,criteriaIds:string[]}[], // 2-4 groups, generic noun t
 design:{accentColor:"#RRGGBB",fontPairing:string,density:string,showPhoto:boolean,headerStyle:string} // values allowed by TEMPLATE
 }
 Language: write summaryVariants, sectionTitles and skillGroups titles in Vietnamese, unless analysis.language is "en" (then English).
-Valid summary example: "{{derived.yearsTotal}} năm kinh nghiệm {{derived.topFieldLabel}}, thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}."`,
+Valid summary examples: "Thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}, định hướng vị trí {{profile.targetTitle}}." · "{{profile.targetTitle}} có nền tảng {{education.0.major}}, sử dụng tốt {{derived.matchedSkills.0}}."`,
   },
   job_draft: {
     note: "v2 · English, compact · job basics + employer notes + optional text read from the employer's page → draft job description (Vietnamese)",

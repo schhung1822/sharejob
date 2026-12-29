@@ -17,12 +17,14 @@ import {
   markLeftAction,
   markPaidAction,
   openReferralJobAction,
+  rejectCollaboratorAction,
   reviewCollaboratorAction,
 } from "@/server/collaborator/admin";
 
 export function ReviewButtons({ userId, name, status }: { userId: string; name: string; status: string }) {
   const { pending, run } = useAction();
   const [suspending, setSuspending] = React.useState(false);
+  const [rejecting, setRejecting] = React.useState(false);
   return (
     <div className="flex flex-wrap gap-2">
       {status !== "ACTIVE" ? (
@@ -36,7 +38,18 @@ export function ReviewButtons({ userId, name, status }: { userId: string; name: 
           <Icon icon={CheckmarkCircle02Icon} /> {status === "PENDING" ? "Duyệt" : "Mở lại"}
         </Button>
       ) : null}
-      {status !== "SUSPENDED" ? (
+      {status === "PENDING" ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className="max-md:h-10"
+          aria-label={`Từ chối ${name}`}
+          onClick={() => setRejecting(true)}
+        >
+          Từ chối
+        </Button>
+      ) : null}
+      {status === "ACTIVE" ? (
         <Button
           size="sm"
           variant="outline"
@@ -47,6 +60,14 @@ export function ReviewButtons({ userId, name, status }: { userId: string; name: 
           Tạm khoá
         </Button>
       ) : null}
+      <ConfirmDialog
+        open={rejecting}
+        onOpenChange={setRejecting}
+        title={`Từ chối đăng ký của ${name}?`}
+        description="Đăng ký này bị xoá, kèm tài khoản nhận tiền và số CCCD nếu người này đã nhập. Họ đăng ký lại được."
+        confirmLabel="Từ chối đăng ký"
+        onConfirm={async () => (await run(() => rejectCollaboratorAction({ userId }))).ok}
+      />
       <ConfirmDialog
         open={suspending}
         onOpenChange={setSuspending}

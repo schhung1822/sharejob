@@ -21,13 +21,15 @@ import { getSetting } from "@/server/settings";
  */
 
 const TAKE = 200;
+/** Danh sách cộng tác viên được chia trang và tìm ở trình duyệt nên tải nhiều hơn các danh sách khác. */
+export const MEMBER_LIST_MAX = 1000;
 const HIDDEN = "Ẩn theo quyền xem";
 
 export async function adminCollaborators(seesPii: boolean) {
   const rows = await db.collaborator.findMany({
     where: { user: { status: "ACTIVE" } },
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-    take: TAKE,
+    take: MEMBER_LIST_MAX,
     select: {
       userId: true,
       status: true,

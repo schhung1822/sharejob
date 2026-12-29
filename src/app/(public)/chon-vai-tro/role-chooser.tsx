@@ -9,7 +9,7 @@ import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { ACCOUNT_ROLES, ROLE_INFO, type AccountRole } from "@/lib/account-role";
+import { ACCOUNT_ROLES, ROLE_INFO, roleCopy, type AccountRole } from "@/lib/account-role";
 import { cn } from "@/lib/utils";
 import { chooseRoleAction } from "@/server/account/role-actions";
 
@@ -23,12 +23,15 @@ export function RoleChooser({
   suggested,
   roles = ACCOUNT_ROLES,
   adding = false,
+  collaboratorOpen = false,
 }: {
   suggested: AccountRole | null;
   /** Các vai trò được chọn ở lần này */
   roles?: readonly AccountRole[];
   /** Tài khoản đã có vai trò, đang thêm vai trò được mở */
   adding?: boolean;
+  /** Chương trình cộng tác viên đang mở hay mới nhận đăng ký trước */
+  collaboratorOpen?: boolean;
 }) {
   const router = useRouter();
   const [adult, setAdult] = React.useState(false);
@@ -75,6 +78,7 @@ export function RoleChooser({
       >
         {roles.map((role) => {
           const info = ROLE_INFO[role];
+          const copy = roleCopy(role, { collaborator: collaboratorOpen });
           const needsAdult = role === "COLLABORATOR";
           return (
             <li
@@ -96,10 +100,10 @@ export function RoleChooser({
               </div>
               <div className="flex flex-col gap-1">
                 <h2 className="text-lg font-semibold">{info.label}</h2>
-                <p className="text-sm text-pretty text-muted-foreground">{info.summary}</p>
+                <p className="text-sm text-pretty text-muted-foreground">{copy.summary}</p>
               </div>
               <ul className="flex flex-1 flex-col gap-2 text-sm">
-                {info.features.map((f) => (
+                {copy.features.map((f) => (
                   <li key={f} className="flex items-start gap-2">
                     <Icon icon={CheckmarkCircle02Icon} className="mt-0.5 shrink-0 text-primary" />
                     <span>{f}</span>
@@ -122,11 +126,13 @@ export function RoleChooser({
                     Tôi xác nhận mình đã đủ 18 tuổi.
                   </Label>
                   <p className="text-xs text-muted-foreground">
-                    Đăng ký trước không tạo quyền nhận hoa hồng. Xem{" "}
+                    {collaboratorOpen
+                      ? "Chọn vai trò chưa tạo quyền nhận hoa hồng. Xem "
+                      : "Đăng ký trước không tạo quyền nhận hoa hồng. Xem "}
                     <a href="/dieu-khoan" target="_blank" rel="noopener" className="underline underline-offset-2">
                       Điều khoản dịch vụ
                     </a>
-                    , mục 2.4.
+                    {collaboratorOpen ? ", mục 2.4 và 4d." : ", mục 2.4."}
                   </p>
                   {adultError && !adult ? (
                     <p id="confirm-adult-error" role="alert" className="text-sm text-destructive">

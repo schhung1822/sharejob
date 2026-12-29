@@ -25,6 +25,7 @@ export function variableValues(profile: Profile, match: MatchResult): Record<str
     "profile.targetTitle": profile.targetTitle,
     "profile.city": profile.city,
     "derived.yearsTotal": match.derived.yearsTotal,
+    "derived.yearsTopField": match.derived.yearsTopField,
     "derived.topFieldLabel": match.derived.topFieldLabel,
     "derived.fieldsLabel": match.derived.fieldsLabel,
   };

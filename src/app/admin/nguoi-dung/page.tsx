@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Key01Icon, SentIcon } from "@hugeicons/core-free-icons";
+import { filterChip } from "@/lib/filter-chip";
 import { db } from "@/lib/db";
 import { decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { requireAdmin } from "@/server/auth/session";
@@ -222,10 +223,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
             key={t.id}
             href={userTabHref(t.id, sp)}
             aria-current={tab === t.id ? "page" : undefined}
-            className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-4xl px-4 py-2 text-sm font-semibold",
-              tab === t.id ? "bg-foreground text-background" : "border bg-card hover:bg-muted",
-            )}
+            className={filterChip(tab === t.id)}
           >
             {t.label}
             <span className={cn("tabular", tab === t.id ? "opacity-75" : "text-muted-foreground")}>

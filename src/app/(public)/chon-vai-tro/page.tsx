@@ -5,6 +5,7 @@ import { ROLE_INFO, roleForPath, roleFromSlug } from "@/lib/account-role";
 import { RESUME_COOKIE, safeResumePath } from "@/lib/resume-path";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/server/auth/session";
+import { loadCollaboratorGate } from "@/server/collaborator/gate";
 import { RoleChooser } from "./role-chooser";
 import { RoleLocked } from "./role-locked";
 
@@ -18,6 +19,7 @@ export default async function ChooseRolePage({ searchParams }: { searchParams: P
   if (viewer.admin && !wanted) redirect("/admin");
   const resume = safeResumePath((await cookies()).get(RESUME_COOKIE)?.value);
   const suggested = wanted ?? (resume ? roleForPath(resume) : null);
+  const collaboratorOpen = (await loadCollaboratorGate()).open;
 
   // sharejob.vn đã mở thêm vai trò cho tài khoản này: chính người dùng xác nhận ở đây thì vai trò mới có hiệu lực
   const pending = viewer.pendingRoles;
@@ -40,7 +42,12 @@ export default async function ChooseRolePage({ searchParams }: { searchParams: P
             </p>
           ) : null}
         </header>
-        <RoleChooser suggested={wanted && pending.includes(wanted) ? wanted : null} roles={pending} adding />
+        <RoleChooser
+          suggested={wanted && pending.includes(wanted) ? wanted : null}
+          roles={pending}
+          adding
+          collaboratorOpen={collaboratorOpen}
+        />
         <div className="flex justify-center">
           <Button asChild variant="ghost" size="lg">
             <Link href={ROLE_INFO[viewer.roles[0]].home} prefetch={false}>
@@ -71,7 +78,7 @@ export default async function ChooseRolePage({ searchParams }: { searchParams: P
           mở thêm hoặc đổi vai trò sau này, bạn cần liên hệ sharejob.vn để được hỗ trợ.
         </p>
       </header>
-      <RoleChooser suggested={suggested} />
+      <RoleChooser suggested={suggested} collaboratorOpen={collaboratorOpen} />
     </div>
   );
 }

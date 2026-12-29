@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Briefcase01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { filterChip } from "@/lib/filter-chip";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import {
@@ -40,6 +41,11 @@ export default async function MyPostingsPage({
   >;
   for (const p of postings) counts[postingFilterOf(p, now)]++;
   const shown = filter ? postings.filter((p) => postingFilterOf(p, now) === filter) : postings;
+  const serviceOf = (p: (typeof postings)[number]) =>
+    services.get(p.id) ??
+    (recruiting.requestOpen && p.acceptApplications && p.employer.verifiedAt && postingFilterOf(p, now) === "live"
+      ? ("none" as const)
+      : null);
   const chips = [
     { key: null, label: "Tất cả", count: postings.length },
     ...POSTING_FILTERS.filter((f) => counts[f] > 0 || f === filter).map((f) => ({
@@ -90,7 +96,7 @@ export default async function MyPostingsPage({
                 href={c.key ? `/app/tin-tuyen-dung?trang-thai=${c.key}` : "/app/tin-tuyen-dung"}
                 prefetch={false}
                 aria-current={filter === c.key ? "page" : undefined}
-                className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${filter === c.key ? "bg-foreground text-background" : "border bg-card"}`}
+                className={filterChip(filter === c.key)}
               >
                 {c.label} · {c.count}
               </Link>
@@ -124,19 +130,16 @@ export default async function MyPostingsPage({
                   now={now}
                   postingEnabled={cfg.postingEnabled}
                   extendWindowDays={cfg.extendWindowDays}
-                  service={
-                    services.get(p.id) ??
-                    (recruiting.requestOpen &&
-                    p.acceptApplications &&
-                    p.employer.verifiedAt &&
-                    postingFilterOf(p, now) === "live"
-                      ? "none"
-                      : null)
-                  }
+                  service={serviceOf(p)}
                 />
               ))}
             </ul>
           )}
+          {shown.some((p) => serviceOf(p) === "none") ? (
+            <p className="px-1 text-sm text-muted-foreground">
+              Cần thêm ứng viên? Mở menu &quot;...&quot; của tin, chọn Đăng ký tuyển hộ (dịch vụ có phí).
+            </p>
+          ) : null}
         </>
       )}
     </>

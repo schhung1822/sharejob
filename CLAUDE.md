@@ -38,6 +38,8 @@ Hook `.claude/hooks/guard.mjs` chặn một phần vi phạm (1) ở cấp file;
 
 Khi thêm thư viện mới: ưu tiên thứ đã có trong bảng; giải thích lý do trong commit.
 
+**Next.js 16** (nâng từ 15.5 lên 16.5.3 ngày 29/12/2026, kèm React 19.3): `next dev` và `next build` mặc định dùng Turbopack (đừng thêm cấu hình `webpack` vào `next.config.ts`, build sẽ dừng); `next build` không còn chạy lint và khoá `eslint` trong cấu hình đã bị gỡ; `next dev` ghi vào `.next/dev` và mỗi dự án chỉ chạy được một `next dev`. Tài liệu đúng phiên bản nằm ở `node_modules/next/dist/docs/` - đọc ở đó trước khi dùng API của Next. ESLint dùng flat config (`eslint.config.mjs`, không còn `FlatCompat`); sáu quy tắc React Compiler của `eslint-plugin-react-hooks` v7 (`refs`, `set-state-in-effect`, `purity`, `immutability`, `static-components`, `use-memo`) **đang tắt** vì mã cũ vướng 306 chỗ, mã mới nên viết sao cho bật lại được. Truy cập tệp bằng đường dẫn chỉ biết lúc chạy ở mã máy chủ cần ghi chú `/* turbopackIgnore: true */` (xem `src/server/cv/pdf.ts`). `ThemeProvider` nhận `scriptProps` ở `src/components/providers.tsx` để React không cảnh báo thẻ script của next-themes - đừng bỏ.
+
 ---
 
 ## 2. Lệnh
@@ -182,6 +184,19 @@ Nội dung chính sách hiển thị trên web **lấy từ DB** (seed từ `doc
 Dashboard KPI · Người dùng (mục theo vai trò: ứng viên, doanh nghiệp, cộng tác viên, quản trị viên; lọc/tìm/thẻ, chi tiết, lịch sử CV, consent, xuất CSV, xoá) · CV & JD đã tạo · Tin tuyển dụng (duyệt / từ chối / gỡ) · Template CV (CRUD, xem trước, biến hỗ trợ) · Danh mục (trường học, lĩnh vực, kỹ năng) · Nhà cung cấp AI & thứ tự failover · Prompt (phiên bản, A/B) · Nhật ký AI & chi phí · Email (SMTP/Gmail OAuth, mẫu) · ZNS (OA, template, mapping) · Chiến dịch & phân khúc · Chính sách pháp lý (phiên bản) · Yêu cầu quyền dữ liệu (SLA) · Quản trị viên & phân quyền (RBAC 7 vai trò, xem bên dưới) · Nhật ký kiểm toán · Cài đặt chung (tên, logo, SEO, thông tin pháp nhân dùng trong chính sách).
 
 Mọi thao tác admin ghi `AuditLog`. Viewer không thấy PII đầy đủ (che một phần SĐT/email).
+
+### Tiện dụng cho quản trị viên (29/12/2026)
+
+- **Hàng việc chờ** khai báo một nơi ở `src/lib/work-queue.ts` (nhãn, trang đích, quyền XỬ LÝ, `badge` trùng `badgeKey` ở `config/nav.ts`), đếm ở `src/server/admin/work-queue.ts`; hộp "Việc cần xử lý" ở Tổng quan và con số trên menu cùng đọc từ đó. Màn mới có hàng chờ thì thêm vào đây, không đếm riêng ở `admin/layout.tsx`.
+- **Tìm kiếm ở Admin**: tên công ty / tên tin tìm ở máy chủ, từ khoá nằm trên URL (`SearchForm`, `server/admin/company-search.ts`); tìm theo **tên người hoặc email** chỉ được lọc trên trình duyệt (`ListFilter`), không đưa lên URL. Cả hai không phân biệt dấu (`src/lib/search.ts`). `ListFilter` chỉ tìm trong danh sách đã tải (tối đa 200 dòng).
+- **Duyệt tin**: "Duyệt / Từ chối và xem tin kế" chạy trong trang đang xem; lý do soạn sẵn sửa ở Admin › Cài đặt › Tin tuyển dụng (`jobs.postingRejectReasons`, câu đầu làm tên nút).
+- **Menu quản trị gập được theo nhóm** (nhớ trong localStorage của trình duyệt, mặc định mở hết), tự cuộn tới mục đang chọn; thu còn biểu tượng thì luôn hiện đủ mục (`components/shell/nav-groups.tsx`).
+- **Danh sách dài** chia trang trên trình duyệt bằng `paginate` (`src/lib/paginate.ts`) + `Pager`; ở Admin dùng `ListFilter` / `ListFilterItem`. Hộp thư hồ sơ tìm theo tên ứng viên **chỉ trên trình duyệt** (tên không lên URL), báo rõ ở đầu danh sách khi chỉ tải hồ sơ mới nhất.
+- **Trang dài** cần nút chính luôn thấy được thì dùng `StickyBar` (`src/components/sticky-bar.tsx`), đặt ở cuối khối nội dung; thanh chỉ dính khi khối đó đã vào màn hình.
+- **Nút lọc dạng liên kết** dùng chung `filterChip` (`src/lib/filter-chip.ts`), không tự viết class mới.
+- **Thêm mã hành động nhật ký** thì thêm tên tiếng Việt ở `src/lib/audit-labels.ts` (`tests/unit/audit-labels.test.ts` quét mã nguồn và báo mã thiếu tên).
+- Chữ có ký hiệu ₫ đặt trong `font-mono` lấy ký hiệu từ Inter (font "Inter Dong" trong `globals.css`) vì Geist Mono vẽ ₫ nâng cao.
+- Lưu cài đặt rút tiền bị chặn khi bắt xác minh danh tính mà bước đó đang tắt (`payoutBlockedByIdentity`, `src/lib/payout.ts`); trang Cộng tác viên cũng cảnh báo.
 
 ### Người dùng và phân quyền quản trị (24/12/2026)
 

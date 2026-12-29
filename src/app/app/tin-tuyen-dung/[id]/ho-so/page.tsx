@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { Alert02Icon, ArrowLeft01Icon, InboxIcon, ShieldUserIcon } from "@hugeicons/core-free-icons";
 import { ToneBadge } from "@/app/admin/_components/ui";
 import { Icon } from "@/components/icon";
-import { EmptyState, PageHeader, Panel } from "@/components/page";
+import { EmptyState, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { filterChip } from "@/lib/filter-chip";
 import { formatDateTime } from "@/lib/format";
 import {
   APPLICATION_STATUSES,
@@ -127,27 +128,37 @@ export default async function PostingApplicationsPage({
         </section>
       ) : null}
 
-      <Panel
-        title="Lưu ý khi xử lý hồ sơ"
-        description="Bạn là bên kiểm soát dữ liệu của phần hồ sơ bạn xem, tải về hoặc lưu riêng."
-      >
-        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
-          {EMPLOYER_HANDLING_NOTES.map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
-        <p className="mt-3 text-sm text-muted-foreground">
-          Chi tiết ở mục 4b.7 và 4c của{" "}
-          <Link
-            href="/dieu-khoan#4b-dang-tin-tuyen-dung"
-            target="_blank"
-            className="font-medium text-primary hover:underline"
-          >
-            Điều khoản dịch vụ
-          </Link>
-          .
-        </p>
-      </Panel>
+      {/* Mở sẵn khi chưa có hồ sơ (đọc lần đầu); có hồ sơ rồi thì gọn lại, câu chính vẫn luôn hiện */}
+      <details className="group rounded-2xl border bg-card" open={live === 0}>
+        <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-2xl px-4 py-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 md:px-5 [&::-webkit-details-marker]:hidden">
+          <h2 className="font-semibold">Lưu ý khi xử lý hồ sơ</h2>
+          <span className="col-start-2 row-span-2 row-start-1 text-sm font-medium text-primary">
+            <span className="group-open:hidden">Xem</span>
+            <span className="hidden group-open:inline">Thu gọn</span>
+          </span>
+          <span className="text-sm text-muted-foreground">
+            Bạn là bên kiểm soát dữ liệu của phần hồ sơ bạn xem, tải về hoặc lưu riêng.
+          </span>
+        </summary>
+        <div className="border-t px-4 py-3 md:px-5">
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
+            {EMPLOYER_HANDLING_NOTES.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Chi tiết ở mục 4b.7 và 4c của{" "}
+            <Link
+              href="/dieu-khoan#4b-dang-tin-tuyen-dung"
+              target="_blank"
+              className="font-medium text-primary hover:underline"
+            >
+              Điều khoản dịch vụ
+            </Link>
+            .
+          </p>
+        </div>
+      </details>
 
       {canView ? (
         <>
@@ -179,7 +190,7 @@ export default async function PostingApplicationsPage({
                   key={f.key ?? "all"}
                   href={hrefFor(f.key)}
                   aria-current={filter === f.key ? "page" : undefined}
-                  className={`rounded-4xl px-4 py-2 text-sm font-semibold ${filter === f.key ? "bg-foreground text-background" : "border bg-card"}`}
+                  className={filterChip(filter === f.key)}
                 >
                   {f.label} · {f.count}
                 </Link>
@@ -187,7 +198,15 @@ export default async function PostingApplicationsPage({
             </nav>
           )}
           {rows.length ? (
-            <Inbox rows={rows} view={view} hiring={hiring} totals={counts} />
+            <Inbox
+              key={filter ?? "all"}
+              rows={rows}
+              view={view}
+              hiring={hiring}
+              totals={counts}
+              total={filter ? counts[filter] : filters[0].count}
+              filtered={Boolean(filter)}
+            />
           ) : (
             <section className="rounded-2xl border bg-card">
               <EmptyState
@@ -201,13 +220,6 @@ export default async function PostingApplicationsPage({
               />
             </section>
           )}
-          {rows.length >= 200 ? (
-            <p className="px-1 text-sm text-muted-foreground">
-              {view === "board"
-                ? "Bảng đang hiện 200 hồ sơ mới nhất. Hồ sơ cũ hơn: xem ở Danh sách và lọc theo trạng thái."
-                : "Đang hiện 200 hồ sơ mới nhất của bộ lọc này."}
-            </p>
-          ) : null}
         </>
       ) : live > 0 ? (
         <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">

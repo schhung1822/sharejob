@@ -3,6 +3,7 @@
  * - Placeholder lạ → từ chối.
  * - Văn bản ngoài placeholder có chữ số, %, email/URL, tên riêng viết hoa giữa câu,
  *   hoặc từ khoá kỹ năng/công cụ của JD viết bằng chữ → từ chối.
+ * - AI không được nói về số năm hay thâm niên: câu đó do hệ thống tự ghép từ hồ sơ (xem YEARS_SENTENCE).
  * - Khi điền: câu có biến rỗng → bỏ cả câu.
  */
 import { SECTION_KEYS, type CvBlueprint, type JdAnalysis, type SectionKey } from "@/server/ai/schemas";
@@ -13,7 +14,7 @@ export const PLACEHOLDER_RE = /\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g;
 
 const WHITELIST: RegExp[] = [
   /^profile\.(fullName|targetTitle|city)$/,
-  /^derived\.(yearsTotal|topFieldLabel|fieldsLabel)$/,
+  /^derived\.(yearsTotal|yearsTopField|topFieldLabel|fieldsLabel)$/,
   /^derived\.matchedSkills\.[0-4]$/,
   /^derived\.yearsInField\.[a-z0-9-]+$/,
   /^education\.[0-1]\.(school|major|degree)$/,
@@ -24,8 +25,20 @@ export function isAllowedVariable(name: string): boolean {
   return WHITELIST.some((re) => re.test(name));
 }
 
+/**
+ * Biến số năm chỉ câu của hệ thống được dùng. Đi làm 9 năm trong đó 2 năm làm marketing mà AI tự viết câu thì có vô số
+ * cách thành "9 năm kinh nghiệm marketing" (tách bằng dấu ngoặc, ghi lĩnh vực bằng chữ thường, "lĩnh vực này" ở câu
+ * sau...), không quy tắc nào kiểm hết được.
+ */
+const YEARS_VARIABLE = /^derived\.(yearsTotal|yearsTopField|yearsInField\.[a-z0-9-]+)$/;
+
+/** Biến được đưa cho AI và được phép có trong câu AI viết. */
+export function isOfferedToAi(name: string): boolean {
+  return isAllowedVariable(name) && !YEARS_VARIABLE.test(name);
+}
+
 export function listAllowedVariables(availability: Record<string, boolean>): string[] {
-  return Object.keys(availability).filter(isAllowedVariable);
+  return Object.keys(availability).filter(isOfferedToAi);
 }
 
 const ALLOWED_CAPS = new Set(["CV", "AI", "IT", "HR", "KPI", "B2B", "B2C"]);
@@ -43,11 +56,16 @@ const EN_NUMBER_WORDS =
 const VI_NUMBER_PHRASE =
   /(?:^|[^\p{L}])(?:(?:hai|ba|bốn|sáu|bảy|tám|chín|mười|mươi|chục|trăm|nghìn|ngàn|vạn|triệu|tỷ|tỉ)\s+(?:năm|tháng)|(?:hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mươi|chục|trăm|nghìn|ngàn|vạn|triệu|tỷ|tỉ)\s+(?:năm|tuần|ngày|người|nhân sự|thành viên|dự án|khách hàng|sản phẩm|đối tác|lần|giải|chứng chỉ))(?![\p{L}])|phần trăm|gấp (?:đôi|ba|bốn|nhiều)|hàng (?:chục|trăm|nghìn|ngàn|triệu)/iu;
 
+/** Nói về thời gian đi làm mà không cần con số ("nhiều năm", "lâu năm", "years of experience") - cũng là dữ kiện. */
+const DURATION_PHRASE =
+  /(?:^|[^\p{L}])(?:thâm niên|thập kỷ|thập niên|lâu năm|(?:nhiều|vài|mấy) năm|năm (?:kinh nghiệm|công tác|gắn bó))(?![\p{L}])|\b(?:years?|months?)\s+(?:of|in)\b|\b(?:many|several)\s+years\b|\bseniority\b|\bdecade/iu;
+
 /** Chữ số (mọi hệ: ٣, ５, Ⅲ, ½), ký hiệu %/@, đường dẫn, số viết bằng chữ ngoài biến. */
 function factualTokenIn(free: string): string | null {
   if (/\p{N}/u.test(free)) return "có chữ số ngoài biến";
   if (/[%％‰@＠]|https?:|www\.|\.(com|vn|net|org|io)\b/i.test(free)) return "có ký hiệu/đường dẫn ngoài biến";
   if (EN_NUMBER_WORDS.test(free) || VI_NUMBER_PHRASE.test(free)) return "có số liệu viết bằng chữ ngoài biến";
+  if (DURATION_PHRASE.test(free.normalize("NFC"))) return "nói về số năm / thâm niên ngoài biến";
   return null;
 }
 
@@ -86,6 +104,7 @@ export function validateTemplateString(
   const vars = [...tpl.matchAll(PLACEHOLDER_RE)].map((m) => m[1]);
   for (const v of vars) {
     if (!isAllowedVariable(v)) return { ok: false, reason: `biến không được phép: ${v}` };
+    if (!isOfferedToAi(v)) return { ok: false, reason: `số năm do hệ thống tự ghi: ${v}` };
     if (opts.available && opts.available[v] === false) return { ok: false, reason: `biến không có dữ liệu: ${v}` };
   }
   if (/[{}]/.test(tpl.replace(PLACEHOLDER_RE, ""))) return { ok: false, reason: "cú pháp biến sai" };
@@ -103,9 +122,11 @@ export function validateTemplateString(
   return { ok: true };
 }
 
+const SENTENCE_SPLIT = /(?<=[.!?])\s+/;
+
 /** Điền biến; câu nào có biến rỗng thì bỏ cả câu. */
 export function fillTemplateString(tpl: string, values: Record<string, string | number | undefined | null>): string {
-  const sentences = tpl.split(/(?<=[.!?])\s+/);
+  const sentences = tpl.split(SENTENCE_SPLIT);
   const out: string[] = [];
   for (const s of sentences) {
     let missing = false;
@@ -148,14 +169,29 @@ export function isSafeAccent(hex: string): boolean {
 
 // ---------- Blueprint ----------
 
+/**
+ * Câu nêu số năm, do hệ thống viết và đặt đầu mỗi phương án giới thiệu: theo lĩnh vực đứng đầu nếu kinh nghiệm đã gắn
+ * lĩnh vực đó, không thì chỉ nói tổng thời gian đi làm. Con số và lĩnh vực luôn đi đúng cặp.
+ */
+const YEARS_SENTENCE: Record<"vi" | "en", { field: string; total: string }> = {
+  vi: {
+    field: "{{derived.yearsTopField}} năm kinh nghiệm {{derived.topFieldLabel}}.",
+    total: "{{derived.yearsTotal}} năm kinh nghiệm làm việc.",
+  },
+  en: {
+    field: "{{derived.yearsTopField}} years of experience in {{derived.topFieldLabel}}.",
+    total: "{{derived.yearsTotal}} years of work experience.",
+  },
+};
+
 const DEFAULT_SUMMARIES: Record<"vi" | "en", string[]> = {
   vi: [
-    "{{derived.yearsTotal}} năm kinh nghiệm {{derived.topFieldLabel}}, thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}.",
+    "Thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}.",
     "Định hướng phát triển ở vị trí {{profile.targetTitle}}, có nền tảng {{education.0.major}}.",
     "{{profile.targetTitle}} với kinh nghiệm {{derived.matchedSkills.0}}, {{derived.matchedSkills.1}} và {{derived.matchedSkills.2}}.",
   ],
   en: [
-    "{{derived.yearsTotal}} years of experience in {{derived.topFieldLabel}}, strong in {{derived.matchedSkills.0}} and {{derived.matchedSkills.1}}.",
+    "Strong in {{derived.matchedSkills.0}} and {{derived.matchedSkills.1}}.",
     "Aspiring {{profile.targetTitle}} with a background in {{education.0.major}}.",
     "{{profile.targetTitle}} experienced in {{derived.matchedSkills.0}}, {{derived.matchedSkills.1}} and {{derived.matchedSkills.2}}.",
   ],
@@ -202,9 +238,14 @@ export function sanitizeBlueprint(
   let summaries = (bp?.summaryVariants ?? []).filter((s, i) =>
     check(`summaryVariants.${i}`, s, ctx.manifest.summaryMaxChars),
   );
-  if (summaries.length === 0) {
-    summaries = DEFAULT_SUMMARIES[lang];
-  }
+  if (summaries.length === 0) summaries = DEFAULT_SUMMARIES[lang];
+  // Chưa có kinh nghiệm làm việc thì không có câu số năm
+  const years = ctx.availability["derived.yearsTopField"]
+    ? YEARS_SENTENCE[lang].field
+    : ctx.availability["derived.yearsTotal"]
+      ? YEARS_SENTENCE[lang].total
+      : null;
+  if (years) summaries = summaries.map((s) => `${years} ${s}`);
 
   const titles: Partial<Record<SectionKey, string>> = {};
   for (const [k, v] of Object.entries(bp?.sectionTitles ?? {})) {

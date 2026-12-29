@@ -23,10 +23,9 @@ const VERIFY_LINK_LABELS: Record<EmployerStatus, string> = {
   REJECTED: "Xem lý do",
 };
 
-const SERVICE_LABELS: Record<ServiceState, string> = {
-  none: "Đăng ký tuyển hộ",
+/** Tình trạng tuyển hộ chỉ để biết thì hiện thành chữ ở dòng thông tin, không chiếm chỗ của một nút. */
+const SERVICE_STATUS: Partial<Record<ServiceState, string>> = {
   pending: "Tuyển hộ: chờ duyệt",
-  confirm: "Đồng ý mức phí",
   open: "Đang tuyển hộ",
 };
 
@@ -73,7 +72,7 @@ export function PostingRow({
   now: Date;
   postingEnabled: boolean;
   extendWindowDays: number;
-  /** Tình trạng tuyển hộ của tin; null = không hiện nút (dịch vụ đang đóng hoặc tin chưa đủ điều kiện) */
+  /** Tình trạng tuyển hộ của tin; null = không hiện gì (dịch vụ đang đóng hoặc tin chưa đủ điều kiện) */
   service?: ServiceState | null;
 }) {
   const expired = p.status === "PUBLISHED" && p.deadline !== null && p.deadline < now;
@@ -102,6 +101,15 @@ export function PostingRow({
             {live && p.deadline ? ` · Đến ${formatDate(p.deadline)}` : ""}
             {soon !== null && soon <= cfg.extendWindowDays ? ` (còn ${soon} ngày)` : ""}
           </span>
+          {service && SERVICE_STATUS[service] ? (
+            <Link
+              href={`/app/tin-tuyen-dung/${p.id}/tuyen-ho`}
+              prefetch={false}
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              {SERVICE_STATUS[service]}
+            </Link>
+          ) : null}
         </p>
         {unverified ? (
           <p className="text-sm text-warning-foreground">
@@ -130,15 +138,10 @@ export function PostingRow({
             </Link>
           </Button>
         ) : null}
-        {service ? (
-          <Button
-            asChild
-            variant={service === "open" ? "secondary" : "outline"}
-            size="sm"
-            className={service === "confirm" ? "border-warning/60 bg-warning/10 max-md:h-10" : "max-md:h-10"}
-          >
+        {service === "confirm" ? (
+          <Button asChild variant="outline" size="sm" className="border-warning/60 bg-warning/10 max-md:h-10">
             <Link href={`/app/tin-tuyen-dung/${p.id}/tuyen-ho`} prefetch={false}>
-              {SERVICE_LABELS[service]}
+              Đồng ý mức phí
             </Link>
           </Button>
         ) : null}
@@ -156,6 +159,7 @@ export function PostingRow({
           open={p.status === "PENDING" || live}
           extend={ext.ok ? { newDeadline: ext.newDeadline.toISOString(), expired: ext.expired } : null}
           canDuplicate={cfg.postingEnabled}
+          canRecruit={service === "none"}
           applications={apps.total}
         />
       </div>

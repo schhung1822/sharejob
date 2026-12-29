@@ -13,6 +13,8 @@ import {
   Upload01Icon,
 } from "@hugeicons/core-free-icons";
 import { PageHeader } from "@/components/page";
+import { UnsavedLinkGuard } from "@/components/unsaved-link-guard";
+import { StickyBar, useAnyInView } from "@/components/sticky-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +31,8 @@ import { SchoolCombobox } from "./school-combobox";
 
 /** Lỗi mạng khi gọi server action (không để promise bị từ chối không xử lý). */
 const NET_ERROR = { ok: false as const, error: "Không kết nối được máy chủ. Bạn thử lại nhé.", fieldErrors: undefined };
+/** Hai nút Lưu có sẵn (đầu trang, cột bên): còn thấy một trong hai thì không hiện thanh dính đáy. */
+const SAVE_BUTTON_IDS = ["profile-save-top", "profile-save-side"] as const;
 
 type Edu = {
   schoolId: string | null;
@@ -244,6 +248,8 @@ export function ProfileForm({
   const [skillDraft, setSkillDraft] = React.useState("");
   const [fieldDraft, setFieldDraft] = React.useState<string | null>(null);
   const avatarInput = React.useRef<HTMLInputElement>(null);
+  const saveInView = useAnyInView(SAVE_BUTTON_IDS);
+  const saveLabel = pending ? "Đang lưu..." : returnTo ? "Lưu và tiếp tục" : "Lưu hồ sơ";
 
   const set = React.useCallback(<K extends keyof ProfileFormValue>(k: K, val: ProfileFormValue[K]) => {
     setV((p) => ({ ...p, [k]: val }));
@@ -268,14 +274,6 @@ export function ProfileForm({
     setDirty(true);
   };
   const err = (path: string) => errors[path];
-
-  React.useEffect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
 
   function addSkill(raw: string) {
     const names = raw
@@ -318,12 +316,13 @@ export function ProfileForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
+      <UnsavedLinkGuard dirty={dirty} />
       <PageHeader
         title="Hồ sơ của bạn"
         description="Nhập một lần - lần sau hệ thống tự lấy để tạo CV."
         action={
-          <Button type="submit" variant="brand" size="lg" disabled={pending}>
-            <Icon icon={Tick02Icon} /> {pending ? "Đang lưu..." : returnTo ? "Lưu và tiếp tục" : "Lưu hồ sơ"}
+          <Button id={SAVE_BUTTON_IDS[0]} type="submit" variant="brand" size="lg" disabled={pending}>
+            <Icon icon={Tick02Icon} /> {saveLabel}
           </Button>
         }
       />
@@ -1202,11 +1201,30 @@ export function ProfileForm({
               AI. Không nhập số CCCD, thông tin sức khoẻ hay tài khoản ngân hàng.
             </p>
           </section>
-          <Button type="submit" variant="outline" size="lg" disabled={pending} className="xl:w-full">
-            <Icon icon={Tick02Icon} /> {pending ? "Đang lưu..." : returnTo ? "Lưu và tiếp tục" : "Lưu hồ sơ"}
+          <Button
+            id={SAVE_BUTTON_IDS[1]}
+            type="submit"
+            variant="outline"
+            size="lg"
+            disabled={pending}
+            className="xl:w-full"
+          >
+            <Icon icon={Tick02Icon} /> {saveLabel}
           </Button>
         </aside>
       </div>
+
+      {/* Hồ sơ dài: đang gõ dở giữa trang vẫn lưu được ngay */}
+      {dirty && !saveInView ? (
+        <StickyBar>
+          <span role="status" className="ml-3 text-sm font-medium">
+            Có thay đổi chưa lưu
+          </span>
+          <Button type="submit" variant="brand" size="lg" disabled={pending}>
+            <Icon icon={Tick02Icon} /> {saveLabel}
+          </Button>
+        </StickyBar>
+      ) : null}
     </form>
   );
 }

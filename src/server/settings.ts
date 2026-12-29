@@ -7,6 +7,7 @@ import { DEFAULT_REVIEW_REASONS } from "@/lib/headhunt";
 import { db } from "@/lib/db";
 import { hasDatabase } from "@/lib/runtime";
 import { DEFAULT_REJECT_REASONS, SCREENING_MAX_LIMIT, findPersonalTopic, parseRejectReasons } from "@/lib/hiring";
+import { DEFAULT_POSTING_REJECT_REASONS } from "@/lib/posting-moderation";
 
 /**
  * Cài đặt chung - lưu bảng Setting, admin sửa trong Admin › Cài đặt.
@@ -140,6 +141,8 @@ export const settingSchemas = {
     descriptionMinChars: z.number().int().min(0).max(1000).default(100),
     /** Doanh nghiệp tự soạn trang giới thiệu công ty (/cong-ty/<slug>). Tắt thì không soạn mới; trang đã duyệt vẫn hiện. */
     companyPageEnabled: z.boolean().default(true),
+    /** Lý do soạn sẵn khi quản trị viên từ chối hoặc gỡ tin, mỗi dòng một lý do. */
+    postingRejectReasons: z.string().max(3000).default(DEFAULT_POSTING_REJECT_REASONS.join("\n")),
     /** Số ký tự tối thiểu của phần giới thiệu công ty khi gửi duyệt. 0 = chỉ cần không để trống. */
     companyPageAboutMinChars: z.number().int().min(0).max(1000).default(150),
     companyPageMaxPhotos: z.number().int().min(1).max(20).default(10),

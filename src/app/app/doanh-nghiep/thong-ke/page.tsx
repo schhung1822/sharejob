@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Chart01Icon } from "@hugeicons/core-free-icons";
 import { ToneBadge } from "@/app/admin/_components/ui";
 import { EmptyState, KpiCard, PageHeader, Panel } from "@/components/page";
+import { filterChip } from "@/lib/filter-chip";
 import { STATS_PERIODS, parseStatsPeriod, type DailyPoint } from "@/lib/employer-stats";
 import { formatDate, formatNumber, formatPercent } from "@/lib/format";
 import { POSTING_STATUS_LABELS, type PostingStatus } from "@/lib/job-posting";
@@ -95,7 +96,7 @@ export default async function EmployerStatsPage({
               href={`/app/doanh-nghiep/thong-ke?ky=${d}`}
               prefetch={false}
               aria-current={d === period ? "page" : undefined}
-              className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${d === period ? "bg-foreground text-background" : "border bg-card"}`}
+              className={filterChip(d === period)}
             >
               {d} ngày qua
             </Link>

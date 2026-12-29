@@ -180,7 +180,6 @@ export function CvWorkspace({
         more={
           <MoreMenu
             items={[
-              { label: "Sửa nội dung", icon: Edit02Icon, onSelect: () => setEditOpen(true) },
               { label: "Đổi tên CV", icon: TextIcon, onSelect: () => setRenameOpen(true) },
               { label: "Đổi mẫu", icon: PaintBoardIcon, onSelect: () => router.push(`/app/tao-cv/${cvId}?buoc=2`) },
               {
@@ -254,11 +253,20 @@ export function CvWorkspace({
                 <span className="text-xs font-normal text-muted-foreground">Xem phần nào lấy từ hồ sơ của bạn</span>
               </Label>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {loading ? <span className="text-xs text-muted-foreground">Đang cập nhật...</span> : null}
               <Badge className="bg-primary/10 text-primary">
                 <Icon icon={SparklesIcon} size={12} /> Được hỗ trợ bởi AI
               </Badge>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="bg-card xl:hidden"
+                onClick={() => setEditOpen(true)}
+              >
+                <Icon icon={Edit02Icon} /> Sửa nội dung
+              </Button>
             </div>
           </div>
           <div

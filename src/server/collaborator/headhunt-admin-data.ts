@@ -17,6 +17,9 @@ const PENDING = {
   application: { heldAt: { not: null }, applicant: { status: "ACTIVE" } },
 } as const;
 
+/** Số hồ sơ chờ duyệt tải một lần; màn quản trị báo khi chạm mức này. */
+export const REVIEW_QUEUE_MAX = 100;
+
 export const pendingReviewCount = () => db.referral.count({ where: PENDING });
 
 /** Hàng chờ duyệt, cũ nhất trước. KHÔNG có CV hay cách mở CV: ứng viên chỉ đồng ý cho đọc họ tên, nhận xét
@@ -27,7 +30,7 @@ export async function adminReviewQueue(canRead: boolean, now = new Date()) {
     db.referral.findMany({
       where: PENDING,
       orderBy: { consentAt: "asc" },
-      take: 100,
+      take: REVIEW_QUEUE_MAX,
       select: {
         id: true,
         consentAt: true,

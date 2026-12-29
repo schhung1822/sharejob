@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildZnsData, firstNameOf, htmlToText, renderEmail, validateTemplate, type RenderContext } from "./render";
 import { isWithinWindow, nextSendTime, startOfVnDay, throttleDelay, vnMinuteOfDay } from "./window";
@@ -30,6 +32,15 @@ describe("renderEmail", () => {
     expect(r.headers["List-Unsubscribe"]).toBe("<https://ai-cv.example/api/unsubscribe?t=x>");
     expect(r.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
     expect(r.text).toContain("Chào Nguyễn Minh Anh");
+  });
+
+  it("logo đầu thư là logo sharejob.vn, tệp có thật trong public, chữ thay thế là tên website", () => {
+    const r = renderEmail({ subject: "a", bodyHtml: "b", purpose: "TRANSACTIONAL", vars: {}, ctx });
+    const img = /<img src="https:\/\/ai-cv\.example(\/[^"]+)"[^>]*alt="([^"]*)"/.exec(r.html);
+    expect(img?.[1]).toBe("/brand/sharejob-logo.png");
+    expect(img?.[2]).toBe(ctx.site.name);
+    expect(existsSync(path.join(process.cwd(), "public", img![1]))).toBe(true);
+    expect(r.html).not.toContain("noti.vn");
   });
 
   it("không thêm lại tiền tố nếu tiêu đề đã có", () => {

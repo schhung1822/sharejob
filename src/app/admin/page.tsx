@@ -7,6 +7,7 @@ import {
   CheckmarkCircle02Icon,
   UserMultipleIcon,
 } from "@hugeicons/core-free-icons";
+import { auditActionLabel } from "@/lib/audit-labels";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/server/auth/session";
 import { can, type Permission } from "@/server/auth/rbac";
@@ -25,6 +26,10 @@ import { OPEN_DSR } from "@/server/privacy/dsr";
 import { getSetting } from "@/server/settings";
 import { jobSeekingCutoff } from "@/server/candidates/interest";
 import { notPlatformUser } from "@/server/recruiting/platform";
+import { loadLegalReadiness } from "@/server/legal/readiness";
+import { loadWorkQueues } from "@/server/admin/work-queue";
+import { LegalReadinessNotice } from "./_components/legal-readiness";
+import { WorkQueuePanel } from "./_components/work-queue-panel";
 import { TrendChart } from "./_components/trend-chart";
 import { ToneBadge } from "./_components/ui";
 
@@ -44,21 +49,6 @@ async function dailyCounts(table: "User" | "CvDocument", since: Date) {
           FROM "CvDocument" WHERE "createdAt" >= ${since} GROUP BY d`;
   return new Map(rows.map((r) => [r.d, Number(r.c)]));
 }
-
-const ACTION_LABELS: Record<string, string> = {
-  "user.signup": "Người dùng mới đăng ký",
-  "candidate.delete": "Xoá người dùng",
-  "candidate.export": "Xuất dữ liệu người dùng",
-  "candidate.tag": "Gắn thẻ người dùng",
-  "candidate.lock": "Khoá tài khoản",
-  "privacy.erase.done": "Hoàn tất xoá dữ liệu",
-  "privacy.export": "Ứng viên tải dữ liệu",
-  "legal.publish": "Công bố chính sách",
-  "settings.update": "Cập nhật cài đặt",
-  "admin.invite": "Mời quản trị viên",
-  "field.create": "Thêm lĩnh vực",
-  "field.delete": "Xoá lĩnh vực",
-};
 
 /** Nút chính của trang theo việc hay làm nhất của từng vai trò: lấy mục đầu tiên mà vai trò có quyền. */
 const MAIN_ACTIONS: Array<{ need: Permission; href: string; label: string; icon: typeof UserMultipleIcon }> = [
@@ -93,12 +83,13 @@ export default async function AdminDashboard() {
     aiCost,
     providers,
     channels,
-    pending,
+    queues,
     recent,
     signups,
     cvs,
     member,
     seeking,
+    readiness,
   ] = await Promise.all([
     db.user.count({ where: active }),
     db.user.count({ where: { ...active, roles: { some: { role: "CANDIDATE" } } } }),
@@ -116,11 +107,7 @@ export default async function AdminDashboard() {
     db.aiCallLog.aggregate({ where: { createdAt: { gte: today } }, _sum: { cost: true } }),
     db.aiProvider.count({ where: { enabled: true } }),
     db.emailChannel.count({ where: { enabled: true } }),
-    Promise.all([
-      db.fieldCategory.count({ where: { status: "PENDING" } }),
-      db.school.count({ where: { status: "PENDING" } }),
-      db.skillCatalog.count({ where: { status: "PENDING" } }),
-    ]).then((a) => a.reduce((s, n) => s + n, 0)),
+    loadWorkQueues(viewer.admin.role),
     db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 8 }),
     dailyCounts("User", d30),
     dailyCounts("CvDocument", d30),
@@ -131,6 +118,8 @@ export default async function AdminDashboard() {
         ? db.user.count({ where: { ...active, jobSeekingAt: { gte: jobSeekingCutoff(m.jobSeekingDays, now) } } })
         : null,
     ),
+    // Chỉ người công bố được văn bản mới cần (và mới xử lý được) lời báo này
+    can(viewer.admin.role, "legal.manage") ? loadLegalReadiness() : null,
   ]);
 
   const overdue = openDsr.filter((r) => (r.extendedDueAt ?? r.dueAt) < now).length;
@@ -182,13 +171,6 @@ export default async function AdminDashboard() {
       need: "messaging.config",
       tone: "warning",
     });
-  if (pending)
-    alerts.push({
-      text: `${pending} mục danh mục do ứng viên đề xuất đang chờ duyệt.`,
-      href: "/admin/danh-muc?tab=cho-duyet",
-      need: "catalog.manage",
-      tone: "warning",
-    });
   if (subjects >= SUBJECT_THRESHOLD * 0.8)
     alerts.push({
       text: "Số chủ thể dữ liệu sắp chạm ngưỡng 100.000 - cần chuẩn bị hồ sơ đánh giá tác động (NĐ 356).",
@@ -199,6 +181,7 @@ export default async function AdminDashboard() {
 
   const warnings = alerts.filter((a) => can(viewer.admin.role, a.need));
   const main = MAIN_ACTIONS.find((a) => can(viewer.admin.role, a.need));
+  const closed = readiness?.features.length ? readiness : null;
 
   return (
     <>
@@ -213,6 +196,7 @@ export default async function AdminDashboard() {
           ) : undefined
         }
       />
+      <WorkQueuePanel queues={queues} />
       <KpiGrid>
         <KpiCard
           label="Tổng người dùng"
@@ -246,6 +230,7 @@ export default async function AdminDashboard() {
         </Panel>
         <div className="flex flex-col gap-6">
           <Panel title="Cần chú ý">
+            {closed ? <LegalReadinessNotice {...closed} /> : null}
             {warnings.length ? (
               <ul className="flex flex-col gap-2">
                 {warnings.map((w) => (
@@ -262,7 +247,7 @@ export default async function AdminDashboard() {
                   </li>
                 ))}
               </ul>
-            ) : (
+            ) : closed ? null : (
               <p className="flex items-center gap-2 text-sm text-success-foreground">
                 <Icon icon={CheckmarkCircle02Icon} size={18} /> Mọi thứ đều ổn.
               </p>
@@ -299,10 +284,11 @@ export default async function AdminDashboard() {
             {recent.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                 <span className="flex items-center gap-2">
-                  <ToneBadge tone="neutral" className="font-mono">
-                    {r.action}
-                  </ToneBadge>
-                  {ACTION_LABELS[r.action] ?? null}
+                  {auditActionLabel(r.action) ?? (
+                    <ToneBadge tone="neutral" className="font-mono">
+                      {r.action}
+                    </ToneBadge>
+                  )}
                 </span>
                 <span className="text-muted-foreground">{formatRelative(r.createdAt)}</span>
               </li>

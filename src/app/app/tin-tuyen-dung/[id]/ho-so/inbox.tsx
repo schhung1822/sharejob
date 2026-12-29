@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Download04Icon, FileViewIcon, InformationCircleIcon } from "@hugeicons/core-free-icons";
+import { Download04Icon, FileViewIcon, InformationCircleIcon, Search01Icon } from "@hugeicons/core-free-icons";
 import { TextAreaField, TextField, useAction } from "@/app/admin/_components/client";
 import { ToneBadge, type Tone } from "@/app/admin/_components/ui";
 import { ResponsiveDialog } from "@/components/dialogs";
 import { Icon } from "@/components/icon";
+import { Pager } from "@/components/pager";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   APPLICATION_STATUS_LABELS,
@@ -15,9 +17,11 @@ import {
   STATUS_NOTE_MAX,
   type ApplicationStatusKey,
 } from "@/lib/job-application";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatNumber } from "@/lib/format";
 import { OFFER_STATUSES, type HiringView } from "@/lib/hiring";
 import { INTERVIEW_MAX_DAYS_AHEAD, INTERVIEW_PLACE_MAX, parseInterviewLocal } from "@/lib/interview";
+import { paginate } from "@/lib/paginate";
+import { matchesSearch, SEARCH_MAX } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { updateApplicationStatusAction } from "@/server/jobapply/employer-actions";
 
@@ -60,6 +64,9 @@ export type InboxHiring = { rejectReasons: string[]; offerEnabled: boolean };
 
 const ROUNDS = ["1", "2", "3", "4", "5"];
 const NO_ROUND = "none";
+const PAGE_SIZE = 20;
+/** Ít hồ sơ hơn mức này thì nhìn là thấy, không cần ô tìm. */
+const SEARCH_FROM = 8;
 
 /** Cột của bảng kanban. Hồ sơ đã rút không có cột: không còn gì để xử lý. */
 const BOARD_STATUSES: ApplicationStatusKey[] = ["SUBMITTED", ...EMPLOYER_STATUSES];
@@ -75,12 +82,18 @@ export function Inbox({
   view = "list",
   hiring = { rejectReasons: [], offerEnabled: false },
   totals,
+  total,
+  filtered = false,
 }: {
   rows: InboxRow[];
   view?: "list" | "board";
   hiring?: InboxHiring;
   /** Số hồ sơ thật của từng trạng thái; bảng chỉ tải các hồ sơ mới nhất nên không đếm theo danh sách */
   totals?: Partial<Record<ApplicationStatusKey, number>>;
+  /** Số hồ sơ thật khớp bộ lọc đang chọn; lớn hơn số dòng nghĩa là chỉ tải các hồ sơ mới nhất */
+  total?: number;
+  /** Danh sách đang lọc theo trạng thái: không gợi ý lọc thêm để thấy hồ sơ cũ */
+  filtered?: boolean;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
@@ -95,6 +108,23 @@ export function Inbox({
   const [offerSalary, setOfferSalary] = React.useState("");
   const [offerStartDate, setOfferStartDate] = React.useState("");
   const [dragOver, setDragOver] = React.useState<ApplicationStatusKey | null>(null);
+  // Tìm và chia trang trên trình duyệt: họ tên ứng viên không lên URL, không gửi về máy chủ
+  const [query, setQuery] = React.useState("");
+  const [page, setPage] = React.useState(0);
+  const searching = query.trim().length > 0;
+  const matched = searching
+    ? rows.filter((r) =>
+        // Hồ sơ đã rút không còn tên, chỉ tìm được theo mã (email báo rút hồ sơ ghi mã này)
+        r.status === "WITHDRAWN" ? matchesSearch(query, r.code) : matchesSearch(query, r.name, r.code, r.postingTitle),
+      )
+    : rows;
+  const paged = paginate(matched, page, PAGE_SIZE);
+  const listRef = React.useRef<HTMLUListElement>(null);
+  const olderHint = filtered
+    ? ""
+    : view === "board"
+      ? " Hồ sơ cũ hơn: chuyển sang Danh sách rồi lọc theo trạng thái."
+      : " Hồ sơ cũ hơn: bạn lọc theo trạng thái.";
   const lastRow = React.useRef<InboxRow | null>(null);
   const found = rows.find((r) => r.id === selectedId) ?? null;
   if (found) lastRow.current = found;
@@ -206,7 +236,7 @@ export function Inbox({
     >
       <div className="flex items-start gap-3">
         {BOARD_STATUSES.map((column) => {
-          const cards = rows.filter((r) => r.status === column);
+          const cards = matched.filter((r) => r.status === column);
           // "Đã nộp" do hệ thống đặt: không kéo hồ sơ trở lại cột này
           const droppable = column !== "SUBMITTED";
           return (
@@ -235,7 +265,9 @@ export function Inbox({
             >
               <h3 className="px-1 text-sm font-semibold">
                 {APPLICATION_STATUS_LABELS[column]}{" "}
-                <span className="font-normal text-muted-foreground">· {totals?.[column] ?? cards.length}</span>
+                <span className="font-normal text-muted-foreground">
+                  · {searching ? cards.length : (totals?.[column] ?? cards.length)}
+                </span>
               </h3>
               {cards.length ? (
                 <ul className="flex flex-col gap-2">
@@ -290,11 +322,51 @@ export function Inbox({
 
   return (
     <>
-      {view === "board" ? (
+      {rows.length > SEARCH_FROM || query ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-52 flex-1 sm:max-w-sm">
+            <Icon
+              icon={Search01Icon}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              type="search"
+              aria-label="Tìm ứng viên theo tên"
+              placeholder="Tìm ứng viên theo tên"
+              maxLength={SEARCH_MAX}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(0);
+              }}
+              className="bg-card pl-9"
+            />
+          </div>
+          <p role="status" className="text-sm text-muted-foreground">
+            {searching ? `Khớp ${formatNumber(matched.length)} / ${formatNumber(rows.length)}` : ""}
+          </p>
+        </div>
+      ) : null}
+      {total !== undefined && total > rows.length ? (
+        <p role="note" className="px-1 text-sm text-muted-foreground">
+          Đang hiện {formatNumber(rows.length)} hồ sơ mới nhất trên tổng {formatNumber(total)}.{olderHint} Ô tìm chỉ
+          thấy các hồ sơ đang hiện.
+        </p>
+      ) : null}
+      {searching && !matched.length ? (
+        <p className="rounded-2xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+          Không có ứng viên nào khớp.
+        </p>
+      ) : view === "board" ? (
         board
       ) : (
-        <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
-          {rows.map((r) => {
+        <ul
+          ref={listRef}
+          tabIndex={-1}
+          aria-label="Danh sách hồ sơ"
+          className="scroll-mt-24 divide-y overflow-hidden rounded-2xl border bg-card outline-none"
+        >
+          {paged.items.map((r) => {
             const withdrawn = r.status === "WITHDRAWN";
             const body = (
               <>
@@ -357,6 +429,7 @@ export function Inbox({
           })}
         </ul>
       )}
+      {view === "board" ? null : <Pager view={paged} onChange={setPage} targetRef={listRef} />}
 
       <ResponsiveDialog
         open={selectedId !== null}

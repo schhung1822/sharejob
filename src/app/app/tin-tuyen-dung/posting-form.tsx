@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Icon } from "@/components/icon";
 import { Panel } from "@/components/page";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { UnsavedLinkGuard } from "@/components/unsaved-link-guard";
 import { Field, TextField, useAction } from "@/app/admin/_components/client";
 import { BUSINESS_TYPE_LABELS, BUSINESS_TYPES, type BusinessType } from "@/lib/identity-id";
 import { LOGO_ACCEPT, LOGO_MAX_UPLOAD_BYTES, LOGO_TOO_BIG_MESSAGE } from "@/lib/job-logo";
@@ -116,6 +117,9 @@ export function PostingForm({
     [],
   );
   const logoSrc = logo?.url ?? (removeLogo ? null : currentLogo);
+  // Mốc so sánh chụp lúc mở trang: rời trang khi nội dung đã khác mốc thì hỏi lại
+  const [opened] = React.useState(() => JSON.stringify(initial));
+  const dirty = JSON.stringify(form) !== opened || logo !== null || removeLogo;
 
   function set<K extends keyof JobPostingForm>(key: K, value: JobPostingForm[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -220,6 +224,7 @@ export function PostingForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <UnsavedLinkGuard dirty={dirty} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
         {/* Cột lớn: tên tin, nội dung, cách nộp hồ sơ. Thứ tự trong mã = thứ tự Tab = thứ tự đọc. */}
         <div className="flex min-w-0 flex-col gap-5">

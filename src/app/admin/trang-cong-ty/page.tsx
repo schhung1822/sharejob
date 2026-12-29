@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Building03Icon } from "@hugeicons/core-free-icons";
 import type { Prisma } from "@prisma/client";
 import { EmptyState, PageHeader } from "@/components/page";
+import { filterChip } from "@/lib/filter-chip";
 import { COMPANY_PAGE_STATUS_LABELS, COMPANY_PAGE_STATUS_TONES, companyImageUrl, readCompanyContent } from "@/lib/company-page";
 import { db } from "@/lib/db";
 import { formatDateTime, formatNumber } from "@/lib/format";
@@ -67,7 +68,7 @@ export default async function AdminCompanyPagesPage({
             prefetch={false}
             href={`/admin/trang-cong-ty?muc=${t}`}
             aria-current={tab === t ? "page" : undefined}
-            className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${tab === t ? "bg-foreground text-background" : "border bg-card"}`}
+            className={filterChip(tab === t)}
           >
             {TABS[t].label} · {formatNumber(countOf(t))}
           </Link>

@@ -5,6 +5,7 @@ import { Inbox, type InboxRow } from "@/app/app/tin-tuyen-dung/[id]/ho-so/inbox"
 import { Icon } from "@/components/icon";
 import { EmptyState, PageHeader, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { filterChip } from "@/lib/filter-chip";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
 import { hiringView } from "@/lib/hiring";
@@ -134,7 +135,7 @@ export default async function ManagedInboxPage({
                 key={f.key ?? "all"}
                 href={f.key ? `${base}?trang-thai=${f.key}` : base}
                 aria-current={filter === f.key ? "page" : undefined}
-                className={`rounded-4xl px-4 py-2 text-sm font-semibold ${filter === f.key ? "bg-foreground text-background" : "border bg-card"}`}
+                className={filterChip(filter === f.key)}
               >
                 {f.label} · {f.count}
               </Link>
@@ -142,10 +143,13 @@ export default async function ManagedInboxPage({
           </nav>
           {rows.length ? (
             <Inbox
+              key={filter ?? "all"}
               rows={rows}
               view="list"
               hiring={{ rejectReasons: gate.rejectReasons, offerEnabled: gate.docsReady }}
               totals={counts}
+              total={filter ? counts[filter] : filters[0].count}
+              filtered={Boolean(filter)}
             />
           ) : (
             <section className="rounded-2xl border bg-card">

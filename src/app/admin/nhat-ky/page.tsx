@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { ListViewIcon } from "@hugeicons/core-free-icons";
 import { db } from "@/lib/db";
+import { auditActionLabel } from "@/lib/audit-labels";
 import { decryptOptional } from "@/lib/crypto";
 import { requireAdmin } from "@/server/auth/session";
 import { EmptyState, PageHeader } from "@/components/page";
@@ -56,7 +57,10 @@ export default async function AuditPage({
         params={sp}
         actions={[
           ...prefixes.map((p) => ({ id: p, name: `${p}.*` })),
-          ...actions.map((a) => ({ id: a.action, name: `${a.action} (${a._count._all})` })),
+          ...actions.map((a) => {
+            const label = auditActionLabel(a.action);
+            return { id: a.action, name: `${label ? `${label} · ` : ""}${a.action} (${a._count._all})` };
+          }),
         ]}
         actors={[
           { id: "system", name: "Hệ thống / ứng viên tự thực hiện" },
@@ -98,9 +102,10 @@ export default async function AuditPage({
                       <Link
                         prefetch={false}
                         href={`/admin/nhat-ky?action=${encodeURIComponent(l.action)}`}
-                        className="font-mono text-xs hover:text-primary"
+                        className="flex flex-col hover:text-primary"
                       >
-                        {l.action}
+                        {auditActionLabel(l.action) ? <span>{auditActionLabel(l.action)}</span> : null}
+                        <span className="font-mono text-[11px] text-muted-foreground">{l.action}</span>
                       </Link>
                     </td>
                     <td className="px-3 py-2.5 text-xs">

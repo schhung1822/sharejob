@@ -10,9 +10,9 @@ export const TEMPLATE_VARIABLES: Array<{ key: string; label: string; sample: str
   { key: "name", label: "Họ tên người nhận", sample: "Nguyễn Minh Anh" },
   { key: "firstName", label: "Tên gọi (từ cuối của họ tên)", sample: "Anh" },
   { key: "fieldLabel", label: "Lĩnh vực chính của ứng viên", sample: "Digital Marketing" },
-  { key: "siteName", label: "Tên website", sample: "AI-CV" },
-  { key: "siteUrl", label: "Địa chỉ website", sample: "https://ai-cv.noti.vn" },
-  { key: "link", label: "Đường dẫn hành động", sample: "https://ai-cv.noti.vn/app" },
+  { key: "siteName", label: "Tên website", sample: "sharejob.vn" },
+  { key: "siteUrl", label: "Địa chỉ website", sample: "https://sharejob.vn" },
+  { key: "link", label: "Đường dẫn hành động", sample: "https://sharejob.vn/app" },
   { key: "cvTitle", label: "Tên CV", sample: "CV - Chuyên viên Digital Marketing" },
   { key: "jobTitle", label: "Tên vị trí của tin tuyển dụng", sample: "Nhân viên kinh doanh B2B" },
   { key: "deadline", label: "Ngày hết hạn hiển thị của tin tuyển dụng", sample: "11/01/2027" },
@@ -24,7 +24,7 @@ export const TEMPLATE_VARIABLES: Array<{ key: string; label: string; sample: str
   { key: "dueDate", label: "Hạn xử lý", sample: "25/11/2026" },
   { key: "docTitle", label: "Tên văn bản chính sách", sample: "Điều khoản dịch vụ" },
   { key: "role", label: "Vai trò quản trị", sample: "Quản trị" },
-  { key: "unsubscribeUrl", label: "Link huỷ đăng ký (tin marketing)", sample: "https://ai-cv.noti.vn/huy-dang-ky" },
+  { key: "unsubscribeUrl", label: "Link huỷ đăng ký (tin marketing)", sample: "https://sharejob.vn/huy-dang-ky" },
   { key: "otp", label: "Mã xác minh (OTP)", sample: "482913" },
   { key: "otpMinutes", label: "Số phút hiệu lực của mã", sample: "5" },
 ];
@@ -102,7 +102,7 @@ function layout(body: string, footer: string, ctx: RenderContext): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f2f0;padding:24px 12px;">
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:16px;border:1px solid #ece5e2;">
-<tr><td style="padding:24px 28px 8px;"><a href="${esc(site)}"><img src="${esc(site)}/brand/logo.png" width="120" alt="noti.vn" style="display:block;border:0;height:auto;"></a></td></tr>
+<tr><td style="padding:24px 28px 8px;"><a href="${esc(site)}"><img src="${esc(site)}/brand/sharejob-logo.png" width="150" alt="${esc(ctx.site.name)}" style="display:block;border:0;height:auto;"></a></td></tr>
 <tr><td style="padding:8px 28px 28px;font-size:15px;line-height:1.65;">${body}</td></tr>
 </table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;">

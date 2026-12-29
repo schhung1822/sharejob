@@ -70,7 +70,7 @@ const GROUPS: GroupDef[] = [
     fields: [
       { key: "name", label: "Tên dịch vụ" },
       { key: "tagline", label: "Khẩu hiệu", hint: "Hiển thị ở trang chủ và chân trang." },
-      { key: "url", label: "Địa chỉ website", hint: "Dùng trong link email, VD https://cv.noti.vn" },
+      { key: "url", label: "Địa chỉ website", hint: "Dùng trong link email, VD https://sharejob.vn" },
       { key: "seoTitle", label: "Tiêu đề SEO" },
       { key: "seoDescription", label: "Mô tả SEO", type: "textarea" },
       { key: "supportEmail", label: "Email hỗ trợ", type: "email" },
@@ -235,6 +235,12 @@ const GROUPS: GroupDef[] = [
         label: "Mô tả công việc: số ký tự tối thiểu",
         type: "number",
         hint: "Tin có mô tả ngắn hơn số này không gửi duyệt được (áp dụng cả khi quản trị viên đăng hộ). 0 = không bắt buộc. Từ 0 đến 1000.",
+      },
+      {
+        key: "postingRejectReasons",
+        label: "Lý do soạn sẵn khi từ chối hoặc gỡ tin",
+        type: "textarea",
+        hint: "Mỗi dòng một lý do, tối đa 12 lý do, mỗi lý do từ 5 đến 300 ký tự. Câu đầu (tới dấu chấm) làm tên nút ở hộp duyệt tin, cả dòng được điền vào ô lý do và gửi cho người đăng.",
       },
       {
         key: "companyPageEnabled",
@@ -889,10 +895,18 @@ function GroupForm({ group, initial }: { group: GroupDef; initial: Record<string
                       {f.hint}
                     </p>
                   ) : null}
+                  {errors[f.key] ? (
+                    <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
+                      {errors[f.key]}
+                    </p>
+                  ) : null}
                 </div>
                 <Switch
                   id={id}
-                  aria-describedby={f.hint ? `${id}-hint` : undefined}
+                  aria-invalid={errors[f.key] ? true : undefined}
+                  aria-describedby={
+                    [f.hint ? `${id}-hint` : "", errors[f.key] ? `${id}-error` : ""].join(" ").trim() || undefined
+                  }
                   checked={Boolean(values[f.key])}
                   onCheckedChange={(v) => set(f.key, Boolean(v))}
                 />

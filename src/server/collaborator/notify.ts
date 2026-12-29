@@ -20,6 +20,7 @@ import { getSetting } from "@/server/settings";
 export type CollaboratorNotice =
   | { kind: "approved" }
   | { kind: "suspended" }
+  | { kind: "rejected" }
   | { kind: "placement" }
   | { kind: "invite_used"; review: boolean }
   | { kind: "review_approved" }
@@ -64,6 +65,14 @@ export function collaboratorNoticeMessage(notice: CollaboratorNotice): Message {
         vars: {
           statusText:
             "Tài khoản cộng tác viên của bạn đang tạm khoá: link ngừng ghi nhận giới thiệu mới và chưa rút được tiền. Khoản hoa hồng đã chốt vẫn giữ nguyên.",
+        },
+      };
+    case "rejected":
+      return {
+        key: "collaborator_update",
+        path: "/app/cong-tac-vien",
+        vars: {
+          statusText: "Đăng ký cộng tác viên của bạn chưa được duyệt. Bạn xem lại thông tin rồi đăng ký lại được.",
         },
       };
     case "placement":

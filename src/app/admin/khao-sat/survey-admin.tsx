@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/dialogs";
 import { Icon } from "@/components/icon";
 import { EmptyState, KpiCard, KpiGrid, PageHeader, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { filterChip } from "@/lib/filter-chip";
 import { ACCOUNT_ROLES, ROLE_INFO, type AccountRole } from "@/lib/account-role";
 import { formatNumber } from "@/lib/format";
 import { SURVEY_KIND_LABELS, SURVEY_LIMITS, SURVEY_SOURCE_LABELS, type SurveyQuestionView } from "@/lib/survey";
@@ -143,10 +144,7 @@ export function SurveyAdminView({
             key={r}
             href={`/admin/khao-sat?vai-tro=${ROLE_INFO[r].slug}`}
             aria-current={r === role ? "page" : undefined}
-            className={cn(
-              "inline-flex h-9 items-center rounded-4xl border px-4 text-sm font-medium transition-colors max-md:h-10",
-              r === role ? "border-primary/40 bg-primary/10 text-primary" : "hover:bg-muted",
-            )}
+            className={filterChip(r === role)}
           >
             {ROLE_INFO[r].label}
           </Link>

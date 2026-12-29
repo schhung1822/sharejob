@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Briefcase01Icon, UserMultipleIcon } from "@hugeicons/core-free-icons";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { filterChip } from "@/lib/filter-chip";
 import { formatNumber } from "@/lib/format";
 import { TRACK_PHASES } from "@/lib/headhunt";
 import { listCandidates } from "@/server/collaborator/headhunt-data";
@@ -45,7 +46,7 @@ export default async function HeadhuntCandidatesPage({
             href={c.id ? `${BASE}?giai-doan=${c.id}` : BASE}
             prefetch={false}
             aria-current={phase === c.id ? "page" : undefined}
-            className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${phase === c.id ? "bg-foreground text-background" : "border bg-card"}`}
+            className={filterChip(phase === c.id)}
           >
             {c.label} · {formatNumber(c.count)}
           </Link>

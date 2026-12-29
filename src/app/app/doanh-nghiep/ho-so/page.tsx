@@ -4,6 +4,7 @@ import { Icon } from "@/components/icon";
 import { NativeSelect } from "@/components/jobs/native-select";
 import { EmptyState, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { filterChip } from "@/lib/filter-chip";
 import { formatDateTime } from "@/lib/format";
 import {
   APPLICATION_STATUSES,
@@ -161,7 +162,7 @@ export default async function AllApplicationsPage({
                 key={f.key ?? "all"}
                 href={hrefFor(f.key)}
                 aria-current={filter === f.key ? "page" : undefined}
-                className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${filter === f.key ? "bg-foreground text-background" : "border bg-card"}`}
+                className={filterChip(filter === f.key)}
               >
                 {f.label} · {f.count}
               </Link>
@@ -169,7 +170,13 @@ export default async function AllApplicationsPage({
           </nav>
 
           {rows.length ? (
-            <Inbox rows={rows} hiring={{ rejectReasons: gate.rejectReasons, offerEnabled: gate.docsReady }} />
+            <Inbox
+              key={`${filter ?? "all"}-${postingParam ?? "all"}`}
+              rows={rows}
+              hiring={{ rejectReasons: gate.rejectReasons, offerEnabled: gate.docsReady }}
+              total={filter ? counts[filter] : total}
+              filtered={Boolean(filter)}
+            />
           ) : (
             <section className="rounded-2xl border bg-card">
               <EmptyState
@@ -190,9 +197,6 @@ export default async function AllApplicationsPage({
               />
             </section>
           )}
-          {rows.length >= 200 ? (
-            <p className="px-1 text-sm text-muted-foreground">Đang hiện 200 hồ sơ mới nhất của bộ lọc này.</p>
-          ) : null}
           <p className="px-1 text-sm text-muted-foreground">
             Lưu ý khi xử lý hồ sơ nằm ở{" "}
             <Link

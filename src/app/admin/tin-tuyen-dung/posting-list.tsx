@@ -16,6 +16,7 @@ import { ResponsiveDialog } from "@/components/dialogs";
 import { CompanyAvatar } from "@/components/jobs/job-card";
 import { cn } from "@/lib/utils";
 import { EMPLOYER_STATUS_LABELS, EMPLOYER_STATUS_TONES, type EmployerStatus } from "@/lib/employer-verify";
+import { appendReason, nextPendingId, presetLabel, REJECT_REASON_MAX_CHARS } from "@/lib/posting-moderation";
 import { approveJobPostingAction, rejectJobPostingAction } from "@/server/jobposting/admin";
 import { TextAreaField, TextField, useAction } from "../_components/client";
 import { ToneBadge, type Tone } from "../_components/ui";
@@ -255,7 +256,16 @@ function PostingDetail({ item }: { item: PostingItem }) {
 type Mode = "view" | "approve" | "reject";
 
 /** Danh sách tin gọn; bấm một tin mở hộp chi tiết, duyệt / từ chối ngay trong hộp. */
-export function PostingList({ items, canModerate }: { items: PostingItem[]; canModerate: boolean }) {
+export function PostingList({
+  items,
+  canModerate,
+  reasonPresets,
+}: {
+  items: PostingItem[];
+  canModerate: boolean;
+  /** Lý do từ chối soạn sẵn (Admin › Cài đặt › Tin tuyển dụng) */
+  reasonPresets: string[];
+}) {
   const { pending, run } = useAction();
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [mode, setMode] = React.useState<Mode>("view");
@@ -266,7 +276,11 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
   const lastItem = React.useRef<PostingItem | null>(null);
   const found = items.find((i) => i.id === selectedId) ?? null;
   if (found) lastItem.current = found;
-  const item = found ?? lastItem.current;
+  // Chỉ giữ lại đúng tin đang chọn (hoặc tin vừa đóng): không hiện tin cũ dưới tên tin kế
+  const item = found ?? (selectedId === null || lastItem.current?.id === selectedId ? lastItem.current : null);
+  // Chỉ duyệt liên tiếp ở hàng chờ: tin đã hiển thị hay đã đóng không có "tin kế"
+  const nextId = item && item.status === "PENDING" ? nextPendingId(items, item.id) : null;
+  const position = items.findIndex((i) => i.id === item?.id);
 
   function open(id: string) {
     setSelectedId(id);
@@ -282,22 +296,29 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
     setMode("view");
   }
 
-  async function submit(kind: "approve" | "reject") {
+  async function submit(kind: "approve" | "reject", thenNext = false) {
     if (!item) return;
+    // Chọn tin kế TRƯỚC khi gửi: gửi xong thì tin này đã rời danh sách
+    const after = thenNext ? nextId : null;
     const r = await run(() =>
       kind === "approve"
         ? approveJobPostingAction({ id: item.id, version: item.version, coordinates })
         : rejectJobPostingAction({ id: item.id, version: item.version, reason }),
     );
     if (r.ok) {
-      setSelectedId(null);
-      setMode("view");
+      if (after) open(after);
+      else {
+        setSelectedId(null);
+        setMode("view");
+      }
     } else setErrors(r.fieldErrors ?? {});
   }
 
   const published = item?.status === "PUBLISHED";
   const canAct = canModerate && item !== null && (item.status === "PENDING" || item.status === "PUBLISHED");
   const rejectLabel = published ? "Gỡ tin" : "Từ chối";
+  // Có lý do chưa nằm trong ô mà chèn vào sẽ quá dài: phải nói vì sao nút mờ
+  const presetsTooLong = reasonPresets.some((p) => !reason.includes(p) && appendReason(reason, p) === null);
 
   let footer: React.ReactNode;
   if (mode === "approve") {
@@ -306,9 +327,14 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
         <Button variant="outline" size="lg" onClick={() => setMode("view")} disabled={pending}>
           <Icon icon={ArrowLeft01Icon} /> Quay lại
         </Button>
-        <Button variant="brand" size="lg" onClick={() => submit("approve")} disabled={pending}>
-          {pending ? "Đang duyệt..." : "Duyệt và hiển thị"}
+        <Button variant={nextId ? "outline" : "brand"} size="lg" onClick={() => submit("approve")} disabled={pending}>
+          {pending && !nextId ? "Đang duyệt..." : nextId ? "Duyệt và đóng" : "Duyệt và hiển thị"}
         </Button>
+        {nextId ? (
+          <Button variant="brand" size="lg" onClick={() => submit("approve", true)} disabled={pending}>
+            {pending ? "Đang duyệt..." : "Duyệt và xem tin kế"}
+          </Button>
+        ) : null}
       </>
     );
   } else if (mode === "reject") {
@@ -317,14 +343,19 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
         <Button variant="outline" size="lg" onClick={() => setMode("view")} disabled={pending}>
           <Icon icon={ArrowLeft01Icon} /> Quay lại
         </Button>
+        {nextId ? (
+          <Button variant="outline" size="lg" onClick={() => submit("reject")} disabled={pending}>
+            {rejectLabel} và đóng
+          </Button>
+        ) : null}
         <Button
           variant="destructive"
           size="lg"
           className="bg-destructive text-white hover:bg-destructive/90 dark:text-neutral-950"
-          onClick={() => submit("reject")}
+          onClick={() => submit("reject", Boolean(nextId))}
           disabled={pending}
         >
-          {pending ? "Đang xử lý..." : rejectLabel}
+          {pending ? "Đang xử lý..." : nextId ? `${rejectLabel} và xem tin kế` : rejectLabel}
         </Button>
       </>
     );
@@ -334,6 +365,11 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
         <Button variant="outline" size="lg" onClick={close}>
           Đóng
         </Button>
+        {nextId ? (
+          <Button variant="outline" size="lg" onClick={() => open(nextId)}>
+            Tin kế <Icon icon={ArrowRight01Icon} />
+          </Button>
+        ) : null}
         {canAct ? (
           <Button variant="outline" size="lg" onClick={() => setMode("reject")}>
             {rejectLabel}
@@ -384,9 +420,10 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
       </ul>
 
       <ResponsiveDialog
-        open={selectedId !== null}
+        open={selectedId !== null && item !== null}
         onOpenChange={(o) => !o && close()}
         scrollBody
+        bodyKey={item?.id}
         className={mode === "view" ? "sm:max-w-5xl" : "sm:max-w-lg"}
         title={
           item ? (
@@ -414,6 +451,11 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
                 <span>
                   {item.company} · Gửi {item.submittedAt}
                 </span>
+                {nextId && position >= 0 ? (
+                  <span className="tabular">
+                    · Tin {position + 1}/{items.length} trên trang này
+                  </span>
+                ) : null}
               </span>
             ) : (
               <span className="break-words">{item.title}</span>
@@ -460,7 +502,7 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
               id={`reason-${item.id}`}
               label="Lý do"
               rows={4}
-              maxLength={300}
+              maxLength={REJECT_REASON_MAX_CHARS}
               placeholder="Ví dụ: Website công ty không mở được."
               value={reason}
               error={errors.reason}
@@ -469,6 +511,36 @@ export function PostingList({ items, canModerate }: { items: PostingItem[]; canM
                 setErrors({});
               }}
             />
+            {reasonPresets.length ? (
+              <div role="group" aria-label="Lý do soạn sẵn" className="flex flex-wrap items-center gap-2">
+                <span aria-live="polite" className="w-full text-xs text-muted-foreground">
+                  {presetsTooLong
+                    ? `Ô lý do tối đa ${REJECT_REASON_MAX_CHARS} ký tự nên nút mờ không chèn thêm được.`
+                    : "Bấm để chèn lý do soạn sẵn"}
+                </span>
+                {reasonPresets.map((preset) => {
+                  const next = appendReason(reason, preset);
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      title={preset}
+                      // aria-disabled thay cho disabled: nút vừa bấm không làm mất con trỏ bàn phím
+                      aria-disabled={next === null || undefined}
+                      disabled={pending}
+                      onClick={() => {
+                        if (next === null) return;
+                        setReason(next);
+                        setErrors({});
+                      }}
+                      className="min-h-9 rounded-4xl border bg-card px-3 py-1.5 text-left text-xs font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-card"
+                    >
+                      {presetLabel(preset)}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </ResponsiveDialog>

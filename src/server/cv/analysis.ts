@@ -6,7 +6,7 @@ import { callAi } from "@/server/ai/router";
 import { buildAiSafeInput } from "@/server/ai/safe-input";
 import { fillPrompt, getActivePrompt } from "@/server/ai/prompts";
 import { cvBlueprintSchema, jdAnalysisSchema, type CvBlueprint, type JdAnalysis } from "@/server/ai/schemas";
-import { isAllowedVariable } from "./validator";
+import { isOfferedToAi } from "./validator";
 import type { ParsedTemplate } from "./templates-repo";
 
 /**
@@ -108,7 +108,7 @@ export async function generateBlueprint(
   const cfg = await getSetting("ai");
   // Chỉ gửi TÊN các biến có dữ liệu (không gửi giá trị, không liệt kê biến rỗng để tiết kiệm token)
   const variables = Object.entries(availability)
-    .filter(([name, has]) => has && isAllowedVariable(name))
+    .filter(([name, has]) => has && isOfferedToAi(name))
     .map(([name]) => `{{${name}}}`)
     .join(", ");
   const sectionsInfo = template.manifest.sections

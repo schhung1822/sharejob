@@ -57,6 +57,19 @@ export const ROLE_INFO: Record<
   },
 };
 
+/** Câu giới thiệu vai trò ở trang chọn vai trò: chương trình cộng tác viên đã mở thì không còn là "đăng ký trước". */
+export function roleCopy(
+  role: AccountRole,
+  open: { collaborator: boolean },
+): { summary: string; features: readonly string[] } {
+  if (role === "COLLABORATOR" && open.collaborator)
+    return {
+      summary: "Bạn muốn giới thiệu ứng viên cho các việc đang tuyển hộ.",
+      features: ["Gửi đăng ký, được duyệt rồi mới bắt đầu", "Tạo link giới thiệu và theo dõi hoa hồng"],
+    };
+  return ROLE_INFO[role];
+}
+
 export const ROLE_RESET_METHODS = ["EMAIL", "PHONE", "OTHER"] as const;
 export type RoleResetMethod = (typeof ROLE_RESET_METHODS)[number];
 

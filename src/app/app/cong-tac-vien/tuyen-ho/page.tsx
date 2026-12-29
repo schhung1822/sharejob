@@ -4,6 +4,7 @@ import { ToneBadge } from "@/app/admin/_components/ui";
 import { CompanyAvatar } from "@/components/jobs/job-card";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { filterChip } from "@/lib/filter-chip";
 import { TIER_LABELS } from "@/lib/collaborator";
 import { filterMarket, parseMarketFilter } from "@/lib/headhunt-filter";
 import { formatDate, formatDateTime, formatNumber, formatSalaryRange } from "@/lib/format";
@@ -133,7 +134,7 @@ export default async function HeadhuntJobsPage({
             href={t.href}
             prefetch={false}
             aria-current={t.on ? "page" : undefined}
-            className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${t.on ? "bg-foreground text-background" : "border bg-card"}`}
+            className={filterChip(t.on)}
           >
             {t.label}
           </Link>

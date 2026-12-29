@@ -8,6 +8,7 @@ import {
   preferredHome,
   ROLE_INFO,
   roleForPath,
+  roleCopy,
   roleFromSlug,
   roleLockedMessage,
 } from "@/lib/account-role";
@@ -43,6 +44,17 @@ describe("khu theo đường dẫn", () => {
     expect(roleFromSlug("admin")).toBeNull();
     expect(roleFromSlug(undefined)).toBeNull();
     expect(chooseRoleHref("EMPLOYER")).toBe("/chon-vai-tro?vai-tro=doanh-nghiep");
+  });
+});
+
+describe("câu giới thiệu vai trò cộng tác viên", () => {
+  it("chương trình chưa mở thì là đăng ký trước; đã mở thì không còn nói 'chưa có ngày mở'", () => {
+    expect(roleCopy("COLLABORATOR", { collaborator: false }).summary).toContain("chưa có ngày mở");
+    const open = roleCopy("COLLABORATOR", { collaborator: true });
+    expect(open.summary).not.toContain("chưa");
+    expect(open.features.join(" ")).toContain("được duyệt");
+    for (const role of ["CANDIDATE", "EMPLOYER"] as const)
+      expect(roleCopy(role, { collaborator: true }).summary).toBe(ROLE_INFO[role].summary);
   });
 });
 

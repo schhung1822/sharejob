@@ -21,8 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Icon } from "@/components/icon";
 import { EmptyState, PageHeader } from "@/components/page";
 import { ConfirmDialog, MoreMenu } from "@/components/dialogs";
+import { filterChip } from "@/lib/filter-chip";
 import { formatDate, formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { HANDBOOK_STATUS_LABELS, type HandbookStatusValue } from "@/lib/handbook-admin";
 import { deleteHandbookArticle, moveHandbookArticle, setHandbookStatus } from "@/server/admin/handbook";
 import { useAction } from "../_components/client";
@@ -123,10 +123,7 @@ export function HandbookListView({
             key={value || "all"}
             href={hrefFor({ status: value }, filter)}
             aria-current={filter.status === value ? "page" : undefined}
-            className={cn(
-              "rounded-4xl px-4 py-2 text-sm font-semibold",
-              filter.status === value ? "bg-foreground text-background" : "border bg-card",
-            )}
+            className={filterChip(filter.status === value)}
           >
             {label} · {formatNumber(count)}
           </Link>

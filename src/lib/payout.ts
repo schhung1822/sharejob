@@ -349,3 +349,15 @@ export function payoutBatchCsv(rows: PayoutBatchRow[]): string {
   );
   return `\uFEFF${[header.map(csvCell).join(","), ...lines].join("\r\n")}\r\n`;
 }
+
+/**
+ * Cấu hình khiến không ai rút được tiền: rút tiền đang bật và đòi đã xác minh danh tính, mà bước nhập danh tính (một
+ * công tắc riêng, chỉ Chủ sở hữu đổi được) lại đang tắt.
+ */
+export const payoutBlockedByIdentity = (
+  payout: { enabled: boolean; requireIdentity: boolean },
+  identity: { collaboratorEnabled: boolean },
+): boolean => payout.enabled && payout.requireIdentity && !identity.collaboratorEnabled;
+
+export const PAYOUT_IDENTITY_WARNING =
+  "Bước xác minh danh tính của cộng tác viên đang tắt nên sẽ không ai rút được tiền. Chủ sở hữu bật ở Cài đặt, mục Xác minh danh tính.";

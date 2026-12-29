@@ -7,6 +7,7 @@ import { ArrowRight01Icon, SparklesIcon, Tick02Icon } from "@hugeicons/core-free
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/icon";
+import { StickyBar } from "@/components/sticky-bar";
 import { chooseTemplateAction } from "@/server/cv/actions";
 import { cn } from "@/lib/utils";
 import { CvFrame } from "../../_components/cv-frame";
@@ -46,7 +47,6 @@ export function TemplatePicker({
   initialAccent,
   aiAccent,
   aiRationale,
-  nextLabel,
 }: {
   cvId: string;
   templates: PickerTemplate[];
@@ -54,7 +54,6 @@ export function TemplatePicker({
   initialAccent: string;
   aiAccent: string | null;
   aiRationale: string;
-  nextLabel: string;
 }) {
   const router = useRouter();
   const [tplId, setTplId] = React.useState(initialTemplateId ?? templates[0]?.id ?? "");
@@ -242,25 +241,46 @@ export function TemplatePicker({
         </p>
       </div>
 
-      <Button
-        variant="brand"
-        size="lg"
-        className="h-11 self-end px-6"
-        disabled={pending || !tpl}
-        onClick={async () => {
-          setPending(true);
-          const r = await chooseTemplateAction({ cvId, templateId: tplId, accentColor: accent });
-          if (r.ok) {
-            router.push(`/app/tao-cv/${cvId}?buoc=3`);
-            router.refresh();
-          } else {
-            toast.error(r.error);
-            setPending(false);
-          }
-        }}
-      >
-        {pending ? "Đang lưu..." : nextLabel} <Icon icon={ArrowRight01Icon} />
-      </Button>
+      {/* Danh sách mẫu rất dài: mẫu đang chọn và nút đi tiếp đi theo người xem */}
+      <StickyBar>
+        <p className="ml-2 flex min-w-0 items-center gap-2 text-sm">
+          <span
+            aria-hidden="true"
+            className="size-4 shrink-0 rounded-full ring-1 ring-black/10"
+            style={{ background: accent }}
+          />
+          <span className="min-w-0 truncate">
+            <span className="text-muted-foreground max-sm:sr-only">Mẫu đang chọn: </span>
+            <span className="font-semibold">{tpl?.name}</span>
+          </span>
+        </p>
+        <Button
+          variant="brand"
+          size="lg"
+          className="h-11 shrink-0 px-5"
+          disabled={pending || !tpl}
+          onClick={async () => {
+            setPending(true);
+            const r = await chooseTemplateAction({ cvId, templateId: tplId, accentColor: accent });
+            if (r.ok) {
+              router.push(`/app/tao-cv/${cvId}?buoc=3`);
+              router.refresh();
+            } else {
+              toast.error(r.error);
+              setPending(false);
+            }
+          }}
+        >
+          {pending ? (
+            "Đang lưu..."
+          ) : (
+            <span>
+              Tiếp tục<span className="max-sm:sr-only"> kiểm tra hồ sơ</span>
+            </span>
+          )}{" "}
+          <Icon icon={ArrowRight01Icon} />
+        </Button>
+      </StickyBar>
     </section>
   );
 }

@@ -9,7 +9,8 @@ import { can, type Permission } from "@/server/auth/rbac";
 import { audit } from "@/server/audit";
 import { findPersonalTopic, parseRejectReasons } from "@/lib/hiring";
 import { delaysAreOrdered } from "@/lib/headhunt";
-import { setSetting, settingSchemas } from "@/server/settings";
+import { PAYOUT_IDENTITY_WARNING, payoutBlockedByIdentity } from "@/lib/payout";
+import { getSetting, setSetting, settingSchemas } from "@/server/settings";
 import { isTileTemplate } from "@/server/jobboard/tiles";
 
 /**
@@ -93,6 +94,12 @@ export async function saveSettings(input: { group: string; values: Record<string
         throw new ActionError("Danh sách lý do chưa hợp lệ.", {
           reviewRejectReasons: bad ? `Lý do không được nhắc tới ${bad}.` : "Cần ít nhất một lý do.",
         });
+    }
+    // Bật rút tiền mà bước xác minh danh tính còn tắt thì không ai rút được: chặn ngay lúc lưu
+    if (group === "payout") {
+      const next = { enabled: values.enabled === true, requireIdentity: values.requireIdentity !== false };
+      if (next.enabled && next.requireIdentity && payoutBlockedByIdentity(next, await getSetting("identity")))
+        throw new ActionError(PAYOUT_IDENTITY_WARNING, { requireIdentity: "Cần bật bước xác minh danh tính trước." });
     }
     await setSetting(group, values, admin.id);
     await audit({

@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const viewer = { id: "admin-1", email: "a@noti.vn", admin: { role: "ADMIN" as string, totpEnabled: true } };
 const setSetting = vi.fn(async () => ({}));
+const getSetting = vi.fn(async (): Promise<Record<string, unknown>> => ({ url: "https://x" }));
 const owners = { count: 1 };
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/server/audit", () => ({ audit: vi.fn() }));
-vi.mock("@/server/settings", () => ({ setSetting, getSetting: vi.fn(async () => ({ url: "https://x" })) }));
+vi.mock("@/server/settings", () => ({ setSetting, getSetting }));
 vi.mock("@/server/messaging/transactional", () => ({ sendTransactional: vi.fn() }));
 vi.mock("@/server/auth/session", () => ({
   assertAdmin: vi.fn(async () => viewer),
@@ -54,6 +55,19 @@ describe("Admin › Cài đặt", () => {
     const r = await saveSettings({ group: "collaborator", values: { enabled: true } });
     expect(r.ok).toBe(true);
     expect(setSetting).toHaveBeenCalled();
+  });
+
+  it("không lưu cấu hình khiến không ai rút được tiền (đòi xác minh danh tính mà bước đó đang tắt)", async () => {
+    getSetting.mockResolvedValueOnce({ collaboratorEnabled: false });
+    const r = await saveSettings({ group: "payout", values: { enabled: true, requireIdentity: true } });
+    expect(r).toMatchObject({ ok: false, fieldErrors: { requireIdentity: expect.any(String) } });
+    expect(setSetting).not.toHaveBeenCalled();
+
+    getSetting.mockResolvedValueOnce({ collaboratorEnabled: true });
+    expect((await saveSettings({ group: "payout", values: { enabled: true, requireIdentity: true } })).ok).toBe(true);
+    // Tắt rút tiền hoặc không đòi danh tính thì không cần bước đó
+    expect((await saveSettings({ group: "payout", values: { enabled: false, requireIdentity: true } })).ok).toBe(true);
+    expect((await saveSettings({ group: "payout", values: { enabled: true, requireIdentity: false } })).ok).toBe(true);
   });
 
   it("site.url phải là http(s)", async () => {

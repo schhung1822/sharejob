@@ -26,6 +26,7 @@ import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { getSetting } from "@/server/settings";
 import { loadRank } from "./data";
 import { notifyCollaborator } from "./notify";
+import { lockUser, removePayee } from "./payout-core";
 
 /**
  * Quản trị chương trình cộng tác viên. Tiền chạy ở chế độ đối soát: hệ thống chỉ ghi nhận, việc thu phí và chuyển khoản
@@ -62,6 +63,40 @@ export async function reviewCollaboratorAction(input: { userId: string; decision
     await notifyCollaborator(value.userId, { kind: value.decision === "approve" ? "approved" : "suspended" });
     refresh();
   }, "Đã cập nhật cộng tác viên.");
+}
+
+/**
+ * Từ chối đăng ký đang chờ duyệt: xoá đăng ký (kèm tài khoản nhận tiền và danh tính đã nhập) như khi người đó tự rời
+ * chương trình, họ đăng ký lại được. Chỉ áp dụng khi còn chờ duyệt: người đã từng hoạt động thì dùng Tạm khoá, vì còn
+ * link, hồ sơ giới thiệu và hoa hồng gắn với họ.
+ */
+export async function rejectCollaboratorAction(input: { userId: string }) {
+  return runAction(async () => {
+    const admin = await assertAdmin("referrals.manage");
+    const { userId } = z.object({ userId: id }).parse(input);
+    await db.$transaction(async (tx) => {
+      await lockUser(tx, userId);
+      await removePayee(tx, userId, "admin");
+      const withdrawn: Array<"COLLABORATOR_PROGRAM" | "COLLABORATOR_ID"> = ["COLLABORATOR_PROGRAM"];
+      if ((await tx.collaboratorIdentity.deleteMany({ where: { userId } })).count) withdrawn.push("COLLABORATOR_ID");
+      // Điều kiện nằm ngay trong lệnh xoá: vừa được duyệt ở nơi khác thì cả giao dịch bị huỷ
+      const removed = await tx.collaborator.deleteMany({ where: { userId, status: "PENDING" } });
+      if (!removed.count) throw new ActionError("Đăng ký này không còn chờ duyệt. Bạn tải lại trang.");
+      await tx.consentRecord.createMany({
+        data: withdrawn.map((type) => ({
+          userId,
+          subjectRef: subjectRef(userId),
+          type,
+          granted: false,
+          refId: type === "COLLABORATOR_ID" ? "collaborator" : "program",
+          channel: "admin",
+        })),
+      });
+    });
+    await audit({ actorId: admin.id, action: "collaborator.reject", targetType: "user", targetId: userId });
+    await notifyCollaborator(userId, { kind: "rejected" });
+    refresh();
+  }, "Đã từ chối đăng ký.");
 }
 
 export async function openReferralJobAction(input: unknown) {

@@ -146,9 +146,28 @@
   --map-5: oklch(0.84 0.16 155);
 }
 
+/*
+ * Geist Mono vẽ ký hiệu ₫ nâng cao như chỉ số trên, đứng cạnh số trông lệch. Riêng ký tự này lấy từ Inter (nằm trên
+ * đường chân chữ); unicode-range không chứa dấu cách nên chiều cao dòng vẫn theo Geist Mono.
+ */
+@font-face {
+  font-family: "Inter Dong";
+  src: url("../../node_modules/@fontsource/inter/files/inter-vietnamese-400-normal.woff2") format("woff2");
+  font-weight: 100 500;
+  font-display: swap;
+  unicode-range: U+20AB;
+}
+@font-face {
+  font-family: "Inter Dong";
+  src: url("../../node_modules/@fontsource/inter/files/inter-vietnamese-600-normal.woff2") format("woff2");
+  font-weight: 501 900;
+  font-display: swap;
+  unicode-range: U+20AB;
+}
+
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-mono: "Inter Dong", var(--font-geist-mono), ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -227,8 +246,9 @@
 
 @utility glass {
   background: var(--glass-bg);
-  backdrop-filter: blur(18px) saturate(1.8);
+  /* Bản -webkit- phải đứng TRƯỚC: đặt sau thì trình nén CSS bỏ mất dòng chuẩn, Chrome/Edge/Firefox không còn làm mờ */
   -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  backdrop-filter: blur(18px) saturate(1.8);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
 }
@@ -260,8 +280,8 @@
   [data-reduce-transparency="true"] .glass,
   [data-reduce-transparency="true"] [data-sidebar="sidebar"] {
     background: var(--card) !important;
-    backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
   @supports not (backdrop-filter: blur(1px)) {
     .glass {
@@ -504,6 +524,16 @@ body:has([data-hide-footer]) [data-system-inbox] {
     font-family: var(--font-sans);
     font-size: 0.75rem;
     color: var(--muted-foreground);
+  }
+}
+
+/* Có thanh dính đáy thì ô được Tab tới (hoặc ô lỗi được đưa con trỏ vào) phải cuộn lên trên thanh, không nằm khuất dưới */
+html:has([data-bottom-bar]) {
+  scroll-padding-bottom: 11rem;
+}
+@media (min-width: 48rem) {
+  html:has([data-bottom-bar]) {
+    scroll-padding-bottom: 6rem;
   }
 }
 

@@ -37,7 +37,7 @@ type JdAnalysis = {
 - Chuẩn hoá văn bản tiếng Việt (bỏ dấu, lowercase), so khớp `keywords` với kỹ năng, mô tả kinh nghiệm, lĩnh vực, bằng cấp.
 - Chấm điểm từng kinh nghiệm/dự án/kỹ năng theo `criteria` → chọn top theo `maxItems` của template, xếp thứ tự.
 - Với mỗi gạch đầu dòng mô tả kinh nghiệm do **ứng viên tự viết**: chọn những dòng khớp nhiều tiêu chí nhất (không viết lại).
-- Tính các biến dẫn xuất: `{{derived.yearsTotal}}`, `{{derived.yearsInField.<slug>}}`, `{{derived.matchedSkills}}`, `{{derived.topField}}`.
+- Tính các biến dẫn xuất: `{{derived.yearsTotal}}`, `{{derived.yearsInField.<slug>}}`, `{{derived.yearsTopField}}`, `{{derived.matchedSkills}}`, `{{derived.topFieldLabel}}`.
 - Xuất `MatchReport` (độ phủ tiêu chí, tiêu chí thiếu) để hiển thị cho ứng viên: "JD yêu cầu X nhưng hồ sơ chưa có - bạn bổ sung nếu bạn thực sự có kinh nghiệm này."
 
 ### B4. AI lập `CvBlueprint`
@@ -57,12 +57,15 @@ type CvBlueprint = {
 };
 ```
 `TemplateString` ví dụ hợp lệ:
-`"{{derived.yearsTotal}} năm kinh nghiệm {{derived.topFieldLabel}}, thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}."`
+`"Thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}, định hướng vị trí {{profile.targetTitle}}."`
+
+**Số năm kinh nghiệm không do AI viết.** Tên các biến số năm không được gửi cho AI và câu AI có biến đó, hoặc nói về số năm / thâm niên bằng chữ, đều bị từ chối. Hệ thống tự ghép một câu cố định vào đầu mỗi phương án giới thiệu: "N năm kinh nghiệm <lĩnh vực đứng đầu>." (N = số năm của các kinh nghiệm gắn đúng lĩnh vực đó), chưa gắn lĩnh vực thì "N năm kinh nghiệm làm việc."; chưa đi làm thì không có câu này.
 
 ### B5. Validator chống bịa
 `src/server/cv/validator.ts` - từ chối (→ yêu cầu AI làm lại / dùng fallback mặc định của template) khi:
 - Placeholder không thuộc whitelist (mục 3).
 - Phần văn bản ngoài placeholder chứa: chữ số, `%`, năm, tên riêng viết hoa giữa câu không thuộc từ điển cho phép, tên công ty/trường có trong JD, các động từ thành tích kèm số liệu ("tăng 30%"), từ khoá kỹ năng không có trong `derived.matchedSkills`.
+- Biến số năm, hoặc chữ nói về số năm / thâm niên ("nhiều năm", "lâu năm", "years of experience").
 - Câu dài hơn `maxChars` của template.
 - Màu thiết kế không đạt tương phản AA với nền template.
 Khi render: câu có biến rỗng/undefined → bỏ cả câu; mục không còn nội dung → ẩn mục.
@@ -82,7 +85,8 @@ experience[i].company .title .startDate .endDate .isCurrent .location .bullets[]
 projects[i].name .role .bullets[] .link .skills[]
 skills[]  (name, level)   languages[] (name, level)   certificates[] (name, issuer, year)
 activities[i].name .role .bullets[]
-derived.yearsTotal  derived.yearsInField.<slug>  derived.topFieldLabel  derived.matchedSkills[]
+derived.yearsTotal*  derived.yearsInField.<slug>*  derived.yearsTopField*  derived.topFieldLabel  derived.matchedSkills[]
+(* chỉ câu do hệ thống viết được dùng, AI không được dùng)
 ```
 Thêm biến mới = sửa schema Zod + whitelist + tài liệu này + test.
 

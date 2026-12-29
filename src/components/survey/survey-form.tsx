@@ -366,6 +366,12 @@ export function SurveyForm({
             <p className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
               {answeredCount}/{questions.length} câu
             </p>
+            {/* Người muốn bỏ qua không phải cuộn hết các câu hỏi mới thấy nút */}
+            {canAnswer && !completed ? (
+              <Button type="button" variant="ghost" size="sm" onClick={skip} disabled={pending}>
+                Để sau
+              </Button>
+            ) : null}
           </div>
           <ol className="flex flex-col divide-y">
             {questions.map((q, i) => {

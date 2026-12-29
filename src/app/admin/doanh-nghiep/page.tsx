@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ShieldUserIcon } from "@hugeicons/core-free-icons";
 import { EmptyState, PageHeader } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { filterChip } from "@/lib/filter-chip";
 import { db } from "@/lib/db";
 import { decrypt, decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import {
@@ -12,10 +14,13 @@ import {
   type EmployerStatus,
 } from "@/lib/employer-verify";
 import { formatDateTime } from "@/lib/format";
+import { cleanQuery } from "@/lib/search";
+import { searchEmployers } from "@/server/admin/company-search";
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import { readContact } from "@/server/employer/repo";
 import { getJobCatalog } from "@/server/jobboard";
+import { SearchForm } from "../_components/search-form";
 import { Pagination, parsePage } from "../_components/ui";
 import { EmployerQueue, type EmployerItem } from "./employer-queue";
 
@@ -52,10 +57,18 @@ export default async function AdminEmployersPage({
   } as const;
   // Tài khoản đã yêu cầu xoá (chờ job xoá cứng) không còn trong hàng chờ: không xử lý thêm dữ liệu sắp xoá
   const live = { owner: { status: "ACTIVE" } } as const;
+  // Đang tìm thì danh sách, số trên các mục lọc và phân trang đều chỉ tính doanh nghiệp khớp
+  const q = cleanQuery(sp.q);
+  const matches = q ? await searchEmployers(q) : null;
+  const where = {
+    verifyStatus: tab,
+    ...live,
+    ...(matches ? { id: { in: matches.filter((m) => m.status === tab).map((m) => m.id) } } : {}),
+  };
   const [total, rows, counts, catalog] = await Promise.all([
-    db.employer.count({ where: { verifyStatus: tab, ...live } }),
+    db.employer.count({ where }),
     db.employer.findMany({
-      where: { verifyStatus: tab, ...live },
+      where,
       // Hàng chờ: hồ sơ gửi lâu nhất lên trước
       orderBy: tab === "PENDING" ? { submittedAt: "asc" } : { updatedAt: "desc" },
       skip: (page - 1) * PAGE_SIZE,
@@ -123,7 +136,12 @@ export default async function AdminEmployersPage({
   const canModerate = can(admin.admin.role, "jobs.moderate");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
   const canViewId = can(admin.admin.role, "identity.view");
-  const countOf = (s: Tab) => counts.find((c) => c.verifyStatus === s)?._count._all ?? 0;
+  const countOf = (s: Tab) =>
+    matches
+      ? matches.filter((m) => m.status === s).length
+      : (counts.find((c) => c.verifyStatus === s)?._count._all ?? 0);
+  const href = (s: Tab) => `/admin/doanh-nghiep?${new URLSearchParams(q ? { status: s, q } : { status: s })}`;
+  const elsewhere = q ? TABS.filter((s) => s !== tab && countOf(s) > 0) : [];
 
   const items: EmployerItem[] = all.map((r) => {
     const contact = readContact(r.contactEnc);
@@ -204,14 +222,21 @@ export default async function AdminEmployersPage({
           <Link
             prefetch={false}
             key={s}
-            href={`/admin/doanh-nghiep?status=${s}`}
+            href={href(s)}
             aria-current={tab === s ? "page" : undefined}
-            className={`inline-flex min-h-10 items-center rounded-4xl px-4 py-2 text-sm font-semibold ${tab === s ? "bg-foreground text-background" : "border bg-card"}`}
+            className={filterChip(tab === s)}
           >
             {EMPLOYER_STATUS_LABELS[s]} · {countOf(s)}
           </Link>
         ))}
       </nav>
+
+      <SearchForm
+        action="/admin/doanh-nghiep"
+        query={q}
+        label="Tìm theo tên công ty hoặc mã số thuế"
+        params={{ status: tab }}
+      />
 
       {items.length ? (
         <EmployerQueue items={items} canModerate={canModerate} canViewId={canViewId} openId={open} />
@@ -219,8 +244,33 @@ export default async function AdminEmployersPage({
         <section className="rounded-2xl border bg-card">
           <EmptyState
             icon={ShieldUserIcon}
-            title={tab === "PENDING" ? "Không có hồ sơ nào chờ xác minh" : "Chưa có hồ sơ nào ở mục này"}
-            description="Hồ sơ doanh nghiệp xuất hiện ở đây sau khi người đăng bấm Gửi xác minh."
+            title={
+              q
+                ? "Không có doanh nghiệp nào khớp ở mục này"
+                : tab === "PENDING"
+                  ? "Không có hồ sơ nào chờ xác minh"
+                  : "Chưa có hồ sơ nào ở mục này"
+            }
+            description={
+              q
+                ? elsewhere.length
+                  ? "Có doanh nghiệp khớp ở mục khác."
+                  : "Bạn thử tên ngắn hơn hoặc mã số thuế."
+                : "Hồ sơ doanh nghiệp xuất hiện ở đây sau khi người đăng bấm Gửi xác minh."
+            }
+            action={
+              elsewhere.length ? (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {elsewhere.map((s) => (
+                    <Button key={s} asChild variant="outline">
+                      <Link prefetch={false} href={href(s)}>
+                        {EMPLOYER_STATUS_LABELS[s]} · {countOf(s)}
+                      </Link>
+                    </Button>
+                  ))}
+                </div>
+              ) : undefined
+            }
           />
         </section>
       )}

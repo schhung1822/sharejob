@@ -3,11 +3,14 @@ import { Briefcase01Icon, Call02Icon, PlusSignIcon } from "@hugeicons/core-free-
 import { Icon } from "@/components/icon";
 import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { filterChip } from "@/lib/filter-chip";
 import { db } from "@/lib/db";
 import { decrypt, maskEmail } from "@/lib/crypto";
 import { formatDate, formatDateTime, formatSalaryRange } from "@/lib/format";
 import { jobLogoUrl } from "@/lib/job-logo";
 import { redactText } from "@/lib/redact";
+import { parsePresetReasons } from "@/lib/posting-moderation";
+import { cleanQuery } from "@/lib/search";
 import { POSTING_STATUSES, POSTING_STATUS_LABELS, findPostingWarnings, type PostingStatus } from "@/lib/job-posting";
 import { richTextToPlain } from "@/lib/rich-text";
 import {
@@ -20,11 +23,14 @@ import {
 } from "@/lib/jobboard";
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
+import { searchPostings } from "@/server/admin/company-search";
 import { readContact } from "@/server/employer/repo";
 import { listOverduePostings } from "@/server/jobapply/overdue";
 import { getJobCatalog } from "@/server/jobboard";
 import { loadRecruitingGate } from "@/server/recruiting/gate";
 import { loadLevelThresholds } from "@/server/jobposting/level-checks";
+import { getSetting } from "@/server/settings";
+import { SearchForm } from "../_components/search-form";
 import { Pagination, parsePage } from "../_components/ui";
 import { PostingList, type PostingItem } from "./posting-list";
 
@@ -52,10 +58,16 @@ export default async function AdminPostingsPage({
   const status: PostingStatus = POSTING_STATUSES.includes(sp.status as PostingStatus)
     ? (sp.status as PostingStatus)
     : "PENDING";
+  // Đang tìm thì danh sách, số trên các mục lọc và phân trang đều chỉ tính tin khớp
+  const q = cleanQuery(sp.q);
+  const matches = q ? await searchPostings(q) : null;
+  const where = matches
+    ? { status, id: { in: matches.filter((m) => m.status === status).map((m) => m.id) } }
+    : { status };
   const [total, rows, counts, catalog] = await Promise.all([
-    db.jobPosting.count({ where: { status } }),
+    db.jobPosting.count({ where }),
     db.jobPosting.findMany({
-      where: { status },
+      where,
       // Hàng chờ: tin gửi lâu nhất lên trước
       orderBy: { updatedAt: status === "PENDING" ? "asc" : "desc" },
       skip: (page - 1) * PAGE_SIZE,
@@ -85,12 +97,17 @@ export default async function AdminPostingsPage({
     where: { postingId: { in: rows.map((r) => r.id) }, status: { not: "WITHDRAWN" }, heldAt: null },
     _count: { _all: true },
   });
-  const [thresholds, gate, overdue] = await Promise.all([
+  const [thresholds, gate, overdue, jobsCfg] = await Promise.all([
     loadLevelThresholds(),
     loadRecruitingGate(),
     listOverduePostings(),
+    getSetting("jobs"),
   ]);
-  const countOf = (s: PostingStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
+  const countOf = (s: PostingStatus) =>
+    matches ? matches.filter((m) => m.status === s).length : (counts.find((c) => c.status === s)?._count._all ?? 0);
+  const href = (s: PostingStatus) =>
+    `/admin/tin-tuyen-dung?${new URLSearchParams(q ? { status: s, q } : { status: s })}`;
+  const elsewhere = q ? POSTING_STATUSES.filter((s) => s !== status && countOf(s) > 0) : [];
   const canModerate = can(admin.admin.role, "jobs.moderate");
   const seesPii = can(admin.admin.role, "candidates.viewPii");
   const email = (value: string | null) => (value ? (seesPii ? value : maskEmail(value)) : null);
@@ -228,23 +245,59 @@ export default async function AdminPostingsPage({
           <Link
             prefetch={false}
             key={s}
-            href={`/admin/tin-tuyen-dung?status=${s}`}
+            href={href(s)}
             aria-current={status === s ? "page" : undefined}
-            className={`rounded-4xl px-4 py-2 text-sm font-semibold ${status === s ? "bg-foreground text-background" : "border bg-card"}`}
+            className={filterChip(status === s)}
           >
             {POSTING_STATUS_LABELS[s]} · {countOf(s)}
           </Link>
         ))}
       </nav>
 
+      <SearchForm
+        action="/admin/tin-tuyen-dung"
+        query={q}
+        label="Tìm theo tên công ty hoặc tên tin"
+        params={{ status }}
+      />
+
       {items.length ? (
-        <PostingList items={items} canModerate={canModerate} />
+        <PostingList
+          items={items}
+          canModerate={canModerate}
+          reasonPresets={parsePresetReasons(jobsCfg.postingRejectReasons)}
+        />
       ) : (
         <section className="rounded-2xl border bg-card">
           <EmptyState
             icon={Briefcase01Icon}
-            title={status === "PENDING" ? "Không có tin nào chờ duyệt" : "Chưa có tin nào ở mục này"}
-            description="Tin do doanh nghiệp đăng sẽ xuất hiện ở đây."
+            title={
+              q
+                ? "Không có tin nào khớp ở mục này"
+                : status === "PENDING"
+                  ? "Không có tin nào chờ duyệt"
+                  : "Chưa có tin nào ở mục này"
+            }
+            description={
+              q
+                ? elsewhere.length
+                  ? "Có tin khớp ở mục khác."
+                  : "Bạn thử tên ngắn hơn hoặc một phần tên công ty."
+                : "Tin do doanh nghiệp đăng sẽ xuất hiện ở đây."
+            }
+            action={
+              elsewhere.length ? (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {elsewhere.map((s) => (
+                    <Button key={s} asChild variant="outline">
+                      <Link prefetch={false} href={href(s)}>
+                        {POSTING_STATUS_LABELS[s]} · {countOf(s)}
+                      </Link>
+                    </Button>
+                  ))}
+                </div>
+              ) : undefined
+            }
           />
         </section>
       )}

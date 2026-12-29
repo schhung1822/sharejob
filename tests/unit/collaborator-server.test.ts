@@ -37,7 +37,12 @@ const h = vi.hoisted(() => {
       findUnique: vi.fn(async () => null),
       create: vi.fn(async () => ({})),
       updateMany: vi.fn(async () => ({ count: 1 })),
+      deleteMany: vi.fn(async () => ({ count: 1 })),
     },
+    collaboratorPayee: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    collaboratorIdentity: { deleteMany: vi.fn(async () => ({ count: 1 })) },
+    consentRecord: { createMany: vi.fn(async (_arg: { data: Array<Record<string, unknown>> }) => ({ count: 1 })) },
+    $queryRaw: vi.fn(async () => []),
     placement: {
       count: vi.fn(async () => state.placed),
       create: vi.fn(async () => ({ id: "placement000000000001" })),
@@ -115,6 +120,7 @@ import {
   markLeftAction,
   markPaidAction,
   openReferralJobAction,
+  rejectCollaboratorAction,
   reviewCollaboratorAction,
 } from "@/server/collaborator/admin";
 import {
@@ -375,6 +381,29 @@ describe("thao tác quản trị", () => {
       expect((await reviewCollaboratorAction({ userId: CTV, decision: "approve" })).ok).toBe(false);
     }
     expect(h.db.collaborator.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("từ chối chỉ xoá đăng ký đang chờ duyệt, ghi bản rút đồng ý kênh admin", async () => {
+    h.state.role = "RECRUITER";
+    expect((await rejectCollaboratorAction({ userId: CTV })).ok).toBe(true);
+    expect(h.db.collaborator.deleteMany).toHaveBeenCalledWith({ where: { userId: CTV, status: "PENDING" } });
+    const records = h.db.consentRecord.createMany.mock.calls[0][0].data;
+    expect(records.map((r) => [r.type, r.granted, r.channel])).toEqual([
+      ["COLLABORATOR_PROGRAM", false, "admin"],
+      ["COLLABORATOR_ID", false, "admin"],
+    ]);
+  });
+
+  it("đăng ký vừa được duyệt ở nơi khác thì không ghi bản rút; không đủ quyền thì không đụng gì", async () => {
+    h.state.role = "RECRUITER";
+    h.db.collaborator.deleteMany.mockResolvedValueOnce({ count: 0 });
+    expect((await rejectCollaboratorAction({ userId: CTV })).ok).toBe(false);
+    expect(h.db.consentRecord.createMany).not.toHaveBeenCalled();
+
+    h.db.collaborator.deleteMany.mockClear();
+    h.state.role = "SUPPORT";
+    expect((await rejectCollaboratorAction({ userId: CTV })).ok).toBe(false);
+    expect(h.db.collaborator.deleteMany).not.toHaveBeenCalled();
   });
 
   it("người chốt đi làm (Tuyển dụng, Quản lý vận hành) không được đánh dấu đã chi", async () => {

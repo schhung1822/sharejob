@@ -32,10 +32,8 @@ export function Stepper({ current }: { current: 1 | 2 | 3 | 4 }) {
                 </span>
                 <span
                   className={cn(
-                    "text-sm font-semibold whitespace-nowrap",
+                    "text-sm font-semibold whitespace-nowrap max-sm:sr-only",
                     !active && !done && "text-muted-foreground",
-                    "hidden sm:inline",
-                    active && "inline",
                   )}
                 >
                   {label}
@@ -46,6 +44,10 @@ export function Stepper({ current }: { current: 1 | 2 | 3 | 4 }) {
           );
         })}
       </ol>
+      {/* Màn hẹp không đủ chỗ cho chữ cạnh số: ghi bước đang làm ở dòng riêng */}
+      <p aria-hidden="true" className="mt-2 text-sm font-semibold sm:hidden">
+        Bước {current}/{STEPS.length} · {STEPS[current - 1]}
+      </p>
     </nav>
   );
 }

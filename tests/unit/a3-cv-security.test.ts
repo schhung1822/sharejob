@@ -30,17 +30,17 @@ describe("validator - không lách được bằng tên riêng/số viết bằn
     ["gấp đôi", "{{profile.targetTitle}} giúp doanh số tăng gấp đôi."],
     ["dấu ngoặc nhọn lẻ", "{{{profile.fullName}}} là {{profile.targetTitle}}."],
     ["tên miền", "{{profile.targetTitle}} sáng lập shop.vn."],
+    ["thâm niên không số", "Nhiều năm kinh nghiệm ở vai trò {{experience.0.title}}."],
   ])("từ chối: %s", (_name, tpl) => {
     expect(validateTemplateString(tpl, opts).ok).toBe(false);
   });
 
   it.each([
-    "{{derived.yearsTotal}} năm kinh nghiệm {{derived.topFieldLabel}}, thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}.",
+    "Thế mạnh {{derived.matchedSkills.0}} và {{derived.matchedSkills.1}}, định hướng {{derived.topFieldLabel}}.",
     "Định hướng phát triển ở vị trí {{profile.targetTitle}}, có nền tảng {{education.0.major}}.",
-    "{{derived.yearsTotal}} years of experience in {{derived.topFieldLabel}}, strong in {{derived.matchedSkills.0}}.",
+    "Focused on {{derived.topFieldLabel}}, strong in {{derived.matchedSkills.0}}.",
     "Aspiring {{profile.targetTitle}} with a background in {{education.0.major}}.",
     "{{profile.targetTitle}} có tư duy phân tích, làm việc nhóm tốt. Sẵn sàng học hỏi.",
-    "Nhiều năm kinh nghiệm ở vai trò {{experience.0.title}}.",
   ])("chấp nhận câu khung hợp lệ: %s", (tpl) => {
     expect(validateTemplateString(tpl, opts)).toEqual({ ok: true });
   });

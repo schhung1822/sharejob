@@ -1,6 +1,7 @@
 import { channelLabel } from "@/server/tracking/events";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { auditActionLabel } from "@/lib/audit-labels";
 import { db } from "@/lib/db";
 import { decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { requireAdmin } from "@/server/auth/session";
@@ -512,7 +513,11 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
               <ul className="divide-y">
                 {logs.map((l) => (
                   <li key={l.id} className="flex items-center justify-between gap-2 px-5 py-2.5 text-sm md:px-6">
-                    <span className="font-mono text-xs">{l.action}</span>
+                    {auditActionLabel(l.action) ? (
+                      <span title={l.action}>{auditActionLabel(l.action)}</span>
+                    ) : (
+                      <span className="font-mono text-xs">{l.action}</span>
+                    )}
                     <span className="text-xs text-muted-foreground">{formatDateTime(l.createdAt)}</span>
                   </li>
                 ))}

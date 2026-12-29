@@ -56,6 +56,7 @@ export function ResponsiveDialog({
   footer,
   className,
   scrollBody = false,
+  bodyKey,
   onOpenAutoFocus,
   onCloseAutoFocus,
 }: {
@@ -68,6 +69,8 @@ export function ResponsiveDialog({
   className?: string;
   /** Nội dung dài: tiêu đề và nút ở chân luôn hiện, chỉ phần thân cuộn (mặc định cả hộp cuộn). */
   scrollBody?: boolean;
+  /** Đổi giá trị thì phần thân (của `scrollBody` và bottom sheet) cuộn lại từ đầu, vd khi chuyển sang mục kế. */
+  bodyKey?: string;
   /** Chỉ hộp thoại trên máy tính (bản bottom sheet không có): chặn mặc định để tự chọn ô nhận con trỏ. */
   onOpenAutoFocus?: (e: Event) => void;
   /** Chặn mặc định để tự chọn chỗ nhận con trỏ khi hộp đã đóng hẳn (mặc định: nút đã mở hộp). */
@@ -82,7 +85,9 @@ export function ResponsiveDialog({
             <DrawerTitle>{title}</DrawerTitle>
             {description ? <DrawerDescription>{description}</DrawerDescription> : null}
           </DrawerHeader>
-          <div className="scroll-slim overflow-y-auto px-4">{children}</div>
+          <div key={bodyKey} className="scroll-slim overflow-y-auto px-4">
+            {children}
+          </div>
           {footer ? <DrawerFooter className="flex-col-reverse gap-2">{footer}</DrawerFooter> : null}
         </DrawerContent>
       </Drawer>
@@ -100,7 +105,9 @@ export function ResponsiveDialog({
             <DialogTitle>{title}</DialogTitle>
             {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
-          <div className="scroll-slim min-h-0 flex-1 overflow-y-auto px-6 pb-5">{children}</div>
+          <div key={bodyKey} className="scroll-slim min-h-0 flex-1 overflow-y-auto px-6 pb-5">
+            {children}
+          </div>
           {footer ? <DialogFooter className="border-t px-6 py-4">{footer}</DialogFooter> : null}
         </DialogContent>
       </Dialog>

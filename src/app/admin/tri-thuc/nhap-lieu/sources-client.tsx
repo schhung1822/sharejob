@@ -23,6 +23,7 @@ import {
 import { Icon } from "@/components/icon";
 import { EmptyState, KpiCard, KpiGrid, PageHeader } from "@/components/page";
 import { ConfirmDialog, MoreMenu } from "@/components/dialogs";
+import { filterChip } from "@/lib/filter-chip";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAction } from "@/app/admin/_components/client";
@@ -209,17 +210,14 @@ export function SourcesClient({
         <KpiCard label="Đã duyệt 30 ngày" value={formatNumber(kpi.approved30)} hint="Bản nháp vào kho tri thức" />
       </KpiGrid>
 
-      <nav aria-label="Lọc theo trạng thái" className="flex w-fit max-w-full flex-wrap gap-1 rounded-4xl bg-muted p-1">
+      <nav aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
         {STATUS_FILTERS.map((f) => (
           <Link
             prefetch={false}
             key={f.id}
             href={f.id ? `${pathname}?trang_thai=${f.id}` : pathname}
             aria-current={f.id === filter ? "page" : undefined}
-            className={cn(
-              "rounded-4xl px-4 py-2 text-sm font-semibold",
-              f.id === filter ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground",
-            )}
+            className={filterChip(f.id === filter)}
           >
             {f.label}
           </Link>

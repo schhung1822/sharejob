@@ -3,6 +3,7 @@ import { InboxIcon } from "@hugeicons/core-free-icons";
 import { EmptyState, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { filterChip } from "@/lib/filter-chip";
 import { decrypt, decryptOptional, maskEmail, maskPhone } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { formatDateTime, formatNumber } from "@/lib/format";
@@ -14,7 +15,6 @@ import {
   type OrderPlan,
   type OrderStatus,
 } from "@/lib/service-order";
-import { cn } from "@/lib/utils";
 import { can } from "@/server/auth/rbac";
 import { requireAdmin } from "@/server/auth/session";
 import { getJobCatalog } from "@/server/jobboard";
@@ -84,10 +84,7 @@ export default async function ServiceOrdersPage({
             key={s}
             href={`/admin/dat-don?status=${s}`}
             aria-current={s === status ? "page" : undefined}
-            className={cn(
-              "rounded-4xl border px-4 py-2 text-sm font-medium",
-              s === status ? "bg-primary text-primary-foreground" : "bg-card hover:bg-muted",
-            )}
+            className={filterChip(s === status)}
           >
             {ORDER_STATUS_LABELS[s]}
           </Link>
