@@ -90,9 +90,24 @@ export function setReduceTransparency(on: boolean) {
   else delete document.documentElement.dataset.reduceTransparency;
 }
 
+/**
+ * next-themes chèn một thẻ script nội tuyến để đặt giao diện sáng/tối trước khi trang hiện. Script đó chỉ cần
+ * chạy từ HTML máy chủ gửi về. Khi React dựng lại cây ở trình duyệt (vd trang 404 ở chế độ dev của Next 16),
+ * React cảnh báo "Encountered a script tag while rendering React component" vì thẻ script tạo ở trình duyệt
+ * không bao giờ chạy. Ở trình duyệt, đánh dấu thẻ là khối dữ liệu để React không coi là script cần chạy;
+ * HTML từ máy chủ vẫn là script thường (thẻ có sẵn `suppressHydrationWarning`).
+ */
+const THEME_SCRIPT_PROPS = typeof window === "undefined" ? undefined : ({ type: "application/json" } as const);
+
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="light"
+      enableSystem
+      disableTransitionOnChange
+      scriptProps={THEME_SCRIPT_PROPS}
+    >
       <TooltipProvider delayDuration={300}>
         <NextTopLoader
           color="linear-gradient(90deg, var(--brand-green), var(--brand-blue))"

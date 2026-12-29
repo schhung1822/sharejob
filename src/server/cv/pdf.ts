@@ -7,17 +7,20 @@ import type { Browser } from "playwright-core";
  * HTML → PDF bằng Chromium headless (playwright-core). JavaScript tắt khi render.
  * Tìm Chromium: CHROMIUM_PATH → PLAYWRIGHT_BROWSERS_PATH, /ms-playwright, /opt/pw-browsers
  * (mẫu chromium-* / chrome-linux* / chrome) → để playwright-core tự tìm.
+ * Các đường dẫn này nằm ngoài dự án và chỉ biết lúc chạy: ghi chú `turbopackIgnore` để Turbopack (Next 16)
+ * không coi đó là truy cập tệp động rồi gom cả dự án vào phần trace của máy chủ.
  */
 
 function findChromium(): string | undefined {
-  if (process.env.CHROMIUM_PATH && existsSync(process.env.CHROMIUM_PATH)) return process.env.CHROMIUM_PATH;
+  if (process.env.CHROMIUM_PATH && existsSync(/* turbopackIgnore: true */ process.env.CHROMIUM_PATH))
+    return process.env.CHROMIUM_PATH;
   const roots = [process.env.PLAYWRIGHT_BROWSERS_PATH, "/ms-playwright", "/opt/pw-browsers"].filter(
-    (r): r is string => Boolean(r) && existsSync(r as string),
+    (r): r is string => Boolean(r) && existsSync(/* turbopackIgnore: true */ r as string),
   );
   for (const root of roots) {
     let dirs: string[] = [];
     try {
-      dirs = readdirSync(root)
+      dirs = readdirSync(/* turbopackIgnore: true */ root)
         .filter((d) => /^chromium-\d+$/.test(d))
         .sort()
         .reverse();
@@ -27,13 +30,13 @@ function findChromium(): string | undefined {
     for (const d of dirs) {
       let subs: string[] = [];
       try {
-        subs = readdirSync(join(root, d)).filter((s) => s.startsWith("chrome-linux"));
+        subs = readdirSync(/* turbopackIgnore: true */ join(root, d)).filter((s) => s.startsWith("chrome-linux"));
       } catch {
         continue;
       }
       for (const s of subs) {
         const p = join(root, d, s, "chrome");
-        if (existsSync(p)) return p;
+        if (existsSync(/* turbopackIgnore: true */ p)) return p;
       }
     }
   }
