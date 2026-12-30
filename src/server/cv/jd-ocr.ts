@@ -92,9 +92,8 @@ export function ocrTargetWidth(w: number, h: number): number {
 }
 
 /** Chạy tuần tự (1 worker) để không làm nghẽn CPU máy chủ khi nhiều người tải ảnh cùng lúc. */
-function serial<T>(fn: () => Promise<T>): Promise<T> {
-  if ((g.__aicvOcrPending ?? 0) >= MAX_OCR_QUEUE)
-    throw new ActionError("Hệ thống đang đọc nhiều ảnh. Bạn thử lại sau ít phút, hoặc dán nội dung JD nhé.");
+function serial<T>(fn: () => Promise<T>, busy: string): Promise<T> {
+  if ((g.__aicvOcrPending ?? 0) >= MAX_OCR_QUEUE) throw new ActionError(busy);
   g.__aicvOcrPending = (g.__aicvOcrPending ?? 0) + 1;
   const run = (g.__aicvOcrQueue ?? Promise.resolve())
     .catch(() => {})
@@ -136,10 +135,28 @@ export function cleanOcrText(text: string): string {
     .trim();
 }
 
+export type OcrMessages = { none: string; max: number; unreadable: string; empty: string; busy: string };
+
+const JD_MESSAGES: OcrMessages = {
+  none: "Bạn chọn ít nhất 1 ảnh JD.",
+  max: MAX_JD_IMAGES,
+  unreadable: "Không đọc được ảnh. Bạn thử ảnh PNG/JPG khác nhé.",
+  empty: "Không nhận ra chữ trong ảnh. Bạn thử ảnh rõ nét hơn, hoặc dán nội dung JD nhé.",
+  busy: "Hệ thống đang đọc nhiều ảnh. Bạn thử lại sau ít phút, hoặc dán nội dung JD nhé.",
+};
+
 /** OCR một hoặc nhiều ảnh (theo thứ tự) → văn bản JD. */
 export async function ocrJdImages(files: File[]): Promise<{ text: string; confidence: number }> {
-  if (!files.length) throw new ActionError("Bạn chọn ít nhất 1 ảnh JD.");
-  if (files.length > MAX_JD_IMAGES) throw new ActionError(`Tối đa ${MAX_JD_IMAGES} ảnh mỗi lần.`);
+  return ocrImages(files, JD_MESSAGES);
+}
+
+/**
+ * Nhận dạng chữ trong ảnh, chạy trên máy chủ (không gửi ảnh đi đâu, không lưu ảnh). Dùng chung cho ảnh JD và ảnh chụp
+ * CV; lời báo lỗi do nơi gọi đưa vào.
+ */
+export async function ocrImages(files: File[], m: OcrMessages): Promise<{ text: string; confidence: number }> {
+  if (!files.length) throw new ActionError(m.none);
+  if (files.length > m.max) throw new ActionError(`Tối đa ${m.max} ảnh mỗi lần.`);
   for (const f of files) {
     if (f.size > MAX_JD_IMAGE_BYTES) throw new ActionError("Mỗi ảnh tối đa 8MB.");
     if (f.type && !JD_IMAGE_TYPES.includes(f.type)) throw new ActionError("Chỉ hỗ trợ ảnh PNG, JPG, WEBP.");
@@ -152,17 +169,16 @@ export async function ocrJdImages(files: File[]): Promise<{ text: string; confid
       input = await prepare(Buffer.from(await f.arrayBuffer()));
     } catch (e) {
       if (e instanceof ActionError) throw e;
-      throw new ActionError("Không đọc được ảnh. Bạn thử ảnh PNG/JPG khác nhé.");
+      throw new ActionError(m.unreadable);
     }
     const r = await serial(async () => {
       const worker = await getWorker();
       return worker.recognize(input);
-    });
+    }, m.busy);
     parts.push(cleanOcrText(r.data.text));
     confSum += r.data.confidence;
   }
   const text = parts.filter(Boolean).join("\n\n");
-  if (text.replace(/\s/g, "").length < 40)
-    throw new ActionError("Không nhận ra chữ trong ảnh. Bạn thử ảnh rõ nét hơn, hoặc dán nội dung JD nhé.");
+  if (text.replace(/\s/g, "").length < 40) throw new ActionError(m.empty);
   return { text, confidence: Math.round(confSum / files.length) };
 }

@@ -15,6 +15,7 @@ export async function exportReferralData(userId: string) {
         },
         claims: { select: { createdAt: true, posting: { select: { title: true } } } },
         saves: { select: { createdAt: true, posting: { select: { title: true } } } },
+        jobAlert: true,
         // Lời mời riêng: không kèm biệt danh và nhận xét vì nói về người khác
         invites: {
           select: { status: true, createdAt: true, expiresAt: true, posting: { select: { title: true } } },
@@ -89,7 +90,24 @@ export async function exportReferralData(userId: string) {
             createdAt: l.createdAt,
           })),
           headhuntJobs: program.claims.map((c) => ({ job: c.posting.title, claimedAt: c.createdAt })),
+          // Việc đã lưu ở kênh Tuyển hộ và kênh Chia sẻ link (tên khoá giữ từ lúc chỉ có kênh Tuyển hộ)
           savedHeadhuntJobs: program.saves.map((s) => ({ job: s.posting.title, savedAt: s.createdAt })),
+          // Tiêu chí theo dõi việc và việc bạn có bật email báo việc mới không
+          jobAlert: program.jobAlert
+            ? {
+                fields: program.jobAlert.fieldSlugs,
+                provinces: program.jobAlert.provinceSlugs,
+                minCommissionMillion: program.jobAlert.minCommission,
+                minSalaryMillion: program.jobAlert.minSalary,
+                headhuntChannel: program.jobAlert.headhunt,
+                shareLinkChannel: program.jobAlert.affiliate,
+                emailAlerts: program.jobAlert.email,
+                emailConsentAt: program.jobAlert.consentAt,
+                // Mốc tính "việc mới" cho email kế tiếp: dời khi bạn lưu, đổi tiêu chí và mỗi lần gửi email
+                newJobsCountedFrom: program.jobAlert.notifiedAt,
+                savedAt: program.jobAlert.updatedAt,
+              }
+            : null,
           invites: program.invites.map((i) => ({
             job: i.posting.title,
             status: i.status,

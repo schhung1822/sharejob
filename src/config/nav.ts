@@ -1,5 +1,6 @@
 import {
   Activity01Icon,
+  Agreement01Icon,
   AiBrain01Icon,
   Bookmark01Icon,
   Briefcase01Icon,
@@ -19,6 +20,7 @@ import {
   Money03Icon,
   Menu01Icon,
   Notification01Icon,
+  Radar01Icon,
   PaintBoardIcon,
   PlugSocketIcon,
   SecurityCheckIcon,
@@ -33,6 +35,7 @@ import {
   RefreshIcon,
   GoogleIcon,
   UserMultipleIcon,
+  UserSearch01Icon,
   Layers01Icon,
   LayoutGridIcon,
   NoteEditIcon,
@@ -65,7 +68,7 @@ export type NavItem = {
   exact?: boolean;
   badgeKey?: string;
   /** Chỉ hiện khi tính năng này đang bật (AppShell `features`) */
-  feature?: "mcp" | "cvReview" | "applications" | "identity" | "referrals" | "headhunt";
+  feature?: "mcp" | "cvReview" | "applications" | "identity" | "referrals" | "headhunt" | "jobAlert" | "talentPool";
 };
 
 export type NavGroup = { label?: string; items: NavItem[] };
@@ -108,6 +111,7 @@ export const CANDIDATE_NAV: NavGroup[] = [
       { title: "Việc đã ứng tuyển", href: "/app/ung-tuyen", icon: SentIcon, feature: "applications" },
       { title: "Chấm CV", href: "/app/cham-cv", icon: TaskDone01Icon, feature: "cvReview" },
       { title: "Hồ sơ", href: "/app/ho-so", icon: UserIcon, helpKey: "candidate.profile" },
+      { title: "Kho ứng viên", href: "/app/kho-ung-vien", icon: UserSearch01Icon, feature: "talentPool" },
       {
         title: "Kết nối AI",
         href: "/app/ket-noi-ai",
@@ -145,6 +149,8 @@ export const COLLABORATOR_NAV: NavGroup[] = [
     label: "Cộng tác viên",
     items: [
       { title: "Tổng quan", href: "/app/cong-tac-vien", icon: Home01Icon, exact: true, helpKey: "collaborator.home" },
+      // Tiêu chí theo dõi dùng chung cho hai kênh; hiện khi tính năng đang mở, hoặc người này còn tiêu chí đã lưu
+      { title: "Theo dõi việc", href: "/app/cong-tac-vien/theo-doi", icon: Radar01Icon, feature: "jobAlert" },
     ],
   },
   // Hai cách làm tách riêng (mời đúng người · chia sẻ link), dùng chung hạng, hoa hồng và ví
@@ -331,6 +337,12 @@ export const ADMIN_NAV: NavGroup[] = [
         badgeKey: "pendingReviews",
       },
       {
+        title: "Kho ứng viên",
+        href: "/admin/kho-ung-vien",
+        icon: UserSearch01Icon,
+        permission: "talentpool.view",
+      },
+      {
         title: "Đơn đặt tuyển dụng",
         href: "/admin/dat-don",
         icon: InboxIcon,
@@ -431,6 +443,13 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: BookEditIcon,
         permission: "content.manage",
         helpKey: "admin.handbook",
+      },
+      {
+        title: "Đối tác",
+        href: "/admin/doi-tac",
+        icon: Agreement01Icon,
+        permission: "content.manage",
+        helpKey: "admin.partners",
       },
     ],
   },

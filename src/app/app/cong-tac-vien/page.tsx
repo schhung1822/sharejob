@@ -12,6 +12,7 @@ import { ToneBadge } from "@/app/admin/_components/ui";
 import { ClearResume } from "@/components/clear-resume";
 import { Icon } from "@/components/icon";
 import { EmptyState, KpiCard, KpiGrid, PageHeader, Panel, PrimaryLink } from "@/components/page";
+import { ALERT_NEW_DAYS, isNewJob } from "@/lib/job-alert";
 import { Button } from "@/components/ui/button";
 import { SurveyReminder } from "@/components/survey/survey-reminder";
 import { formatNumber } from "@/lib/format";
@@ -21,6 +22,7 @@ import { getCollaborator, loadRank, loadWallet } from "@/server/collaborator/dat
 import { loadCollaboratorGate } from "@/server/collaborator/gate";
 import { trackCounts } from "@/server/collaborator/headhunt-data";
 import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
+import { ALERT_PATH, listAlertJobs, loadJobAlert, loadJobAlertGate } from "@/server/collaborator/job-alert";
 import { JoinForm } from "./_components/client";
 import { money, RankPanel } from "./_components/parts";
 
@@ -88,6 +90,14 @@ async function Dashboard({ viewer, reminder, open }: { viewer: Viewer; reminder:
     trackCounts(viewer.id),
   ]);
   const showHeadhunt = headhunt.open || counts.headhunt.total > 0;
+  // Theo dõi việc: nhắc đặt tiêu chí, hoặc báo số việc mới khớp tiêu chí đã đặt
+  const alertGate = open ? await loadJobAlertGate() : null;
+  const alert = alertGate?.open ? await loadJobAlert(viewer.id, alertGate) : null;
+  const now = new Date();
+  const freshJobs =
+    alert && alertGate?.open
+      ? (await listAlertJobs(viewer.id, alert.criteria, alertGate, now)).filter((j) => isNewJob(j, now)).length
+      : 0;
   return (
     <>
       <ClearResume />
@@ -124,6 +134,26 @@ async function Dashboard({ viewer, reminder, open }: { viewer: Viewer; reminder:
         />
         <KpiCard label="Đã chi" value={money(wallet.paid)} hint="Trước thuế" />
       </KpiGrid>
+      {alertGate?.open ? (
+        <p
+          role="note"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border bg-card px-4 py-3 text-sm"
+        >
+          <span className="min-w-0 flex-1 basis-60">
+            {alert
+              ? freshJobs
+                ? `Có ${formatNumber(freshJobs)} việc mở trong ${formatNumber(ALERT_NEW_DAYS)} ngày gần đây khớp tiêu chí theo dõi của bạn.`
+                : "Chưa có việc mới khớp tiêu chí theo dõi của bạn."
+              : "Đặt tiêu chí theo dõi (ngành, nơi làm việc, hoa hồng, lương) để thấy ngay việc hợp với người bạn biết."}
+          </span>
+          <Link
+            href={ALERT_PATH}
+            className="inline-flex min-h-10 items-center font-medium text-primary underline underline-offset-4"
+          >
+            {alert ? "Xem việc khớp tiêu chí" : "Đặt tiêu chí theo dõi"}
+          </Link>
+        </p>
+      ) : null}
       <div className={cn("grid items-stretch gap-4", showHeadhunt && "lg:grid-cols-2")}>
         {showHeadhunt ? (
           <TrackCard

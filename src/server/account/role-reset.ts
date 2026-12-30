@@ -5,6 +5,8 @@ import { ActionError } from "@/lib/action";
 import { db } from "@/lib/db";
 import { subjectRef } from "@/lib/crypto";
 import { audit } from "@/server/audit";
+import { dropJobAlert } from "@/server/collaborator/job-alert-core";
+import { dropTalentPool } from "@/server/talentpool/core";
 import { removePayee } from "@/server/collaborator/payout-core";
 import { releaseOrphanedApplications } from "@/server/collaborator/release";
 
@@ -160,10 +162,16 @@ export async function resetRoles(input: {
       });
     }
     // Việc đã lưu chỉ dùng ở khu ứng viên: gỡ vai trò thì người này không còn vào đó để bỏ lưu, nên xoá luôn
-    if (check.roles.includes("CANDIDATE")) await tx.savedJob.deleteMany({ where: { userId } });
+    if (check.roles.includes("CANDIDATE")) {
+      await tx.savedJob.deleteMany({ where: { userId } });
+      // Kho ứng viên chỉ dành cho vai trò ứng viên: ra khỏi kho và ghi bản rút đồng ý (kênh "admin")
+      await dropTalentPool(tx, userId, "admin");
+    }
     if (check.roles.includes("COLLABORATOR")) {
       // Tài khoản ngân hàng nhận hoa hồng: không còn mục đích giữ, xoá và ghi bản rút đồng ý (kênh "admin")
       await removePayee(tx, userId, "admin");
+      // Tiêu chí theo dõi việc: xoá trước hồ sơ chương trình để ghi được bản rút đồng ý nhận email
+      await dropJobAlert(tx, userId, "admin");
       // Rời chương trình cộng tác viên: xoá hồ sơ chương trình, link và các lượt giới thiệu (khoản đã chốt vẫn giữ)
       const program = await tx.collaborator.deleteMany({ where: { userId } });
       if (program.count)

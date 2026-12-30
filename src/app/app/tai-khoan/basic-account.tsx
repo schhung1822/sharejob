@@ -6,13 +6,18 @@ import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
 import { formatDate } from "@/lib/format";
 import type { Viewer } from "@/server/auth/session";
+import { avatarUploadOpen } from "@/server/account/avatar";
+import { AvatarEditor } from "./avatar-editor";
 import { PhonePanel } from "./phone-panel";
 import { RolesPanel } from "./roles-panel";
 import { SignOutButton } from "./sign-out-button";
 
 /** Trang tài khoản của người không có vai trò ứng viên: không có hồ sơ CV hay CV đã tạo. */
 export async function BasicAccount({ viewer }: { viewer: Viewer }) {
-  const user = await db.user.findUniqueOrThrow({ where: { id: viewer.id }, select: { createdAt: true } });
+  const [user, canUpload] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { id: viewer.id }, select: { createdAt: true } }),
+    avatarUploadOpen(),
+  ]);
   const links = [
     { title: "Thông báo", text: "Chọn kênh nhận tin giới thiệu.", href: "/app/thong-bao" },
     { title: "Quyền dữ liệu", text: "Xem, tải về, sửa hoặc yêu cầu xoá dữ liệu.", href: "/app/quyen-du-lieu" },
@@ -22,6 +27,14 @@ export async function BasicAccount({ viewer }: { viewer: Viewer }) {
       <PageHeader title="Tài khoản của tôi" description="Thông tin đăng nhập, vai trò và quyền riêng tư." />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Panel title="Đăng nhập">
+          <AvatarEditor
+            className="mb-4"
+            name={viewer.name || viewer.email}
+            src={viewer.imageUrl}
+            kind={viewer.avatarKind}
+            hasGoogle={viewer.hasGoogleImage}
+            canUpload={canUpload}
+          />
           <dl className="divide-y text-sm">
             {[
               ["Tên", viewer.name ?? "-"],

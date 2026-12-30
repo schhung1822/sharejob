@@ -53,6 +53,10 @@ const h = vi.hoisted(() => {
     collaboratorIdentity: { deleteMany: track("collaboratorIdentity.deleteMany", { count: 1 }) },
     // Chưa lưu tài khoản nhận tiền: removePayee không ghi gì thêm
     collaboratorPayee: { deleteMany: track("collaboratorPayee.deleteMany", { count: 0 }) },
+    // Chưa đặt tiêu chí theo dõi việc: dropJobAlert không ghi gì thêm
+    collaboratorJobAlert: { findUnique: vi.fn(async () => null), delete: vi.fn(async () => ({})) },
+    // Chưa tham gia kho ứng viên: dropTalentPool không ghi gì thêm
+    talentPoolEntry: { findUnique: vi.fn(async () => null), delete: vi.fn(async () => ({})) },
     companyProfile: {
       findMany: vi.fn(async () => state.companyPages),
       deleteMany: track("companyProfile.deleteMany", { count: 1 }),

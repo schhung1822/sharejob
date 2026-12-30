@@ -16,6 +16,7 @@ export type JobMap = {
   "campaign.dispatch": { campaignId: string };
   "privacy.erase": { userId: string; requestId?: string };
   "maintenance.daily": Record<string, never>;
+  "collaborator.job-alerts": Record<string, never>;
   "knowledge.extract": { sourceId: string };
 };
 export type JobName = keyof JobMap;

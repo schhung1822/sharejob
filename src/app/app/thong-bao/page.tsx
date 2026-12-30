@@ -3,6 +3,7 @@ import { requireUser } from "@/server/auth/session";
 import { db } from "@/lib/db";
 import { PageHeader, Panel } from "@/components/page";
 import { formatDateTime } from "@/lib/format";
+import { StopAlertEmailButton } from "../cong-tac-vien/theo-doi/alert-form";
 import { NotificationPrefs } from "./prefs";
 
 export const metadata = { title: "Thông báo" };
@@ -13,21 +14,26 @@ const TYPE_LABEL: Record<string, string> = {
   MARKETING_ZNS: "Tin Zalo (ZNS) giới thiệu",
   PHONE_VERIFICATION: "Xác minh số điện thoại",
   MARKETING_PERSONALIZED: "Gợi ý theo nhu cầu tìm việc",
+  COLLABORATOR_JOB_ALERT: "Email báo việc mới (cộng tác viên)",
 };
+
+const TYPES = ["MARKETING_EMAIL", "MARKETING_ZNS", "MARKETING_PERSONALIZED", "COLLABORATOR_JOB_ALERT"] as const;
 
 export default async function NotificationsPage() {
   const viewer = await requireUser();
-  const [user, history, hasPhone] = await Promise.all([
+  const [user, history, hasPhone, jobAlert] = await Promise.all([
     db.user.findUniqueOrThrow({
       where: { id: viewer.id },
       select: { marketingEmail: true, marketingZns: true, interestMarketing: true },
     }),
     db.consentRecord.findMany({
-      where: { userId: viewer.id, type: { in: ["MARKETING_EMAIL", "MARKETING_ZNS", "MARKETING_PERSONALIZED"] } },
+      where: { userId: viewer.id, type: { in: [...TYPES] } },
       orderBy: { createdAt: "desc" },
       take: 20,
     }),
     db.candidateProfile.count({ where: { userId: viewer.id, phoneHash: { not: null } } }),
+    // Chỉ đọc cờ bật / tắt: email báo việc mới là tin tự chọn riêng, không theo công tắc "Email giới thiệu"
+    db.collaboratorJobAlert.findUnique({ where: { collaboratorId: viewer.id }, select: { email: true } }),
   ]);
   return (
     <>
@@ -40,6 +46,22 @@ export default async function NotificationsPage() {
             email={viewer.email}
             hasPhone={hasPhone > 0}
           />
+          {jobAlert?.email ? (
+            <Panel
+              title="Email báo việc mới (cộng tác viên)"
+              description="Bạn đã tự bật ở mục Theo dõi việc. Tối đa một email mỗi ngày, gửi về email đăng nhập."
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <StopAlertEmailButton />
+                <Link
+                  href="/app/cong-tac-vien/theo-doi"
+                  className="text-sm font-medium text-primary underline underline-offset-4"
+                >
+                  Sửa tiêu chí theo dõi
+                </Link>
+              </div>
+            </Panel>
+          ) : null}
           <Panel title="Tin giao dịch" description="Luôn được gửi vì cần thiết cho việc sử dụng dịch vụ.">
             <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-muted-foreground">
               <li>CV của bạn đã tạo xong</li>

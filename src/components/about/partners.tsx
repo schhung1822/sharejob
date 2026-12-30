@@ -1,10 +1,16 @@
 import Image from "next/image";
+import Link from "next/link";
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/icon";
 import { PARTNERS, partnerAlt, partnerHost, partnerLinkLabel, type Partner } from "@/lib/handbook";
+import { partnerHref } from "@/lib/partners";
 import { cn } from "@/lib/utils";
 
 const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+const CHIP = cn(
+  "inline-flex min-h-9 w-fit items-center gap-1.5 rounded-4xl border px-3.5 py-1.5 text-sm font-semibold text-primary transition-colors hover:border-primary/50 hover:bg-primary/8",
+  FOCUS,
+);
 
 function PartnerCard({ p, span }: { p: Partner; span: string }) {
   const host = partnerHost(p);
@@ -52,21 +58,18 @@ function PartnerCard({ p, span }: { p: Partner; span: string }) {
             <p className="mt-1 text-[15px] leading-relaxed">{p.role}</p>
           </div>
         ) : null}
-        {p.url && host ? (
-          <a
-            href={p.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={partnerLinkLabel(p)}
-            className={cn(
-              "mt-auto inline-flex w-fit items-center gap-1.5 rounded-4xl border px-3.5 py-1.5 text-sm font-semibold text-primary transition-colors hover:border-primary/50 hover:bg-primary/8",
-              FOCUS,
-            )}
-          >
-            {host}
-            <Icon icon={ArrowUpRight01Icon} size={16} />
-          </a>
-        ) : null}
+        <div className="mt-auto flex flex-wrap gap-2">
+          <Link href={partnerHref(p.slug)} prefetch={false} className={CHIP}>
+            Xem vai trò<span className="sr-only"> của {p.name}</span>
+          </Link>
+          {p.url && host ? (
+            <a href={p.url} target="_blank" rel="noopener noreferrer" className={CHIP}>
+              {host}
+              <Icon icon={ArrowUpRight01Icon} size={16} />
+              <span className="sr-only">(mở tab mới)</span>
+            </a>
+          ) : null}
+        </div>
       </div>
     </li>
   );

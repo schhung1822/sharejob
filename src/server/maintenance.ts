@@ -273,6 +273,16 @@ export async function dailyMaintenance(): Promise<void> {
       (await purgeExpiredCollaboratorIdentities(now, cfg.collaboratorMaxMonths))
     );
   });
+  // Kho ứng viên: lần đồng ý quá hạn thì hồ sơ ra khỏi kho
+  const talentPoolExpired = await step("talent-pool-expiry", 0, async () => {
+    const { purgeExpiredTalentPool } = await import("@/server/talentpool/core");
+    return purgeExpiredTalentPool(now);
+  });
+  // Hồ sơ đầy đủ chưa có nhãn phân loại (lưu từ trước khi có việc phân loại): ghi nhãn bằng cùng quy tắc với lúc lưu
+  await step("profile-classify", 0, async () => {
+    const { classifyPendingProfiles } = await import("@/server/profile/classify");
+    return classifyPendingProfiles();
+  });
   // Tin "đang gửi" bị kẹt quá lâu (worker chết giữa chừng) → đánh dấu lỗi, không tự gửi lại (tránh gửi trùng)
   const stuckSendingFailed = await step("stuck-sending", 0, async () => {
     const { failStuckSending } = await import("@/server/messaging/send");
@@ -343,6 +353,7 @@ export async function dailyMaintenance(): Promise<void> {
       companyImagesDeleted,
       handbookImagesDeleted,
       idNumbersExpired,
+      talentPoolExpired,
       expiryNotices,
       interviewReminders,
       pendingReminders,

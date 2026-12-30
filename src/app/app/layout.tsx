@@ -9,7 +9,9 @@ import { ACCOUNT_ROLES } from "@/lib/account-role";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { SystemInbox } from "@/components/system-inbox";
 import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
+import { loadJobAlertGate } from "@/server/collaborator/job-alert";
 import { loadIdentityGate } from "@/server/identity/gate";
+import { loadTalentPoolGate } from "@/server/talentpool/gate";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +43,19 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
     referrals &&
     ((await loadHeadhuntGate()).open ||
       (await db.referral.count({ where: { collaboratorId: viewer.id, kind: "HEADHUNT", revokedAt: null } })) > 0);
+  // Theo dõi việc: hiện khi tính năng đang mở, hoặc khi người này còn tiêu chí đã lưu (để còn tắt email, xoá được)
+  const jobAlert =
+    referrals &&
+    ((await loadJobAlertGate()).open ||
+      (await db.collaboratorJobAlert.findUnique({
+        where: { collaboratorId: viewer.id },
+        select: { collaboratorId: true },
+      })) !== null);
+  // Kho ứng viên: hiện khi đang mở, hoặc khi người này còn ở trong kho (để còn rời kho được)
+  const talentPool =
+    viewer.roles.includes("CANDIDATE") &&
+    ((await loadTalentPoolGate()).open ||
+      (await db.talentPoolEntry.findUnique({ where: { userId: viewer.id }, select: { id: true } })) !== null);
   return (
     <AppShell
       area="app"
@@ -58,6 +73,8 @@ export default async function UserAreaLayout({ children }: { children: React.Rea
         ...(identity ? ["identity"] : []),
         ...(referrals ? ["referrals"] : []),
         ...(headhunt ? ["headhunt"] : []),
+        ...(jobAlert ? ["jobAlert"] : []),
+        ...(talentPool ? ["talentPool"] : []),
       ]}
     >
       <MaintenanceBanner />

@@ -14,6 +14,8 @@ export const REFERRAL_MIN_DOC_VERSION = "1.8.0";
 export const REFERRAL_COOKIE = "aicv_ref";
 export const REFERRAL_COOKIE_MAX_JOBS = 10;
 /** Cookie link giới thiệu chỉ đặt khi Chính sách cookie đang công bố đã nêu nó. */
+/** Số việc tối đa một cộng tác viên lưu để xem sau (chung cho kênh Tuyển hộ và kênh Chia sẻ link) */
+export const COLLABORATOR_SAVED_MAX = 200;
 export const REFERRAL_MIN_COOKIE_VERSION = "1.1.0";
 
 export const LINK_CODE_RE = /^[a-z0-9]{8}$/;

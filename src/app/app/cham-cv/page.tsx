@@ -2,17 +2,23 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PencilEdit02Icon, TaskDone01Icon } from "@hugeicons/core-free-icons";
 import { ClearResume } from "@/components/clear-resume";
+import { TalentPoolForm } from "@/components/talent-pool/pool-form";
 import { Button } from "@/components/ui/button";
-import { EmptyState, PageHeader, PrimaryLink } from "@/components/page";
+import { EmptyState, PageHeader, Panel, PrimaryLink } from "@/components/page";
 import { db } from "@/lib/db";
+import { formatDate } from "@/lib/format";
+import { POOL_PATH } from "@/lib/talent-pool";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/auth/session";
 import { liveMatchReport } from "@/server/cv/pipeline";
 import { parseWordList, reviewProfile } from "@/server/cv/review";
 import { cvFileDocsReady } from "@/server/jobapply/docs";
 import { loadJobSuggestions } from "@/server/jobapply/suggest";
+import { getJobCatalog } from "@/server/jobboard";
 import { getProfile } from "@/server/profile/repo";
 import { getSetting } from "@/server/settings";
+import { loadOwnTalentPool } from "@/server/talentpool/data";
+import { loadTalentPoolGate } from "@/server/talentpool/gate";
 import { FileReview } from "./file-review";
 import { JobSuggestions, ReviewResult } from "./review-result";
 
@@ -83,6 +89,11 @@ export default async function CvReviewPage({ searchParams }: { searchParams: Pro
     { resultWords: parseWordList(cfg.resultWords), weakStarters: parseWordList(cfg.weakStarters) },
     selected && report ? { title: selected.title, report } : null,
   );
+  // Kho ứng viên (đặc tả F-306): mời tham gia sau khi đã có kết quả chấm. Ô đồng ý riêng, không tích sẵn, không bắt buộc.
+  const [poolGate, pool] = viewer.roles.includes("CANDIDATE")
+    ? await Promise.all([loadTalentPoolGate(), loadOwnTalentPool(viewer.id)])
+    : [null, null];
+  const poolCatalog = poolGate?.open && !pool && viewer.hasProfile ? await getJobCatalog() : null;
   const pill = (active: boolean) =>
     cn(
       "max-w-64 truncate rounded-4xl px-4 py-2 text-sm font-semibold",
@@ -133,6 +144,34 @@ export default async function CvReviewPage({ searchParams }: { searchParams: Pro
       />
       <JobSuggestions jobs={jobs} />
       {fileReview}
+      {poolGate?.open && poolCatalog ? (
+        <Panel
+          title="Tham gia kho ứng viên (không bắt buộc)"
+          description="Cho phép chuyên viên tuyển dụng của sharejob.vn xem hồ sơ bạn đang lưu trên sharejob.vn (không phải tệp bạn tải lên để chấm) và liên hệ khi có việc phù hợp. Không tham gia thì kết quả chấm và mọi tính năng khác vẫn như thường."
+        >
+          <TalentPoolForm
+            member={null}
+            fields={poolCatalog.fields.map((f) => ({ slug: f.slug, name: f.name }))}
+            provinces={poolCatalog.provinces.map((p) => ({ slug: p.slug, name: p.name }))}
+            consent={poolGate.consent}
+            months={poolGate.months}
+          />
+        </Panel>
+      ) : pool ? (
+        <p
+          id="pool-status"
+          tabIndex={-1}
+          role="note"
+          className="rounded-2xl border border-dashed px-4 py-3 text-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {pool.state === "active"
+            ? `Bạn đang ở trong kho ứng viên của sharejob.vn đến hết ${formatDate(pool.expiresAt)}.`
+            : "Lần đồng ý tham gia kho ứng viên của bạn không còn hiệu lực."}{" "}
+          <Link href={POOL_PATH} className="font-medium text-primary hover:underline">
+            Xem và quản lý
+          </Link>
+        </p>
+      ) : null}
     </>
   );
 }

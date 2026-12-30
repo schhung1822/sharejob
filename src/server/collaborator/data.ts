@@ -227,6 +227,7 @@ export async function listMarket(userId: string, now = new Date()) {
             fieldSlug: true,
             headcount: true,
             deadline: true,
+            headhuntSaves: { where: { collaboratorId: userId }, select: { id: true } },
             employer: { select: { name: true } },
             referralLinks: {
               select: {
@@ -261,6 +262,7 @@ export async function listMarket(userId: string, now = new Date()) {
         fieldSlug: j.posting.fieldSlug,
         openedAt: j.openedAt,
         replacement: j.replacementAt !== null,
+        saved: j.posting.headhuntSaves.length > 0,
         headcount: j.posting.headcount,
         deadline: j.posting.deadline,
         commissionVnd: commissionVnd(j.feeVnd, rank.ratePct),

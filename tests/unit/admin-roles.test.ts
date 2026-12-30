@@ -42,6 +42,7 @@ describe("phân quyền quản trị viên", () => {
     expect(whoCan("candidates.export")).toEqual(["OWNER", "ADMIN"]);
     expect(whoCan("candidates.viewPii")).toEqual(["OWNER", "ADMIN", "RECRUITER", "SUPPORT"]);
     expect(whoCan("applications.handle")).toEqual(["OWNER", "ADMIN", "RECRUITER"]);
+    expect(whoCan("talentpool.view")).toEqual(["OWNER", "ADMIN", "RECRUITER"]);
   });
 
   it("Chỉ xem không có quyền sửa nào", () => {

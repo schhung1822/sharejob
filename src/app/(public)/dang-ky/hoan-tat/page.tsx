@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getAuthState } from "@/server/auth/session";
 import { getPublishedDoc } from "@/server/legal";
 import { getSetting } from "@/server/settings";
+import { loadSignupPartnerOffer } from "@/server/partners/consent";
 import { ErrorState } from "@/components/page";
 import { SignupForm } from "./signup-form";
 
@@ -13,10 +14,11 @@ export default async function CompleteSignupPage() {
   if (st.state === "anonymous") redirect("/dang-nhap");
   if (st.state === "user") redirect("/bat-dau");
   if (st.state === "locked") redirect("/dang-nhap?error=locked");
-  const [terms, privacy, features] = await Promise.all([
+  const [terms, privacy, features, partner] = await Promise.all([
     getPublishedDoc("TERMS"),
     getPublishedDoc("PRIVACY"),
     getSetting("features"),
+    loadSignupPartnerOffer(),
   ]);
   return (
     <div className="flex justify-center px-4 pt-10 md:pt-16">
@@ -44,7 +46,11 @@ export default async function CompleteSignupPage() {
             description="Hệ thống chưa công bố điều khoản. Bạn quay lại sau ít phút nhé."
           />
         ) : (
-          <SignupForm termsVersion={terms.version} privacyVersion={privacy.version} />
+          <SignupForm
+            termsVersion={terms.version}
+            privacyVersion={privacy.version}
+            partner={partner ? { text: partner.text, hash: partner.hash } : null}
+          />
         )}
       </section>
     </div>

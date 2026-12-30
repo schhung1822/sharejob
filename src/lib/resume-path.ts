@@ -28,8 +28,9 @@ const ALLOWED = [
   /^\/app\/doanh-nghiep\/xac-minh\/[a-z0-9]{10,40}$/,
   // Link trong email báo kết quả duyệt trang giới thiệu công ty (src/server/company/notify.ts)
   /^\/app\/doanh-nghiep\/trang-cong-ty\/[a-z0-9]{10,40}$/,
-  // Link trong email báo cộng tác viên (src/server/collaborator/notify.ts): việc đang tuyển, hoa hồng, ví
-  /^\/app\/cong-tac-vien\/(viec-lam|hoa-hong|vi|tuyen-ho|ung-vien)$/,
+  // Link trong email báo cộng tác viên (src/server/collaborator/notify.ts, job-alert.ts): việc đang tuyển, hoa hồng, ví,
+  // theo dõi việc
+  /^\/app\/cong-tac-vien\/(viec-lam|hoa-hong|vi|tuyen-ho|ung-vien|theo-doi)$/,
 ];
 
 export function safeResumePath(path: string | null | undefined): string | null {

@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
 import { requireUser } from "@/server/auth/session";
+import { isCandidateSegment, isCareerLevel } from "@/lib/cv-classify";
+import { loadCvImportGate } from "@/server/cv/import-gate";
 import { getProfile } from "@/server/profile/repo";
 import { ProfileForm, type ProfileFormValue } from "./profile-form";
 
@@ -17,7 +19,7 @@ export default async function ProfilePage({
 }) {
   const viewer = await requireUser();
   const sp = await searchParams;
-  const [profile, fields, skills] = await Promise.all([
+  const [profile, fields, skills, gate, label] = await Promise.all([
     getProfile(viewer.id),
     db.fieldCategory.findMany({
       where: { OR: [{ status: "ACTIVE" }, { status: "PENDING", suggestedBy: viewer.id }] },
@@ -25,6 +27,19 @@ export default async function ProfilePage({
       select: { id: true, name: true, status: true },
     }),
     db.skillCatalog.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { name: true } }),
+    loadCvImportGate(),
+    // Nhãn phân loại đọc riêng (không gộp vào hồ sơ dùng để tạo CV: nhãn không phải dữ kiện của CV)
+    db.candidateProfile.findUnique({
+      where: { userId: viewer.id },
+      select: {
+        level: true,
+        levelSelf: true,
+        segment: true,
+        segmentSelf: true,
+        classifyOff: true,
+        yearsExperience: true,
+      },
+    }),
   ]);
   const initial: ProfileFormValue = profile
     ? {
@@ -85,6 +100,19 @@ export default async function ProfilePage({
       returnTo={safeReturn(sp["tra-ve"])}
       updatedAt={profile?.updatedAt.toISOString() ?? null}
       completeness={profile?.completeness ?? 0}
+      cvImport={gate.open ? { images: gate.images } : null}
+      classification={
+        gate.classify
+          ? {
+              level: isCareerLevel(label?.level) ? label.level : null,
+              levelSelf: label?.levelSelf ?? false,
+              segment: isCandidateSegment(label?.segment) ? label.segment : null,
+              segmentSelf: label?.segmentSelf ?? false,
+              off: label?.classifyOff ?? false,
+              years: label?.yearsExperience ?? 0,
+            }
+          : null
+      }
     />
   );
 }

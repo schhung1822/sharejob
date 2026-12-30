@@ -101,6 +101,11 @@ export async function saveSettings(input: { group: string; values: Record<string
       if (next.enabled && next.requireIdentity && payoutBlockedByIdentity(next, await getSetting("identity")))
         throw new ActionError(PAYOUT_IDENTITY_WARNING, { requireIdentity: "Cần bật bước xác minh danh tính trước." });
     }
+    // Phân loại hồ sơ: mốc "cấp cao" phải lớn hơn mốc "nhân viên", nếu không cấp "Chuyên viên" biến mất
+    if (group === "cvImport" && Number(values.seniorMinYears) <= Number(values.juniorMaxYears))
+      throw new ActionError("Mốc chuyên viên cao cấp phải lớn hơn mốc nhân viên.", {
+        seniorMinYears: "Nhập số năm lớn hơn mốc nhân viên.",
+      });
     await setSetting(group, values, admin.id);
     await audit({
       actorId: admin.id,

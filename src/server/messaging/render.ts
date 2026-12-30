@@ -17,7 +17,11 @@ export const TEMPLATE_VARIABLES: Array<{ key: string; label: string; sample: str
   { key: "jobTitle", label: "Tên vị trí của tin tuyển dụng", sample: "Nhân viên kinh doanh B2B" },
   { key: "deadline", label: "Ngày hết hạn hiển thị của tin tuyển dụng", sample: "11/01/2027" },
   { key: "reason", label: "Lý do từ chối hoặc gỡ tin tuyển dụng", sample: "Tin chưa ghi rõ mức lương." },
-  { key: "statusText", label: "Tình trạng tin bị từ chối hoặc gỡ, hoặc trạng thái hồ sơ ứng tuyển", sample: "chưa được duyệt" },
+  {
+    key: "statusText",
+    label: "Tình trạng tin bị từ chối hoặc gỡ, hoặc trạng thái hồ sơ ứng tuyển",
+    sample: "chưa được duyệt",
+  },
   { key: "company", label: "Tên công ty đăng tin tuyển dụng", sample: "Công ty TNHH Ví Dụ" },
   { key: "interviewAt", label: "Giờ hẹn phỏng vấn (giờ Việt Nam)", sample: "09:00 · 20/12/2026" },
   { key: "requestType", label: "Loại yêu cầu dữ liệu", sample: "Xoá dữ liệu" },
@@ -33,7 +37,7 @@ export const SAMPLE_VARS: Record<string, string> = Object.fromEntries(TEMPLATE_V
 
 export type RenderContext = {
   site: { name: string; url: string };
-  company: { name: string; address: string; email: string };
+  company: { name: string; address: string; email: string; phone?: string };
   marketingPrefix: string;
 };
 
@@ -120,6 +124,11 @@ export function renderEmail(input: {
   ctx: RenderContext;
   unsubscribe?: { page: string; oneClick: string } | null;
   manageUrl?: string;
+  /**
+   * Email theo một đăng ký riêng (không phải tin giới thiệu chung): chân thư nêu đúng lý do nhận và tên nút tắt của mục
+   * đó. Chữ do mã cung cấp (không lấy từ mẫu quản trị viên sửa được) nên lý do nhận và cách tắt luôn có trong thư.
+   */
+  optIn?: { reason: string; offLabel: string; manageLabel: string; allOffUrl?: string };
 }): RenderedEmail {
   const vars = {
     siteName: input.ctx.site.name,
@@ -137,12 +146,36 @@ export function renderEmail(input: {
 
   if (input.purpose === "MARKETING") {
     if (!input.unsubscribe) throw new Error("Tin marketing bắt buộc có link huỷ đăng ký");
-    const prefix = input.ctx.marketingPrefix.trim();
+    // Email tự chọn luôn mang nhãn kể cả khi quản trị viên để trống ô nhãn (thư chiến dịch giữ cách cũ)
+    const prefix = input.ctx.marketingPrefix.trim() || (input.optIn ? "[QC]" : "");
     if (prefix && !subject.startsWith(prefix)) subject = `${prefix} ${subject}`;
     const manage = input.manageUrl ?? `${input.ctx.site.url.replace(/\/+$/, "")}/app/thong-bao`;
-    footer = `Bạn nhận email này vì đã đồng ý nhận tin từ ${esc(input.ctx.site.name)}. <a href="${esc(
-      input.unsubscribe.page,
-    )}" style="color:#b4232f;">Huỷ đăng ký</a> · <a href="${esc(manage)}" style="color:#b4232f;">Quản lý thông báo</a><br>${company}`;
+    const link = (href: string, label: string) => `<a href="${esc(href)}" style="color:#b4232f;">${esc(label)}</a>`;
+    if (input.optIn) {
+      // Thông tin người gửi (tên, địa chỉ, điện thoại, email, trang web) đứng TRƯỚC phần từ chối; có cả đường từ chối
+      // riêng mục này lẫn từ chối mọi email giới thiệu
+      const sender = [
+        input.ctx.company.name,
+        input.ctx.company.address,
+        ...(input.ctx.company.phone ? [input.ctx.company.phone] : []),
+        input.ctx.company.email,
+        input.ctx.site.url,
+      ]
+        .map(esc)
+        .join(" · ");
+      const allOff = input.optIn.allOffUrl
+        ? ` · ${link(input.optIn.allOffUrl, `Từ chối mọi email giới thiệu từ ${input.ctx.site.name}`)}`
+        : "";
+      footer = `${sender}<br>${esc(input.optIn.reason)} ${link(input.unsubscribe.page, input.optIn.offLabel)} · ${link(
+        manage,
+        input.optIn.manageLabel,
+      )}${allOff}`;
+    } else {
+      footer = `Bạn nhận email này vì đã đồng ý nhận tin từ ${esc(input.ctx.site.name)}. ${link(
+        input.unsubscribe.page,
+        "Huỷ đăng ký",
+      )} · ${link(manage, "Quản lý thông báo")}<br>${company}`;
+    }
     headers["List-Unsubscribe"] = `<${input.unsubscribe.oneClick}>`;
     headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
   } else {

@@ -64,8 +64,12 @@ export function isExcludedPath(path: string): boolean {
     path.startsWith("/_next") ||
     // Link huỷ đăng ký mang mã định danh người nhận trên URL: không công cụ đo lường nào được thấy trang này
     path.startsWith("/huy-dang-ky") ||
+    // Link tắt email báo việc cũng mang mã của người nhận
+    path.startsWith("/tat-bao-viec") ||
     // Mã lời mời riêng nằm trên URL (trang /moi/<mã>)
-    /^\/moi(\/|$)/.test(path)
+    /^\/moi(\/|$)/.test(path) ||
+    // Mã xem báo cáo đối tác nằm trên URL
+    path.startsWith("/bao-cao-doi-tac")
   );
 }
 

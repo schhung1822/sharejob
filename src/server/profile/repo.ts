@@ -11,6 +11,7 @@ import {
   emailHash,
   normalizePhone,
 } from "@/lib/crypto";
+import type { StoredClassification } from "@/lib/cv-classify";
 import { profileCompleteness, yearsOfExperience, type Profile, type ProfileData } from "./schema";
 
 /**
@@ -60,7 +61,16 @@ export async function getProfile(userId: string): Promise<LoadedProfile | null> 
   };
 }
 
-export async function saveProfile(userId: string, profile: Profile, avatar?: string | null) {
+/**
+ * `klass`: nhãn phân loại tính bằng quy tắc lúc lưu (src/lib/cv-classify.ts). Không truyền thì giữ nguyên nhãn đang có
+ * (khi việc phân loại chưa mở).
+ */
+export async function saveProfile(
+  userId: string,
+  profile: Profile,
+  avatar?: string | null,
+  klass?: StoredClassification,
+) {
   const { fullName, workEmail, phone, city, birthYear, fieldIds, ...rest } = profile;
   const data: ProfileData = rest;
   const completeness = profileCompleteness(profile);
@@ -88,6 +98,16 @@ export async function saveProfile(userId: string, profile: Profile, avatar?: str
     yearsExperience: yearsOfExperience(profile.experience),
     keyVersion: currentKeyVersion(),
     ...(avatar !== undefined ? { avatarEnc: avatar ? encrypt(avatar) : null } : {}),
+    ...(klass
+      ? {
+          level: klass.level,
+          levelSelf: klass.levelSelf,
+          segment: klass.segment,
+          segmentSelf: klass.segmentSelf,
+          classifyOff: klass.off,
+          classifiedAt: new Date(),
+        }
+      : {}),
   };
   return db.$transaction(async (tx) => {
     const p = await tx.candidateProfile.upsert({

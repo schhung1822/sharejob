@@ -32,7 +32,12 @@ model User {
   emailHash           String        @unique
   emailEnc            String
   nameEnc             String?
+  /// Ảnh đại diện của tài khoản Google, làm mới mỗi lần đăng nhập bằng Google (chỉ nhận địa chỉ ảnh của Google)
   imageUrl            String?
+  /// Thời điểm người dùng tải ảnh đại diện riêng lên (ảnh nằm ở UserAvatar); null = dùng ảnh Google
+  avatarAt            DateTime?
+  /// Người dùng chọn không hiện ảnh nào (chỉ hiện chữ cái đầu tên)
+  avatarHidden        Boolean       @default(false)
   status              UserStatus    @default(ACTIVE)
   marketingEmail      Boolean       @default(false)
   marketingZns        Boolean       @default(false)
@@ -77,6 +82,8 @@ model User {
   collaborator         Collaborator?
   placements           Placement[]
   savedJobs            SavedJob[]
+  talentPool           TalentPoolEntry?
+  avatar               UserAvatar?
   collaboratorIdentity CollaboratorIdentity?
   collaboratorPayee    CollaboratorPayee?
   withdrawals          Withdrawal[]
@@ -163,9 +170,9 @@ model SurveyResponse {
 }
 
 model CandidateProfile {
-  id              String   @id @default(cuid())
-  userId          String   @unique
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   fullNameEnc     String?
   nameTokens      String[] // HMAC từng từ trong tên (đã bỏ dấu, lowercase) để admin tìm kiếm
   workEmailEnc    String?
@@ -176,12 +183,22 @@ model CandidateProfile {
   birthYear       Int?
   dataEnc         String? // JSON hồ sơ chi tiết (học vấn, kinh nghiệm, kỹ năng...) đã mã hoá
   avatarEnc       String? // ảnh đại diện (data URL) đã mã hoá, tuỳ chọn
-  completeness    Int      @default(0)
-  isComplete      Boolean  @default(false)
-  yearsExperience Int      @default(0)
-  keyVersion      Int      @default(1)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  completeness    Int       @default(0)
+  isComplete      Boolean   @default(false)
+  yearsExperience Int       @default(0)
+  // Nhãn phân loại bằng quy tắc, không AI (đặc tả F-401): cấp bậc theo JOB_LEVELS, do hệ thống tính hoặc ứng viên tự chọn
+  // (levelSelf); nhóm ứng viên theo bốn nhóm dịch vụ (pro, early, worker, technician). Xem src/lib/cv-classify.ts
+  level           String?
+  levelSelf       Boolean   @default(false)
+  segment         String?
+  /// Ứng viên tự chọn nhóm ứng viên (không phải hệ thống ước lượng)
+  segmentSelf     Boolean   @default(false)
+  /// Ứng viên chọn không phân loại hồ sơ của mình: không lưu nhãn nào
+  classifyOff     Boolean   @default(false)
+  classifiedAt    DateTime?
+  keyVersion      Int       @default(1)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   fields  CandidateField[]
   schools CandidateSchool[]
@@ -663,6 +680,9 @@ enum ConsentType {
   SERVICE_ORDER // người liên hệ đồng ý để sharejob.vn lưu thông tin và liên hệ về đơn đặt tuyển dụng khu công nghiệp
   COLLABORATOR_PAYEE // cộng tác viên đồng ý để sharejob.vn lưu tài khoản ngân hàng nhận hoa hồng
   COMPANY_PAGE_PUBLIC // người đăng đồng ý hiển thị công khai trang giới thiệu công ty (chữ và ảnh)
+  PARTNER_STATS // đồng ý được tính vào số liệu tổng hợp gửi cho đối tác tổ chức
+  COLLABORATOR_JOB_ALERT // cộng tác viên đồng ý nhận email báo việc mới khớp tiêu chí theo dõi
+  TALENT_POOL // ứng viên đồng ý đưa hồ sơ đã lưu vào kho ứng viên để chuyên viên tuyển dụng của sharejob.vn xem và liên hệ
 }
 
 model ConsentRecord {
@@ -813,26 +833,44 @@ model HelpArticle {
   updatedAt DateTime @updatedAt
 }
 
+// ---------- Đối tác cấp tổ chức (trường, CLB, cộng đồng, doanh nghiệp) ----------
+
+/**
+ * Đối tác có trang riêng /doi-tac/<slug> và báo cáo số liệu tổng hợp. Người đến từ đối tác được nhận biết bằng
+ * Acquisition (trang vào đầu tiên hoặc utm_source=dt-<slug>): bảng này không trỏ tới người dùng nào.
+ */
+/// Link xem báo cáo của một đối tác (đối tác khai cứng trong mã, PARTNERS): băm để tra cứu, bản mã hoá để quản trị viên
+/// sao chép lại.
+model PartnerReportKey {
+  slug      String   @id
+  keyHash   String   @unique
+  keyEnc    String
+  createdAt DateTime @default(now())
+}
+
 // ---------- Theo dõi nguồn & phân tích ----------
 
 /**
  * Nguồn đăng ký (first-touch) của ứng viên.
  */
 model Acquisition {
-  userId       String    @id
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  channel      String // Direct | Organic Search | Paid Search | Organic Social | Paid Social | Email | Referral | Zalo | Other
-  utmSource    String?
-  utmMedium    String?
-  utmCampaign  String?
-  utmTerm      String?
-  utmContent   String?
-  clickIdType  String? // gclid | fbclid | ttclid
-  referrerHost String?
-  landingPath  String?
-  firstSeenAt  DateTime?
-  createdAt    DateTime  @default(now())
+  userId             String    @id
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel            String // Direct | Organic Search | Paid Search | Organic Social | Paid Social | Email | Referral | Zalo | Other
+  utmSource          String?
+  utmMedium          String?
+  utmCampaign        String?
+  utmTerm            String?
+  utmContent         String?
+  clickIdType        String? // gclid | fbclid | ttclid
+  referrerHost       String?
+  landingPath        String?
+  firstSeenAt        DateTime?
+  createdAt          DateTime  @default(now())
+  /// Đối tác tổ chức mà người này tự đồng ý được tính vào số liệu tổng hợp; null = không tính
+  partnerConsentSlug String?
 
+  @@index([partnerConsentSlug])
   @@index([channel])
   @@index([utmSource])
   @@index([utmCampaign])
@@ -1246,13 +1284,16 @@ model Employer {
   /// Hộ kinh doanh: KHÔNG lưu số CCCD ở `taxCode` (cột rõ, hiển thị ở nhiều nơi). Số CCCD của chủ hộ lưu mã hoá ở
   /// `idNumberEnc` chỉ tới khi chủ sở hữu xử lý hồ sơ (hoặc hết `identity.householdIdMaxDays`) rồi xoá; còn lại dấu vết
   /// "đã đối chiếu CCCD" (`idCheckedAt`) và mã băm có khoá (`idHash`, HMAC) để phát hiện một số dùng cho nhiều hồ sơ.
-  businessType  EmployerBusinessType @default(COMPANY)
-  idNumberEnc   String?
-  idHash        String?
-  idSubmittedAt DateTime?
-  idCheckedAt   DateTime?
+  businessType     EmployerBusinessType @default(COMPANY)
+  /// Quản trị viên ẩn số liệu phản hồi hồ sơ của nhà tuyển dụng này ("Thường phản hồi trong X ngày") khỏi trang tin, danh
+  /// sách việc của cộng tác viên và trang Việc đã ứng tuyển; null = hiển thị theo cài đặt chung
+  responseHiddenAt DateTime?
+  idNumberEnc      String?
+  idHash           String?
+  idSubmittedAt    DateTime?
+  idCheckedAt      DateTime?
   /// Hạn xoá số CCCD đang lưu: lúc gửi + số ngày tối đa người dùng đã đọc trong câu đồng ý (đổi cài đặt sau đó không kéo dài hạn đã hứa).
-  idExpiresAt   DateTime?
+  idExpiresAt      DateTime?
 
   postings JobPosting[]
   /// Trang giới thiệu công khai (/cong-ty/<slug>): nội dung riêng, KHÔNG lấy từ hồ sơ xác minh ở trên
@@ -1652,6 +1693,7 @@ model Collaborator {
   claims    HeadhuntClaim[]
   invites   CandidateInvite[]
   saves     HeadhuntSave[]
+  jobAlert  CollaboratorJobAlert?
 
   /// Hạng đang giữ và lúc kết quả bắt đầu thấp hơn hạng đó (ân hạn trước khi xuống hạng); việc nền cập nhật mỗi ngày
   heldTier   String?
@@ -1702,7 +1744,8 @@ model HeadhuntClaim {
   @@index([postingId])
 }
 
-/// Việc tuyển hộ cộng tác viên lưu để xem sau. Chỉ người đó thấy; không ảnh hưởng thứ tự hay lịch mở việc.
+/// Việc cộng tác viên lưu để xem sau, ở kênh Tuyển hộ hoặc kênh Chia sẻ link (tên bảng giữ từ lúc chỉ có kênh Tuyển hộ).
+/// Chỉ người đó thấy; không ảnh hưởng thứ tự hay lịch mở việc.
 model HeadhuntSave {
   id             String       @id @default(cuid())
   collaboratorId String
@@ -1713,6 +1756,32 @@ model HeadhuntSave {
 
   @@unique([collaboratorId, postingId])
   @@index([postingId])
+}
+
+/// Tiêu chí theo dõi việc của cộng tác viên (mỗi người một bộ). Chỉ người đó thấy; không dùng cho AI, MCP, chiến dịch
+/// hay chọn người nhận tin quảng cáo. `email` chỉ bật khi người đó tự tích ô đồng ý (ConsentRecord COLLABORATOR_JOB_ALERT).
+model CollaboratorJobAlert {
+  collaboratorId String       @id
+  collaborator   Collaborator @relation(fields: [collaboratorId], references: [userId], onDelete: Cascade)
+  /// Trống = mọi ngành / mọi nơi
+  fieldSlugs     String[]     @default([])
+  provinceSlugs  String[]     @default([])
+  /// Hoa hồng dự kiến tối thiểu (triệu đồng) và lương tối thiểu (triệu đồng/tháng); 0 = không đặt
+  minCommission  Int          @default(0)
+  minSalary      Int          @default(0)
+  headhunt       Boolean      @default(true)
+  affiliate      Boolean      @default(true)
+  /// Nhận email báo việc mới (tối đa một email mỗi ngày)
+  email          Boolean      @default(false)
+  /// Mã băm câu đồng ý nhận email đã tích và lúc tích; null khi chưa từng bật. Câu đổi thì ngừng gửi tới khi đồng ý lại
+  consentHash    String?
+  consentAt      DateTime?
+  /// Việc mở sau mốc này mới vào email kế tiếp; đặt lại khi đổi tiêu chí và mỗi lần gửi
+  notifiedAt     DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([email, notifiedAt])
 }
 
 enum CandidateInviteStatus {
@@ -2002,4 +2071,60 @@ model ServiceOrder {
   @@index([status, createdAt])
   @@index([createdAt])
   @@index([expiresAt])
+}
+
+enum TalentSeeking {
+  ACTIVE // đang tìm việc
+  OPEN // sẵn sàng nghe cơ hội
+}
+
+/// Ảnh đại diện người dùng tự tải lên cho tài khoản (khác ảnh trên CV ở CandidateProfile). Tách khỏi User để truy vấn
+/// người dùng không kéo dữ liệu ảnh. Ảnh đã được mã hoá lại thành WebP 256x256, bỏ EXIF, lưu mã hoá; chỉ chính chủ xem.
+model UserAvatar {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Ảnh WebP dạng base64, mã hoá AES-256-GCM
+  dataEnc   String
+  createdAt DateTime @default(now())
+}
+
+/// Kho ứng viên (đặc tả F-306): ứng viên tự đồng ý (ô riêng, không tích sẵn) để chuyên viên tuyển dụng của sharejob.vn
+/// xem hồ sơ đã lưu và liên hệ khi có việc phù hợp. Dòng này chỉ có lựa chọn không định danh; hồ sơ vẫn nằm ở
+/// CandidateProfile và chỉ được đọc qua hai bước có ghi nhật ký (đọc phần nghề nghiệp, rồi xem họ tên và liên hệ). Rời kho = xoá dòng (kèm nhật ký xem liên hệ).
+model TalentPoolEntry {
+  id             String        @id @default(cuid())
+  userId         String        @unique
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seeking        TalentSeeking
+  /// Ngành muốn làm (1-3 trong 16 ngành của trang việc làm) và nơi muốn làm (trống = đâu cũng được)
+  fieldSlugs     String[]      @default([])
+  provinceSlugs  String[]      @default([])
+  /// Mã băm câu đồng ý đã tích, phiên bản văn bản lúc đó và phạm vi sử dụng (TALENT_POOL_SCOPE) đã đồng ý
+  consentHash    String
+  termsVersion   String
+  privacyVersion String
+  scope          Int
+  /// Lần đồng ý hoặc gia hạn gần nhất; hết hạn (số tháng trong câu đồng ý đã đọc) thì bảo trì xoá dòng
+  confirmedAt    DateTime      @default(now())
+  expiresAt      DateTime
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  views TalentPoolAccess[]
+
+  @@index([expiresAt])
+  @@index([seeking, confirmedAt])
+}
+
+/// Nhật ký mỗi lần quản trị viên xem họ tên và liên hệ của một hồ sơ trong kho ứng viên: chỉ mã tài khoản và thời điểm
+/// (không FK người xem). Ghi TRƯỚC khi giải mã; ứng viên thấy số lần và lần gần nhất. Lần chỉ đọc phần nghề nghiệp ghi ở AuditLog.
+model TalentPoolAccess {
+  id        String          @id @default(cuid())
+  entryId   String
+  entry     TalentPoolEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  viewerId  String
+  createdAt DateTime        @default(now())
+
+  @@index([entryId, createdAt])
+  @@index([viewerId, createdAt])
 }

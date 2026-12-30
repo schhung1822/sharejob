@@ -21,11 +21,12 @@ import {
   withdrawBlock,
 } from "@/lib/payout";
 import { formatCurrency } from "@/lib/format";
-import { audit } from "@/server/audit";
+import { audit, requestMeta } from "@/server/audit";
 import { assertUser, type Viewer } from "@/server/auth/session";
 import { hashContent, needsReconsent, recordConsent } from "@/server/legal";
 import { hitRateLimit } from "@/server/rate-limit";
 import { getSetting } from "@/server/settings";
+import { dropJobAlert } from "./job-alert-core";
 import { notifyCollaborator, notifyStaffOfWithdrawal } from "./notify";
 import { releaseOrphanedApplications } from "./release";
 import { cancelPendingWithdrawals, countOwedMilestones, lockUser, readOwnPayee, removePayee } from "./payout-core";
@@ -239,6 +240,8 @@ export async function leaveProgramAction(input: { confirm: boolean }) {
           `Bạn còn ${owed} khoản hoa hồng chưa nhận. Bạn rút hết (hoặc chờ các khoản đang chờ) rồi mới rời chương trình nhé.`,
         );
       await removePayee(tx, viewer.id, "web");
+      // Tiêu chí theo dõi việc đi theo hồ sơ chương trình: xoá trước để ghi được bản rút đồng ý nhận email
+      await dropJobAlert(tx, viewer.id, "web", await requestMeta());
       const withdrawn: Array<"COLLABORATOR_PROGRAM" | "COLLABORATOR_ID"> = [];
       if ((await tx.collaboratorIdentity.deleteMany({ where: { userId: viewer.id } })).count)
         withdrawn.push("COLLABORATOR_ID");

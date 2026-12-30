@@ -7,18 +7,66 @@ import { Button } from "@/components/ui/button";
 import { TIER_LABELS } from "@/lib/collaborator";
 import { formatDate, formatNumber, formatSalaryRange } from "@/lib/format";
 import { filterMarket, type MarketFilter } from "@/lib/headhunt-filter";
+import { filterChip } from "@/lib/filter-chip";
 import { listMarket } from "@/server/collaborator/data";
+import { listStoppedSaves } from "@/server/collaborator/headhunt-data";
+import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
+import { ALERT_PATH, loadJobAlertGate } from "@/server/collaborator/job-alert";
 import { getJobCatalog } from "@/server/jobboard";
 import { CreateLinkForm, LinkActions } from "../_components/client";
+import { SaveHeadhuntButton } from "../_components/headhunt-client";
 import { MarketFilterForm } from "../_components/market-filter";
+import { StoppedSaves } from "../_components/stopped-saves";
+import { ResponseLine } from "@/components/jobs/response-badge";
+import { loadResponseBadges } from "@/server/jobapply/response";
 import { money, REPLACEMENT_NOTE } from "../_components/parts";
 
 const BASE = "/app/cong-tac-vien/viec-lam";
 
 /** Chợ việc tuyển hộ: chỉ tin doanh nghiệp đã đồng ý trả phí; hoa hồng ước tính theo hạng hiện tại của người xem. */
-export async function Market({ userId, filter }: { userId: string; filter: MarketFilter }) {
-  const [{ rank, jobs: all }, catalog] = await Promise.all([listMarket(userId), getJobCatalog()]);
+export async function Market({
+  userId,
+  filter,
+  saved,
+}: {
+  userId: string;
+  filter: MarketFilter;
+  /** Đang xem mục "Đã lưu" (`?xem=da-luu`) */
+  saved: boolean;
+}) {
+  const [{ rank, jobs: open }, catalog, alertGate, headhunt] = await Promise.all([
+    listMarket(userId),
+    getJobCatalog(),
+    loadJobAlertGate(),
+    loadHeadhuntGate(),
+  ]);
+  const headhuntOpen = headhunt.open;
+  const savedJobs = open.filter((j) => j.saved);
+  const all = saved ? savedJobs : open;
   const jobs = filterMarket(all, filter);
+  // Thời gian phản hồi của nhà tuyển dụng (số tổng hợp, chỉ khi Admin bật và đủ hồ sơ): giúp chọn việc đáng chia sẻ
+  const responses = await loadResponseBadges(jobs.map((j) => j.postingId));
+  // Việc đã lưu không còn ở kênh này; việc vẫn mở ở kênh Tuyển hộ thì nằm ở mục Đã lưu bên đó
+  const stoppedSaves = saved
+    ? await listStoppedSaves(
+        userId,
+        open.map((j) => j.postingId),
+        "headhunt",
+      )
+    : [];
+  const empty = all.length
+    ? { title: "Không có việc khớp bộ lọc", description: "Bạn thử bỏ bớt điều kiện lọc.", back: "Bỏ lọc" }
+    : saved
+      ? {
+          title: stoppedSaves.length ? "Việc bạn lưu không còn nhận giới thiệu" : "Bạn chưa lưu việc nào",
+          description: "Bấm biểu tượng dấu trang ở một việc để xem lại sau.",
+          back: "Xem việc đang mở",
+        }
+      : {
+          title: "Chưa có việc để chia sẻ",
+          description: "Khi có việc mở kênh Chia sẻ link, việc sẽ hiện ở đây.",
+          back: "Xem việc làm",
+        };
   return (
     <>
       <PageHeader
@@ -30,28 +78,60 @@ export async function Market({ userId, filter }: { userId: string; filter: Marke
           </PrimaryLink>
         }
       />
+      <nav aria-label="Nhóm việc" className="flex flex-wrap gap-2">
+        {[
+          { href: BASE, label: `Đang mở · ${formatNumber(open.length)}`, on: !saved },
+          { href: `${BASE}?xem=da-luu`, label: `Đã lưu · ${formatNumber(savedJobs.length)}`, on: saved },
+        ].map((t) => (
+          <Link
+            key={t.href}
+            href={t.href}
+            prefetch={false}
+            aria-current={t.on ? "page" : undefined}
+            className={filterChip(t.on)}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+      {saved && headhuntOpen ? (
+        <p role="note" className="px-1 text-sm text-muted-foreground">
+          Mục này gồm việc đã lưu đang mở ở kênh Chia sẻ link. Việc đã lưu của kênh Tuyển hộ nằm ở{" "}
+          <Link
+            href="/app/cong-tac-vien/tuyen-ho?xem=da-luu"
+            prefetch={false}
+            className="font-medium text-primary underline underline-offset-4"
+          >
+            Đã lưu của Việc tuyển hộ
+          </Link>
+          .
+        </p>
+      ) : null}
       {all.length ? (
         <MarketFilterForm
           base={BASE}
+          tab={saved ? "da-luu" : undefined}
           filter={filter}
           fields={catalog.fields}
           provinces={catalog.provinces}
           shown={jobs.length}
           total={all.length}
+          followHref={alertGate.open ? ALERT_PATH : undefined}
         />
       ) : null}
       {!jobs.length ? (
         <section className="rounded-2xl border bg-card">
           <EmptyState
             icon={Briefcase01Icon}
-            title={all.length ? "Không có việc khớp bộ lọc" : "Chưa có việc để chia sẻ"}
-            description={
-              all.length ? "Bạn thử bỏ bớt điều kiện lọc." : "Khi có việc mở kênh Chia sẻ link, việc sẽ hiện ở đây."
-            }
+            title={empty.title}
+            description={empty.description}
             action={
               <Button asChild variant="outline" size="lg">
-                <Link href={all.length ? BASE : "/viec-lam"} prefetch={false}>
-                  {all.length ? "Bỏ lọc" : "Xem việc làm"}
+                <Link
+                  href={all.length ? (saved ? `${BASE}?xem=da-luu` : BASE) : saved ? BASE : "/viec-lam"}
+                  prefetch={false}
+                >
+                  {empty.back}
                 </Link>
               </Button>
             }
@@ -75,6 +155,7 @@ export async function Market({ userId, filter }: { userId: string; filter: Marke
                     {formatNumber(job.headcount)} người
                     {job.deadline ? ` · Hạn ${formatDate(job.deadline)}` : ""}
                   </p>
+                  <ResponseLine badge={responses.get(job.postingId)} />
                   <p className="text-sm text-muted-foreground">
                     {formatNumber(job.collaborators)} cộng tác viên đã tạo link · {formatNumber(job.referrals)} hồ sơ
                     được giới thiệu
@@ -111,16 +192,25 @@ export async function Market({ userId, filter }: { userId: string; filter: Marke
               ) : null}
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <CreateLinkForm postingId={job.postingId} jobTitle={job.title} />
-                <Button asChild variant="ghost" size="lg">
-                  <Link href={`/viec-lam/${job.slug}`} prefetch={false} aria-label={`Xem tin ${job.title}`}>
-                    Xem tin
-                  </Link>
-                </Button>
+                <div className="flex items-center gap-2">
+                  <SaveHeadhuntButton
+                    postingId={job.postingId}
+                    title={job.title}
+                    saved={job.saved}
+                    channel="affiliate"
+                  />
+                  <Button asChild variant="ghost" size="lg">
+                    <Link href={`/viec-lam/${job.slug}`} prefetch={false} aria-label={`Xem tin ${job.title}`}>
+                      Xem tin
+                    </Link>
+                  </Button>
+                </div>
               </div>
             </li>
           ))}
         </ul>
       )}
+      <StoppedSaves rows={stoppedSaves} title="Đã lưu, không còn nhận giới thiệu" channel="affiliate" />
     </>
   );
 }

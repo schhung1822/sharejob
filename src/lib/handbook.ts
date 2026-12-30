@@ -131,7 +131,7 @@ export const PARTNERS: Partner[] = [
     url: "https://noti.vn",
     tag: "Khởi tạo và tư vấn",
     about: "Xây dựng AI cho vận hành doanh nghiệp.",
-    role: "Đơn vị khởi tạo dự án (sharejob.vn phát triển từ nền tảng tạo CV bằng AI AI-CV by noti.vn), đồng thời tư vấn hướng phát triển cho sharejob.vn.",
+    role: "Đơn vị khởi tạo dự án (sharejob.vn phát triển từ AI-CV by noti.vn, nền tảng tạo CV bằng AI), đồng thời tư vấn hướng phát triển cho sharejob.vn.",
   },
   {
     slug: "nextgency",
@@ -145,7 +145,7 @@ export const PARTNERS: Partner[] = [
   },
   {
     slug: "soict",
-    name: "SOICT - Đại học Bách khoa Hà Nội",
+    name: "SoICT - Đại học Bách khoa Hà Nội",
     logo: "/brand/partners/soict.png",
     url: "https://soict.hust.edu.vn",
     tag: "Nguồn ứng viên",

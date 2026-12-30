@@ -3,6 +3,7 @@ import type { Channel, MessagePurpose, MessageTemplate, ZnsTemplate, ZaloOa } fr
 import { db } from "@/lib/db";
 import { emailHash, phoneHash } from "@/lib/crypto";
 import { redactText } from "@/lib/redact";
+import { isFilled } from "@/lib/setting-filled";
 import { enqueue } from "@/server/queue";
 import { getSetting } from "@/server/settings";
 import { getContact } from "@/server/profile/repo";
@@ -30,7 +31,12 @@ export async function renderContext(): Promise<RenderContext> {
   const url = ((await appBaseUrl()) || site.url).replace(/\/+$/, "");
   return {
     site: { name: site.name, url },
-    company: { name: company.name, address: company.address, email: company.email },
+    company: {
+      name: company.name,
+      address: company.address,
+      email: company.email,
+      ...(isFilled(company.phone) ? { phone: company.phone.trim() } : {}),
+    },
     marketingPrefix: messaging.marketingSubjectPrefix,
   };
 }
@@ -67,6 +73,10 @@ export async function deliver(input: {
   vars?: Record<string, string>;
   to?: { email?: string; phone?: string; name?: string | null };
   trackingId?: string;
+  /** Email theo đăng ký riêng: link tắt và chữ chân thư của mục đó thay cho link huỷ tin giới thiệu (xem `sendOptInEmail`) */
+  optIn?: OptInMail;
+  /** Chủ tài khoản của email tự chọn: để chân thư có thêm link từ chối MỌI email giới thiệu của người đó */
+  optInUserId?: string;
 }): Promise<{ providerMsgId: string; toHash: string }> {
   const { template } = input;
   const contact = input.userId && !input.to ? await getContact(input.userId) : { email: null, phone: null, name: null };
@@ -80,8 +90,9 @@ export async function deliver(input: {
   if (template.channel === "EMAIL") {
     if (!email) throw new Error("Người nhận không có email");
     if (!template.subject || !template.bodyHtml) throw new Error("Mẫu email thiếu tiêu đề hoặc nội dung");
-    const unsub =
-      input.purpose === "MARKETING"
+    const unsub = input.optIn
+      ? input.optIn.off
+      : input.purpose === "MARKETING"
         ? input.userId
           ? unsubscribeUrls(ctx.site.url, input.userId, "EMAIL")
           : { page: `${ctx.site.url}/app/thong-bao`, oneClick: `${ctx.site.url}/app/thong-bao` }
@@ -93,6 +104,19 @@ export async function deliver(input: {
       vars,
       ctx,
       unsubscribe: unsub,
+      ...(input.optIn
+        ? {
+            manageUrl: input.optIn.manageUrl,
+            optIn: {
+              reason: input.optIn.reason,
+              offLabel: input.optIn.offLabel,
+              manageLabel: input.optIn.manageLabel,
+              ...(input.optInUserId
+                ? { allOffUrl: unsubscribeUrls(ctx.site.url, input.optInUserId, "EMAIL").page }
+                : {}),
+            },
+          }
+        : {}),
     });
     const r = await sendEmail({ to: email, ...rendered });
     return { providerMsgId: r.messageId, toHash: emailHash(email) };
@@ -119,6 +143,69 @@ export async function deliver(input: {
 
 function safeError(e: unknown): string {
   return redactText(e instanceof Error ? e.message : String(e)).slice(0, 500);
+}
+
+export type OptInMail = {
+  /** Trang tắt (không cần đăng nhập) và địa chỉ tắt một chạm cho header List-Unsubscribe */
+  off: { page: string; oneClick: string };
+  /** Trang quản lý mục đăng ký này trong tài khoản */
+  manageUrl: string;
+  /** Câu nêu vì sao người nhận có email này */
+  reason: string;
+  offLabel: string;
+  manageLabel: string;
+};
+
+/**
+ * Email theo một ĐĂNG KÝ RIÊNG mà người nhận tự bật (không phải chiến dịch, không phải tin giao dịch): gửi NGAY tới đúng
+ * địa chỉ nơi gọi đưa vào (địa chỉ nêu trong câu đồng ý của mục đó, không lấy email liên hệ trong hồ sơ), dùng khuôn của
+ * thư giới thiệu - nhãn đầu tiêu đề theo cài đặt, chân thư nêu lý do nhận kèm link tắt, header List-Unsubscribe - và ghi
+ * `MessageLog` với mục đích MARKETING. Nơi gọi tự kiểm tra đồng ý, trạng thái tài khoản, danh sách chặn và khung giờ gửi
+ * ngay trước khi gọi; hàm này không xếp hàng nên không có khoảng trễ giữa lúc kiểm tra và lúc gửi.
+ */
+export async function sendOptInEmail(input: {
+  userId: string;
+  toEmail: string;
+  key: string;
+  vars: Record<string, string>;
+  optIn: OptInMail;
+}): Promise<"sent" | "failed" | "skipped"> {
+  const template = await loadTemplate({ key: input.key });
+  if (!template || !template.enabled || template.channel !== "EMAIL") {
+    console.warn(`[messaging] mẫu "${input.key}" chưa có hoặc đang tắt - bỏ qua`);
+    return "skipped";
+  }
+  const log = await db.messageLog.create({
+    data: {
+      userId: input.userId,
+      channel: "EMAIL",
+      purpose: "MARKETING",
+      templateKey: input.key,
+      toHash: emailHash(input.toEmail),
+      status: "sending",
+    },
+  });
+  try {
+    const { name } = await getContact(input.userId);
+    const r = await deliver({
+      template,
+      userId: null,
+      purpose: "MARKETING",
+      vars: input.vars,
+      to: { email: input.toEmail, name },
+      optIn: input.optIn,
+      optInUserId: input.userId,
+      trackingId: log.id,
+    });
+    await db.messageLog.update({
+      where: { id: log.id },
+      data: { status: "sent", providerMsgId: r.providerMsgId, sentAt: new Date() },
+    });
+    return "sent";
+  } catch (e) {
+    await db.messageLog.update({ where: { id: log.id }, data: { status: "failed", error: safeError(e) } });
+    return "failed";
+  }
 }
 
 /** Tin giao dịch: tạo MessageLog rồi đưa vào hàng đợi (hoặc gửi ngay nếu có `toEmail`). */

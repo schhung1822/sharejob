@@ -39,10 +39,20 @@ function CheckRow({
   );
 }
 
-export function SignupForm({ termsVersion, privacyVersion }: { termsVersion: string; privacyVersion: string }) {
+export function SignupForm({
+  termsVersion,
+  privacyVersion,
+  partner,
+}: {
+  termsVersion: string;
+  privacyVersion: string;
+  /** Người đến từ trang / link của một đối tác: ô tuỳ chọn, không tích sẵn */
+  partner: { text: string; hash: string } | null;
+}) {
   const router = useRouter();
   const [terms, setTerms] = React.useState(false);
   const [age, setAge] = React.useState(false);
+  const [counted, setCounted] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const ready = terms && age;
 
@@ -56,6 +66,7 @@ export function SignupForm({ termsVersion, privacyVersion }: { termsVersion: str
         const r = await completeSignup({
           acceptTerms: terms,
           confirmAge: age,
+          partnerConsent: partner && counted ? partner.hash : undefined,
         });
         if (r.ok) {
           firePixels("sign_up", r.data.eventId);
@@ -87,6 +98,11 @@ export function SignupForm({ termsVersion, privacyVersion }: { termsVersion: str
       <CheckRow id="age" checked={age} onChange={setAge} required>
         Tôi xác nhận tôi từ đủ 16 tuổi.
       </CheckRow>
+      {partner ? (
+        <CheckRow id="doi-tac" checked={counted} onChange={setCounted}>
+          {partner.text}
+        </CheckRow>
+      ) : null}
       <Button type="submit" variant="brand" size="lg" className="mt-2 h-12 text-base" disabled={!ready || pending}>
         {pending ? "Đang tạo tài khoản..." : "Tạo tài khoản"}
       </Button>

@@ -38,7 +38,7 @@ describe("dữ liệu giới thiệu không đi ra ngoài phạm vi", () => {
       expect(
         hitsIn(
           area,
-          /db\.(collaborator|referral|referralLink|referralJob|referralEvent|headhuntClaim|headhuntSave|candidateInvite|placement)\b|pitchEnc|@\/server\/collaborator/,
+          /db\.(collaborator|referral|referralLink|referralJob|referralEvent|headhuntClaim|headhuntSave|collaboratorJobAlert|candidateInvite|placement)\b|pitchEnc|@\/server\/collaborator/,
         ),
       ).toEqual([]);
     });

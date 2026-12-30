@@ -133,6 +133,8 @@ export type OwnApplication = {
   viewedAt: Date | null;
   /** Số lần doanh nghiệp tải CV về máy */
   downloads: number;
+  /** Mã tin, để tra thời gian phản hồi thường gặp của nhà tuyển dụng */
+  postingId: string;
   posting: { slug: string; title: string; company: string; visible: boolean };
 };
 
@@ -144,6 +146,7 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
     take: 200,
     select: {
       id: true,
+      postingId: true,
       status: true,
       cvTitle: true,
       fromUpload: true,
@@ -177,6 +180,7 @@ export async function listOwnApplications(userId: string, now: Date = new Date()
   });
   return rows.map((r) => ({
     id: r.id,
+    postingId: r.postingId,
     status: r.status,
     cvTitle: readCvTitle(r.cvTitle, r.fromUpload),
     fromUpload: r.fromUpload,

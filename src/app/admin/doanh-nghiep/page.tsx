@@ -165,6 +165,7 @@ export default async function AdminEmployersPage({
       idStored: r.idNumberEnc !== null,
       idCheckedAt: r.idCheckedAt ? formatDateTime(r.idCheckedAt) : null,
       sameId: Math.max(0, (idCounts.find((c) => c.idHash === r.idHash)?._count._all ?? 1) - 1),
+      responseHidden: r.responseHiddenAt !== null,
       submittedAt: r.submittedAt ? formatDateTime(r.submittedAt) : null,
       reviewedAt: r.reviewedAt ? formatDateTime(r.reviewedAt) : null,
       // LETTER (giấy giới thiệu) không còn là cách xác nhận hợp lệ; bản ghi cũ nếu có thì không hiện cách nào

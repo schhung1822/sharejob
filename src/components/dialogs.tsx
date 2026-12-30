@@ -57,6 +57,7 @@ export function ResponsiveDialog({
   className,
   scrollBody = false,
   bodyKey,
+  dismissible = true,
   onOpenAutoFocus,
   onCloseAutoFocus,
 }: {
@@ -71,6 +72,8 @@ export function ResponsiveDialog({
   scrollBody?: boolean;
   /** Đổi giá trị thì phần thân (của `scrollBody` và bottom sheet) cuộn lại từ đầu, vd khi chuyển sang mục kế. */
   bodyKey?: string;
+  /** false = bottom sheet không vuốt xuống để đóng được (vd đang chờ máy chủ); hộp trên máy tính tự chặn ở `onOpenChange`. */
+  dismissible?: boolean;
   /** Chỉ hộp thoại trên máy tính (bản bottom sheet không có): chặn mặc định để tự chọn ô nhận con trỏ. */
   onOpenAutoFocus?: (e: Event) => void;
   /** Chặn mặc định để tự chọn chỗ nhận con trỏ khi hộp đã đóng hẳn (mặc định: nút đã mở hộp). */
@@ -79,7 +82,7 @@ export function ResponsiveDialog({
   const small = useIsSmall();
   if (small) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
+      <Drawer open={open} onOpenChange={onOpenChange} dismissible={dismissible}>
         <DrawerContent className="max-h-[92svh]" onCloseAutoFocus={onCloseAutoFocus}>
           <DrawerHeader className="text-left">
             <DrawerTitle>{title}</DrawerTitle>

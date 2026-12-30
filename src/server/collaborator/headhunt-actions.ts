@@ -8,6 +8,7 @@ import { ActionError, runAction } from "@/lib/action";
 import { clientIp } from "@/lib/client-ip";
 import { encrypt, hmac } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { COLLABORATOR_SAVED_MAX } from "@/lib/collaborator";
 import { formatDateTime } from "@/lib/format";
 import {
   INVITE_CODE_LENGTH,
@@ -41,7 +42,6 @@ const CLOSED = "Kênh Tuyển hộ hiện chưa mở.";
 /** Trần chống gửi tràn lan; trần theo việc và hạng nằm trong cài đặt. */
 const INVITES_PER_DAY = 30;
 /** Trần số việc lưu của một người, chống lạm dụng. */
-const SAVED_MAX = 200;
 const HOUR_MS = 3_600_000;
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 const newCode = () =>
@@ -136,8 +136,8 @@ export async function setHeadhuntSavedAction(input: unknown) {
         where: { postingId, closedAt: null, headhunt: true, posting: { status: "PUBLISHED" } },
       });
       if (!job) throw new ActionError("Việc này không còn nhận tuyển hộ.");
-      if ((await db.headhuntSave.count({ where: { collaboratorId: viewer.id } })) >= SAVED_MAX)
-        throw new ActionError(`Bạn lưu tối đa ${SAVED_MAX} việc. Bạn bỏ bớt việc cũ nhé.`);
+      if ((await db.headhuntSave.count({ where: { collaboratorId: viewer.id } })) >= COLLABORATOR_SAVED_MAX)
+        throw new ActionError(`Bạn lưu tối đa ${COLLABORATOR_SAVED_MAX} việc. Bạn bỏ bớt việc cũ nhé.`);
       await db.headhuntSave.upsert({
         where: { collaboratorId_postingId: { collaboratorId: viewer.id, postingId } },
         create: { collaboratorId: viewer.id, postingId },

@@ -99,6 +99,8 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
           })
         : Promise.resolve(null),
     ]);
+  // Chỉ để hiện thao tác "Đưa ra khỏi kho ứng viên" (khi người dùng yêu cầu qua kênh hỗ trợ)
+  const inPool = (await db.talentPoolEntry.count({ where: { userId: id } })) > 0;
   // Phần hồ sơ xin việc và CV chỉ có nghĩa với ứng viên, hoặc tài khoản từng nhập hồ sơ / tạo CV
   const isCandidate = roleReset.roles.includes("CANDIDATE");
   const showProfile = isCandidate || user.profile !== null;
@@ -126,6 +128,7 @@ export default async function CandidateDetail({ params }: { params: Promise<{ id
             perms={{ edit: can(role, "candidates.edit"), del: can(role, "candidates.delete") }}
             roleReset={roleReset}
             grantable={grantableRoles(roleReset.roles, user.grantedRoles)}
+            inPool={inPool}
           />
         }
       >

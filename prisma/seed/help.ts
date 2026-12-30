@@ -174,6 +174,15 @@ Mỗi việc có giới hạn số lời mời và hồ sơ đang chờ theo h�
 - **Thêm › Quản lý chủ đề** để thêm, đổi tên, sắp xếp chủ đề. Chỉ xoá được chủ đề chưa có bài.`,
   },
   {
+    routeKey: "admin.partners",
+    title: "Đối tác",
+    content: `- Đối tác của dự án và nội dung trang của họ được khai cứng trong mã: muốn đổi chữ, logo hay thêm đối tác thì báo đội kỹ thuật.
+- Gửi cho đối tác **Trang đối tác** hoặc **Link việc làm**. Người vào sharejob.vn từ hai link này rồi tạo tài khoản được hỏi có đồng ý được tính vào số liệu của đối tác không; chỉ người đồng ý mới có trong số liệu gửi đối tác.
+- **Số liệu** chỉ có số lượng: đăng ký, tạo CV, nộp hồ sơ, phỏng vấn, nhận việc. Không có tên, liên hệ hay CV.
+- **Báo cáo cho đối tác**: bật công tắc, bấm **Tạo link báo cáo** rồi gửi cho người phụ trách của đối tác. Ai có link đều xem được, nên đổi link hoặc thu hồi khi người phụ trách thay đổi. Cần công bố Chính sách bảo mật từ bản 2.10.0.
+- Đối tác chỉ thấy số cộng dồn đến hết tháng trước, đã làm tròn theo ngưỡng ẩn ("từ 10", "dưới 5"), để không suy ra được từng người. Trang **Số liệu** cho bạn xem cả số đầy đủ lẫn đúng những gì đối tác thấy.`,
+  },
+  {
     routeKey: "admin.surveys",
     title: "Khảo sát",
     content: `- Mỗi vai trò (ứng viên, doanh nghiệp, cộng tác viên) có một bộ câu hỏi hiện cho người dùng ngay sau khi chọn vai trò. Chọn vai trò ở các nút phía trên danh sách.

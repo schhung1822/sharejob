@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { ActionError, runAction } from "@/lib/action";
-import { collaboratorTermsText, joinInputSchema, linkInputSchema } from "@/lib/collaborator";
+import { COLLABORATOR_SAVED_MAX, collaboratorTermsText, joinInputSchema, linkInputSchema } from "@/lib/collaborator";
 import { encrypt } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { audit } from "@/server/audit";
@@ -124,6 +124,41 @@ export async function deleteLinkAction(id: string) {
     revalidatePath("/app/cong-tac-vien/viec-lam");
     revalidatePath("/app/cong-tac-vien/link");
   }, "Đã xoá link.");
+}
+
+const saveInput = z.object({ postingId: idSchema, saved: z.boolean() });
+
+/**
+ * Lưu việc ở kênh Chia sẻ link để xem sau (dùng chung danh sách với kênh Tuyển hộ). Bỏ lưu luôn làm được, kể cả khi
+ * chương trình đóng: danh sách này là dữ liệu của người dùng.
+ */
+export async function setMarketSavedAction(input: unknown) {
+  return runAction(async () => {
+    const viewer = await assertUser();
+    const { postingId, saved } = saveInput.parse(input);
+    if (!saved) {
+      await db.headhuntSave.deleteMany({ where: { collaboratorId: viewer.id, postingId } });
+    } else {
+      if (!viewer.roles.includes("COLLABORATOR"))
+        throw new ActionError("Chức năng này dành cho tài khoản Cộng tác viên.");
+      if (!(await loadCollaboratorGate()).open) throw new ActionError(CLOSED);
+      const me = await db.collaborator.findUnique({ where: { userId: viewer.id }, select: { status: true } });
+      if (me?.status !== "ACTIVE") throw new ActionError("Hồ sơ cộng tác viên của bạn chưa được duyệt.");
+      const job = await db.referralJob.count({
+        where: { postingId, closedAt: null, affiliate: true, posting: { status: "PUBLISHED" } },
+      });
+      if (!job) throw new ActionError("Việc này không còn nhận giới thiệu.");
+      if ((await db.headhuntSave.count({ where: { collaboratorId: viewer.id } })) >= COLLABORATOR_SAVED_MAX)
+        throw new ActionError(`Bạn lưu tối đa ${COLLABORATOR_SAVED_MAX} việc. Bạn bỏ bớt việc cũ nhé.`);
+      await db.headhuntSave.upsert({
+        where: { collaboratorId_postingId: { collaboratorId: viewer.id, postingId } },
+        create: { collaboratorId: viewer.id, postingId },
+        update: {},
+      });
+    }
+    revalidatePath("/app/cong-tac-vien/viec-lam");
+    revalidatePath("/app/cong-tac-vien/tuyen-ho");
+  });
 }
 
 /**

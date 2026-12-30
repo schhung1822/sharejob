@@ -32,6 +32,11 @@ export async function runJob<N extends JobName>(name: N, data: JobMap[N]): Promi
       const m = await import("@/server/maintenance");
       return m.dailyMaintenance();
     }
+    case "collaborator.job-alerts": {
+      const m = await import("@/server/collaborator/job-alert");
+      await m.sendJobAlerts();
+      return;
+    }
     case "knowledge.extract": {
       const m = await import("@/server/knowledge/ingest");
       return m.extractKnowledgeJob((data as JobMap["knowledge.extract"]).sourceId);

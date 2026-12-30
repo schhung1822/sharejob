@@ -4,6 +4,7 @@ import {
   ArrowRight01Icon,
   Briefcase01Icon,
   Calendar03Icon,
+  ArrowDown01Icon,
   Clock01Icon,
   FireIcon,
   Globe02Icon,
@@ -25,8 +26,16 @@ import { ReportJobDialog } from "@/components/jobs/report-job";
 import { SaveJobButton } from "@/components/jobs/saved-jobs";
 import { ShareButtons } from "@/components/share-buttons";
 import { RichBlocks } from "@/components/jobs/rich-blocks";
-import { formatDate, formatNumber, formatPercent, formatSalaryRange } from "@/lib/format";
-import { RESPONSE_WINDOW_DAYS, responseTimeLabel, type ResponseStats } from "@/lib/hiring";
+import { formatDate, formatNumber, formatSalaryRange } from "@/lib/format";
+import {
+  RESPONSE_PROMPT_DAYS,
+  RESPONSE_WINDOW_DAYS,
+  responseBadgeLabel,
+  responseRateText,
+  responseTotalText,
+  type ResponseBadge,
+} from "@/lib/hiring";
+import { cn } from "@/lib/utils";
 import { StickyApply } from "./sticky-apply";
 import {
   JOB_LEVEL_LABELS,
@@ -79,14 +88,14 @@ function HowToApply({
   response,
 }: {
   job: Job;
-  response: ResponseStats | null;
+  response: ResponseBadge | null;
   reportEmail: string | null;
   /** Đường dẫn nộp hồ sơ qua sharejob.vn; null = tin này không nhận hồ sơ (tin cũ chưa cập nhật, hết hạn) */
   applyHref: string | null;
 }) {
   const company = job.company.name;
   return (
-    <section>
+    <section id="cach-ung-tuyen" className="scroll-mt-24">
       <Panel
         title={applyHref ? "Cách ứng tuyển" : "Lưu ý khi tìm việc"}
         description={applyHref ? `Bạn nộp hồ sơ ngay trên sharejob.vn, ${company} sẽ nhận hồ sơ của bạn.` : undefined}
@@ -105,15 +114,16 @@ function HowToApply({
               </span>
             </p>
           ) : null}
-          {applyHref && response ? (
+          {/* Trang công khai chỉ nêu số liệu khi đủ để nói "thường"; tỉ lệ thấp không đưa lên trang được lập chỉ mục */}
+          {applyHref && response && response.days !== null ? (
             <p className="flex gap-2.5">
               <Icon icon={Clock01Icon} size={18} className="mt-1 shrink-0 text-muted-foreground" />
               <span className="min-w-0">
-                Trong {RESPONSE_WINDOW_DAYS} ngày qua, {company} đã phản hồi{" "}
-                <strong className="font-semibold">{formatPercent(response.rate)}</strong> hồ sơ nộp qua sharejob.vn
-                {response.medianHours === null ? "" : `, thường ${responseTimeLabel(response.medianHours)}`}. Số liệu từ{" "}
-                {formatNumber(response.total)} hồ sơ. Phản hồi nghĩa là nhà tuyển dụng chuyển hồ sơ sang rút gọn, phỏng
-                vấn, đề nghị, nhận việc hoặc chưa phù hợp; không phải cam kết cho hồ sơ của bạn.
+                Trong {RESPONSE_WINDOW_DAYS} ngày qua, {company} đã phản hồi trên sharejob.vn{" "}
+                <strong className="font-semibold">{responseRateText(response)}</strong> hồ sơ, thường trong{" "}
+                {formatNumber(response.days)} ngày. Số liệu tính trên {responseTotalText(response)}. Phản hồi nghĩa là
+                nhà tuyển dụng đưa hồ sơ vào danh sách rút gọn, mời phỏng vấn, đề nghị, nhận việc hoặc báo chưa phù hợp
+                trên sharejob.vn; liên hệ ngoài sharejob.vn không được tính. Đây không phải cam kết cho hồ sơ của bạn.
               </span>
             </p>
           ) : null}
@@ -151,7 +161,7 @@ export function JobDetailView({
   related: JobSummary[];
   sample: boolean;
   /** Tỉ lệ phản hồi hồ sơ của nhà tuyển dụng (Admin bật mới có). */
-  response?: ResponseStats | null;
+  response?: ResponseBadge | null;
   /** Hộp thư nhận báo cáo tin vi phạm. */
   reportEmail?: string | null;
   /** Tin nhận hồ sơ qua sharejob.vn (cách ứng tuyển duy nhất; tin minh hoạ, tin nhập sẵn và tin cũ chưa cập nhật thì không). */
@@ -167,6 +177,8 @@ export function JobDetailView({
   const negotiable = job.salaryMin === null && job.salaryMax === null;
   const salaryNote = negotiable ? "Trao đổi trực tiếp với nhà tuyển dụng" : "Triệu đồng/tháng";
 
+  const responseLabel = responseBadgeLabel(response);
+  const responsePrompt = !!response && response.days !== null && response.days <= RESPONSE_PROMPT_DAYS;
   const info: Array<[string, React.ReactNode]> = [
     ["Mức lương", formatSalaryRange(job.salaryMin, job.salaryMax)],
     ["Cấp bậc", JOB_LEVEL_LABELS[job.level]],
@@ -233,6 +245,22 @@ export function JobDetailView({
                     </Badge>
                   ) : null}
                   <Badge variant="secondary">{JOB_TYPE_LABELS[job.type]}</Badge>
+                  {applyHref && responseLabel ? (
+                    <Badge
+                      asChild
+                      variant="secondary"
+                      className={cn(
+                        "h-6 px-2.5",
+                        // Chỉ tô màu "tốt" khi thật sự nhanh; chậm hơn thì để trung tính, không khen
+                        responsePrompt && "bg-success/15 text-success-foreground [a]:hover:bg-success/25",
+                      )}
+                    >
+                      {/* Cách tính và tỉ lệ nằm ở mục Cách ứng tuyển bên dưới */}
+                      <a href="#cach-ung-tuyen" aria-label={`${responseLabel}. Xem cách tính`}>
+                        <Icon icon={Clock01Icon} /> {responseLabel} <Icon icon={ArrowDown01Icon} />
+                      </a>
+                    </Badge>
+                  ) : null}
                 </div>
                 <h1 className="text-2xl font-semibold tracking-tight text-balance break-words md:text-[28px]">
                   {job.title}

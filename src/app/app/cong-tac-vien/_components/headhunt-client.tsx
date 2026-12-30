@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { INVITE_LABEL_MAX, INVITE_PLEDGE, PITCH_MAX, PITCH_MIN, type InviteState } from "@/lib/headhunt";
+import { setMarketSavedAction } from "@/server/collaborator/actions";
 import {
   cancelInviteAction,
   claimJobAction,
@@ -50,8 +51,20 @@ export function ClaimButton({ postingId, title }: { postingId: string; title: st
   );
 }
 
-export function SaveHeadhuntButton({ postingId, title, saved }: { postingId: string; title: string; saved: boolean }) {
+/** Nút lưu việc để xem sau. `channel` chọn kênh kiểm tra khi lưu (danh sách đã lưu dùng chung cho hai kênh). */
+export function SaveHeadhuntButton({
+  postingId,
+  title,
+  saved,
+  channel = "headhunt",
+}: {
+  postingId: string;
+  title: string;
+  saved: boolean;
+  channel?: "headhunt" | "affiliate";
+}) {
   const { pending, run } = useAction();
+  const save = channel === "affiliate" ? setMarketSavedAction : setHeadhuntSavedAction;
   return (
     <Button
       variant="ghost"
@@ -62,7 +75,7 @@ export function SaveHeadhuntButton({ postingId, title, saved }: { postingId: str
       title={saved ? "Bỏ lưu" : "Lưu việc"}
       className={saved ? "text-primary" : undefined}
       onClick={() => {
-        if (!pending) void run(() => setHeadhuntSavedAction({ postingId, saved: !saved }));
+        if (!pending) void run(() => save({ postingId, saved: !saved }));
       }}
     >
       <Icon icon={saved ? BookmarkCheck01Icon : Bookmark01Icon} size={18} />

@@ -82,6 +82,8 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
+      // Link báo cáo đối tác mang mã trên địa chỉ: không để lộ qua Referer khi bấm sang trang khác
+      { source: "/bao-cao-doi-tac/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
     ];
   },
 };

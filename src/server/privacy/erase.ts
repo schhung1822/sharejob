@@ -1,4 +1,5 @@
 import "server-only";
+import type { ConsentType } from "@prisma/client";
 import { detachUserFromAnalytics } from "@/server/tracking/retention";
 import { db } from "@/lib/db";
 import { decryptOptional, emailHash, phoneHash, subjectRef } from "@/lib/crypto";
@@ -77,8 +78,20 @@ export async function scheduleErase(
   const joinedProgram = await db.collaborator.findUnique({ where: { userId }, select: { userId: true } });
   // Tài khoản ngân hàng nhận hoa hồng: xoá ngay như số giấy tờ, yêu cầu rút đang chờ bị huỷ (không còn nơi nhận)
   const heldPayee = await db.collaboratorPayee.findUnique({ where: { userId }, select: { userId: true } });
-  const withdrawals = [
+  // Email báo việc mới (cộng tác viên tự bật): xoá tiêu chí theo dõi ngay và ghi bản rút đồng ý
+  const emailAlert = await db.collaboratorJobAlert.findFirst({
+    where: { collaboratorId: userId, email: true },
+    select: { consentHash: true },
+  });
+  // Kho ứng viên: ra khỏi kho ngay (không chờ job xoá cứng) và ghi bản rút đồng ý
+  const inPool = await db.talentPoolEntry.findUnique({ where: { userId }, select: { consentHash: true } });
+  const withdrawals: Array<{ type: ConsentType; refId: string; contentHash?: string | null }> = [
+    ...(inPool ? [{ type: "TALENT_POOL" as const, refId: "talent-pool", contentHash: inPool.consentHash }] : []),
     ...(joinedProgram ? [{ type: "COLLABORATOR_PROGRAM" as const, refId: "program" }] : []),
+    // Nối với câu đã đồng ý bằng mã băm, như mọi bản rút khác của mục này
+    ...(emailAlert
+      ? [{ type: "COLLABORATOR_JOB_ALERT" as const, refId: "job-alert", contentHash: emailAlert.consentHash }]
+      : []),
     ...heldHouseholds.map((e) => ({ type: "HOUSEHOLD_ID" as const, refId: e.id })),
     ...companyPages.map((p) => ({ type: "COMPANY_PAGE_PUBLIC" as const, refId: p.employerId })),
     ...(heldCollaborator ? [{ type: "COLLABORATOR_ID" as const, refId: "collaborator" }] : []),
@@ -94,7 +107,11 @@ export async function scheduleErase(
     db.jobInterest.deleteMany({ where: { userId } }),
     // Việc đã lưu xoá ngay cùng tài khoản (Chính sách bảo mật mục 7)
     db.savedJob.deleteMany({ where: { userId } }),
+    db.talentPoolEntry.deleteMany({ where: { userId } }),
+    // Ảnh đại diện tự tải lên và địa chỉ ảnh Google xoá ngay, không chờ job xoá cứng
+    db.userAvatar.deleteMany({ where: { userId } }),
     db.headhuntSave.deleteMany({ where: { collaboratorId: userId } }),
+    db.collaboratorJobAlert.deleteMany({ where: { collaboratorId: userId } }),
     db.collaborator.updateMany({ where: { userId }, data: { heldTier: null, belowSince: null } }),
     db.companyProfile.deleteMany({ where: { employer: { ownerId: userId } } }),
     db.employer.updateMany({
@@ -122,6 +139,7 @@ export async function scheduleErase(
         type: w.type,
         granted: false,
         refId: w.refId,
+        ...(w.contentHash ? { contentHash: w.contentHash } : {}),
         channel: "system",
       })),
     }),
@@ -135,6 +153,8 @@ export async function scheduleErase(
         verifiedPhoneHash: null,
         jobSeekingAt: null,
         grantedRoles: [],
+        imageUrl: null,
+        avatarAt: null,
       },
     }),
   ]);

@@ -26,6 +26,7 @@ import { assertAdmin, assertReauth } from "@/server/auth/session";
 import { getSetting } from "@/server/settings";
 import { loadRank } from "./data";
 import { notifyCollaborator } from "./notify";
+import { dropJobAlert } from "./job-alert-core";
 import { lockUser, removePayee } from "./payout-core";
 
 /**
@@ -77,6 +78,7 @@ export async function rejectCollaboratorAction(input: { userId: string }) {
     await db.$transaction(async (tx) => {
       await lockUser(tx, userId);
       await removePayee(tx, userId, "admin");
+      await dropJobAlert(tx, userId, "admin");
       const withdrawn: Array<"COLLABORATOR_PROGRAM" | "COLLABORATOR_ID"> = ["COLLABORATOR_PROGRAM"];
       if ((await tx.collaboratorIdentity.deleteMany({ where: { userId } })).count) withdrawn.push("COLLABORATOR_ID");
       // Điều kiện nằm ngay trong lệnh xoá: vừa được duyệt ở nơi khác thì cả giao dịch bị huỷ

@@ -12,12 +12,18 @@ import { ActionError } from "@/lib/action";
 import { needsReconsent } from "@/server/legal";
 import { chooseRoleHref, pendingGrants, type AccountRole } from "@/lib/account-role";
 import { checkTotp, TOTP_MESSAGES } from "./totp";
+import { avatarKind, avatarSrc, googleImageUrl, type AvatarKind } from "@/lib/avatar";
 
 export type Viewer = {
   id: string;
   email: string;
   name: string | null;
+  /** Địa chỉ ảnh đại diện để hiển thị (ảnh riêng, hoặc ảnh Google); null thì hiện chữ cái đầu tên */
   imageUrl: string | null;
+  /** Ảnh đang dùng: ảnh riêng tải lên, ảnh của tài khoản Google, hay không hiện ảnh */
+  avatarKind: AvatarKind;
+  /** Tài khoản có ảnh Google để quay về hay không */
+  hasGoogleImage: boolean;
   admin: { role: AdminRole; totpEnabled: boolean } | null;
   hasProfile: boolean;
   /** Vai trò đã đăng ký, theo thứ tự thêm */
@@ -78,7 +84,9 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
     id: user.id,
     email: decrypt(user.emailEnc),
     name: decryptOptional(user.nameEnc),
-    imageUrl: user.imageUrl,
+    imageUrl: avatarSrc(user),
+    avatarKind: avatarKind(user),
+    hasGoogleImage: Boolean(googleImageUrl(user.imageUrl)),
     admin: user.admin ? { role: user.admin.role, totpEnabled: user.admin.totpEnabled } : null,
     hasProfile: Boolean(user.profile?.isComplete),
     roles: user.roles.map((r) => r.role),

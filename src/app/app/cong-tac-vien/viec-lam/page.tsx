@@ -11,6 +11,8 @@ import { appBaseUrl } from "@/server/mcp/url";
 import { requireUser } from "@/server/auth/session";
 import { getCollaborator } from "@/server/collaborator/data";
 import { loadCollaboratorGate } from "@/server/collaborator/gate";
+import { listStoppedSaves } from "@/server/collaborator/headhunt-data";
+import { StoppedSaves } from "../_components/stopped-saves";
 import { Market } from "./market";
 import { CopyLinkButton } from "./copy-link-button";
 
@@ -28,13 +30,16 @@ export default async function CollaboratorJobsPage({
   const viewer = await requireUser();
   const [gate, collaborator] = await Promise.all([loadCollaboratorGate(), getCollaborator(viewer.id)]);
   if (gate.open && collaborator?.status === "ACTIVE") {
-    return <Market userId={viewer.id} filter={parseMarketFilter(await searchParams)} />;
+    const params = await searchParams;
+    return <Market userId={viewer.id} filter={parseMarketFilter(params)} saved={params.xem === "da-luu"} />;
   }
-  const [result, sample, origin] = await Promise.all([
+  const [result, sample, origin, kept] = await Promise.all([
     searchParams.then((sp) => searchJobs(parseJobFilters(sp))),
     jobsAreSample(),
     // Địa chỉ gốc của bản đang chạy (APP_URL → Cài đặt › Website), không tin host của request
     appBaseUrl(),
+    // Việc đã lưu từ lúc chương trình còn mở: vẫn xem và bỏ lưu được khi chương trình đóng hoặc tài khoản tạm khoá
+    collaborator ? listStoppedSaves(viewer.id, []) : [],
   ]);
 
   return (
@@ -107,6 +112,7 @@ export default async function CollaboratorJobsPage({
           )}
         </nav>
       ) : null}
+      <StoppedSaves rows={kept} title="Việc bạn đã lưu" channel="affiliate" />
     </>
   );
 }

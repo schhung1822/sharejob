@@ -31,6 +31,10 @@ import type { PrismaClient } from "@prisma/client";
  * người đi làm); withdrawal_update {{statusText}} {{detail}} {{link}} (yêu cầu rút đã chuyển khoản / chưa được chi);
  * payee_changed {{link}} (cảnh báo tài khoản nhận tiền vừa đổi, luôn gửi); withdrawal_request {{link}} (gửi hộp thư hỗ
  * trợ). Không mẫu nào chứa số tiền, tài khoản ngân hàng, tên người được giới thiệu hay tên công việc.
+ * Báo việc mới cho cộng tác viên (src/server/collaborator/job-alert.ts, chỉ gửi người đã tự bật): collaborator_job_alert
+ * {{count}} {{jobs}} (tên việc và tên công ty của tin đang tuyển, là nội dung công khai) {{link}}. KHÔNG phải tin giao
+ * dịch: gửi bằng `sendOptInEmail` nên có nhãn đầu tiêu đề, chân thư nêu lý do nhận và link tắt do mã dựng. Mẫu này chỉ
+ * được nói về việc mới khớp tiêu chí (câu đồng ý chỉ cho phép nội dung đó), không thêm nội dung giới thiệu khác.
  * Mẫu mới thêm vào đây chỉ vào CSDL khi chạy `pnpm db:seed` (mẫu đã có không bị ghi đè, admin sửa tự do ở Admin › Mẫu tin).
  */
 const button = (label: string) =>
@@ -271,6 +275,17 @@ ${button("Mở hàng chờ duyệt")}
 ${button("Xem hồ sơ của tôi")}`,
   },
   {
+    key: "collaborator_job_alert",
+    name: "Cộng tác viên - có việc mới khớp tiêu chí theo dõi",
+    subject: "Có {{count}} việc mới khớp tiêu chí theo dõi của bạn",
+    bodyHtml: `<p>Chào {{firstName}},</p>
+<p>Có <strong>{{count}} việc mới</strong> trên {{siteName}} khớp tiêu chí theo dõi của bạn:</p>
+<p>{{jobs}}</p>
+<p>Bạn mở mục Theo dõi việc để xem hoa hồng, hạn nộp và nhận tuyển hoặc tạo link.</p>
+${button("Xem việc mới")}
+<p style="color:#6f6461;font-size:13px;">Hoa hồng hiển thị là mức dự kiến theo hạng hiện tại của bạn. Bạn tắt email này bất cứ lúc nào bằng nút "Tắt email báo việc" ở cuối thư, không cần đăng nhập.</p>`,
+  },
+  {
     key: "withdrawal_update",
     name: "Cộng tác viên - kết quả yêu cầu rút tiền",
     subject: "Yêu cầu rút hoa hồng của bạn {{statusText}}",
@@ -331,11 +346,21 @@ ${button("Xem hộp thư hồ sơ")}`,
   },
 ];
 
+/** Trùng `OPT_IN_TEMPLATE_KEYS` ở src/server/messaging/opt-in.ts (seed không import mã máy chủ). */
+const OPT_IN_KEYS = ["collaborator_job_alert"];
+
 export async function seedMessageTemplates(db: PrismaClient) {
   for (const t of SYSTEM_TEMPLATES) {
     await db.messageTemplate.upsert({
       where: { key: t.key },
-      create: { ...t, channel: "EMAIL", purpose: "TRANSACTIONAL", isSystem: true, enabled: true },
+      // Email tự chọn (người nhận tự bật, có nhãn và link tắt) không phải tin giao dịch
+      create: {
+        ...t,
+        channel: "EMAIL",
+        purpose: OPT_IN_KEYS.includes(t.key) ? "MARKETING" : "TRANSACTIONAL",
+        isSystem: true,
+        enabled: true,
+      },
       update: {},
     });
   }

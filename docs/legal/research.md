@@ -137,3 +137,97 @@
 - **Lưu bằng chứng nội dung đã duyệt**: hệ thống không giữ bản chụp trang cũ (bản mới ghi đè, xoá là mất). Có phải giữ để giải quyết khiếu nại không, bao lâu, và dung hoà với nghĩa vụ xoá thế nào.
 - **Theo dõi dữ liệu đã công khai** (Luật 91/2025 Điều 16): mức nào là đủ với ảnh trên trang được công cụ tìm kiếm lập chỉ mục.
 - Các điều luật trong mục này đọc từ nguồn thứ cấp, **chưa đối chiếu nguyên văn**.
+
+## Bổ sung 30/12/2026 - theo dõi việc và email báo việc mới cho cộng tác viên (câu hỏi cho luật sư)
+
+Phần email báo việc có công tắc riêng, **mặc định tắt** (`collaborator.jobAlertEmailEnabled`), chờ trả lời các câu dưới đây.
+
+- **Email báo việc có phải "thư điện tử quảng cáo"** theo NĐ 91/2020 Điều 3 khoản 1 không (thư giới thiệu việc để cộng tác viên nhận hoa hồng). Hệ thống đang làm theo hướng thận trọng: chỉ gửi khi người nhận tự tích ô đồng ý riêng, có nhãn ở đầu tiêu đề, cuối thư nêu lý do nhận, thông tin pháp nhân và liên kết tắt không cần đăng nhập (kèm header tắt một chạm), tối đa một thư mỗi ngày trong khung giờ gửi tin. Nếu không phải quảng cáo thì nhãn có bỏ được không; nếu phải thì trang tắt bấm một nút (không đăng nhập) có đạt "chức năng từ chối" của Điều 20 không, và dạng nhãn chính xác là gì.
+- **Huỷ nhận tin giới thiệu có phải ngừng cả email báo việc không** (Điều 20 nêu quyền từ chối tất cả). Hiện: huỷ nhận email SAU khi bật báo việc thì ngừng gửi báo việc; tự bật báo việc SAU khi đã huỷ tin giới thiệu được coi là đồng ý mới, riêng cho mục này. Cách xử lý này có đứng vững không.
+- **Căn cứ "thực hiện thoả thuận"** cho tiêu chí theo dõi và việc đã lưu (Điều khoản 4d.11) có đủ theo Luật 91/2025 không. Câu này cũng đang treo với Việc đã lưu của ứng viên.
+- **Tiêu chí theo dõi và việc đã lưu** có thuộc "dữ liệu về hoạt động trên không gian mạng" (nhóm nhạy cảm theo NĐ 356/2025) không; đáp án ảnh hưởng tới hồ sơ đánh giá tác động.
+- **Bằng chứng đồng ý** chỉ lưu mã băm của câu đã tích (không lưu nguyên văn và tên pháp nhân lúc đó) có đủ "kiểm chứng được" không.
+- **Tên công ty của nhà tuyển dụng nằm trong email gửi cộng tác viên**: có cần nêu ở Điều khoản 4d.7 hoặc 4e không.
+- **Nghị định thay thế NĐ 91/2020**: tới 30/12/2026 mới thấy dự thảo của Bộ Công an (09/2026), coi cả "thư phục vụ kinh doanh" gửi sai quy định là thư rác. Cần tra lại ngay trước khi bật email.
+- **Hình thức thư quảng cáo theo NĐ 91/2020** (lượt rà lần hai, đọc từ nguồn thứ cấp): yêu cầu chung ở Điều 17, nhãn `[QC]` hoặc `[AD]` ở Điều 18, thông tin người quảng cáo (tên, điện thoại, email, địa chỉ, trang web, đặt trước phần từ chối) ở Điều 19, chức năng từ chối ở Điều 20. Email báo việc đã làm: nhãn luôn có, thông tin người gửi đứng trước phần từ chối, có link tắt riêng mục này và link từ chối mọi email giới thiệu. **Chưa làm, cần luật sư chốt có bắt buộc không** (thư chiến dịch cũng đang thiếu): từ chối bằng cách trả lời email hoặc gọi điện (Điều 20 khoản 2-3), thư xác nhận đã nhận yêu cầu từ chối (Điều 20 khoản 4), số điện thoại trong chân thư của thư chiến dịch.
+- **Huỷ nhận email sau khi bật báo việc**: hệ thống tắt hẳn mục email báo việc ở lượt gửi kế tiếp và ghi bản rút đồng ý kênh `system` (không có IP); bật lại tin giới thiệu không bật lại báo việc. Hỏi luật sư: ghi nhận như vậy có đủ là bằng chứng rút đồng ý không.
+- **Chưa có xử lý thư dội và khiếu nại thư rác** (không có webhook): danh sách không liên hệ hiện chỉ gồm người tự huỷ và người yêu cầu không liên hệ khi xoá tài khoản. Văn bản đã bỏ câu hứa chặn thư dội; nên làm trước khi gửi số lượng lớn.
+- **Thân mẫu email báo việc** quản trị viên sửa được ở Admin › Mẫu tin, trong khi câu đồng ý chỉ nêu "tên việc và tên công ty": chủ dịch vụ quyết có khoá thân mẫu không.
+- Số điều của NĐ 91/2020 trong mục này lấy từ nguồn thứ cấp, **chưa đối chiếu nguyên văn**.
+
+## Bổ sung 30/12/2026 - nhãn "Thường phản hồi trong X ngày" của nhà tuyển dụng (đặc tả F-205; câu hỏi cho luật sư và chủ dịch vụ)
+
+Công tắc `jobs.responseBadgeEnabled` **mặc định tắt**. Mã đã làm theo lượt rà: không hiện với hộ kinh doanh và tin nhận hồ sơ thay, ẩn được từng doanh nghiệp (Admin › Xác minh doanh nghiệp), số liệu ra ngoài đã làm tròn (ngày, tỉ lệ tới 10%, số hồ sơ theo bậc), sàn 5 hồ sơ (mặc định 10), nhãn chỉ có khi ít nhất hai phần ba hồ sơ đã được phản hồi, chỉ tính hồ sơ nộp từ 19/12/2026, chỉ mở khi đã công bố Điều khoản từ 2.9.0 và Chính sách bảo mật từ 2.11.0.
+
+- **Hộ kinh doanh mang tên cá nhân**: số liệu phản hồi có phải dữ liệu cá nhân của chủ hộ không (Luật 91/2025 Điều 2 khoản 1). Hiện đã loại hộ kinh doanh khỏi nhãn; nếu muốn có nhãn cho họ thì cần đồng ý riêng của chính chủ hộ.
+- **Ngưỡng khử nhận dạng** (Điều 2 khoản 11): sàn 5 hồ sơ cộng với làm tròn có đủ để coi số tổng hợp là không giúp xác định một ứng viên không. Mã chưa đếm số người nộp khác nhau (một người nộp nhiều tin cùng công ty vẫn tính nhiều hồ sơ).
+- **Sàn công bố số đo về một doanh nghiệp**: có thuộc Luật Cạnh tranh 2018 Điều 45 khoản 3 (thông tin không trung thực về doanh nghiệp) khi sàn cũng có dịch vụ nhận hồ sơ thay mà tin của mình không mang nhãn; Luật BVQLNTD 2023 Điều 10, 39 và Luật Quảng cáo có áp dụng không.
+- **Doanh nghiệp chưa đồng ý bản Điều khoản có câu mới** (tài khoản không đăng nhập lại) vẫn có thể bị hiện số liệu: có nên chỉ hiện cho công ty mà chủ tài khoản đã đồng ý bản 2.9.0 trở lên không. Mã chưa lọc theo điều này.
+- **Báo trước khi bật**: Điều khoản mục 10 hứa báo thay đổi quan trọng ít nhất 7 ngày. Chưa có email báo cho người đăng tin; chủ dịch vụ cần gửi trước khi bật công tắc. Kỳ 90 ngày gồm cả hành vi trước ngày báo: có nên chỉ tính hồ sơ nộp sau ngày báo không.
+- **Thời hạn xử lý yêu cầu ẩn / đính chính**: Điều khoản mới chỉ ghi "có thể ẩn trong lúc xem xét", chưa cam kết số ngày (lượt rà đề xuất tạm ẩn trong 1 ngày làm việc, trả lời trong 5 ngày làm việc như mục 4a). Chủ dịch vụ quyết con số.
+- **Đồng hồ vẫn chạy** khi doanh nghiệp không trả lời được vì phía sàn: công tắc `jobs.applicationViewEnabled` tắt, doanh nghiệp bị thu hồi xác minh, hoặc chưa đồng ý lại văn bản mới. Mã chưa trừ các khoảng này.
+- **Câu loại trừ** "không phải cam kết cho hồ sơ của bạn" và giới hạn trách nhiệm ở Điều khoản mục 9 có phủ số liệu do chính sàn tính không.
+- Nếu sau này dùng số liệu để xếp hạng hoặc lọc tin thì phải công khai tiêu chí ưu tiên hiển thị.
+- Các điều luật trong mục này đọc từ nguồn thứ cấp, **chưa đối chiếu nguyên văn**.
+
+## Bổ sung 30/12/2026 - Kho ứng viên (đặc tả F-306; câu hỏi cho luật sư và chủ dịch vụ)
+
+Công tắc `talentPool.enabled` **mặc định tắt**. Đã làm: ô đồng ý riêng không tích sẵn (câu `talentPoolConsentText`, lưu mã băm, máy chủ dựng lại và từ chối nếu khác), đồng ý có thời hạn (`talentPool.maxMonths`, mặc định 12 tháng) và tự xoá khi hết hạn, rời kho bất cứ lúc nào kể cả khi tính năng đóng, chỉ nhân sự có quyền `talentpool.view` mở được hồ sơ, mỗi lần xem họ tên và liên hệ ghi nhật ký trước khi giải mã (đọc phần nghề nghiệp ghi nhật ký nội bộ riêng, xem mục hai bước bên dưới) và có hạn mức ngày, không xuất danh sách, không dùng AI, không chuyển cho nhà tuyển dụng hay cộng tác viên.
+
+- **Một ô đồng ý cho hai việc** (lưu vào kho để nhân sự xem + nhân sự liên hệ qua email / điện thoại): Luật 91/2025 yêu cầu đồng ý theo từng mục đích. Hai việc này có phải tách thành hai ô không.
+- **Nhân sự gọi điện / gửi email giới thiệu việc** cho người trong kho có phải "quảng cáo" theo NĐ 91/2020 (cuộc gọi quảng cáo, thư điện tử quảng cáo) không. Hiện coi là liên hệ theo đúng đồng ý của người nhận, làm tay ngoài hệ thống, không qua chiến dịch; hệ thống chưa ghi lại lần liên hệ và chưa đối chiếu danh sách Không quảng cáo (DoNotCall) hay việc người dùng đã huỷ nhận tin giới thiệu.
+- **Giấy phép dịch vụ việc làm (phải có kết luận trước khi bật)**: nhân sự của sàn chủ động tìm ứng viên và giới thiệu việc là "tư vấn, giới thiệu việc làm". Lượt rà 30/12/2026 dẫn Luật Việc làm 74/2025 Điều 27 (khoản 1, khoản 4: làm theo phương thức thương mại điện tử chỉ doanh nghiệp có giấy phép), Điều 28, và nghị định hướng dẫn có vẻ là NĐ 352/2025/NĐ-CP (hiệu lực 01/01/2026) thay cho NĐ 23/2021 - tất cả đọc từ bản đăng lại hoặc đoạn trích tìm kiếm, **chưa đối chiếu nguyên văn**. Câu hỏi này rõ hơn so với trang tin thụ động và đang treo chung với tuyển hộ.
+- **Thời hạn 12 tháng** và hạn mức mở 50 hồ sơ mỗi người mỗi ngày là số do đội kỹ thuật chọn; chủ dịch vụ chốt. Có nên gửi email nhắc trước khi hết hạn không (hiện chỉ nhắc trên trang).
+- **Bằng chứng đồng ý** chỉ lưu mã băm của câu đã tích cùng phiên bản văn bản, không lưu nguyên văn và tên pháp nhân lúc đó (cùng câu hỏi đang treo ở các tính năng khác).
+- **Hồ sơ trong kho là bản đang lưu**, thay đổi theo lần sửa của ứng viên: câu đồng ý đã nói rõ. Có cần hỏi lại khi ứng viên thêm loại dữ liệu mới vào hồ sơ không.
+- **Hồ sơ đánh giá tác động** xử lý dữ liệu cá nhân có phải cập nhật cho mục đích mới này không; hồ sơ CV có thể chứa dữ liệu của người thứ ba (người tham chiếu) do ứng viên tự gõ.
+- **Thông tin nhân sự ghi lại ngoài hệ thống** sau khi mở hồ sơ (ghi chú, bảng tính): văn bản hứa xoá khi được yêu cầu, cần quy trình nội bộ; chưa có cách kỹ thuật ngăn chép tay.
+- **Hai ô đồng ý còn lại của đặc tả** (nhận gợi ý việc qua Zalo, cho cộng tác viên liên hệ) **chưa làm**: cần Zalo OA và quyết định của chủ dịch vụ; không mở kho cho cộng tác viên hay nhà tuyển dụng khi chưa hỏi.
+- Các điều luật trong mục này đọc từ nguồn thứ cấp, **chưa đối chiếu nguyên văn**.
+- **Xem hồ sơ theo hai bước (chủ dịch vụ yêu cầu 30/12/2026).** Chuyên viên đọc phần nghề nghiệp trước (không họ tên, email, số điện thoại, liên kết; mỗi lần đọc ghi một dòng nhật ký kiểm toán nội bộ `talentpool.profile.preview`, không hiện cho ứng viên; hạn mức chống quét 10 × hạn mức xem liên hệ, đếm trên nhật ký đó; email, số điện thoại, đường dẫn trong chữ tự gõ được che bằng `scrubContactText`), bấm thêm một nút mới thấy họ tên và liên hệ (ghi `TalentPoolAccess` + nhật ký, tính hạn mức, ứng viên thấy số lần). Điều khoản mục 1.6 và Chính sách bảo mật mục 2, 3, 5, 7, 8 đã sửa theo. Câu đồng ý của ứng viên không đổi vì vẫn chỉ nói chuyên viên "xem và liên hệ" và các mục xem ở bước một đều nằm trong câu. Câu hỏi cho luật sư: (1) phần nghề nghiệp (tên công ty, trường, mốc thời gian) vẫn đủ để nhận ra người, cách trình bày "liên hệ của bạn đã được xem N lần" (không đếm lần đọc) có đủ minh bạch không; (2) Luật 91/2025 có giữ nghĩa vụ ghi và lưu nhật ký hệ thống của quá trình xử lý như NĐ 13/2023 không (lượt rà chỉ đọc được NĐ 356/2025 Điều 4, 7, 8, 9 qua bản đăng lại, chưa đối chiếu bản gốc); (3) quy trình nội bộ cấm chuyên viên tự tra danh tính ứng viên bằng nguồn khác sau khi đọc phần nghề nghiệp (màn hình đã có câu nhắc). Chủ dịch vụ cần chốt hệ số 10 của hạn mức đọc.
+- **Bổ sung sau lượt rà 30/12/2026.** Đã sửa trong mã: câu đồng ý liệt kê đủ các mục màn quản trị hiển thị (thêm lĩnh vực, ngoại ngữ, chứng chỉ; có test so trường trả ra với câu), nhật ký mở hồ sơ ghi cùng giao dịch và không nuốt lỗi, hạn mức ngày đếm trên nhật ký kiểm toán sau khi khoá hàng của người mở, mốc thời gian trong danh sách chỉ tới ngày, rời kho được ở trang đồng ý lại văn bản và ở dòng Kho ứng viên của Quyền dữ liệu, quản trị viên có `candidates.edit` đưa một người ra khỏi kho theo yêu cầu (Admin › Người dùng › Thao tác).
+- **Liên hệ thủ công**: nếu bị coi là quảng cáo thì NĐ 91/2020 Điều 13 áp dụng (không gọi số trong danh sách Không quảng cáo, 1 cuộc / 24 giờ, khung giờ, tên định danh). Trước khi có kết luận, quy trình nội bộ nên giữ: liên hệ từng người, giờ hành chính, dừng khi bị từ chối (hộp mở hồ sơ đã nhắc). Hệ thống **chưa** báo cho chuyên viên khi người đó đã huỷ nhận tin giới thiệu hoặc nằm trong danh sách không liên hệ, và chưa ghi lại lần liên hệ.
+- **Luật 91/2025 Điều 25 khoản 1 điểm c** (xoá dữ liệu người dự tuyển khi không tuyển) có áp cho sàn trung gian không.
+- **Xoá nhật ký mở xem khi ứng viên rời kho**: sau đó không còn gì nối "ai đã xem" với người đó nếu họ khiếu nại (nhật ký kiểm toán chỉ còn mã của mục đã xoá). Giữ hay xoá.
+- **Đổi tên pháp nhân**: lần đồng ý cũ vẫn hiệu lực (mã không so mã băm hiện hành với mã đã lưu). Có cần bắt đồng ý lại không.
+- **Người 16-17 tuổi** có được tham gia kho không; mã không chặn và kho cố ý không đọc năm sinh.
+- **Mở hồ sơ không đòi mã 2FA** (khác xem số CCCD, tài khoản ngân hàng; giống xem CV của tin nhận hồ sơ thay): chủ dịch vụ quyết.
+- **Người chưa đồng ý lại văn bản mới** vẫn nằm trong kho và hồ sơ vẫn mở được cho tới khi họ rời hoặc hết hạn (đồng ý của kho ghi phiên bản riêng): có nên tạm ẩn không.
+
+## Ảnh đại diện của tài khoản (30/12/2026)
+
+Chủ dịch vụ yêu cầu: mặc định hiện ảnh của tài khoản Google, người dùng đổi được ảnh khác. Đã rà bằng agent `legal-reviewer` (đọc luật qua nguồn thứ cấp, **chưa đối chiếu nguyên văn**).
+
+- **Đã làm theo lượt rà**: không có ô đồng ý riêng, căn cứ ghi là thực hiện thoả thuận (Điều khoản mục 2.7 mới); cổng tải ảnh riêng xét cả Điều khoản 2.9.0 và Chính sách bảo mật 2.11.0; mục 6 của chính sách nêu Google nhận địa chỉ IP khi ảnh Google hiển thị; hộp đổi ảnh nhắc không tải ảnh giấy tờ hay ảnh có người khác và nói ảnh Google tải thẳng từ máy chủ Google; bản tải dữ liệu kèm chính ảnh đã tải.
+- **Câu hỏi cho luật sư**: (1) ảnh khuôn mặt tự tải lên có bị coi là dữ liệu sinh trắc học (dữ liệu nhạy cảm) không khi hệ thống không trích đặc trưng khuôn mặt (Luật Căn cước 2023 gọi ảnh khuôn mặt là thông tin sinh trắc học; ảnh chân dung trên CV chịu cùng câu hỏi); (2) căn cứ thực hiện thoả thuận có đủ cho ảnh tự tải không; (3) ảnh nhúng tải thẳng từ máy chủ Google có tính là chuyển dữ liệu cá nhân ra nước ngoài không.
+- **Chủ dịch vụ cần biết**: việc làm mới địa chỉ ảnh Google ở mỗi lần đăng nhập chạy ngay khi triển khai, trước khi bản chính sách mới được công bố (bản đang công bố đã nêu "ảnh đại diện Google" là dữ liệu thu khi đăng nhập Google; rủi ro thấp, nên công bố bản mới cùng đợt).
+- **Chưa làm**: thao tác quản trị "gỡ ảnh đại diện của một người dùng" (hiện phải nhờ nhân sự kỹ thuật, Điều khoản 2.7 chỉ nêu trường hợp cơ quan có thẩm quyền yêu cầu); người dùng tự xoá riêng địa chỉ ảnh Google (hiện gửi yêu cầu tới đầu mối bảo vệ dữ liệu); khi chọn "Không dùng ảnh" địa chỉ ảnh Google vẫn được giữ và làm mới để bật lại được.
+- Bản 2.11.0 / 2.9.0 được sửa tại chỗ vì chưa công bố ở đâu ngoài máy phát triển; nếu một máy chủ đã có bản nháp 2.11.0 cũ thì `pnpm db:seed` tạo bản nháp số kế tiếp, **đừng công bố bản nháp 2.11.0 cũ**.
+
+## Điền hồ sơ từ tệp CV và phân loại hồ sơ - F-401 (30/12/2026)
+
+Chủ dịch vụ yêu cầu: hệ thống đọc CV và phân loại ngay từ đầu để phục vụ nghiệp vụ. Đã làm bằng **quy tắc chạy trên máy chủ, không gửi gì cho nhà cung cấp AI** (nguyên tắc 1 của dự án và quyết định D-21): tệp PDF / Word / ảnh chụp được đọc trên máy chủ, tách thành bản nháp điền vào form Hồ sơ, ứng viên xem lại rồi tự lưu; tệp và chữ đọc được không lưu vào cơ sở dữ liệu hay kho tệp. Khi việc phân loại được bật, mỗi lần lưu hồ sơ hệ thống ghi nhãn cấp bậc và nhóm ứng viên; chuyên viên lọc Kho ứng viên theo nhãn.
+
+**Đã sửa theo lượt rà pháp lý 30/12/2026** (lượt rà chỉ đọc được luật qua nguồn thứ cấp, chưa đối chiếu nguyên văn):
+
+- Ảnh chụp CV được chuyển thành chữ bằng tesseract (OCR dùng mô hình học máy LSTM, cài sẵn, chạy trên máy chủ, không kết nối ra ngoài). Vì vậy mọi văn bản và giao diện bỏ câu "không dùng AI", thay bằng "không gửi gì cho nhà cung cấp AI" và nêu rõ OCR (Chính sách bảo mật mục 2, 3, 4; Điều khoản mục 1.7; Thông báo AI 1.5.0 mục 2).
+- **Công tắc phân loại mặc định TẮT** (`cvImport.classifyEnabled`); đọc tệp để điền hồ sơ mặc định bật. Tắt phân loại thì nhãn đã ghi không hiện ở đâu và bộ lọc theo nhãn ở Kho ứng viên được ẩn.
+- **Hồ sơ lưu từ trước** chỉ được ghi nhãn khi chủ hồ sơ đã đồng ý một bản Điều khoản có mục 1.7 (tài khoản đang hoạt động, còn vai trò ứng viên, chưa chọn không phân loại); văn bản nêu rõ việc ghi nhãn một lần này.
+- Ứng viên **tự chọn lại cả cấp bậc và nhóm ứng viên**, và có ô **"Không phân loại hồ sơ của tôi"** (quyền phản đối): tích rồi lưu thì nhãn bị xoá và không ghi lại nữa.
+- Từ nhiều nghĩa trong bộ từ nhận nhóm (bảo vệ, đóng gói, giao hàng, quản lý, bảo trì, giám sát) chỉ khớp khi chức danh BẮT ĐẦU bằng từ đó (ký hiệu `^` trong Admin), để "Kỹ sư bảo vệ rơ le" hay "Chuyên viên quản lý chất lượng" không bị gán nhầm.
+- **Câu đồng ý của Kho ứng viên nay nêu nhãn cấp bậc và nhóm ứng viên** (mã băm đổi; chưa có ai tham gia kho ngoài dữ liệu mẫu nên không tăng `TALENT_POOL_SCOPE`).
+- Văn bản nêu mục đích của "nhóm ứng viên" (hồ sơ hợp với nhóm việc nào, không phải đánh giá con người), nêu nhãn sai có thể khiến hồ sơ không hiện khi lọc kho, nêu việc lọc số giấy tờ / người tham chiếu theo mẫu có thể sót, và sửa câu về lưu trữ tệp ("không lưu vào cơ sở dữ liệu hay kho tệp; giữ tạm trên máy chủ trong lúc đọc; chỉ giữ bộ đếm số lần đọc").
+- Màn Kho ứng viên nhắc chuyên viên không loại ai chỉ vì nhãn.
+
+**Câu hỏi cho luật sư / chủ dịch vụ:**
+
+- **Căn cứ xử lý của việc phân loại** đang ghi là thực hiện thoả thuận (Điều khoản mục 1.7), không có ô đồng ý riêng. Phân loại có thật sự "cần thiết để thực hiện hợp đồng" theo Luật 91/2025 (lượt rà dẫn Điều 19.1.d qua nguồn thứ cấp) không, hay phải có đồng ý riêng. Vì chưa chắc nên công tắc để tắt.
+- **Phân loại tự động có phải "xử lý dữ liệu cá nhân tự động" / lập hồ sơ theo Luật 91/2025 và NĐ 356/2025 không**, có cần thông báo riêng, hồ sơ đánh giá tác động hay cập nhật hồ sơ đánh giá hiện có không. Hiện: nhãn chỉ để sắp xếp, không quyết định gì tự động, ứng viên xem, tự chọn lại, phản đối và yêu cầu nhân sự xem lại được.
+- **OCR cài sẵn có phải "hệ thống trí tuệ nhân tạo" theo Luật AI 134/2025 không**, và nếu có thì thuộc mức rủi ro nào, cần ghi nhãn gì ngoài Thông báo AI mục 2.
+- **Nhãn "lao động phổ thông", "kỹ thuật viên"** suy từ chức danh: có rủi ro bị coi là phân biệt đối xử hay gây bất lợi trong tiếp cận việc làm không (Bộ luật Lao động, Luật Việc làm), dù ứng viên tự chọn lại được.
+- **Tệp CV và ảnh chụp có thể chứa dữ liệu nhạy cảm và dữ liệu của người thứ ba** (người tham chiếu, ảnh chân dung, số giấy tờ, sức khoẻ, tôn giáo): hệ thống bỏ dòng có dãy số giống số giấy tờ, không đọc mục người tham chiếu / liên hệ khẩn cấp, không lấy ảnh chân dung, nhưng lọc theo mẫu nên có thể sót; nội dung chỉ vào form của chính ứng viên và chỉ lưu khi họ bấm lưu (lúc đó form chặn số giấy tờ như mọi ô tự do). Ảnh chân dung nằm trong ảnh chụp CV vẫn đi qua máy chủ trong lúc OCR.
+- **Hai công tắc đọc tệp mặc định bật** (chỉ chạy khi văn bản 2.9.0 / 2.11.0 đã công bố): có nên để tắt như các tính năng mới khác không.
+- **Giấy phép dịch vụ việc làm**: phân loại ứng viên theo nhóm việc để chuyên viên tìm người là một bước nữa của hoạt động giới thiệu việc làm (xem câu hỏi ở mục Kho ứng viên).
+- **Văn bản mới cần đối chiếu** (lượt rà nêu tên, chưa đọc nguyên văn): NĐ 142/2026/NĐ-CP (30/04/2026) và QĐ 33/2026/QĐ-TTg (30/06/2026, hiệu lực 15/08/2026) - cần luật sư xác nhận nội dung và xem có áp dụng cho việc phân loại / hệ thống AI ở đây không.
+- **Chưa làm, chờ chủ dịch vụ quyết**: đọc mức lương mong muốn và nơi muốn làm việc từ tệp (đặc tả F-401 có nêu; hiện hai mục này chỉ có ở khảo sát ứng viên và Kho ứng viên, mỗi nơi có đồng ý riêng); tự tóm tắt tệp CV ứng viên nộp cho nhà tuyển dụng hay cho người duyệt hồ sơ tuyển hộ (mở rộng người xem dữ liệu); đọc PDF dạng ảnh quét; giới hạn một lượt OCR chạy cùng lúc cho mỗi tài khoản và thời gian tối đa cho một lượt nhận dạng.
+- Mục này chưa đối chiếu nguyên văn luật.

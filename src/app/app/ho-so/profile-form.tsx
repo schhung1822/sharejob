@@ -27,7 +27,32 @@ import { saveProfileAction, suggestFieldAction } from "@/server/profile/actions"
 import { firePixels } from "@/components/tracking/track";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { NativeSelect } from "@/components/jobs/native-select";
+import {
+  CANDIDATE_SEGMENTS,
+  CANDIDATE_SEGMENT_LABELS,
+  CAREER_LEVELS,
+  CAREER_LEVEL_LABELS,
+  isCandidateSegment,
+  isCareerLevel,
+  type CandidateSegment,
+  type CareerLevel,
+} from "@/lib/cv-classify";
+import { draftChanges, draftHasContent, mergeDraft, type MergeMode, type ProfileDraft } from "@/lib/cv-import";
+import { formatNumber } from "@/lib/format";
+import { CvImportBox, type ApplyOutcome } from "./cv-import-box";
 import { SchoolCombobox } from "./school-combobox";
+
+/** Nhãn phân loại đang lưu kèm hồ sơ (tính bằng quy tắc lúc lưu, không AI). */
+export type ProfileClassification = {
+  level: CareerLevel | null;
+  levelSelf: boolean;
+  segment: CandidateSegment | null;
+  segmentSelf: boolean;
+  /** Ứng viên đã chọn không phân loại hồ sơ */
+  off: boolean;
+  years: number;
+};
 
 /** Lỗi mạng khi gọi server action (không để promise bị từ chối không xử lý). */
 const NET_ERROR = { ok: false as const, error: "Không kết nối được máy chủ. Bạn thử lại nhé.", fieldErrors: undefined };
@@ -227,6 +252,8 @@ export function ProfileForm({
   returnTo,
   updatedAt,
   completeness,
+  cvImport,
+  classification,
 }: {
   initial: ProfileFormValue;
   initialAvatar: string | null;
@@ -236,6 +263,10 @@ export function ProfileForm({
   returnTo: string | null;
   updatedAt: string | null;
   completeness: number;
+  /** Đọc tệp CV để điền form: null khi chức năng chưa mở */
+  cvImport: { images: boolean } | null;
+  /** Nhãn phân loại: null khi việc phân loại chưa mở */
+  classification: ProfileClassification | null;
 }) {
   const router = useRouter();
   const [v, setV] = React.useState<ProfileFormValue>(initial);
@@ -247,6 +278,33 @@ export function ProfileForm({
   const [dirty, setDirty] = React.useState(false);
   const [skillDraft, setSkillDraft] = React.useState("");
   const [fieldDraft, setFieldDraft] = React.useState<string | null>(null);
+  const [levelChoice, setLevelChoice] = React.useState<CareerLevel | "">(
+    classification?.levelSelf && classification.level ? classification.level : "",
+  );
+  const [segmentChoice, setSegmentChoice] = React.useState<CandidateSegment | "">(
+    classification?.segmentSelf && classification.segment ? classification.segment : "",
+  );
+  const [classifyOff, setClassifyOff] = React.useState(classification?.off ?? false);
+  // Form đã có nội dung do ứng viên nhập (ngoài tên và email lấy sẵn từ tài khoản)
+  const hasContent = draftHasContent(v);
+  /** Ghép bản nháp đọc từ tệp vào form; trả tên các phần đã đổi và cách hoàn tác (chưa có gì được lưu). */
+  function applyDraft(draft: ProfileDraft, mode: MergeMode): ApplyOutcome {
+    const before = v;
+    const wasDirty = dirty;
+    const next = mergeDraft(before, draft, mode);
+    const changed = draftChanges(before, next);
+    if (!changed.length) return { changed, undo: () => {} };
+    setV(next);
+    setErrors({});
+    setDirty(true);
+    return {
+      changed,
+      undo: () => {
+        setV(before);
+        setDirty(wasDirty);
+      },
+    };
+  }
   const avatarInput = React.useRef<HTMLInputElement>(null);
   const saveInView = useAnyInView(SAVE_BUTTON_IDS);
   const saveLabel = pending ? "Đang lưu..." : returnTo ? "Lưu và tiếp tục" : "Lưu hồ sơ";
@@ -292,9 +350,13 @@ export function ProfileForm({
     e.preventDefault();
     setPending(true);
     setErrors({});
-    const r = await saveProfileAction({ profile: toPayload(v), avatar: avatarChanged ? avatar : undefined }).catch(
-      () => NET_ERROR,
-    );
+    const r = await saveProfileAction({
+      profile: toPayload(v),
+      avatar: avatarChanged ? avatar : undefined,
+      levelChoice: classification ? levelChoice : undefined,
+      segmentChoice: classification ? segmentChoice : undefined,
+      classifyOff: classification ? classifyOff : undefined,
+    }).catch(() => NET_ERROR);
     setPending(false);
     if (!r.ok) {
       setErrors(r.fieldErrors ?? {});
@@ -335,6 +397,16 @@ export function ProfileForm({
             dấu <span className="text-primary">*</span> là bắt buộc.
           </p>
         </div>
+      ) : null}
+
+      {cvImport ? (
+        <CvImportBox
+          allowImages={cvImport.images}
+          hasContent={hasContent}
+          dirty={dirty}
+          showLabel={Boolean(classification) && !classifyOff}
+          onApply={applyDraft}
+        />
       ) : null}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -1159,6 +1231,117 @@ export function ProfileForm({
               </div>
             )}
           </Section>
+
+          {classification ? (
+            <Section
+              title="Phân loại hồ sơ"
+              description="Nhãn để sắp xếp hồ sơ, không phải đánh giá năng lực. Bạn xem, tự chọn lại hoặc tắt được."
+              id="phan-loai"
+            >
+              <div className="flex flex-col gap-4">
+                {classifyOff ? (
+                  <p className="text-sm text-muted-foreground">
+                    Bạn đang chọn không phân loại hồ sơ: không có nhãn nào được lưu.
+                  </p>
+                ) : classification.level ? (
+                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+                    <dt className="text-muted-foreground">Cấp bậc</dt>
+                    <dd className="font-medium">
+                      {CAREER_LEVEL_LABELS[classification.level]}{" "}
+                      <span className="font-normal text-muted-foreground">
+                        ({classification.levelSelf ? "bạn chọn" : "hệ thống ước lượng"})
+                      </span>
+                    </dd>
+                    {classification.segment ? (
+                      <>
+                        <dt className="text-muted-foreground">Nhóm</dt>
+                        <dd className="font-medium">
+                          {CANDIDATE_SEGMENT_LABELS[classification.segment]}{" "}
+                          <span className="font-normal text-muted-foreground">
+                            ({classification.segmentSelf ? "bạn chọn" : "hệ thống ước lượng"})
+                          </span>
+                        </dd>
+                      </>
+                    ) : null}
+                    <dt className="text-muted-foreground">Kinh nghiệm</dt>
+                    <dd className="font-medium">
+                      {classification.years > 0 ? `${formatNumber(classification.years)} năm` : "Chưa đủ 1 năm"}
+                    </dd>
+                  </dl>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Chưa có nhãn. Nhãn được tính khi bạn lưu hồ sơ.</p>
+                )}
+                {classifyOff ? null : (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="f-levelChoice">Cấp bậc của bạn</Label>
+                      <NativeSelect
+                        id="f-levelChoice"
+                        value={levelChoice}
+                        aria-describedby="f-classify-hint"
+                        onChange={(e) => {
+                          setLevelChoice(isCareerLevel(e.target.value) ? e.target.value : "");
+                          setDirty(true);
+                        }}
+                      >
+                        <option value="">Để hệ thống ước lượng</option>
+                        {CAREER_LEVELS.map((l) => (
+                          <option key={l} value={l}>
+                            {CAREER_LEVEL_LABELS[l]}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="f-segmentChoice">Nhóm của bạn</Label>
+                      <NativeSelect
+                        id="f-segmentChoice"
+                        value={segmentChoice}
+                        aria-describedby="f-classify-hint"
+                        onChange={(e) => {
+                          setSegmentChoice(isCandidateSegment(e.target.value) ? e.target.value : "");
+                          setDirty(true);
+                        }}
+                      >
+                        <option value="">Để hệ thống ước lượng</option>
+                        {CANDIDATE_SEGMENTS.map((g) => (
+                          <option key={g} value={g}>
+                            {CANDIDATE_SEGMENT_LABELS[g]}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                    <p id="f-classify-hint" className="text-xs text-muted-foreground md:col-span-2">
+                      Thấy nhãn chưa đúng thì bạn tự chọn. Lựa chọn áp dụng khi bạn lưu hồ sơ và thay cho ước lượng của hệ
+                      thống.
+                    </p>
+                  </div>
+                )}
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={classifyOff}
+                    onCheckedChange={(c) => {
+                      setClassifyOff(c === true);
+                      setDirty(true);
+                    }}
+                  />
+                  <span>
+                    Không phân loại hồ sơ của tôi
+                    <span className="block text-xs text-muted-foreground">
+                      Khi lưu, nhãn đang có bị xoá và hệ thống không tính nhãn mới cho tới khi bạn bỏ chọn ô này.
+                    </span>
+                  </span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  Nhãn được tính bằng quy tắc từ chức danh và số năm kinh nghiệm mỗi lần bạn lưu hồ sơ, không gửi cho nhà
+                  cung cấp AI, không in lên CV và không hiển thị cho nhà tuyển dụng. Nếu bạn tham gia Kho ứng viên,
+                  chuyên viên tuyển dụng của sharejob.vn thấy nhãn này và lọc hồ sơ theo nhãn: nhãn chưa đúng có thể
+                  khiến hồ sơ không hiện khi họ lọc, nên bạn hãy xem và chỉnh lại.
+                </p>
+              </div>
+            </Section>
+          ) : null}
         </div>
 
         <aside className="flex flex-col gap-4 xl:sticky xl:top-24 xl:self-start">
@@ -1181,6 +1364,7 @@ export function ProfileForm({
                 ["du-an", "Dự án"],
                 ["ngoai-ngu", "Ngoại ngữ & chứng chỉ"],
                 ["hoat-dong", "Hoạt động"],
+                ...(classification ? [["phan-loai", "Phân loại hồ sơ"]] : []),
               ].map(([id, label]) => (
                 <a
                   key={id}

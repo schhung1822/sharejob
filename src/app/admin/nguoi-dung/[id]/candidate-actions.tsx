@@ -10,12 +10,14 @@ import {
   Tag01Icon,
   Tick02Icon,
   UserAdd01Icon,
+  UserRemove01Icon,
 } from "@hugeicons/core-free-icons";
 import { ConfirmDialog, MoreMenu, ResponsiveDialog } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import type { AccountRole } from "@/lib/account-role";
 import { deleteCandidates, setCandidatesLocked, tagCandidates } from "@/server/admin/candidates";
+import { removeFromTalentPoolAction } from "@/server/talentpool/admin";
 import { useAction } from "../../_components/client";
 import { TagChip } from "../../_components/ui";
 import { RoleGrantDialog } from "./role-grant-dialog";
@@ -30,6 +32,7 @@ export function CandidateActions({
   perms,
   roleReset,
   grantable,
+  inPool = false,
 }: {
   userId: string;
   name: string;
@@ -41,6 +44,8 @@ export function CandidateActions({
   roleReset: { roles: AccountRole[]; blockers: string[] };
   /** Vai trò còn mở thêm được cho tài khoản này (rỗng: chưa có vai trò nào, hoặc đã đủ) */
   grantable: AccountRole[];
+  /** Đang ở trong kho ứng viên: hiện thao tác đưa ra khỏi kho khi người dùng yêu cầu qua kênh hỗ trợ */
+  inPool?: boolean;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
@@ -48,6 +53,7 @@ export function CandidateActions({
   const [delOpen, setDelOpen] = React.useState(false);
   const [rolesOpen, setRolesOpen] = React.useState(false);
   const [grantOpen, setGrantOpen] = React.useState(false);
+  const [poolOpen, setPoolOpen] = React.useState(false);
   const has = new Set(current);
 
   const items = [
@@ -64,6 +70,9 @@ export function CandidateActions({
             : []),
           ...(roleReset.roles.length
             ? [{ label: "Cho phép đổi vai trò", icon: RotateClockwiseIcon, onSelect: () => setRolesOpen(true) }]
+            : []),
+          ...(inPool
+            ? [{ label: "Đưa ra khỏi kho ứng viên", icon: UserRemove01Icon, onSelect: () => setPoolOpen(true) }]
             : []),
         ]
       : []),
@@ -122,6 +131,14 @@ export function CandidateActions({
           <p className="text-sm text-muted-foreground">Chưa có thẻ. Tạo thẻ tại Admin › Thẻ người dùng.</p>
         )}
       </ResponsiveDialog>
+      <ConfirmDialog
+        open={poolOpen}
+        onOpenChange={setPoolOpen}
+        title="Đưa người này ra khỏi kho ứng viên?"
+        description="Chỉ làm khi chính người dùng yêu cầu qua kênh hỗ trợ. Hồ sơ của họ ra khỏi kho ngay và hệ thống ghi một bản rút đồng ý. Hồ sơ, CV và các lần ứng tuyển không bị ảnh hưởng; họ tự tham gia lại được."
+        confirmLabel="Đưa ra khỏi kho"
+        onConfirm={async () => (await run(() => removeFromTalentPoolAction({ userId }))).ok}
+      />
       <ConfirmDialog
         open={delOpen}
         onOpenChange={setDelOpen}

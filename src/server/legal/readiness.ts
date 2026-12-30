@@ -2,19 +2,28 @@ import "server-only";
 import type { LegalType } from "@prisma/client";
 import { COLLABORATOR_MIN_DOC_VERSION } from "@/lib/account-role";
 import { REFERRAL_MIN_COOKIE_VERSION, REFERRAL_MIN_DOC_VERSION } from "@/lib/collaborator";
+import {
+  JOB_ALERT_MIN_MARKETING_VERSION,
+  JOB_ALERT_MIN_PRIVACY_VERSION,
+  JOB_ALERT_MIN_TERMS_VERSION,
+} from "@/lib/job-alert";
 import { COMPANY_PAGE_MIN_PRIVACY_VERSION, COMPANY_PAGE_MIN_TERMS_VERSION } from "@/lib/company-page";
 import { EMPLOYER_MIN_DOC_VERSION } from "@/lib/employer-verify";
 import { HEADHUNT_MIN_COOKIE_VERSION, HEADHUNT_MIN_PRIVACY_VERSION, HEADHUNT_MIN_TERMS_VERSION } from "@/lib/headhunt";
-import { HIRING_MIN_DOC_VERSION } from "@/lib/hiring";
+import { BADGE_MIN_PRIVACY_VERSION, BADGE_MIN_TERMS_VERSION, HIRING_MIN_DOC_VERSION } from "@/lib/hiring";
 import { IDENTITY_MIN_DOC_VERSION } from "@/lib/identity-id";
 import { APPLICATION_MIN_DOC_VERSION, UPLOAD_MIN_DOC_VERSION, compareSemver } from "@/lib/job-application";
 import { BRIEF_MIN_DOC_VERSIONS } from "@/lib/job-brief";
 import { DRAFT_LINK_MIN_DOC_VERSION, DRAFT_MIN_DOC_VERSION } from "@/lib/job-draft";
+import { PARTNER_REPORT_MIN_PRIVACY_VERSION } from "@/lib/partners";
 import { PAYOUT_MIN_PRIVACY_VERSION, PAYOUT_MIN_TERMS_VERSION } from "@/lib/payout";
 import { PHONE_VERIFY_MIN_DOC_VERSION } from "@/lib/phone-verify";
 import { RECRUIT_MIN_DOC_VERSION } from "@/lib/recruiting";
 import { ORDER_MIN_PRIVACY_VERSION } from "@/lib/service-order";
 import { SURVEY_MIN_DOC_VERSION } from "@/lib/survey";
+import { AVATAR_MIN_PRIVACY_VERSION, AVATAR_MIN_TERMS_VERSION } from "@/lib/avatar";
+import { TALENT_POOL_MIN_PRIVACY_VERSION, TALENT_POOL_MIN_TERMS_VERSION } from "@/lib/talent-pool";
+import { CV_IMPORT_MIN_PRIVACY_VERSION, CV_IMPORT_MIN_TERMS_VERSION } from "@/lib/cv-import";
 import { OVERDUE_MIN_DOC_VERSION } from "@/server/jobapply/overdue";
 import { getPublishedDoc } from "@/server/legal";
 import { getSetting, type Settings } from "@/server/settings";
@@ -42,15 +51,23 @@ export type FeatureRequirement = {
 export type ReadinessSwitches = {
   jobs: Pick<
     Settings<"jobs">,
-    "cvUploadEnabled" | "companyPageEnabled" | "aiDraftEnabled" | "aiDraftLinkEnabled" | "staffEscalateHours"
+    | "cvUploadEnabled"
+    | "companyPageEnabled"
+    | "aiDraftEnabled"
+    | "aiDraftLinkEnabled"
+    | "staffEscalateHours"
+    | "responseBadgeEnabled"
   >;
   cvReview: Pick<Settings<"cvReview">, "enabled" | "fileUploadEnabled">;
   accountVerification: Pick<Settings<"accountVerification">, "phoneEnabled">;
   identity: Pick<Settings<"identity">, "householdEnabled" | "collaboratorEnabled">;
-  collaborator: Pick<Settings<"collaborator">, "enabled">;
+  collaborator: Pick<Settings<"collaborator">, "enabled" | "jobAlertEnabled" | "jobAlertEmailEnabled">;
   headhunt: Pick<Settings<"headhunt">, "enabled">;
   payout: Pick<Settings<"payout">, "enabled">;
   recruiting: Pick<Settings<"recruiting">, "requestEnabled" | "onBehalfEnabled" | "orderEnabled">;
+  partners: Pick<Settings<"partners">, "reportEnabled">;
+  talentPool: Pick<Settings<"talentPool">, "enabled">;
+  cvImport: Pick<Settings<"cvImport">, "enabled" | "classifyEnabled">;
   /** Có ít nhất một công cụ đo lường bên thứ ba đang được gắn */
   tracking: boolean;
 };
@@ -72,7 +89,27 @@ export function featureRequirements(s: ReadinessSwitches): FeatureRequirement[] 
       needs: both(UPLOAD_MIN_DOC_VERSION),
     },
     { label: "Câu hỏi sàng lọc, lý do từ chối, đề nghị làm việc", on: true, needs: both(HIRING_MIN_DOC_VERSION) },
+    {
+      label: "Nhãn thời gian phản hồi của nhà tuyển dụng",
+      on: s.jobs.responseBadgeEnabled,
+      needs: { TERMS: BADGE_MIN_TERMS_VERSION, PRIVACY: BADGE_MIN_PRIVACY_VERSION },
+    },
+    {
+      label: "Kho ứng viên",
+      on: s.talentPool.enabled,
+      needs: { TERMS: TALENT_POOL_MIN_TERMS_VERSION, PRIVACY: TALENT_POOL_MIN_PRIVACY_VERSION },
+    },
+    {
+      label: "Điền hồ sơ từ tệp CV và phân loại hồ sơ",
+      on: s.cvImport.enabled || s.cvImport.classifyEnabled,
+      needs: { TERMS: CV_IMPORT_MIN_TERMS_VERSION, PRIVACY: CV_IMPORT_MIN_PRIVACY_VERSION },
+    },
     { label: "Khảo sát sau đăng ký", on: true, needs: { PRIVACY: SURVEY_MIN_DOC_VERSION } },
+    {
+      label: "Tải ảnh đại diện riêng cho tài khoản",
+      on: true,
+      needs: { TERMS: AVATAR_MIN_TERMS_VERSION, PRIVACY: AVATAR_MIN_PRIVACY_VERSION },
+    },
     { label: "Đăng ký vai trò cộng tác viên", on: true, needs: both(COLLABORATOR_MIN_DOC_VERSION) },
     {
       label: "Trang giới thiệu công ty (gửi duyệt, tải ảnh)",
@@ -121,6 +158,20 @@ export function featureRequirements(s: ReadinessSwitches): FeatureRequirement[] 
       needs: { ...both(REFERRAL_MIN_DOC_VERSION), COOKIE: REFERRAL_MIN_COOKIE_VERSION },
     },
     {
+      label: "Theo dõi việc (cộng tác viên)",
+      on: s.collaborator.enabled && s.collaborator.jobAlertEnabled,
+      needs: { TERMS: JOB_ALERT_MIN_TERMS_VERSION, PRIVACY: JOB_ALERT_MIN_PRIVACY_VERSION },
+    },
+    {
+      label: "Email báo việc mới (cộng tác viên)",
+      on: s.collaborator.enabled && s.collaborator.jobAlertEnabled && s.collaborator.jobAlertEmailEnabled,
+      needs: {
+        TERMS: JOB_ALERT_MIN_TERMS_VERSION,
+        PRIVACY: JOB_ALERT_MIN_PRIVACY_VERSION,
+        MARKETING: JOB_ALERT_MIN_MARKETING_VERSION,
+      },
+    },
+    {
       label: "Kênh tuyển hộ cho cộng tác viên",
       on: s.headhunt.enabled,
       needs: {
@@ -133,6 +184,11 @@ export function featureRequirements(s: ReadinessSwitches): FeatureRequirement[] 
       label: "Rút tiền hoa hồng",
       on: s.payout.enabled,
       needs: { TERMS: PAYOUT_MIN_TERMS_VERSION, PRIVACY: PAYOUT_MIN_PRIVACY_VERSION },
+    },
+    {
+      label: "Báo cáo cho đối tác tổ chức",
+      on: s.partners.reportEnabled,
+      needs: { PRIVACY: PARTNER_REPORT_MIN_PRIVACY_VERSION },
     },
     {
       label: "Đo lường lượt nộp hồ sơ và gửi tin",
@@ -180,19 +236,34 @@ export function closedByDocs(published: Published, requirements: FeatureRequirem
 }
 
 export async function loadLegalReadiness(): Promise<Readiness> {
-  const [jobs, cvReview, accountVerification, identity, collaborator, headhunt, payout, recruiting, tracking] =
-    await Promise.all([
-      getSetting("jobs"),
-      getSetting("cvReview"),
-      getSetting("accountVerification"),
-      getSetting("identity"),
-      getSetting("collaborator"),
-      getSetting("headhunt"),
-      getSetting("payout"),
-      getSetting("recruiting"),
-      getTrackingConfig().then((c) => Object.values(activeTrackingIds(c)).some(Boolean)),
-    ]);
-  const types: LegalType[] = ["TERMS", "PRIVACY", "COOKIE", "AI_NOTICE"];
+  const [
+    jobs,
+    cvReview,
+    accountVerification,
+    identity,
+    collaborator,
+    headhunt,
+    payout,
+    recruiting,
+    partners,
+    talentPool,
+    cvImport,
+    tracking,
+  ] = await Promise.all([
+    getSetting("jobs"),
+    getSetting("cvReview"),
+    getSetting("accountVerification"),
+    getSetting("identity"),
+    getSetting("collaborator"),
+    getSetting("headhunt"),
+    getSetting("payout"),
+    getSetting("recruiting"),
+    getSetting("partners"),
+    getSetting("talentPool"),
+    getSetting("cvImport"),
+    getTrackingConfig().then((c) => Object.values(activeTrackingIds(c)).some(Boolean)),
+  ]);
+  const types: LegalType[] = ["TERMS", "PRIVACY", "COOKIE", "AI_NOTICE", "MARKETING"];
   const docs = await Promise.all(types.map((t) => getPublishedDoc(t)));
   const published: Published = Object.fromEntries(types.map((t, i) => [t, docs[i]?.version ?? null]));
   return closedByDocs(
@@ -206,6 +277,9 @@ export async function loadLegalReadiness(): Promise<Readiness> {
       headhunt,
       payout,
       recruiting,
+      partners,
+      talentPool,
+      cvImport,
       tracking,
     }),
   );

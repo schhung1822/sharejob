@@ -210,3 +210,41 @@ export async function revealEmployerIdAction(input: { employerId: string; code: 
     return { number };
   });
 }
+
+const responseSchema = z.object({ employerId: z.string().min(1).max(40), hidden: z.boolean() });
+
+/**
+ * Ẩn hoặc hiện lại số liệu phản hồi hồ sơ ("Thường phản hồi trong X ngày") của MỘT nhà tuyển dụng (quyền jobs.moderate).
+ * Dùng khi doanh nghiệp cho rằng số liệu sai hoặc yêu cầu không hiển thị: ẩn ngay trong lúc xem xét. Chỉ đổi việc hiển
+ * thị ra ngoài; doanh nghiệp vẫn xem số của mình ở trang Thống kê. Nhật ký chỉ ghi mã doanh nghiệp và trạng thái mới.
+ */
+export async function setEmployerResponseHiddenAction(input: z.input<typeof responseSchema>) {
+  let hidden = false;
+  const result = await runAction(async () => {
+    const admin = await assertAdmin("jobs.moderate");
+    const v = responseSchema.parse(input);
+    hidden = v.hidden;
+    const row = await db.employer.findUnique({
+      where: { id: v.employerId },
+      select: { responseHiddenAt: true, updatedAt: true },
+    });
+    if (!row) throw new ActionError("Không tìm thấy doanh nghiệp này.");
+    if ((row.responseHiddenAt !== null) !== v.hidden) {
+      await db.employer.update({
+        where: { id: v.employerId },
+        // Giữ nguyên `updatedAt`: cột này là "phiên bản" hồ sơ mà người duyệt đối chiếu khi xác minh
+        data: { responseHiddenAt: v.hidden ? new Date() : null, updatedAt: row.updatedAt },
+      });
+      await audit({
+        actorId: admin.id,
+        action: v.hidden ? "employer.response.hide" : "employer.response.show",
+        targetType: "employer",
+        targetId: v.employerId,
+      });
+    }
+    revalidatePath("/admin/doanh-nghiep");
+  });
+  if (result.ok)
+    result.message = hidden ? "Đã ẩn số liệu phản hồi của doanh nghiệp này." : "Đã hiện lại số liệu phản hồi.";
+  return result;
+}

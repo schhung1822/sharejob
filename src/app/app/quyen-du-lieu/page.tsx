@@ -11,7 +11,18 @@ import { formatDate, formatDateTime, formatNumber, formatRelative } from "@/lib/
 import { DSR_LABELS, DSR_STATUS_LABELS, effectiveDue } from "@/server/privacy/dsr";
 import { PHONE_VERIFY_PATH } from "@/lib/phone-verify";
 import { SURVEY_PATH } from "@/lib/survey";
-import { PrivacyActions, RequestForm, DeleteAccount, DeleteSurveys, InterestTracking } from "./privacy-client";
+import { loadUserPartnerConsent } from "@/server/partners/consent";
+import { POOL_PATH } from "@/lib/talent-pool";
+import { LeavePoolButton } from "@/components/talent-pool/pool-form";
+import { loadOwnTalentPool } from "@/server/talentpool/data";
+import {
+  PrivacyActions,
+  RequestForm,
+  DeleteAccount,
+  DeleteSurveys,
+  InterestTracking,
+  PartnerConsent,
+} from "./privacy-client";
 
 export const metadata = { title: "Quyền dữ liệu của tôi" };
 export const dynamic = "force-dynamic";
@@ -36,7 +47,10 @@ const CONSENT_LABELS: Record<string, string> = {
   HOUSEHOLD_ID: "Lưu số CCCD chủ hộ kinh doanh (để xác minh)",
   COLLABORATOR_ID: "Lưu họ tên và số CCCD cộng tác viên",
   COLLABORATOR_PAYEE: "Lưu tài khoản ngân hàng nhận hoa hồng",
+  COLLABORATOR_JOB_ALERT: "Nhận email báo việc mới (cộng tác viên)",
+  TALENT_POOL: "Tham gia kho ứng viên",
   MARKETING_PERSONALIZED: "Gợi ý tin theo nhu cầu tìm việc",
+  PARTNER_STATS: "Được tính vào số liệu gửi đối tác",
 };
 
 function Badge({ tone, children }: { tone: "ok" | "muted" | "warn"; children: React.ReactNode }) {
@@ -65,6 +79,8 @@ export default async function PrivacyPage() {
     interestCount,
     mcp,
     surveys,
+    partner,
+    talentPool,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: viewer.id },
@@ -93,6 +109,8 @@ export default async function PrivacyPage() {
       select: { role: true, updatedAt: true },
       orderBy: { updatedAt: "desc" },
     }),
+    loadUserPartnerConsent(viewer.id),
+    loadOwnTalentPool(viewer.id),
   ]);
   if (!user) return null;
   const consents = [...otherConsents, ...applicationConsents].sort(
@@ -121,7 +139,7 @@ export default async function PrivacyPage() {
         >
           <ul className="flex flex-col divide-y text-sm">
             <li className="flex items-center justify-between gap-3 py-2.5">
-              <span>Tài khoản Google (email, tên, ảnh đại diện)</span>
+              <span>Tài khoản (email, tên, ảnh đại diện - đổi ảnh ở trang Tài khoản)</span>
               <span className="text-muted-foreground">từ {formatDate(user.createdAt)}</span>
             </li>
             <li className="flex items-center justify-between gap-3 py-2.5">
@@ -193,6 +211,45 @@ export default async function PrivacyPage() {
                   </span>
                 </span>
                 <InterestTracking stopped={Boolean(user.jobInterestOptOutAt)} count={interestCount} />
+              </li>
+            ) : null}
+            {talentPool ? (
+              <li id="kho-ung-vien" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3 py-2.5">
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span>Kho ứng viên của sharejob.vn</span>
+                  <span className="text-xs text-muted-foreground">
+                    {talentPool.state === "active"
+                      ? `Đang tham gia đến hết ${formatDate(talentPool.expiresAt)} · liên hệ đã được xem ${formatNumber(talentPool.views)} lần`
+                      : "Lần đồng ý không còn hiệu lực, hồ sơ không được mở xem"}
+                  </span>
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={POOL_PATH}
+                    prefetch={false}
+                    aria-label="Xem kho ứng viên"
+                    className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-primary hover:underline"
+                  >
+                    Xem
+                  </Link>
+                  <LeavePoolButton size="default" />
+                </span>
+              </li>
+            ) : null}
+            {partner ? (
+              <li id="doi-tac" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3 py-2.5">
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span>Số liệu gửi đối tác {partner.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {partner.agreed
+                      ? "Bạn đang được tính. Đối tác chỉ thấy số tổng hợp."
+                      : "Bạn chưa được tính. Đây là lựa chọn không bắt buộc."}
+                  </span>
+                </span>
+                <PartnerConsent
+                  agreed={partner.agreed}
+                  offer={partner.offer ? { text: partner.offer.text, hash: partner.offer.hash } : null}
+                />
               </li>
             ) : null}
             <li className="flex items-center justify-between gap-3 py-2.5">

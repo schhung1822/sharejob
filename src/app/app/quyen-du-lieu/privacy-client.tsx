@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Icon } from "@/components/icon";
 import { ConfirmDialog, toastResult } from "@/components/dialogs";
 import type { AccountRole } from "@/lib/account-role";
+import { setPartnerConsentAction } from "@/server/partners/consent-actions";
 import { deleteMySurveysAction } from "@/server/survey/actions";
 import {
   deleteMyAccount,
@@ -98,6 +99,49 @@ export function InterestTracking({ stopped, count }: { stopped: boolean; count: 
         onConfirm={() => set(false)}
       />
     </>
+  );
+}
+
+/** Đồng ý hoặc rút đồng ý được tính vào số liệu gửi đối tác. Ô đồng ý không tích sẵn. */
+export function PartnerConsent({ agreed, offer }: { agreed: boolean; offer: { text: string; hash: string } | null }) {
+  const router = useRouter();
+  const [ticked, setTicked] = React.useState(false);
+  const [pending, setPending] = React.useState(false);
+  const set = async (agree: boolean) => {
+    setPending(true);
+    const r = await setPartnerConsentAction({ agree, hash: agree ? offer?.hash : undefined }).catch(() => NET_ERROR);
+    setPending(false);
+    setTicked(false);
+    if (toastResult(r)) router.refresh();
+  };
+  if (agreed)
+    return (
+      <Button size="sm" variant="outline" className="max-md:h-10" disabled={pending} onClick={() => void set(false)}>
+        Rút đồng ý
+      </Button>
+    );
+  if (!offer) return null;
+  return (
+    <div className="flex w-full flex-col items-start gap-2">
+      <Label htmlFor="doi-tac-dong-y" className="items-start gap-2.5 text-sm leading-relaxed font-normal">
+        <Checkbox
+          id="doi-tac-dong-y"
+          className="mt-0.5"
+          checked={ticked}
+          onCheckedChange={(v) => setTicked(v === true)}
+        />
+        <span>{offer.text}</span>
+      </Label>
+      <Button
+        size="sm"
+        variant="outline"
+        className="max-md:h-10"
+        disabled={!ticked || pending}
+        onClick={() => void set(true)}
+      >
+        Lưu lựa chọn
+      </Button>
+    </div>
   );
 }
 

@@ -5,6 +5,8 @@ import { decrypt, decryptJson, decryptOptional, maskEmail, maskPhone } from "@/l
 import { getViewer } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
 import { maskIdNumber } from "@/lib/identity-id";
+import { avatarKind, googleImageUrl } from "@/lib/avatar";
+import { readAvatar } from "@/server/account/avatar";
 import { companyImageUrl } from "@/lib/company-page";
 import { readContact } from "@/server/employer/repo";
 import { audit } from "@/server/audit";
@@ -47,6 +49,7 @@ export async function GET() {
     collaboratorIdentity,
     savedJobs,
     referralData,
+    talentPool,
   ] = await Promise.all([
     db.user.findUnique({ where: { id: viewer.id }, include: { tags: { include: { tag: true } }, roles: true } }),
     getProfile(viewer.id),
@@ -135,7 +138,9 @@ export async function GET() {
     db.employer.findMany({
       where: { ownerId: viewer.id },
       include: {
-        profile: { include: { images: { select: { id: true, kind: true, width: true, height: true, createdAt: true } } } },
+        profile: {
+          include: { images: { select: { id: true, kind: true, width: true, height: true, createdAt: true } } },
+        },
         postings: {
           orderBy: { createdAt: "desc" },
           include: {
@@ -206,8 +211,35 @@ export async function GET() {
       },
     }),
     exportReferralData(viewer.id),
+    // Kho ứng viên: lựa chọn đã lưu và các lần họ tên, liên hệ được xem
+    db.talentPoolEntry.findUnique({
+      where: { userId: viewer.id },
+      select: {
+        seeking: true,
+        fieldSlugs: true,
+        provinceSlugs: true,
+        createdAt: true,
+        confirmedAt: true,
+        expiresAt: true,
+        views: { orderBy: { createdAt: "asc" }, select: { createdAt: true } },
+      },
+    }),
   ]);
   if (!user) return NextResponse.json({ error: "Không tìm thấy tài khoản." }, { status: 404 });
+  // Ảnh đại diện tự tải lên của chính người đang tải dữ liệu (quyền nhận bản sao)
+  const ownAvatar = await readAvatar(viewer.id);
+  const profileLabel = await db.candidateProfile.findUnique({
+    where: { userId: viewer.id },
+    select: {
+      level: true,
+      levelSelf: true,
+      segment: true,
+      segmentSelf: true,
+      classifyOff: true,
+      yearsExperience: true,
+      classifiedAt: true,
+    },
+  });
 
   const payload = {
     exportedAt: new Date().toISOString(),
@@ -218,6 +250,13 @@ export async function GET() {
       name: decryptOptional(user.nameEnc),
       createdAt: user.createdAt,
       lastLoginAt: user.lastLoginAt,
+      avatar: {
+        note: "Ảnh đại diện của tài khoản, chỉ hiện với bạn. custom = ảnh bạn tự tải lên (nằm ở ô image dưới dạng data URL, mở được bằng trình duyệt), google = ảnh của tài khoản Google, none = không hiện ảnh. Địa chỉ ảnh Google vẫn được giữ khi bạn dùng ảnh riêng hoặc không dùng ảnh, để bạn bật lại được.",
+        using: avatarKind(user),
+        googleImageUrl: googleImageUrl(user.imageUrl),
+        uploadedAt: user.avatarAt,
+        image: ownAvatar ? `data:image/webp;base64,${ownAvatar.data.toString("base64")}` : null,
+      },
       marketingEmail: user.marketingEmail,
       marketingZns: user.marketingZns,
       tags: user.tags.map((t) => t.tag.name),
@@ -246,6 +285,18 @@ export async function GET() {
       phoneVerifiedAt: user.phoneVerifiedAt,
       verifiedPhone: decryptOptional(user.verifiedPhoneEnc),
     },
+    talentPool: talentPool
+      ? {
+          note: "Bạn đã đồng ý để chuyên viên tuyển dụng của sharejob.vn xem hồ sơ đã lưu và liên hệ khi có việc phù hợp. Hồ sơ trong kho chính là mục hồ sơ ở trên. Các mốc contactViewedAt là những lần họ tên và liên hệ của bạn được xem; lần chỉ đọc phần nghề nghiệp không nằm trong danh sách này.",
+          seeking: talentPool.seeking,
+          fields: talentPool.fieldSlugs,
+          provinces: talentPool.provinceSlugs,
+          joinedAt: talentPool.createdAt,
+          confirmedAt: talentPool.confirmedAt,
+          expiresAt: talentPool.expiresAt,
+          contactViewedAt: talentPool.views.map((v) => v.createdAt),
+        }
+      : null,
     savedJobs: {
       note: "Các việc bạn đã lưu trên sharejob.vn để xem lại sau. Chỉ mình bạn thấy danh sách này.",
       items: savedJobs.map((s) => ({
@@ -300,6 +351,19 @@ export async function GET() {
       };
     }),
     profile: profile ? { ...profile, avatar: profile.avatar ? "(ảnh đại diện đã lưu)" : null } : null,
+    // Nhãn hệ thống tự ước lượng bằng quy tắc (không AI) từ chức danh và số năm kinh nghiệm trong hồ sơ, hoặc bạn tự chọn
+    profileClassification: profileLabel?.classifiedAt
+      ? {
+          note: "Cấp bậc và nhóm ứng viên được tính bằng quy tắc mỗi lần bạn lưu hồ sơ (hồ sơ lưu từ trước được tính một lần), không gửi cho nhà cung cấp AI. levelChosenByYou / segmentChosenByYou = true nghĩa là bạn tự chọn ở trang Hồ sơ. classificationOff = true nghĩa là bạn đã chọn không phân loại hồ sơ, khi đó không có nhãn nào được lưu.",
+          classificationOff: profileLabel.classifyOff,
+          level: profileLabel.level,
+          levelChosenByYou: profileLabel.levelSelf,
+          segment: profileLabel.segment,
+          segmentChosenByYou: profileLabel.segmentSelf,
+          yearsOfExperience: profileLabel.yearsExperience,
+          classifiedAt: profileLabel.classifiedAt,
+        }
+      : null,
     jobDescriptions: jobs.map((j) => ({
       id: j.id,
       title: j.title,
@@ -356,6 +420,7 @@ export async function GET() {
           referrerHost: acquisition.referrerHost,
           landingPath: acquisition.landingPath,
           firstSeenAt: acquisition.firstSeenAt,
+          countedForPartner: acquisition.partnerConsentSlug,
         }
       : null,
     analyticsEvents: analytics,

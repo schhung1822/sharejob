@@ -191,10 +191,32 @@ export async function listStoppedJobs(userId: string, openIds: string[]) {
   return rows.map((r) => ({ id: r.id, title: r.title, company: r.employer.name }));
 }
 
-/** Việc đã lưu không nằm trong danh sách đang tuyển (đã dừng, hết hạn, hoặc kênh đang đóng). */
-export async function listStoppedSaves(userId: string, openIds: string[]) {
+/**
+ * Việc đã lưu không nằm trong danh sách đang tuyển (đã dừng, hết hạn, hoặc kênh đang đóng). Việc lưu dùng chung cho hai
+ * kênh: truyền `openElsewhere` (kênh còn lại) để bỏ qua việc vẫn đang mở ở kênh đó - nó hiện ở mục Đã lưu bên ấy.
+ */
+export async function listStoppedSaves(
+  userId: string,
+  openIds: string[],
+  openElsewhere?: "headhunt" | "affiliate",
+  now = new Date(),
+) {
   const rows = await db.headhuntSave.findMany({
-    where: { collaboratorId: userId, postingId: { notIn: openIds } },
+    where: {
+      collaboratorId: userId,
+      postingId: { notIn: openIds },
+      ...(openElsewhere
+        ? {
+            NOT: {
+              posting: {
+                status: "PUBLISHED",
+                OR: [{ deadline: null }, { deadline: { gt: now } }],
+                referralJob: { is: { closedAt: null, [openElsewhere]: true } },
+              },
+            },
+          }
+        : {}),
+    },
     orderBy: { createdAt: "desc" },
     select: { posting: { select: MY_POSTING } },
   });

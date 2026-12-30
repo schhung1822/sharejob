@@ -24,7 +24,7 @@ import {
   type EmployerStatus,
 } from "@/lib/employer-verify";
 import type { BusinessType } from "@/lib/identity-id";
-import { reviewEmployerAction, revealEmployerIdAction } from "@/server/employer/admin";
+import { reviewEmployerAction, revealEmployerIdAction, setEmployerResponseHiddenAction } from "@/server/employer/admin";
 import { RevealIdButton } from "../_components/reveal-id";
 import { TextAreaField, useAction } from "../_components/client";
 import { ToneBadge, type Tone } from "../_components/ui";
@@ -49,6 +49,8 @@ export type EmployerItem = {
   idCheckedAt: string | null;
   /** Số hồ sơ doanh nghiệp khác cùng số CCCD (so bằng mã băm) */
   sameId: number;
+  /** Số liệu phản hồi hồ sơ ("Thường phản hồi trong X ngày") đang bị ẩn với người ngoài */
+  responseHidden: boolean;
   /** Đã định dạng sẵn (giờ Việt Nam) */
   submittedAt: string | null;
   reviewedAt: string | null;
@@ -117,7 +119,30 @@ function idStateText(item: EmployerItem): string {
   return "Chưa có (chưa nhập hoặc đã hết hạn lưu)";
 }
 
-function Detail({ item, canViewId }: { item: EmployerItem; canViewId: boolean }) {
+/** Ẩn / hiện lại số liệu phản hồi hồ sơ của một doanh nghiệp: dùng khi họ cho rằng số liệu sai hoặc yêu cầu không hiển thị. */
+function ResponseVisibility({ item, canModerate }: { item: EmployerItem; canModerate: boolean }) {
+  const { pending, run } = useAction();
+  if (item.businessType === "HOUSEHOLD") return <>Không hiển thị ra ngoài (hộ kinh doanh)</>;
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {item.responseHidden ? "Đang ẩn với ứng viên và cộng tác viên" : "Hiển thị theo cài đặt chung"}
+      {canModerate ? (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          onClick={() =>
+            run(() => setEmployerResponseHiddenAction({ employerId: item.id, hidden: !item.responseHidden }))
+          }
+        >
+          {item.responseHidden ? "Hiện lại" : "Ẩn số liệu"}
+        </Button>
+      ) : null}
+    </span>
+  );
+}
+
+function Detail({ item, canViewId, canModerate }: { item: EmployerItem; canViewId: boolean; canModerate: boolean }) {
   const household = item.businessType === "HOUSEHOLD";
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -228,6 +253,12 @@ function Detail({ item, canViewId }: { item: EmployerItem; canViewId: boolean })
                   </Link>
                 </>
               ) : null}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Số liệu phản hồi hồ sơ trên tin</dt>
+            <dd>
+              <ResponseVisibility item={item} canModerate={canModerate} />
             </dd>
           </div>
           {item.submittedAt ? (
@@ -505,7 +536,7 @@ export function EmployerQueue({
         }
         footer={footer}
       >
-        {item && mode === "view" ? <Detail item={item} canViewId={canViewId} /> : null}
+        {item && mode === "view" ? <Detail item={item} canViewId={canViewId} canModerate={canModerate} /> : null}
 
         {item && mode === "verify" && household ? (
           <div className="flex flex-col gap-4">

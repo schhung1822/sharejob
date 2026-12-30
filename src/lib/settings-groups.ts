@@ -18,6 +18,8 @@ export const EDITABLE_SETTING_GROUPS = [
   "payout",
   "recruiting",
   "cvReview",
+  "cvImport",
+  "talentPool",
   "survey",
   "accountVerification",
   "identity",

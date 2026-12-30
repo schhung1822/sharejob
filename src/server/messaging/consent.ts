@@ -21,6 +21,14 @@ export async function contactHashes(userId: string, channel: Channel): Promise<s
 /** Lý do chặn do chính người dùng rút đồng ý - được gỡ khi họ đồng ý lại. */
 export const USER_OPT_OUT_REASONS = ["web", "unsubscribe", "zalo"] as const;
 
+/** Một địa chỉ email (đã băm) có nằm trong danh sách chặn không, kèm lý do và thời điểm bị chặn. */
+export function emailSuppression(valueHash: string): Promise<{ reason: string; createdAt: Date } | null> {
+  return db.suppression.findUnique({
+    where: { channel_valueHash: { channel: "EMAIL", valueHash } },
+    select: { reason: true, createdAt: true },
+  });
+}
+
 /**
  * Đồng ý riêng "Gợi ý theo nhu cầu tìm việc" (MARKETING_PERSONALIZED): chiến dịch lọc theo nhu cầu tìm việc ghi nhận
  * từ Kết nối AI chỉ gửi cho người đã bật. Mặc định tắt. Mỗi thay đổi ghi ConsentRecord theo bản MARKETING hiện hành.
@@ -79,6 +87,23 @@ export async function setMarketingConsent(
         });
       }
     }
+  }
+  // Huỷ email khi cờ đã tắt từ trước (bấm lại link huỷ trong thư cũ, rút đồng ý lần nữa): vẫn là một lời từ chối MỚI.
+  // Làm mới mốc của dòng chặn để các mục email tự chọn bật sau lần huỷ cũ (email báo việc của cộng tác viên) cũng ngừng.
+  if (next.email === false && !user.marketingEmail) {
+    const hashes = await contactHashes(userId, "EMAIL");
+    for (const h of hashes) {
+      await db.suppression.upsert({
+        where: { channel_valueHash: { channel: "EMAIL", valueHash: h } },
+        create: { channel: "EMAIL", valueHash: h, reason },
+        update: {},
+      });
+    }
+    // Chỉ dời mốc của dòng chặn do chính người dùng tạo; dòng chặn vì lý do khác giữ nguyên
+    await db.suppression.updateMany({
+      where: { channel: "EMAIL", valueHash: { in: hashes }, reason: { in: [...USER_OPT_OUT_REASONS] } },
+      data: { createdAt: new Date() },
+    });
   }
   const updated = await db.user.update({
     where: { id: userId },

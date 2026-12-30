@@ -11,8 +11,15 @@ import {
   parseOfferStored,
   parseRejectReasons,
   parseScreening,
+  RESPONSE_BADGE_FLOOR,
+  RESPONSE_LABEL_MIN_RATE,
+  badgeDocsReady,
+  responseBadgeLabel,
+  responseRateText,
   responseStats,
   responseTimeLabel,
+  responseTotalText,
+  toResponseBadge,
   sameOffer,
   serializeOffer,
 } from "@/lib/hiring";
@@ -177,6 +184,65 @@ describe("responseStats", () => {
   it("chưa trả lời hồ sơ nào: 0% và không có thời gian", () => {
     const stats = responseStats(rows([100, null], [200, null]), NOW, { graceHours: 48, min: 1 });
     expect(stats).toMatchObject({ rate: 0, medianHours: null });
+  });
+
+  it("thời gian thường gặp tính trên MỌI hồ sơ, chỉ khi ít nhất hai phần ba đã được phản hồi", () => {
+    const rule = { graceHours: 48, min: 1 };
+    // 3 hồ sơ, trả lời sau 10 và 20 giờ, một hồ sơ chưa trả lời: quá nửa được trả lời trong 20 giờ
+    expect(responseStats(rows([100, 90], [120, 100], [100, null]), NOW, rule)?.typicalHours).toBe(20);
+    // 4 hồ sơ, trả lời 3: trung vị của cả 4 nằm giữa hồ sơ thứ hai và thứ ba
+    expect(responseStats(rows([100, 90], [120, 100], [130, 100], [100, null]), NOW, rule)?.typicalHours).toBe(25);
+    // Trả lời đúng một nửa hoặc quá nửa một chút (3/5): chưa đủ hai phần ba nên không nói "thường"
+    const half = responseStats(rows([100, 90], [120, 100], [100, null], [200, null]), NOW, rule);
+    expect(half).toMatchObject({ typicalHours: null, medianHours: 15, rate: 0.5 });
+    const justOver = responseStats(rows([100, 90], [120, 100], [130, 100], [100, null], [200, null]), NOW, rule);
+    expect(justOver).toMatchObject({ typicalHours: null, rate: 0.6 });
+    // Ai cũng được trả lời: bằng trung vị thường
+    const all = responseStats(rows([100, 90], [120, 100], [130, 100]), NOW, rule);
+    expect(all?.typicalHours).toBe(all?.medianHours);
+  });
+
+  it("số liệu đưa ra ngoài đã làm thô: ngày, tỉ lệ tới 10%, số hồ sơ theo bậc", () => {
+    const rule = { graceHours: 48, min: 1 };
+    const fast = responseStats(rows([100, 90], [120, 100], [100, null]), NOW, rule)!;
+    expect(toResponseBadge(fast)).toEqual({ days: 1, rate: 0.7, total: 3 });
+    expect(responseBadgeLabel(toResponseBadge(fast))).toBe("Thường phản hồi trong 1 ngày");
+    const slow = responseStats(rows([400, 300], [400, 200], [400, 100]), NOW, rule)!;
+    expect(responseBadgeLabel(toResponseBadge(slow))).toBe("Thường phản hồi trong 9 ngày");
+    const quiet = responseStats(rows([100, 90], [100, null], [200, null]), NOW, rule)!;
+    expect(toResponseBadge(quiet)).toMatchObject({ days: null, rate: 0.3 });
+    expect(responseBadgeLabel(toResponseBadge(quiet))).toBeNull();
+    expect(responseBadgeLabel(null)).toBeNull();
+
+    // Số hồ sơ chỉ nêu bậc dưới: 7 hồ sơ và 9 hồ sơ ra cùng một chữ, người ngoài không thấy từng hồ sơ thêm vào
+    const many = (n: number, answered: number) =>
+      responseStats(
+        Array.from({ length: n }, (_, i) => ({ createdAt: ago(100), firstResponseAt: i < answered ? ago(90) : null })),
+        NOW,
+        rule,
+      )!;
+    expect(toResponseBadge(many(7, 6)).total).toBe(5);
+    expect(toResponseBadge(many(9, 6)).total).toBe(5);
+    expect(toResponseBadge(many(10, 8)).total).toBe(10);
+    expect(toResponseBadge(many(49, 40)).total).toBe(20);
+    expect(toResponseBadge(many(120, 100)).total).toBe(100);
+    expect(responseTotalText({ total: 20 })).toBe("ít nhất 20 hồ sơ");
+
+    // Hai đầu không nêu 0% hay 100%: con số tuyệt đối cho biết chắc hồ sơ của một người đã hay chưa được phản hồi
+    expect(responseRateText(toResponseBadge(many(10, 10)))).toBe("trên 90%");
+    expect(responseRateText(toResponseBadge(many(10, 0)))).toBe("dưới 10%");
+    expect(responseRateText(toResponseBadge(many(10, 7)))).toBe("khoảng 70%");
+    expect(responseRateText(toResponseBadge(many(20, 13)))).toBe("khoảng 70%");
+  });
+
+  it("sàn số hồ sơ, mốc tính và phiên bản văn bản để hiện số liệu ra ngoài", () => {
+    expect(RESPONSE_BADGE_FLOOR).toBeGreaterThanOrEqual(5);
+    expect(RESPONSE_LABEL_MIN_RATE).toBeGreaterThan(0.5);
+    expect(settingSchemas.jobs.parse({}).responseBadgeMinApplications).toBeGreaterThanOrEqual(RESPONSE_BADGE_FLOOR);
+    expect(settingSchemas.jobs.safeParse({ responseBadgeMinApplications: 3 }).success).toBe(false);
+    expect(badgeDocsReady({ termsVersion: "2.8.0", privacyVersion: "2.11.0" })).toBe(false);
+    expect(badgeDocsReady({ termsVersion: "2.9.0", privacyVersion: "2.10.0" })).toBe(false);
+    expect(badgeDocsReady({ termsVersion: "2.9.0", privacyVersion: "2.11.0" })).toBe(true);
   });
 
   it("thời gian phản hồi ghi theo ngày, làm tròn lên, ít nhất 1 ngày", () => {

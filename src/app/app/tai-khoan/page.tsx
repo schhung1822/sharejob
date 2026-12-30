@@ -17,19 +17,20 @@ import {
   Link01Icon,
 } from "@hugeicons/core-free-icons";
 import type { CvStatus, ConsentType } from "@prisma/client";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { EmptyState, KpiCard, PageHeader, Panel, PrimaryLink } from "@/components/page";
 import { Icon } from "@/components/icon";
 import { SignOutButton } from "./sign-out-button";
+import { AvatarEditor } from "./avatar-editor";
 import { BasicAccount } from "./basic-account";
 import { PhonePanel } from "./phone-panel";
 import { RolesPanel } from "./roles-panel";
 import { requireUser } from "@/server/auth/session";
 import { getProfile } from "@/server/profile/repo";
 import { getSetting } from "@/server/settings";
+import { avatarUploadOpen } from "@/server/account/avatar";
 import { db } from "@/lib/db";
 import { formatDate, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -58,12 +59,15 @@ const CONSENT_LABEL: Record<ConsentType, string> = {
   MARKETING_PERSONALIZED: "Gợi ý tin theo nhu cầu tìm việc",
   JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
   COMPANY_PAGE_PUBLIC: "Hiển thị công khai trang giới thiệu công ty",
+  PARTNER_STATS: "Được tính vào số liệu gửi đối tác",
   APPLICATION_SHARE: "Chia sẻ CV khi ứng tuyển",
   APPLICATION_RECEIVER: "Cam kết xử lý hồ sơ ứng viên",
   EMPLOYER_COMMITMENT: "Cam kết của doanh nghiệp khi xác minh",
   HOUSEHOLD_ID: "Lưu số CCCD của chủ hộ kinh doanh",
   COLLABORATOR_ID: "Lưu họ tên và số CCCD của cộng tác viên",
   COLLABORATOR_PAYEE: "Lưu tài khoản ngân hàng nhận hoa hồng",
+  COLLABORATOR_JOB_ALERT: "Nhận email báo việc mới (cộng tác viên)",
+  TALENT_POOL: "Tham gia kho ứng viên",
   COLLABORATOR_PROGRAM: "Tham gia chương trình cộng tác viên",
   REFERRAL_SHARE: "Cho người giới thiệu theo dõi trạng thái hồ sơ",
   REFERRAL_SERVICE: "Đề nghị sharejob.vn tuyển hộ và đồng ý mức phí",
@@ -85,11 +89,6 @@ function StatusBadge({ status }: { status: CvStatus }) {
       {s.label}
     </Badge>
   );
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/);
-  return (parts.length > 1 ? parts[parts.length - 2][0] + parts[parts.length - 1][0] : name.slice(0, 2)).toUpperCase();
 }
 
 function InfoRow({
@@ -118,7 +117,7 @@ export default async function AccountPage() {
   const viewer = await requireUser();
   if (!viewer.admin && !viewer.roles.includes("CANDIDATE")) return <BasicAccount viewer={viewer} />;
   const weekAgo = new Date(Date.now() - 7 * 86400_000);
-  const [profile, user, cvs, cvTotal, cvWeek, avgMatch, consents, mcp, mcpKeys] = await Promise.all([
+  const [profile, user, cvs, cvTotal, cvWeek, avgMatch, consents, mcp, mcpKeys, canUpload] = await Promise.all([
     getProfile(viewer.id),
     db.user.findUniqueOrThrow({
       where: { id: viewer.id },
@@ -152,10 +151,10 @@ export default async function AccountPage() {
     db.mcpKey.count({
       where: { userId: viewer.id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
     }),
+    avatarUploadOpen(),
   ]);
 
   const displayName = profile?.fullName || viewer.name || viewer.email;
-  const avatar = profile?.avatar || viewer.imageUrl;
   const completeness = profile?.completeness ?? 0;
   const latestJob = profile?.experience?.[0];
 
@@ -173,12 +172,14 @@ export default async function AccountPage() {
 
       {/* Thẻ hồ sơ */}
       <section className="flex flex-col gap-6 rounded-2xl border bg-card p-5 md:flex-row md:items-center md:p-6">
-        <Avatar className="size-20 shrink-0 ring-4 ring-background">
-          {avatar ? <AvatarImage src={avatar} alt="" referrerPolicy="no-referrer" className="object-cover" /> : null}
-          <AvatarFallback className="bg-primary/10 text-xl font-semibold text-primary">
-            {initials(displayName)}
-          </AvatarFallback>
-        </Avatar>
+        <AvatarEditor
+          name={displayName}
+          src={viewer.imageUrl}
+          kind={viewer.avatarKind}
+          hasGoogle={viewer.hasGoogleImage}
+          canUpload={canUpload}
+          cvNote
+        />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-col gap-0.5">
             <h2 className="truncate text-xl font-semibold tracking-tight">{displayName}</h2>

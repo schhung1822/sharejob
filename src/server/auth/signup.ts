@@ -1,5 +1,6 @@
 "use server";
 
+import { googleImageUrl } from "@/lib/avatar";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { emailHash, encrypt, encryptOptional } from "@/lib/crypto";
@@ -16,11 +17,14 @@ import { audit } from "@/server/audit";
 import { getSetting } from "@/server/settings";
 import { ensureAdminBootstrap } from "@/server/auth/login";
 import { recordAcquisition } from "@/server/tracking/acquisition";
+import { loadSignupPartnerOffer } from "@/server/partners/consent";
 import { trackServerEvent } from "@/server/tracking/server-events";
 
 const signupSchema = z.object({
   acceptTerms: z.literal(true, { error: "Bạn cần đồng ý Điều khoản dịch vụ và Chính sách bảo mật." }),
   confirmAge: z.literal(true, { error: "Bạn cần xác nhận đủ 16 tuổi." }),
+  /** Mã băm câu đồng ý được tính cho đối tác, chỉ có khi người đăng ký tự tích ô tuỳ chọn đó */
+  partnerConsent: z.string().max(100).optional(),
 });
 
 export async function completeSignup(input: z.input<typeof signupSchema>) {
@@ -29,7 +33,7 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
     if (st.state !== "pending") throw new ActionError("Phiên đăng ký không hợp lệ. Bạn đăng nhập lại nhé.");
     const features = await getSetting("features");
     if (!features.allowSignup) throw new ActionError("Hệ thống đang tạm dừng nhận đăng ký mới.");
-    signupSchema.parse(input);
+    const { partnerConsent } = signupSchema.parse(input);
     const [terms, privacy] = await Promise.all([getPublishedDoc("TERMS"), getPublishedDoc("PRIVACY")]);
     if (!terms || !privacy) throw new ActionError("Hệ thống chưa công bố điều khoản. Bạn thử lại sau nhé.");
 
@@ -40,6 +44,10 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
     if (exists?.status === "DELETED")
       throw new ActionError("Tài khoản cũ của email này đang được xoá. Bạn thử đăng ký lại sau ít phút nhé.");
     if (exists) throw new ActionError("Email này đã có tài khoản. Bạn đăng nhập lại nhé.");
+
+    const partner = partnerConsent ? await loadSignupPartnerOffer() : null;
+    if (partnerConsent && partner?.hash !== partnerConsent)
+      throw new ActionError("Nội dung vừa thay đổi. Bạn tải lại trang rồi đọc lại nhé.");
 
     // Đăng nhập Google / link một lần gửi qua email = email đã được xác minh (dùng cho tính năng MCP)
     const verification = await getSetting("verification");
@@ -52,7 +60,7 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
           emailHash: hash,
           emailEnc: encrypt(st.email.toLowerCase()),
           nameEnc: encryptOptional(st.name),
-          imageUrl: st.image,
+          imageUrl: googleImageUrl(st.image),
           // Theo quyết định của chủ dịch vụ: đồng ý Điều khoản (mục 7.2) bao gồm nhận email/ZNS giới thiệu.
           // Người dùng huỷ từng kênh tại /app/thong-bao hoặc liên kết huỷ trong tin.
           marketingEmail: true,
@@ -71,6 +79,22 @@ export async function completeSignup(input: z.input<typeof signupSchema>) {
     await ensureAdminBootstrap(user.id, st.email);
     await audit({ actorId: user.id, action: "user.signup", targetType: "user", targetId: user.id });
     await recordAcquisition(user.id);
+    // Sự đồng ý gắn vào bản ghi nguồn đăng ký; không ghi được nguồn thì không ghi đồng ý
+    if (partner) {
+      const { count } = await db.acquisition.updateMany({
+        where: { userId: user.id },
+        data: { partnerConsentSlug: partner.slug },
+      });
+      if (count)
+        await recordConsent(
+          user.id,
+          "PARTNER_STATS",
+          true,
+          { version: partner.privacyVersion, contentHash: partner.hash },
+          db,
+          partner.slug,
+        );
+    }
     // Cùng eventId cho first-party, CAPI (server) và pixel (client) để khử trùng lặp
     const eventId = await trackServerEvent("sign_up", { userId: user.id, path: "/dang-ky/hoan-tat" });
     await unstable_update({});

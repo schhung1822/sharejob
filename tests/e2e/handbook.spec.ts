@@ -49,7 +49,7 @@ test.describe("Cẩm nang xin việc và trang giới thiệu", () => {
       await logo.scrollIntoViewIfNeeded(); // ảnh lười tải: chỉ có kích thước sau khi vào khung nhìn
       await expect(logo).toBeVisible();
     }
-    await expect(main.getByRole("img", { name: /SOICT/ })).toBeVisible();
+    await expect(main.getByRole("img", { name: /SoICT/ })).toBeVisible();
     await expect(main.getByRole("img", { name: /Kidemy/ })).toHaveCount(0);
     // logo có link mở website đối tác ở tab mới
     const link = main.getByRole("link", { name: "Mở website của noti.vn (tab mới)" }).first();

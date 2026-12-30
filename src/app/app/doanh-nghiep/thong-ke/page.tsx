@@ -9,8 +9,8 @@ import { POSTING_STATUS_LABELS, type PostingStatus } from "@/lib/job-posting";
 import { requireUser } from "@/server/auth/session";
 import { listPostingProgress } from "@/server/jobposting/progress";
 import { employerStats } from "@/server/jobposting/stats";
-import { RESPONSE_WINDOW_DAYS, responseTimeLabel } from "@/lib/hiring";
-import { loadOwnResponseStats } from "@/server/jobapply/response";
+import { RESPONSE_WINDOW_DAYS, responseDays, roundRate } from "@/lib/hiring";
+import { loadOwnBadgeScope, loadOwnResponseStats } from "@/server/jobapply/response";
 import { getSetting } from "@/server/settings";
 import { Button } from "@/components/ui/button";
 import { ProgressPanel } from "./progress";
@@ -74,11 +74,12 @@ export default async function EmployerStatsPage({
   const viewer = await requireUser();
   const sp = await searchParams;
   const period = parseStatsPeriod(sp["ky"]);
-  const [stats, cfg, response, progress] = await Promise.all([
+  const [stats, cfg, response, progress, scope] = await Promise.all([
     employerStats(viewer.id, period),
     getSetting("jobs"),
     loadOwnResponseStats(viewer.id),
     listPostingProgress(viewer.id),
+    loadOwnBadgeScope(viewer.id),
   ]);
   const hasData = stats.postings.length > 0;
   // Cùng mốc chờ mà phần tính tỉ lệ đang dùng (0 = tắt email nhắc, vẫn tính sau 48 giờ)
@@ -145,12 +146,12 @@ export default async function EmployerStatsPage({
               <dl className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <dt className="text-sm text-muted-foreground">Tỉ lệ phản hồi</dt>
-                  <dd className="text-2xl font-semibold tabular-nums">{formatPercent(response.rate)}</dd>
+                  <dd className="text-2xl font-semibold tabular-nums">{formatPercent(roundRate(response.rate))}</dd>
                 </div>
                 <div>
                   <dt className="text-sm text-muted-foreground">Thường phản hồi</dt>
-                  <dd className="text-2xl font-semibold">
-                    {response.medianHours === null ? "-" : responseTimeLabel(response.medianHours)}
+                  <dd className="text-2xl font-semibold tabular-nums">
+                    {response.typicalHours === null ? "-" : `${formatNumber(responseDays(response.typicalHours))} ngày`}
                   </dd>
                 </div>
                 <div>
@@ -167,7 +168,16 @@ export default async function EmployerStatsPage({
             )}
             <p className="mt-3 text-sm text-muted-foreground">
               Hồ sơ nộp chưa đủ {graceHours} giờ thì chưa tính. Trả lời cả hồ sơ chưa phù hợp để ứng viên không phải
-              chờ.
+              chờ. &quot;Thường phản hồi&quot; chỉ có khi ít nhất hai phần ba số hồ sơ đã được phản hồi; chưa đủ thì ghi
+              &quot;-&quot;. Chỉ tính thao tác trên sharejob.vn, liên hệ ứng viên ở ngoài không được tính.
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {scope.enabled
+                ? `Ứng viên và cộng tác viên thấy số liệu này ở dạng làm tròn (ví dụ "Thường phản hồi trong 3 ngày") trên tin của bạn, tính riêng từng công ty, khi công ty có ít nhất ${formatNumber(scope.min)} hồ sơ được tính.`
+                : "Hiện chỉ bạn thấy số liệu này; sharejob.vn chưa hiển thị trên tin."}
+              {scope.household ? " Số liệu của hộ kinh doanh không hiển thị ra ngoài." : ""}
+              {scope.hidden.length ? ` Đang ẩn theo yêu cầu: ${scope.hidden.join(", ")}.` : ""} Nếu thấy số liệu sai
+              hoặc muốn ẩn, bạn liên hệ sharejob.vn.
             </p>
           </Panel>
 

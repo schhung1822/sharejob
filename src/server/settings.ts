@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { z } from "zod";
 import { DEFAULT_POST_TEMPLATES } from "@/lib/referral-post";
+import { DEFAULT_CLASSIFY_WORDS } from "@/lib/cv-classify";
 import { DEFAULT_BANKS, parseBanks } from "@/lib/payout";
 import { DEFAULT_REVIEW_REASONS } from "@/lib/headhunt";
 import { db } from "@/lib/db";
@@ -216,10 +217,13 @@ export const settingSchemas = {
     employerReminderHours: z.number().int().min(0).max(240).default(48),
     /** Sau chừng này giờ mà hồ sơ vẫn chưa được trả lời thì báo nhân viên sharejob.vn nhắc doanh nghiệp. 0 = tắt. */
     staffEscalateHours: z.number().int().min(0).max(480).default(72),
-    /** Hiện "tỉ lệ phản hồi" của nhà tuyển dụng trên tin. Mặc định TẮT: là công bố đánh giá về một công ty. */
+    /**
+     * Hiện "Thường phản hồi trong X ngày" và tỉ lệ phản hồi của nhà tuyển dụng (đặc tả F-205) trên trang tin,
+     * ở danh sách việc của cộng tác viên và ở trang Việc đã ứng tuyển. Mặc định TẮT: là công bố đánh giá về một công ty.
+     */
     responseBadgeEnabled: z.boolean().default(false),
-    /** Ít hơn số hồ sơ này (trong 90 ngày) thì không hiện tỉ lệ phản hồi. */
-    responseBadgeMinApplications: z.number().int().min(3).max(100).default(5),
+    /** Ít hơn số hồ sơ này (trong 90 ngày) thì không hiện số liệu phản hồi. Sàn 5 (`RESPONSE_BADGE_FLOOR`): nhóm nhỏ hơn dễ suy ra từng hồ sơ. */
+    responseBadgeMinApplications: z.number().int().min(5).max(100).default(10),
     /** Ngưỡng cảnh báo cấp bậc lệch lương / kinh nghiệm (triệu đồng/tháng, năm). Chỉ cảnh báo, không chặn. */
     warnSeniorMinSalary: z.number().min(0).max(1000).default(8),
     warnInternMaxSalary: z.number().min(0).max(1000).default(20),
@@ -291,6 +295,10 @@ export const settingSchemas = {
     /** Ứng viên đã được một cộng tác viên giới thiệu vào công ty thì người khác không được tính trong số ngày này */
     ownershipDays: z.number().min(0).max(730).default(180),
     linksPerJob: z.number().min(1).max(50).default(10),
+    /** Theo dõi việc (tiêu chí, danh sách việc khớp). Còn cần Điều khoản và Chính sách bảo mật công bố từ bản nói về việc này. */
+    jobAlertEnabled: z.boolean().default(true),
+    /** Email báo việc mới cho người tự bật. Mặc định TẮT: chủ dịch vụ bật sau khi luật sư rà (còn cần Chính sách gửi tin). */
+    jobAlertEmailEnabled: z.boolean().default(false),
     /** Bài đăng mẫu cho link giới thiệu; biến: xem POST_VARIABLES ở src/lib/referral-post.ts. Để trống = mẫu mặc định. */
     postTemplateFacebook: z.string().max(2000).default(DEFAULT_POST_TEMPLATES.facebook),
     postTemplateZalo: z.string().max(2000).default(DEFAULT_POST_TEMPLATES.zalo),
@@ -375,6 +383,12 @@ export const settingSchemas = {
     notifyStaff: z.boolean().default(true),
   }),
   /** Chấm CV bằng quy tắc chạy trên máy chủ (không gọi AI) - Admin › Cài đặt › Chấm CV. */
+  /** Đối tác cấp tổ chức: link báo cáo số liệu tổng hợp (sửa ở Admin › Đối tác) */
+  partners: z.object({
+    reportEnabled: z.boolean().default(false),
+    /** Số về người dưới mức này (khác 0) không hiện trong báo cáo, để không suy ra được ai */
+    minGroupSize: z.number().int().min(3).max(50).default(5),
+  }),
   cvReview: z.object({
     enabled: z.boolean().default(true),
     /** Cho ứng viên tải tệp CV có sẵn (PDF, Word) lên để chấm; tệp chỉ đọc rồi bỏ, không lưu */
@@ -391,6 +405,42 @@ export const settingSchemas = {
       .default(
         "chịu trách nhiệm, phụ trách, tham gia, hỗ trợ, làm việc, thực hiện các công việc, được giao, responsible for, participated in, helped, worked on",
       ),
+  }),
+  /**
+   * Đọc tệp CV và phân loại hồ sơ (đặc tả F-401) - Admin › Cài đặt › Đọc CV và phân loại. Chạy bằng quy tắc trên máy chủ,
+   * không gửi gì cho nhà cung cấp AI (ảnh chụp dùng OCR cài sẵn trên máy chủ). Còn cần Điều khoản và Chính sách bảo mật bản nêu hai việc này (xem src/lib/cv-import.ts).
+   */
+  cvImport: z.object({
+    /** Cho ứng viên tải tệp CV (PDF, Word) để điền sẵn form Hồ sơ; tệp chỉ đọc rồi bỏ, không lưu */
+    enabled: z.boolean().default(true),
+    /** Nhận cả ảnh chụp CV (nhận dạng chữ ngay trên máy chủ, tốn CPU) */
+    imageEnabled: z.boolean().default(true),
+    /**
+     * Ghi nhãn cấp bậc và nhóm ứng viên mỗi lần ứng viên lưu hồ sơ. Mặc định TẮT (rà pháp lý 30/12/2026): việc phân loại
+     * là xử lý tự động trên hồ sơ, chủ dịch vụ bật sau khi luật sư rà văn bản.
+     */
+    classifyEnabled: z.boolean().default(false),
+    /** Từ 1 năm tới hết số năm này là "Nhân viên" */
+    juniorMaxYears: z.number().int().min(1).max(5).default(2),
+    /** Từ số năm này là "Chuyên viên cao cấp" (phải lớn hơn mức trên) */
+    seniorMinYears: z.number().int().min(2).max(15).default(5),
+    internWords: z.string().max(2000).default(DEFAULT_CLASSIFY_WORDS.internWords),
+    seniorWords: z.string().max(2000).default(DEFAULT_CLASSIFY_WORDS.seniorWords),
+    leadWords: z.string().max(2000).default(DEFAULT_CLASSIFY_WORDS.leadWords),
+    managerWords: z.string().max(2000).default(DEFAULT_CLASSIFY_WORDS.managerWords),
+    workerWords: z.string().max(2000).default(DEFAULT_CLASSIFY_WORDS.workerWords),
+    technicianWords: z.string().max(2000).default(DEFAULT_CLASSIFY_WORDS.technicianWords),
+  }),
+  /**
+   * Kho ứng viên (đặc tả F-306) - Admin › Cài đặt › Kho ứng viên. Ứng viên tự đồng ý để chuyên viên tuyển dụng của
+   * sharejob.vn xem hồ sơ đã lưu và liên hệ khi có việc phù hợp. Còn cần Điều khoản và Chính sách bảo mật bản nêu việc này.
+   */
+  talentPool: z.object({
+    enabled: z.boolean().default(false),
+    /** Mỗi lần đồng ý có hiệu lực bao nhiêu tháng; con số nằm trong câu đồng ý, hết hạn thì hồ sơ ra khỏi kho */
+    maxMonths: z.number().int().min(3).max(24).default(12),
+    /** Mỗi quản trị viên xem họ tên và liên hệ của tối đa bao nhiêu lượt mỗi ngày (mỗi lượt ghi nhật ký); đọc phần nghề nghiệp có hạn mức riêng = 10 lần số này */
+    viewMaxPerDay: z.number().int().min(1).max(500).default(50),
   }),
   /** Khảo sát theo vai trò - Admin › Cài đặt › Khảo sát (câu hỏi sửa ở Admin › Khảo sát). */
   survey: z.object({

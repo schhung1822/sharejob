@@ -16,9 +16,14 @@ import {
   type HeadhuntJob,
 } from "@/server/collaborator/headhunt-data";
 import { loadHeadhuntGate } from "@/server/collaborator/headhunt-gate";
+import { ALERT_PATH, loadJobAlertGate } from "@/server/collaborator/job-alert";
 import { getJobCatalog } from "@/server/jobboard";
 import { ClaimButton, SaveHeadhuntButton } from "../_components/headhunt-client";
 import { MarketFilterForm } from "../_components/market-filter";
+import { StoppedSaves } from "../_components/stopped-saves";
+import { ResponseLine } from "@/components/jobs/response-badge";
+import type { ResponseBadge } from "@/lib/hiring";
+import { loadResponseBadges } from "@/server/jobapply/response";
 import { payoutLine } from "../_components/headhunt-parts";
 import { money, REPLACEMENT_NOTE, requireCollaborator } from "../_components/parts";
 
@@ -89,15 +94,22 @@ export default async function HeadhuntJobsPage({
         jobs.map((j) => j.postingId),
       )
     : [];
-  const stoppedSaves = saved
-    ? await listStoppedSaves(
-        viewer.id,
-        jobs.map((j) => j.postingId),
-      )
-    : [];
+  // Việc đã lưu vẫn mở ở kênh Chia sẻ link thì nằm ở mục Đã lưu bên đó, không tính là đã dừng
+  const [stoppedSaves, alertGate] = await Promise.all([
+    saved
+      ? listStoppedSaves(
+          viewer.id,
+          jobs.map((j) => j.postingId),
+          "affiliate",
+        )
+      : [],
+    loadJobAlertGate(),
+  ]);
   const inTab = mine ? claimed : saved ? savedJobs : jobs;
   // Việc đã mở cho hạng của người xem đứng trước, giữ nguyên thứ tự đã chọn trong mỗi nhóm
   const shown = filterMarket(inTab, filter).sort((a, b) => Number(b.open) - Number(a.open));
+  // Thời gian phản hồi của nhà tuyển dụng (số tổng hợp, chỉ khi Admin bật và đủ hồ sơ): giúp chọn việc đáng nhận
+  const responses = await loadResponseBadges(shown.map((j) => j.postingId));
   const empty = inTab.length
     ? { title: "Không có việc khớp bộ lọc", description: "Bạn thử bỏ bớt điều kiện lọc.", back: "Bỏ lọc" }
     : mine
@@ -149,6 +161,7 @@ export default async function HeadhuntJobsPage({
           provinces={catalog.provinces}
           shown={shown.length}
           total={inTab.length}
+          followHref={alertGate.open ? ALERT_PATH : undefined}
         />
       ) : null}
       {!shown.length ? (
@@ -179,6 +192,7 @@ export default async function HeadhuntJobsPage({
               key={job.postingId}
               job={job}
               place={jobLocationLabel(resolveProvinces(job.provinceSlugs, catalog.provinces))}
+              response={responses.get(job.postingId)}
             />
           ))}
         </ul>
@@ -208,27 +222,7 @@ export default async function HeadhuntJobsPage({
 }
 
 /** Việc đã lưu không còn nhận tuyển: chỉ còn tên để người dùng bỏ lưu. */
-function StoppedSaves({ rows, title }: { rows: { id: string; title: string; company: string }[]; title: string }) {
-  if (!rows.length) return null;
-  return (
-    <section className="flex flex-col gap-2">
-      <h2 className="px-1 text-base font-semibold">{title}</h2>
-      <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
-        {rows.map((j) => (
-          <li key={j.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-            <span className="flex min-w-0 flex-col">
-              <span className="font-medium break-words">{j.title}</span>
-              <span className="text-muted-foreground wrap-anywhere">{j.company}</span>
-            </span>
-            <SaveHeadhuntButton postingId={j.id} title={j.title} saved />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function JobRow({ job, place }: { job: HeadhuntJob; place: string }) {
+function JobRow({ job, place, response }: { job: HeadhuntJob; place: string; response?: ResponseBadge }) {
   const linkLabel =
     job.open && job.claimed ? "Mời ứng viên" : job.open || job.myReferrals > 0 ? "Xem chi tiết" : "Xem tin";
   return (
@@ -242,6 +236,7 @@ function JobRow({ job, place }: { job: HeadhuntJob; place: string }) {
             {formatNumber(job.headcount)} người
             {job.deadline ? ` · Hạn ${formatDate(job.deadline)}` : ""}
           </p>
+          <ResponseLine badge={response} />
           <p className="text-sm text-muted-foreground">
             {formatNumber(job.collaborators)} cộng tác viên đang nhận · {formatNumber(job.submitted)} hồ sơ ·{" "}
             {formatNumber(job.qualified)} hồ sơ đạt

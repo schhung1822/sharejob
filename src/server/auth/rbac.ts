@@ -33,6 +33,8 @@ export const PERMISSION_GROUPS = [
       { id: "jobs.moderate", label: "Duyệt tin và xác minh doanh nghiệp" },
       // CV của tin sharejob.vn nhận hồ sơ thay doanh nghiệp chưa có tài khoản (mỗi lần xem ghi nhật ký)
       { id: "applications.handle", label: "Xem CV của tin sharejob.vn nhận hồ sơ thay" },
+      // Kho ứng viên: hồ sơ của người đã đồng ý để sharejob.vn giới thiệu việc (mỗi lần mở ghi nhật ký, có hạn mức ngày)
+      { id: "talentpool.view", label: "Xem kho ứng viên và mở hồ sơ" },
     ],
   },
   {
@@ -91,6 +93,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, ReadonlySet<Permission>> = {
     "jobs.view",
     "jobs.moderate",
     "applications.handle",
+    "talentpool.view",
     "referrals.view",
     "referrals.manage",
   ]),

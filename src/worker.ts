@@ -41,6 +41,14 @@ scheduler
     { name: "maintenance.daily", data: {}, opts: { attempts: 1, removeOnComplete: 30, removeOnFail: 90 } },
   )
   .catch((e: unknown) => console.error(`[worker] không đặt được lịch bảo trì: ${brief(e)}`));
+// Email báo việc mới cho cộng tác viên đã tự bật: 09:00 giờ VN (ban ngày, không gửi lúc bảo trì đêm); không retry để không gửi đôi
+scheduler
+  .upsertJobScheduler(
+    "collaborator-job-alerts",
+    { pattern: "0 9 * * *", tz: "Asia/Ho_Chi_Minh" },
+    { name: "collaborator.job-alerts", data: {}, opts: { attempts: 1, removeOnComplete: 30, removeOnFail: 90 } },
+  )
+  .catch((e: unknown) => console.error(`[worker] không đặt được lịch báo việc: ${brief(e)}`));
 
 console.log(`[worker] đang chạy hàng đợi "${QUEUE_NAME}" (concurrency ${concurrency})`);
 

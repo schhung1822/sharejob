@@ -11,6 +11,7 @@ import {
 import { enqueue } from "@/server/queue";
 import { getSetting } from "@/server/settings";
 import { selectRecipients, SKIP_REASON_LABELS, type AudienceResult, type AudienceUser } from "./audience";
+import { OPT_IN_TEMPLATE_KEYS } from "./opt-in";
 import { nextSendTime, startOfVnDay, startOfVnWeekWindow, throttleDelay } from "./window";
 
 /** Trạng thái MessageLog tính vào giới hạn tần suất (đã/đang/sắp gửi). */
@@ -51,7 +52,13 @@ export async function computeAudience(
   const marketingSince = (since: Date) =>
     db.messageLog.groupBy({
       by: ["userId"],
-      where: { purpose: "MARKETING", status: { in: [...COUNTED_STATUSES] }, createdAt: { gte: since } },
+      where: {
+        purpose: "MARKETING",
+        status: { in: [...COUNTED_STATUSES] },
+        createdAt: { gte: since },
+        // Email tự chọn (báo việc mới) không tính vào hạn mức tin giới thiệu của chiến dịch
+        OR: [{ templateKey: null }, { templateKey: { notIn: [...OPT_IN_TEMPLATE_KEYS] } }],
+      },
       _count: { _all: true },
     });
   const [supp, day, week] = await Promise.all([

@@ -29,6 +29,11 @@ export function importedLogo(slug: string, companyName: string): string | null {
   return `/brand/employers/${file}.png`;
 }
 
+/** Tin này có nằm trong bộ nhập từ iconnex.vn không (theo địa chỉ trang tin). */
+export function isImportedJob(slug: string): boolean {
+  return IMPORTED_JOBS.some((j) => importedJobSlug(j) === slug);
+}
+
 /** Tin còn hạn tại thời điểm `now`, mới nhất trước. */
 export function importedJobs(catalog: { provinces: ProvinceOption[]; fields: FieldOption[] }, now: Date): Job[] {
   return IMPORTED_JOBS.filter((j) => new Date(j.deadline) > now)

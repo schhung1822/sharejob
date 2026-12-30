@@ -7,6 +7,7 @@ import { emailHash } from "@/lib/crypto";
 import { loadGoogleConfig, type GoogleAuthConfig } from "@/server/auth/google-config";
 import { consumeLoginLink } from "@/server/auth/login-link";
 import { checkAdminPasswordLogin } from "@/server/auth/password";
+import { syncGoogleImage } from "@/server/auth/google-image";
 
 /** Lỗi đăng nhập mật khẩu có mã (invalid | totp_required | totp_invalid | locked) để trang hiển thị đúng thông báo. */
 class PasswordSignInError extends CredentialsSignin {
@@ -137,6 +138,10 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth(asy
         });
         token.locked = found?.status === "LOCKED";
         token.checkedAt = Date.now();
+        // Đăng nhập bằng Google: làm mới ảnh hồ sơ Google của tài khoản đã có (người mới chưa có tài khoản thì ảnh đi
+        // theo phiên tới bước đăng ký). Xem src/server/auth/google-image.ts.
+        if (account?.provider === "google" && found?.status === "ACTIVE")
+          await syncGoogleImage(found.id, (user as { image?: string | null } | undefined)?.image);
       }
       return token;
     },

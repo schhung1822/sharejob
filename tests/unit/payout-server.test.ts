@@ -39,6 +39,8 @@ const h = vi.hoisted(() => {
       upsert: vi.fn(async (_arg: { create: { accountEnc: string } }) => ({})),
       deleteMany: vi.fn(async () => ({ count: state.payee ? 1 : 0 })),
     },
+    // Chưa đặt tiêu chí theo dõi việc: dropJobAlert không ghi gì thêm
+    collaboratorJobAlert: { findUnique: vi.fn(async () => null), delete: vi.fn(async () => ({})) },
     collaboratorIdentity: {
       findUnique: vi.fn(async () => state.identity),
       deleteMany: vi.fn(async () => ({ count: 0 })),

@@ -21,6 +21,7 @@ import { computeAudience } from "./campaign";
 import { gmailConfigSchema, readGmailConfig, readSmtpConfig, smtpConfigSchema, writeConfig } from "./channels";
 import { setInterestMarketingConsent, setMarketingConsent } from "./consent";
 import { sendEmail } from "./email";
+import { isOptInTemplate } from "./opt-in";
 import { renderEmail, SAMPLE_VARS, validateTemplate } from "./render";
 import { deliver, loadTemplate, renderContext } from "./send";
 import { verifyUnsubscribeToken } from "./unsubscribe";
@@ -80,6 +81,8 @@ async function validateCampaignTemplate(
 ) {
   const t = await loadTemplate({ id: templateId });
   if (!t || !t.enabled) throw new ActionError("Mẫu tin không tồn tại hoặc đang tắt.");
+  if (isOptInTemplate(t.key))
+    throw new ActionError("Mẫu này dành cho email người dùng tự bật ở mục riêng, không dùng cho chiến dịch.");
   if (t.channel !== channel) throw new ActionError("Mẫu tin không cùng kênh với chiến dịch.");
   if (t.purpose !== purpose) throw new ActionError("Loại tin của mẫu không khớp loại tin chiến dịch.");
   if (t.channel === "ZNS" && !t.znsTemplate) throw new ActionError("Mẫu ZNS chưa chọn template Zalo đã duyệt.");

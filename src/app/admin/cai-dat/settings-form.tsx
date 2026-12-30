@@ -7,6 +7,14 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { IDENTITY_MIN_DOC_VERSION } from "@/lib/identity-id";
 import { PHONE_VERIFY_MIN_DOC_VERSION } from "@/lib/phone-verify";
+import { TALENT_POOL_MIN_PRIVACY_VERSION, TALENT_POOL_MIN_TERMS_VERSION } from "@/lib/talent-pool";
+import {
+  CV_IMPORT_MAX_IMAGE_BYTES,
+  CV_IMPORT_MAX_IMAGES,
+  CV_IMPORT_MIN_PRIVACY_VERSION,
+  CV_IMPORT_MIN_TERMS_VERSION,
+} from "@/lib/cv-import";
+import { CV_UPLOAD_MAX_BYTES } from "@/lib/job-application";
 import { cn } from "@/lib/utils";
 import { saveSettings } from "@/server/admin/settings";
 import type { EditableSettingGroup } from "@/lib/settings-groups";
@@ -19,7 +27,14 @@ type FieldDef = {
   type?: "text" | "number" | "bool" | "textarea" | "email" | "time";
   hint?: string;
 };
-type GroupDef = { id: EditableSettingGroup; title: string; description: string; fields: FieldDef[] };
+type GroupDef = {
+  id: EditableSettingGroup;
+  title: string;
+  description: string;
+  fields: FieldDef[];
+  /** Chữ của nút lưu khi tên nhóm viết thường đọc không xuôi (mặc định: "Lưu " + tên nhóm viết thường) */
+  saveLabel?: string;
+};
 
 /**
  * Tình trạng mã theo dõi (GA4, GTM, Meta Pixel, TikTok Pixel) để hiện ở mục "Mã theo dõi".
@@ -367,15 +382,15 @@ const GROUPS: GroupDef[] = [
       },
       {
         key: "responseBadgeEnabled",
-        label: "Hiện tỉ lệ phản hồi của nhà tuyển dụng trên tin",
-        hint: "Mặc định tắt. Bật thì tin công khai ghi tỉ lệ hồ sơ được trả lời và thời gian thường gặp trong 90 ngày qua. Chỉ hiện khi Điều khoản và Chính sách bảo mật đã công bố từ bản 1.7.0.",
+        label: "Hiện thời gian và tỉ lệ phản hồi của nhà tuyển dụng",
+        hint: 'Mặc định tắt. Bật thì: trang tin có nhãn "Thường phản hồi trong X ngày" và câu giải thích ở mục Cách ứng tuyển; danh sách việc của cộng tác viên ghi nhãn kèm tỉ lệ làm tròn và số hồ sơ theo bậc (tỉ lệ thấp cũng hiện ở đây); trang Việc đã ứng tuyển ghi một câu cho hồ sơ còn chờ. Nhãn chỉ có khi ít nhất hai phần ba số hồ sơ trong 90 ngày đã được phản hồi. Không hiện với hộ kinh doanh, tin sharejob.vn nhận hồ sơ thay và doanh nghiệp đã được ẩn ở Xác minh doanh nghiệp. Cần Điều khoản từ bản 2.9.0 và Chính sách bảo mật từ bản 2.11.0 đã công bố. Trước khi bật, nên báo người đăng tin trước ít nhất 7 ngày (Điều khoản mục 10).',
         type: "bool",
       },
       {
         key: "responseBadgeMinApplications",
-        label: "Số hồ sơ tối thiểu để hiện tỉ lệ phản hồi",
+        label: "Số hồ sơ tối thiểu để hiện thời gian và tỉ lệ phản hồi",
         type: "number",
-        hint: "Từ 3 đến 100. Ít hơn thì không hiện gì.",
+        hint: 'Từ 5 đến 100. Đếm hồ sơ của nhà tuyển dụng trong 90 ngày gần nhất, đã nộp quá số giờ ở ô "Nhắc doanh nghiệp khi hồ sơ chưa được trả lời" (0 thì tính 48 giờ). Ít hơn thì không hiện gì.',
       },
       {
         key: "warnSeniorMinSalary",
@@ -495,6 +510,18 @@ const GROUPS: GroupDef[] = [
         hint: "Ứng viên đã được một cộng tác viên giới thiệu thì người khác không được tính trong thời gian này.",
       },
       { key: "linksPerJob", label: "Số link tối đa mỗi tin cho một người", type: "number" },
+      {
+        key: "jobAlertEnabled",
+        label: "Cho cộng tác viên theo dõi việc",
+        type: "bool",
+        hint: "Cộng tác viên đặt tiêu chí (ngành, nơi làm việc, hoa hồng, lương) để xem việc khớp ngay trong tài khoản. Chỉ chạy khi chương trình đang mở, Điều khoản đã công bố từ bản 2.9.0, Chính sách bảo mật từ bản 2.11.0 và tên pháp nhân đã điền.",
+      },
+      {
+        key: "jobAlertEmailEnabled",
+        label: "Gửi email báo việc mới cho người tự bật",
+        type: "bool",
+        hint: "Mặc định tắt. Bật thì cộng tác viên tự tích ô đồng ý để nhận tối đa một email mỗi ngày (khoảng 9 giờ, trong khung giờ gửi tin) về email đăng nhập; mỗi email có link tắt không cần đăng nhập. Còn cần mục trên đang bật và Chính sách gửi tin đã công bố từ bản 1.12.0. Nên để luật sư rà trước khi bật.",
+      },
       { key: "windowDays", label: "Số ngày tính điểm hạng", type: "number" },
       {
         key: "graceDays",
@@ -694,6 +721,107 @@ const GROUPS: GroupDef[] = [
         label: "Cụm mở đầu chung chung",
         type: "textarea",
         hint: "Cách nhau bằng dấu phẩy.",
+      },
+    ],
+  },
+  {
+    id: "cvImport",
+    title: "Đọc CV và phân loại",
+    saveLabel: "Lưu cài đặt đọc CV",
+    description:
+      "Đọc tệp CV của ứng viên để điền sẵn form Hồ sơ và ghi nhãn cấp bậc, nhóm ứng viên cho hồ sơ đã lưu. Chạy bằng quy tắc ngay trên máy chủ, không gửi gì cho nhà cung cấp AI; ảnh chụp được chuyển thành chữ bằng phần mềm nhận dạng ký tự (OCR) cài sẵn trên máy chủ. Ứng viên xem được nhãn của mình, tự chọn lại cấp bậc và nhóm, hoặc chọn không phân loại.",
+    fields: [
+      {
+        key: "enabled",
+        label: "Cho điền hồ sơ từ tệp CV",
+        type: "bool",
+        hint: `Ứng viên tải tệp PDF hoặc Word (tối đa ${CV_UPLOAD_MAX_BYTES / 1024 / 1024} MB) ở trang Hồ sơ. Tệp chỉ được đọc để điền form rồi bỏ: không lưu, không gửi cho nhà cung cấp AI. Chỉ mở khi Điều khoản đã công bố từ bản ${CV_IMPORT_MIN_TERMS_VERSION} và Chính sách bảo mật từ bản ${CV_IMPORT_MIN_PRIVACY_VERSION}.`,
+      },
+      {
+        key: "imageEnabled",
+        label: "Nhận cả ảnh chụp CV",
+        type: "bool",
+        hint: `Nhận dạng chữ trong ảnh PNG, JPG, WebP ngay trên máy chủ (tối đa ${CV_IMPORT_MAX_IMAGES} ảnh, tổng ${CV_IMPORT_MAX_IMAGE_BYTES / 1024 / 1024} MB mỗi lần; mỗi tài khoản 15 ảnh mỗi ngày). Việc này tốn CPU: tắt nếu máy chủ yếu.`,
+      },
+      {
+        key: "classifyEnabled",
+        label: "Ghi nhãn phân loại khi lưu hồ sơ",
+        type: "bool",
+        hint: "Mặc định tắt. Nhãn gồm cấp bậc và nhóm ứng viên, tính từ chức danh và số năm kinh nghiệm trong hồ sơ; chuyên viên dùng để lọc Kho ứng viên (chỉ người đã tự tham gia kho). Cùng điều kiện về văn bản như trên. Khi bật, hồ sơ đã lưu từ trước cũng được ghi nhãn dần (chỉ của người đã đồng ý bản Điều khoản mới). Tắt thì nhãn đã ghi không hiện ở đâu nữa và bộ lọc theo nhãn ở Kho ứng viên được ẩn.",
+      },
+      {
+        key: "juniorMaxYears",
+        label: "Nhân viên: tới hết số năm kinh nghiệm này",
+        type: "number",
+        hint: "Từ 1 đến 5. Dưới 1 năm là Mới tốt nghiệp.",
+      },
+      {
+        key: "seniorMinYears",
+        label: "Chuyên viên cao cấp: từ số năm này",
+        type: "number",
+        hint: "Từ 2 đến 15, phải lớn hơn mốc nhân viên. Khoảng giữa hai mốc là Chuyên viên.",
+      },
+      {
+        key: "internWords",
+        label: "Từ chỉ vị trí thực tập",
+        type: "textarea",
+        hint: "Cách nhau bằng dấu phẩy. Thêm dấu ^ trước một từ (ví dụ ^quản lý) để chỉ khớp khi chức danh BẮT ĐẦU bằng từ đó.",
+      },
+      {
+        key: "seniorWords",
+        label: "Từ chỉ cấp cao",
+        type: "textarea",
+        hint: "Cách nhau bằng dấu phẩy, dùng được dấu ^.",
+      },
+      {
+        key: "leadWords",
+        label: "Từ chỉ trưởng nhóm",
+        type: "textarea",
+        hint: "Cách nhau bằng dấu phẩy, dùng được dấu ^.",
+      },
+      {
+        key: "managerWords",
+        label: "Từ chỉ quản lý",
+        type: "textarea",
+        hint: "Cách nhau bằng dấu phẩy, dùng được dấu ^.",
+      },
+      {
+        key: "workerWords",
+        label: "Từ chỉ lao động phổ thông",
+        type: "textarea",
+        hint: "Cách nhau bằng dấu phẩy, dùng được dấu ^. Chức danh có các từ này vào nhóm Lao động phổ thông. Từ nhiều nghĩa (bảo vệ, đóng gói, giao hàng) nên để dấu ^ để không gán nhầm.",
+      },
+      {
+        key: "technicianWords",
+        label: "Từ chỉ kỹ thuật viên",
+        type: "textarea",
+        hint: "Cách nhau bằng dấu phẩy, dùng được dấu ^. Chức danh có các từ này vào nhóm Kỹ thuật viên.",
+      },
+    ],
+  },
+  {
+    id: "talentPool",
+    title: "Kho ứng viên",
+    description:
+      "Ứng viên tự tích ô đồng ý để chuyên viên tuyển dụng của sharejob.vn xem hồ sơ đã lưu và liên hệ khi có việc phù hợp. Xem danh sách ở mục Kho ứng viên. Hồ sơ trong kho không dùng cho AI, chiến dịch gửi tin, nhà tuyển dụng hay cộng tác viên.",
+    fields: [
+      {
+        key: "enabled",
+        label: "Mở kho ứng viên",
+        type: "bool",
+        hint: `Mặc định tắt. Chỉ mở thật khi Điều khoản đã công bố từ bản ${TALENT_POOL_MIN_TERMS_VERSION}, Chính sách bảo mật từ bản ${TALENT_POOL_MIN_PRIVACY_VERSION} và tên pháp nhân đã điền. Tắt thì không nhận người mới và không xem được hồ sơ; ứng viên vẫn rời kho được.`,
+      },
+      {
+        key: "maxMonths",
+        label: "Mỗi lần đồng ý có hiệu lực (tháng)",
+        type: "number",
+        hint: "Từ 3 đến 24. Hết hạn mà ứng viên không gia hạn thì hồ sơ tự ra khỏi kho. Con số nằm trong câu đồng ý: đổi số chỉ áp dụng cho lần đồng ý sau, người đã tham gia giữ hạn cũ.",
+      },
+      {
+        key: "viewMaxPerDay",
+        label: "Số liên hệ mỗi quản trị viên được xem một ngày",
+        type: "number",
+        hint: "Từ 1 đến 500. Đọc phần nghề nghiệp của hồ sơ thì không tính; mỗi lượt xem họ tên và liên hệ ghi nhật ký và ứng viên thấy số lần.",
       },
     ],
   },
@@ -944,7 +1072,7 @@ function GroupForm({ group, initial }: { group: GroupDef; initial: Record<string
       </div>
       <div className="flex gap-2">
         <Button type="submit" variant="brand" size="lg" disabled={pending || !dirty}>
-          Lưu {group.title.toLowerCase()}
+          {group.saveLabel ?? `Lưu ${group.title.toLowerCase()}`}
         </Button>
         {dirty ? (
           <Button type="button" variant="ghost" size="lg" onClick={() => setValues(initial)}>

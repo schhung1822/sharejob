@@ -3,6 +3,8 @@ import { companyHref, jobsHref } from "@/lib/jobboard";
 import { listLiveCompanySlugs } from "@/server/company/public";
 import { getFieldStats, getProvinceStats, getSitemapCompanies, getSitemapJobs, jobsAreSample } from "@/server/jobboard";
 import { listHandbookArticles } from "@/server/handbook";
+import { PARTNERS } from "@/lib/handbook";
+import { partnerHref } from "@/lib/partners";
 import { appBaseUrl } from "@/server/mcp/url";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +43,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...[...pages, ...areas].map((path) => ({ url: `${base}${path}` })),
     ...articles.map((a) => ({ url: `${base}/cam-nang/${a.slug}` })),
+    ...PARTNERS.map((p) => ({ url: `${base}${partnerHref(p.slug)}` })),
     ...companies.map((slug) => ({ url: `${base}${companyHref({ slug })}` })),
     ...jobs.map((j) => ({ url: `${base}/viec-lam/${j.slug}`, lastModified: j.postedAt })),
   ];

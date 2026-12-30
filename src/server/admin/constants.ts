@@ -55,10 +55,13 @@ export const CONSENT_LABELS: Record<string, string> = {
   MARKETING_PERSONALIZED: "Tin theo nhu cầu tìm việc",
   JOB_POSTING_PUBLIC: "Hiển thị công khai tin tuyển dụng",
   COMPANY_PAGE_PUBLIC: "Hiển thị công khai trang giới thiệu công ty",
+  PARTNER_STATS: "Được tính vào số liệu gửi đối tác",
   APPLICATION_SHARE: "Chia sẻ CV khi ứng tuyển",
   APPLICATION_RECEIVER: "Cam kết xử lý hồ sơ ứng viên",
   EMPLOYER_COMMITMENT: "Cam kết khi xác minh doanh nghiệp",
   HOUSEHOLD_ID: "Lưu số CCCD của chủ hộ kinh doanh",
   COLLABORATOR_ID: "Lưu họ tên và số CCCD của cộng tác viên",
   COLLABORATOR_PAYEE: "Lưu tài khoản ngân hàng nhận hoa hồng",
+  COLLABORATOR_JOB_ALERT: "Nhận email báo việc mới (cộng tác viên)",
+  TALENT_POOL: "Tham gia kho ứng viên",
 };

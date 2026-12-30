@@ -9,6 +9,8 @@ import { APPLICATION_STATUS_TONES, APPLICATION_WITHDRAW_NOTE, applicantStatusLab
 import { OFFER_STATUSES, offerLabels } from "@/lib/hiring";
 import { requireUser } from "@/server/auth/session";
 import { listOwnApplications } from "@/server/jobapply/repo";
+import { ResponseLine } from "@/components/jobs/response-badge";
+import { loadResponseBadges } from "@/server/jobapply/response";
 import { getSetting } from "@/server/settings";
 import { ApplyDirectlyButton } from "./apply-directly-button";
 import { StopSharingButton } from "./stop-sharing-button";
@@ -17,7 +19,11 @@ import { WithdrawButton } from "./withdraw-button";
 export const metadata = { title: "Việc đã ứng tuyển" };
 export const dynamic = "force-dynamic";
 
+/** Trạng thái còn chờ nhà tuyển dụng phản hồi */
+const WAITING: readonly string[] = ["SUBMITTED", "VIEWED"];
+
 /** Hồ sơ ứng viên đã nộp qua sharejob.vn: trạng thái, xem lại bản CV đã gửi, rút hồ sơ. */
+
 export default async function MyApplicationsPage() {
   const viewer = await requireUser();
   const [cfg, site, applications] = await Promise.all([
@@ -26,6 +32,16 @@ export default async function MyApplicationsPage() {
     listOwnApplications(viewer.id),
   ]);
   const reportEmail = site.supportEmail.trim() || null;
+  // Hồ sơ còn chờ ở tin đang hiển thị: cho ứng viên biết nhà tuyển dụng này thường phản hồi trong bao lâu (khi đã có số
+  // liệu). Hồ sơ đã chờ lâu hơn mức "thường" thì không ghi nữa, kẻo câu chữ trái với điều ứng viên đang thấy.
+  const waiting = applications.filter((a) => !a.held && !a.managed && a.posting.visible && WAITING.includes(a.status));
+  const responses = await loadResponseBadges(waiting.map((a) => a.postingId));
+  const now = Date.now();
+  const responseFor = (a: (typeof applications)[number]) => {
+    const badge = waiting.includes(a) ? responses.get(a.postingId) : undefined;
+    if (!badge || badge.days === null) return null;
+    return now - a.createdAt.getTime() <= badge.days * 86_400_000 ? badge : null;
+  };
   return (
     <>
       <PageHeader
@@ -101,6 +117,7 @@ export default async function MyApplicationsPage() {
                   <ApplyDirectlyButton id={a.id} company={a.posting.company} />
                 </div>
               ) : null}
+              <ResponseLine badge={responseFor(a)} variant="applied" />
               {a.status === "INTERVIEW" && (a.interviewAt || a.interviewPlace) ? (
                 <div className="flex flex-col gap-1 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">
                   <h3 className="font-medium">Lịch phỏng vấn</h3>

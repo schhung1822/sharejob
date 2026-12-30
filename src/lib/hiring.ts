@@ -209,8 +209,13 @@ export type ResponseStats = {
   responded: number;
   /** 0 - 1 */
   rate: number;
-  /** Trung vị số giờ từ lúc nộp tới lúc trả lời; null khi chưa trả lời hồ sơ nào */
+  /** Trung vị số giờ từ lúc nộp tới lúc trả lời, CHỈ tính hồ sơ đã được trả lời; null khi chưa trả lời hồ sơ nào */
   medianHours: number | null;
+  /**
+   * Số giờ mà quá nửa số hồ sơ được trả lời trong đó (trung vị trên MỌI hồ sơ được tính, hồ sơ chưa trả lời coi như
+   * chưa bao giờ). null khi chưa quá nửa số hồ sơ được trả lời: lúc đó không nói được "thường phản hồi trong X ngày".
+   */
+  typicalHours: number | null;
 };
 
 /**
@@ -230,12 +235,94 @@ export function responseStats(
     .sort((a, b) => a - b);
   const mid = Math.floor(hours.length / 2);
   const medianHours = hours.length === 0 ? null : hours.length % 2 ? hours[mid]! : (hours[mid - 1]! + hours[mid]!) / 2;
-  return { total: due.length, responded: hours.length, rate: hours.length / due.length, medianHours };
+  // "Thường": trung vị trên MỌI hồ sơ được tính (hồ sơ chưa phản hồi coi như chưa bao giờ), và chỉ nói khi ít nhất hai
+  // phần ba số hồ sơ đã được phản hồi - quá nửa một chút mà gọi là "thường" thì gần một nửa ứng viên không bao giờ nhận tin
+  const half = Math.floor(due.length / 2);
+  const typicalHours =
+    hours.length / due.length < RESPONSE_LABEL_MIN_RATE
+      ? null
+      : due.length % 2
+        ? hours[half]!
+        : (hours[half - 1]! + hours[half]!) / 2;
+  return { total: due.length, responded: hours.length, rate: hours.length / due.length, medianHours, typicalHours };
 }
+
+/** Tỉ lệ hồ sơ đã được phản hồi tối thiểu để nói "Thường phản hồi trong X ngày". */
+export const RESPONSE_LABEL_MIN_RATE = 2 / 3;
+
+/**
+ * Sàn của số hồ sơ tối thiểu, dù cài đặt để thấp hơn: nhóm quá nhỏ thì số tổng hợp cho phép suy ra hồ sơ của một người
+ * cụ thể đã được phản hồi hay chưa.
+ */
+export const RESPONSE_BADGE_FLOOR = 5;
+
+/**
+ * Chỉ tính hồ sơ nộp từ mốc này (00:00 ngày 19/12/2026 giờ Việt Nam): hồ sơ cũ hơn có "thời điểm phản hồi đầu tiên" được
+ * chép ngược từ lần đổi trạng thái gần nhất (migration `20261219150000_employer_hiring_tools`) nên thời gian không đúng.
+ */
+export const RESPONSE_CLOCK_START = new Date("2026-12-18T17:00:00.000Z");
+
+/**
+ * Điều khoản và Chính sách bảo mật tối thiểu (đã công bố) để số liệu phản hồi hiện RA NGOÀI khu của người đăng: các bản này
+ * nêu đủ nơi hiển thị (tin, danh sách việc của cộng tác viên, trang Việc đã ứng tuyển) và cách tính.
+ */
+export const BADGE_MIN_TERMS_VERSION = "2.9.0";
+export const BADGE_MIN_PRIVACY_VERSION = "2.11.0";
+export const badgeDocsReady = (docs: { termsVersion: string; privacyVersion: string }) =>
+  isDocVersionAtLeast(docs.termsVersion, BADGE_MIN_TERMS_VERSION) &&
+  isDocVersionAtLeast(docs.privacyVersion, BADGE_MIN_PRIVACY_VERSION);
+
+/** Tỉ lệ phản hồi làm tròn tới phần trăm (trang Thống kê của chính người đăng). */
+export const roundRate = (rate: number): number => Math.round(rate * 100) / 100;
+
+/** Từ mức này trở xuống nhãn mới được tô màu "tốt"; chậm hơn thì nhãn màu trung tính, không khen. */
+export const RESPONSE_PROMPT_DAYS = 3;
+
+/** Các bậc của "số hồ sơ làm căn cứ": chỉ nói "ít nhất N hồ sơ", không nêu con số chính xác. */
+const TOTAL_STEPS = [1000, 500, 200, 100, 50, 20, 10, 5] as const;
+
+/**
+ * Số liệu phản hồi ở dạng ĐÃ LÀM THÔ, là thứ duy nhất được đưa ra ngoài khu của người đăng: số ngày (làm tròn lên), tỉ lệ
+ * làm tròn tới 10% và số hồ sơ theo bậc. Con số chính xác cho phép người ngoài suy ra từng hồ sơ ("5 hồ sơ, 60%" thành
+ * "6 hồ sơ, 67%" là biết một hồ sơ vừa được phản hồi).
+ */
+export type ResponseBadge = {
+  /** Số ngày thường gặp; null khi chưa đủ hai phần ba số hồ sơ được phản hồi */
+  days: number | null;
+  /** 0, 0.1 ... 1 */
+  rate: number;
+  /** Bậc dưới của số hồ sơ: 5, 10, 20, 50 ... */
+  total: number;
+};
+
+export const toResponseBadge = (stats: ResponseStats): ResponseBadge => ({
+  days: stats.typicalHours === null ? null : responseDays(stats.typicalHours),
+  rate: Math.round(stats.rate * 10) / 10,
+  total: TOTAL_STEPS.find((step) => stats.total >= step) ?? stats.total,
+});
+
+/** Nhãn ngắn: "Thường phản hồi trong 3 ngày"; null khi chưa đủ dữ liệu để nói "thường". */
+export function responseBadgeLabel(badge: Pick<ResponseBadge, "days"> | null | undefined): string | null {
+  return badge && badge.days !== null ? `Thường phản hồi trong ${formatNumber(badge.days)} ngày` : null;
+}
+
+/** "khoảng 70%", "dưới 10%", "trên 90%". */
+export function responseRateText(badge: Pick<ResponseBadge, "rate">): string {
+  if (badge.rate < 0.05) return "dưới 10%";
+  if (badge.rate > 0.95) return "trên 90%";
+  return `khoảng ${Math.round(badge.rate * 100)}%`;
+}
+
+/** "ít nhất 20 hồ sơ". */
+export const responseTotalText = (badge: Pick<ResponseBadge, "total">): string =>
+  `ít nhất ${formatNumber(badge.total)} hồ sơ`;
+
+/** Số ngày ghi trên nhãn: làm tròn lên, ít nhất 1. */
+export const responseDays = (hours: number): number => Math.max(1, Math.ceil(hours / 24));
 
 /** "trong 1 ngày", "trong 3 ngày"; làm tròn lên. */
 export function responseTimeLabel(hours: number): string {
-  return `trong ${formatNumber(Math.max(1, Math.ceil(hours / 24)))} ngày`;
+  return `trong ${formatNumber(responseDays(hours))} ngày`;
 }
 
 /* ---------- Dữ liệu cho giao diện hộp thư ---------- */

@@ -10,14 +10,18 @@ const ALL_ON: ReadinessSwitches = {
     aiDraftEnabled: true,
     aiDraftLinkEnabled: true,
     staffEscalateHours: 72,
+    responseBadgeEnabled: true,
   },
   cvReview: { enabled: true, fileUploadEnabled: true },
   accountVerification: { phoneEnabled: true },
   identity: { householdEnabled: true, collaboratorEnabled: true },
-  collaborator: { enabled: true },
+  collaborator: { enabled: true, jobAlertEnabled: true, jobAlertEmailEnabled: true },
   headhunt: { enabled: true },
   payout: { enabled: true },
   recruiting: { requestEnabled: true, onBehalfEnabled: true, orderEnabled: true },
+  partners: { reportEnabled: true },
+  talentPool: { enabled: true },
+  cvImport: { enabled: true, classifyEnabled: true },
   tracking: true,
 };
 
@@ -28,19 +32,23 @@ const ALL_OFF: ReadinessSwitches = {
     aiDraftEnabled: false,
     aiDraftLinkEnabled: false,
     staffEscalateHours: 0,
+    responseBadgeEnabled: false,
   },
   cvReview: { enabled: false, fileUploadEnabled: false },
   accountVerification: { phoneEnabled: false },
   identity: { householdEnabled: false, collaboratorEnabled: false },
-  collaborator: { enabled: false },
+  collaborator: { enabled: false, jobAlertEnabled: true, jobAlertEmailEnabled: true },
   headhunt: { enabled: false },
   payout: { enabled: false },
   recruiting: { requestEnabled: false, onBehalfEnabled: false, orderEnabled: false },
+  partners: { reportEnabled: false },
+  talentPool: { enabled: false },
+  cvImport: { enabled: false, classifyEnabled: false },
   tracking: false,
 };
 
 /** Máy chủ cài mới: seed công bố mọi văn bản ở bản 1.0.0. */
-const FRESH: Published = { TERMS: "1.0.0", PRIVACY: "1.0.0", COOKIE: "1.0.0", AI_NOTICE: "1.0.0" };
+const FRESH: Published = { TERMS: "1.0.0", PRIVACY: "1.0.0", COOKIE: "1.0.0", AI_NOTICE: "1.0.0", MARKETING: "1.0.0" };
 
 /** Số phiên bản ghi ở đầu các tệp văn bản mặc định trong docs/legal. */
 function shippedVersions(): Published {
@@ -51,6 +59,7 @@ function shippedVersions(): Published {
     PRIVACY: version("privacy-policy.md"),
     COOKIE: version("cookie-policy.md"),
     AI_NOTICE: version("ai-notice.md"),
+    MARKETING: version("marketing-policy.md"),
   };
 }
 
@@ -69,8 +78,10 @@ describe("tính năng bị đóng vì văn bản pháp lý", () => {
 
   it("mỗi văn bản chỉ nêu mức cao nhất còn thiếu", () => {
     const { docs } = closedByDocs(FRESH, featureRequirements(ALL_ON));
-    expect(docs.map((d) => d.type)).toEqual(["TERMS", "PRIVACY", "COOKIE", "AI_NOTICE"]);
-    expect(docs.find((d) => d.type === "PRIVACY")).toEqual({ type: "PRIVACY", have: "1.0.0", need: "2.8.0" });
+    expect(docs.map((d) => d.type)).toEqual(["TERMS", "PRIVACY", "COOKIE", "AI_NOTICE", "MARKETING"]);
+    // Email báo việc mới của cộng tác viên là tính năng duy nhất có mốc ở Chính sách gửi tin
+    expect(docs.find((d) => d.type === "MARKETING")?.need).toBe("1.12.0");
+    expect(docs.find((d) => d.type === "PRIVACY")).toEqual({ type: "PRIVACY", have: "1.0.0", need: "2.11.0" });
     expect(docs.find((d) => d.type === "COOKIE")?.need).toBe("1.4.0");
   });
 

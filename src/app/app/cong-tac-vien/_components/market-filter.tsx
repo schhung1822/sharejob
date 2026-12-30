@@ -5,7 +5,17 @@ import { NativeSelect } from "@/components/jobs/native-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
-import { COMMISSION_STEPS, isFiltering, MARKET_PARAMS, MARKET_SORTS, type MarketFilter } from "@/lib/headhunt-filter";
+import {
+  COMMISSION_STEPS,
+  DEADLINE_STEPS,
+  followQuery,
+  hasFollowable,
+  isFiltering,
+  MARKET_PARAMS,
+  MARKET_SORTS,
+  SALARY_STEPS,
+  type MarketFilter,
+} from "@/lib/headhunt-filter";
 
 type Option = { slug: string; name: string };
 
@@ -18,6 +28,7 @@ export function MarketFilterForm({
   provinces,
   shown,
   total,
+  followHref,
 }: {
   base: string;
   /** Giữ mục đang xem (`?xem=`) khi lọc */
@@ -27,6 +38,8 @@ export function MarketFilterForm({
   provinces: readonly Option[];
   shown: number;
   total: number;
+  /** Trang Theo dõi việc (khi tính năng đang mở): hiện link "Theo dõi bộ lọc này" điền sẵn tiêu chí đang lọc */
+  followHref?: string;
 }) {
   const filtering = isFiltering(filter);
   return (
@@ -36,10 +49,10 @@ export function MarketFilterForm({
         key={JSON.stringify(filter)}
         method="get"
         action={base}
-        className="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))_auto] lg:items-end"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:items-end"
       >
         {tab ? <input type="hidden" name="xem" value={tab} /> : null}
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium max-lg:col-span-2">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium max-lg:col-span-2 lg:col-span-2">
           Tên việc, công ty
           <Input
             name={MARKET_PARAMS.q}
@@ -49,7 +62,7 @@ export function MarketFilterForm({
             placeholder="Ví dụ: kế toán"
           />
         </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium max-[400px]:col-span-2">
           Ngành
           <NativeSelect name={MARKET_PARAMS.field} defaultValue={filter.field}>
             <option value="">Tất cả ngành</option>
@@ -60,7 +73,7 @@ export function MarketFilterForm({
             ))}
           </NativeSelect>
         </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium max-[400px]:col-span-2">
           Nơi làm việc
           <NativeSelect name={MARKET_PARAMS.province} defaultValue={filter.province}>
             <option value="">Tất cả nơi</option>
@@ -71,7 +84,7 @@ export function MarketFilterForm({
             ))}
           </NativeSelect>
         </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium max-[400px]:col-span-2">
           Hoa hồng
           <NativeSelect name={MARKET_PARAMS.minCommission} defaultValue={filter.minCommission || ""}>
             <option value="">Mọi mức</option>
@@ -82,7 +95,29 @@ export function MarketFilterForm({
             ))}
           </NativeSelect>
         </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium max-[400px]:col-span-2">
+          Lương
+          <NativeSelect name={MARKET_PARAMS.minSalary} defaultValue={filter.minSalary || ""}>
+            <option value="">Mọi mức</option>
+            {SALARY_STEPS.map((v) => (
+              <option key={v} value={v}>
+                Từ {formatNumber(v)} triệu/tháng
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium max-[400px]:col-span-2">
+          Hạn nộp
+          <NativeSelect name={MARKET_PARAMS.deadlineDays} defaultValue={filter.deadlineDays || ""}>
+            <option value="">Mọi hạn</option>
+            {DEADLINE_STEPS.map((v) => (
+              <option key={v} value={v}>
+                Trong {formatNumber(v)} ngày
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium max-[400px]:col-span-2">
           Sắp xếp
           <NativeSelect name={MARKET_PARAMS.sort} defaultValue={filter.sort}>
             {MARKET_SORTS.map((s) => (
@@ -92,13 +127,15 @@ export function MarketFilterForm({
             ))}
           </NativeSelect>
         </label>
-        <Button type="submit" variant="outline" size="lg" className="max-lg:col-span-2">
+        <Button type="submit" variant="outline" size="lg" className="col-span-2 lg:col-span-4 lg:justify-self-end">
           <Icon icon={Search01Icon} /> Lọc
         </Button>
       </form>
       {filtering ? (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground" role="status">
-          {formatNumber(shown)}/{formatNumber(total)} việc khớp bộ lọc
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <p role="status">
+            {formatNumber(shown)}/{formatNumber(total)} việc khớp bộ lọc
+          </p>
           <Link
             href={tab ? `${base}?xem=${tab}` : base}
             prefetch={false}
@@ -106,7 +143,16 @@ export function MarketFilterForm({
           >
             Bỏ lọc
           </Link>
-        </p>
+          {followHref && hasFollowable(filter) ? (
+            <Link
+              href={`${followHref}?${followQuery(filter)}`}
+              prefetch={false}
+              className="inline-flex min-h-10 items-center font-medium text-primary underline underline-offset-4"
+            >
+              Theo dõi ngành, nơi làm việc và mức này
+            </Link>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

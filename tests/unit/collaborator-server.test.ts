@@ -40,6 +40,8 @@ const h = vi.hoisted(() => {
       deleteMany: vi.fn(async () => ({ count: 1 })),
     },
     collaboratorPayee: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    // Chưa đặt tiêu chí theo dõi việc: dropJobAlert không ghi gì thêm
+    collaboratorJobAlert: { findUnique: vi.fn(async () => null), delete: vi.fn(async () => ({})) },
     collaboratorIdentity: { deleteMany: vi.fn(async () => ({ count: 1 })) },
     consentRecord: { createMany: vi.fn(async (_arg: { data: Array<Record<string, unknown>> }) => ({ count: 1 })) },
     $queryRaw: vi.fn(async () => []),

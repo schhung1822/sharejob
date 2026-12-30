@@ -26,6 +26,8 @@ export type ImageSpec = {
   tooBig: string;
   /** Đệm nền trắng cho đủ khung (logo) thay vì giữ tỉ lệ ảnh */
   pad?: boolean;
+  /** Cắt cho vừa khít khung, ưu tiên vùng có chủ thể (ảnh đại diện) */
+  cover?: boolean;
 };
 
 export type NormalizedImage = { data: Buffer; width: number; height: number };
@@ -47,7 +49,11 @@ export async function normalizeImage(input: Uint8Array, spec: ImageSpec): Promis
         .resize(
           spec.width,
           spec.height,
-          spec.pad ? { fit: "contain", background: WHITE } : { fit: "inside", withoutEnlargement: true },
+          spec.pad
+            ? { fit: "contain", background: WHITE }
+            : spec.cover
+              ? { fit: "cover", position: sharp.strategy.attention }
+              : { fit: "inside", withoutEnlargement: true },
         )
         .flatten({ background: WHITE })
         .webp({ quality, effort: 4 })
